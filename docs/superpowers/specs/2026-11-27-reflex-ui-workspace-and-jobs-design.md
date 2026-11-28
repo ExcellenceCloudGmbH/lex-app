@@ -169,11 +169,11 @@ one, lex-app logs one warning at start-up naming this condition. It does not fai
     one_at_a_time="user",
     confirm=ui.review(
         "Send the plan",
-        summary=SyncState.plan_summary,
+        summary="plan_summary",
         acknowledge=["I checked the amounts"],
         snapshot=True,
     ),
-    on_end=SyncState.after_send,
+    on_end="after_send",
 )
 def send(self, reviewed):
     done = 0
@@ -209,7 +209,10 @@ arguments, a repeat ignored, `limit=` counting runs per process.
 
 ### 5.3 `confirm=ui.review(...)`
 
-`ui.review(title, summary=State.handler, acknowledge=[...], type_word=None, snapshot=False)`
+`ui.review(title, summary="method", acknowledge=[...], type_word=None, snapshot=False)`
+
+`summary=` and `on_end=` take the name of a method of the job's own state (inside the class body the class
+does not exist yet), or a handler of another state.
 
 **Opening the review**
 - Every `ui.button` that runs the job opens RFDS's dialog for it. A button that also has its own `confirm=` text
@@ -265,7 +268,7 @@ arguments, a repeat ignored, `limit=` counting runs per process.
 - `ui.outcome` of a job declared without `workspace=` stops start-up. Such a job keeps today's `ui.failed` and
   `ui.running`.
 
-**`on_end=State.handler`**
+**`on_end="method"`**
 - It runs after a done, failed or stopped end, as a lex.ui action of its state, with the outcome as its argument.
 - It replaces a tool's hand-made outcome memory and the hidden trigger that started its follow-up.
 
