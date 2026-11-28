@@ -39,6 +39,22 @@ class Outcome:
     message: str
 
 
+class Stopped(GeneratorExit):
+    """Raised into a job's body at its next ``yield`` or ``self.progress(...)`` once it was stopped.
+
+    A ``GeneratorExit``: ``except Exception`` does not catch it, and code catching ``GeneratorExit``
+    keeps working. Catch it to record what the job did not reach, then return (a text becomes the
+    run's message) or re-raise; either way the run ends as stopped. A body that yields again after
+    it fails.
+    """
+
+
+def _went_on() -> RuntimeError:
+    return RuntimeError(results.message(
+        "lex.ui.job.went_on",
+        "the job went on after it was stopped: after ui.Stopped, return or re-raise; do not yield again."))
+
+
 class _NotPermitted(Exception):
     """``requires=`` was not met; ``sentence`` is a rule's own refusal ('' for lex-app's)."""
 
@@ -69,7 +85,7 @@ class _Reporter:
     It keeps the latest report and has one sent to the page at a time, at most
     :data:`REPORTS_PER_SECOND` a second: a library that reports on every row is not slowed by the
     page, and the page shows the latest report. Once the job was stopped -- Stop, or leaving a
-    ``stop_on_leave`` page -- a call raises ``GeneratorExit``, the stop the job's next ``yield``
+    ``stop_on_leave`` page -- a call raises :class:`Stopped`, the stop the job's next ``yield``
     would raise; after the job ended it raises a ``RuntimeError`` saying so.
     """
 
@@ -89,7 +105,7 @@ class _Reporter:
                 raise RuntimeError(_ENDED)
             if self.stopped or self.cancelled():
                 self.stopped = True
-                raise GeneratorExit
+                raise Stopped
             self.latest = value
             if self.pending:
                 return                       # one is on its way: it will carry this one
@@ -130,11 +146,21 @@ class _Report(_Step):
 
 @dataclasses.dataclass
 class _Return:
+    """The body's end: what it returned; ``stopped`` when the run was stopped (its value is then
+    what the body returned after catching :class:`Stopped`, else ``None``)."""
+
+    value: Any
+    stopped: bool = False
+
+
+@dataclasses.dataclass
+class _StoppedWith:
+    """What a stopped body returned, from its thread to :func:`_drive`."""
+
     value: Any
 
 
 _END = object()
-_STOPPED = object()
 
 
 def _check_plain(fn: Callable[..., Any], decorator: str) -> None:
@@ -349,7 +375,7 @@ def reporter(target: Any) -> Callable[..., None]:
     Callable from the job's body and from any thread the body started (a library's callback), and
     it returns at once (see :class:`_Reporter`). It writes only the progress. It is the one part of
     ``self`` that is safe from another thread: a thread the body started reads and writes no other
-    field. Once the job was stopped it raises ``GeneratorExit``; after the job ended, or anywhere but
+    field. Once the job was stopped it raises :class:`Stopped`; after the job ended, or anywhere but
     a job, a ``RuntimeError`` that says so.
     """
     with _REPORTERS_LOCK:
@@ -369,7 +395,8 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
     """Run the body on ONE pool thread; yield a ``_Step`` for each of its yields, then a ``_Return``.
 
     The body's thread waits at each yield until the consumer has handled the step (and may have
-    set ``step.stop``, which closes the generator so its ``finally`` blocks run). When the
+    set ``step.stop``, which raises :class:`Stopped` at that yield: the body may catch it and
+    return, or let it through; a body that yields again fails with a ``RuntimeError``). When the
     consumer stops early (closes this generator, fails, or is cancelled), the body is told to
     stop at its yield, and this generator returns only once the body's thread has finished, so
     the body's own cleanup never runs after the consumer has moved on.
@@ -378,7 +405,8 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
     any other -- keeps the latest report and returns at once; the consumer gets a ``_Report`` with
     it, at most :data:`REPORTS_PER_SECOND` a second, and the one still waiting when the body ends.
     Once a report was answered with ``stop``, or ``cancelled()`` (Stop was pressed), the next call
-    raises ``GeneratorExit`` where it was made; the body ending with it is a stopped run.
+    raises :class:`Stopped` where it was made; the body ending with it, or returning after catching
+    it, is a stopped run. A stopped run ends with ``_Return(value, stopped=True)``.
     """
     loop = inv.loop
     queue: asyncio.Queue = asyncio.Queue()
@@ -405,6 +433,10 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
 
     reports_to = _Reporter(loop, queue, cancelled) if reports else None
 
+    def was_stopped() -> bool:
+        with lock:
+            return halted or (reports_to is not None and reports_to.stopped)
+
     def body() -> Any:
         token = context.enter(inv)
         try:
@@ -413,19 +445,28 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
                 try:
                     out = fn(target, *args, **kwargs)
                     if not inspect.isgenerator(out):
-                        return out
+                        # self.progress raised the stop and the body caught it: a stopped run all the same
+                        return _StoppedWith(out) if was_stopped() else out
                     try:
                         while True:
                             if emit(next(out)):
-                                out.close()
-                                return _STOPPED
+                                try:
+                                    out.throw(Stopped())
+                                except GeneratorExit:      # let through or re-raised (ui.Stopped is one)
+                                    return _StoppedWith(None)
+                                except StopIteration as done:
+                                    return _StoppedWith(done.value)
+                                try:                       # it yielded again: it is not let go on
+                                    out.close()
+                                except Exception as exc:  # noqa: BLE001 - the error to report is that it went on
+                                    raise _went_on() from exc
+                                raise _went_on()
                     except StopIteration as done:
-                        return done.value
+                        # self.progress raised the stop and the body caught it: a stopped run all the same
+                        return _StoppedWith(done.value) if was_stopped() else done.value
                 except GeneratorExit:
-                    with lock:
-                        stopped = halted or (reports_to is not None and reports_to.stopped)
-                    if stopped:              # self.progress raised the stop, and the body let it through
-                        return _STOPPED
+                    if was_stopped():        # self.progress raised the stop, and the body let it through
+                        return _StoppedWith(None)
                     raise
         finally:
             context.leave(token)
@@ -475,7 +516,10 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
             with _REPORTERS_LOCK:
                 _REPORTERS.pop(id(target), None)
     value = await task
-    yield _Return(None if value is _STOPPED else value)
+    if isinstance(value, _StoppedWith):
+        yield _Return(value.value, stopped=True)
+    else:
+        yield _Return(value)
 
 
 def _tables_of(state: Any) -> list:
@@ -571,7 +615,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                     try:
                         async with contextlib.aclosing(_drive(inv, "interactive", fn, self, args, kwargs)) as steps:
                             async for step in steps:
-                                found, report = results.split(step.value, handler=key, state=self.get_full_name())
+                                found, report = results.split(None if getattr(step, "stopped", False) else step.value,
+                                                              handler=key, state=self.get_full_name())
                                 if report is not None:
                                     runs.mark_progress(self, key, report)
                                 for event in results.to_events(found):
@@ -646,7 +691,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     ``yield`` and at the end; after a ``yield`` it sees what the user changed meanwhile. One run
     per tab and set of arguments at a time; a repeat is ignored. ``yield ui.progress(...)``
     reports progress; a cancel, or leaving the page with ``stop_on_leave=True``, takes effect at
-    a yield.
+    a yield: the body gets ``ui.Stopped`` raised there, so the unit in flight completes. It may
+    catch it to record what it did not reach, then return (a sentence is shown to the user) or
+    re-raise; either way the run ends as stopped. ``except Exception`` does not catch it, and a
+    body that yields again after it fails.
 
     A library that reports progress through a callback gets ``self.progress``, which shows the
     progress as ``yield ui.progress(fraction, message)`` would, also when the library calls it from
@@ -661,7 +709,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     ``yield`` and at its end. It never waits: the page gets the latest report, at most four a
     second, and always the last. It is the only part of ``self`` that is safe from another thread:
     a thread the body started reads and writes no other field. Once the job is stopped, the next ``self.progress(...)`` raises the
-    stop its next ``yield`` would (``GeneratorExit``), so the library stops too. In an action or a
+    stop its next ``yield`` would (``ui.Stopped``), so the library stops too. In an action or a
     load it raises an error saying it belongs in a job; after the job ended, one saying so.
 
     ``limit=2`` lets at most two runs of the job go at once in each server process, for all users
@@ -693,6 +741,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 return                                    # already running: a repeat is ignored
             started = False
             stopped = False
+            stopped_with = ""                              # what a stopped body returned: its sentence
             placed = False                                 # holds one of the job's places under limit=
             busy: Exception | None = None                  # refused for limit=: a toast, also for a form's job
             message = ""
@@ -752,8 +801,13 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         async for step in steps:
                             final = isinstance(step, _Return)
                             only_progress = isinstance(step, _Report)     # self.progress(): the other fields wait
-                            found, report = ([], step.value) if only_progress else results.split(
-                                step.value, handler=key, state=self.get_full_name())
+                            if final and step.stopped:     # a stopped run: its changes since the last merge are discarded
+                                stopped = True
+                                stopped_with = step.value if isinstance(step.value, str) else ""
+                                found, report = [], None
+                            else:
+                                found, report = ([], step.value) if only_progress else results.split(
+                                    step.value, handler=key, state=self.get_full_name())
                             async with self:
                                 left = self.ui_visit != visit
                                 # Once stopped, what the body changed since its last merge is discarded for good.
@@ -770,6 +824,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if not discard:
                                 for event in results.to_events(found):
                                     yield event
+                    if stopped and stopped_with:              # the stopped body's own sentence
+                        for event in results.to_events([results.toast(stopped_with)]):
+                            yield event
                     if receives is not None and not stopped:
                         async with self:
                             forms.done(self, key)
@@ -1024,7 +1081,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     inv.drafts[own] = draft
                     async with contextlib.aclosing(_drive(inv, "interactive", fn, draft, args, kwargs)) as steps:
                         async for step in steps:
-                            found, report = results.split(step.value, handler=key, state=self.get_full_name())
+                            found, report = results.split(None if getattr(step, "stopped", False) else step.value,
+                                                          handler=key, state=self.get_full_name())
                             async with self:
                                 current = is_current()
                                 if current:

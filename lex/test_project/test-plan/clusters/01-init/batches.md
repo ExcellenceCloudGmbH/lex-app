@@ -4329,3 +4329,25 @@ Spec 2026-11-27 section 4.5.
 | 1.1157 | Expired, unknown and dropped links 404 | past 15 minutes, an id never issued, and a link of an area dropped at sign-out each 404; the dropped area's links are forgotten |
 | 1.1158 | ui.download(file=handle) from a handler | one download whose url holds the FILES_PREFIX link and whose filename is the staged name; the link serves its owner |
 | 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError |
+
+### Batch 1fh — ui.Stopped: Stop raised into a job's body between units; caught, re-raised, never swallowed; no yield after it ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1160 – 1.1163 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`Stopped`, `_drive`, `_Reporter`, `_Return`, the action/load/job consumers), `lex/ui.py` (`Stopped`) |
+| Test file | `lex/test_project/tests/init/test_1fh_ui_job_stopped.py` |
+| Test classes | `TestCluster01fh_Stopped` (1.1160–1.1163) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, jobs working in 20 ms units, Stop sent with `ui_cancel` |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 section 5.4.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1160 | Caught and recorded | the body records how many units it did not reach (1-49), returns a sentence shown as an info toast; the run is not running and not failed |
+| 1.1161 | Re-raised, and not swallowed by `except Exception` | re-raising ends the run stopped, not failed; a body catching Exception never sees the stop; ui.Stopped subclasses GeneratorExit |
+| 1.1162 | No yield after the stop | a body that yields again fails with "Something went wrong" and a reference; the log says it went on after it was stopped |
+| 1.1163 | self.progress raises ui.Stopped | a plain body reporting through self.progress catches ui.Stopped, records the step, returns a sentence shown as an info toast; not failed |

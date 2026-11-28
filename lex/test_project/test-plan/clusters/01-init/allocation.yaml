@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1159
+max_scenario: 1163
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2946,3 +2946,15 @@ letters:
       Spec 2026-11-27 section 4.5. These tests fail on a staged file served to another person or to nobody, a
       link that outlives 15 minutes or its area, a 404 that tells whether the file exists, or a file loaded whole
       into memory instead of streamed.
+  fh:
+    title: 'ui.Stopped: Stop raised into a job''s body between units; caught, re-raised, never swallowed; no yield after it'
+    scenarios: '1.1160-1.1163'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 5.4. These tests fail when a stopped body cannot record what it did not reach, its
+      returned sentence is lost, `except Exception` swallows the stop, a body yields on after it, or
+      self.progress raises something other than ui.Stopped.

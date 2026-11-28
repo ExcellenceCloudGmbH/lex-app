@@ -220,7 +220,7 @@ class TestCluster01dm_JobProgressCallback(SimpleTestCase):
         Given: a job whose library reports from its worker thread and re-raises what stopped it,
                and a job with stop_on_leave=True calling self.progress in a loop.
         When:  the user presses Stop on the first, and opens another page during the second.
-        Then:  the next self.progress raises GeneratorExit -- what a yield raises when a job is
+        Then:  the next self.progress raises ui.Stopped (a GeneratorExit) -- what a yield raises when a job is
                stopped -- in the thread that called it, so the library stops at once; the body's
                cleanup runs; what the body changed since its last yield is discarded; no error is
                shown; nothing is left running.
@@ -235,7 +235,7 @@ class TestCluster01dm_JobProgressCallback(SimpleTestCase):
                 return await h.fields(ReportsState), list(h.results)
 
         fields, shown = asyncio.run(stopped())
-        self.assertIs(SEEN[-1], GeneratorExit, "the library's thread got the stop a yield raises")
+        self.assertIs(SEEN[-1], ui.Stopped, "the library's thread got the stop a yield raises")
         steps = [one for one in SEEN if isinstance(one, int)]
         self.assertLess(len(steps), 300, "the library stopped long before its end")
         self.assertEqual(CLEANED, ["cleaned"], "the body's cleanup ran")
@@ -256,7 +256,7 @@ class TestCluster01dm_JobProgressCallback(SimpleTestCase):
                 return await h.fields(ReportsState), list(h.results)
 
         fields, shown = asyncio.run(left())
-        self.assertEqual(SEEN, [GeneratorExit], "leaving the page stops the job at its next report")
+        self.assertEqual(SEEN, [ui.Stopped], "leaving the page stops the job at its next report")
         self.assertLess(fields["count"], 299, "it stopped long before its end")
         self.assertEqual((shown, fields["ui_running"]), ([], {}), "no error, nothing running")
 

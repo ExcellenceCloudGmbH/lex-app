@@ -51,6 +51,8 @@
                             another state read again; ``ui.scroll_to("Errors")`` brings a
                             section (by its title) or ``ui.scroll_to(State.rows)`` a table into view
 ``ui.progress``             what a job yields
+``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
+                            to record what was not reached, then return a sentence or re-raise
 ``ui.private``              a state field kept in the server's memory only, for its user, for a
                             while: ``_report: dict = ui.private()``; a ``@ui.rows`` handler reads
                             it, a computed var may not
@@ -59,7 +61,8 @@
                             at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
                             area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
                             ``ui.private`` rules, never while a claim holds it
-``ui.StagedFile``           what ``area.stage_file(name, data)`` returns: ``.name``, ``.size``, ``.staged``, ``.area``
+``ui.StagedFile``           what ``area.stage_file(name, data)`` returns: ``.name``, ``.size``,
+                            ``.staged``, ``.area``
 ``ui.Refuse``               an expected refusal, shown in its own words (``title=`` heads it): in
                             a form above its submit button, elsewhere as a toast
 ``ui.ApiError``             lex-app's API refused a call (``.status``, ``.denied``,
@@ -144,7 +147,7 @@ Import this module only in the Reflex process: it defines Reflex states.
 from lex.lex_app.reflex.data import LexApiError as ApiError
 from lex.lex_app.reflex.ui import testing
 from lex.lex_app.reflex.ui.guard import create, delete, edit, permission, read, rule, signed_in
-from lex.lex_app.reflex.ui.handlers import action, custom, job, load
+from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.forms import field, form, step
@@ -167,5 +170,5 @@ __all__ = [
     "create", "custom", "custom_block", "dashboard", "delete", "download", "each", "edit", "embed", "fact",
     "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message", "page", "permission", "private", "progress",
     "progress_of", "read", "record", "reflex_page", "refresh", "rows", "rule", "running", "scroll_to", "section", "signed_in", "status",
-    "step", "switch", "table", "testing", "text", "toast", "workspace", "StagedFile",
+    "step", "switch", "table", "testing", "text", "toast", "workspace", "StagedFile", "Stopped",
 ]

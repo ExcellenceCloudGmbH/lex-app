@@ -228,7 +228,7 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
         STOPPED.clear()
         self.assertEqual(_session(crunched), [{f"{__name__}.ExportState.crunch": 1}] * 2,
                          "a run reporting through self.progress holds its place while it reports")
-        self.assertEqual((STOPPED, runs._PLACES), ([GeneratorExit] * 2, {}),
+        self.assertEqual((STOPPED, runs._PLACES), ([ui.Stopped] * 2, {}),
                          "its thread got the stop at its next report, and the place was given back")
 
         wrong = ui.testing.run(ExportState, "build_report", values={"year": "abc"})

@@ -2308,3 +2308,18 @@ does not remove user launch configurations.
 | 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError |
 
 **Scenario range:** 1.1155 – 1.1159. **Test file:** `lex/test_project/tests/init/test_1fg_ui_workspace_downloads.py`. **Type:** E. **Status:** ✅ Complete (2026-11-28). Batch: [1fg](batches.md).
+
+### 1fh. ui.Stopped: Stop raised into a job's body between units; caught, re-raised, never swallowed; no yield after it ✅
+
+**What it tests:** once a job is stopped, its next `yield` or `self.progress(...)` raises `ui.Stopped` into the body. The body may catch it, record what it did not reach and return (a sentence becomes an info toast) or re-raise; either way the run ends stopped. `ui.Stopped` is a `GeneratorExit`, so `except Exception` does not swallow it; a body that yields again fails.
+
+**Why a regression matters:** A job that writes in units loses track of what it did not write, a stop is swallowed and the job runs on, or a stopped job is shown as failed.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1160 | Caught and recorded | the body records how many units it did not reach (1-49), returns a sentence shown as an info toast; the run is not running and not failed |
+| 1.1161 | Re-raised, and not swallowed by `except Exception` | re-raising ends the run stopped, not failed; a body catching Exception never sees the stop; ui.Stopped subclasses GeneratorExit |
+| 1.1162 | No yield after the stop | a body that yields again fails with "Something went wrong" and a reference; the log says it went on after it was stopped |
+| 1.1163 | self.progress raises ui.Stopped | a plain body reporting through self.progress catches ui.Stopped, records the step, returns a sentence shown as an info toast; not failed |
+
+**Scenario range:** 1.1160 – 1.1163. **Test file:** `lex/test_project/tests/init/test_1fh_ui_job_stopped.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fh](batches.md).
