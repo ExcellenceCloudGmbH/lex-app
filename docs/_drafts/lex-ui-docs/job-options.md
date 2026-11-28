@@ -1,0 +1,135 @@
+# Job options: review, claims, stopping and outcomes
+
+A plain `@ui.job` runs long work while the person keeps working. For a job that changes something outside, such
+as sending a plan to another system, lex.ui offers a few more options. Every option is optional, and a job that
+uses none of them behaves as before.
+
+## The whole picture
+
+```python
+from lex import ui
+
+SYNC = ui.workspace("sync")
+
+
+class SyncState(ui.State):
+    def _plan_summary(self):
+        plan = self.workspace(SYNC)["plan"]
+        return ui.summary(
+            ui.fact("Units to send", len(plan)),
+            ui.fact("Total", sum(unit["amount"] for unit in plan)),
+            value=list(plan),
+        )
+
+    @ui.job(
+        workspace=SYNC,
+        claim="write",
+        one_at_a_time="user",
+        confirm=ui.review(
+            "Send the plan",
+            summary="_plan_summary",
+            acknowledge=["I checked the amounts"],
+            type_word="SEND",
+            snapshot=True,
+        ),
+        on_end="after_send",
+    )
+    def send(self, reviewed):
+        done = 0
+        try:
+            for unit in reviewed:
+                outside_send(unit)
+                done += 1
+                yield ui.progress(done / len(reviewed), f"{done} of {len(reviewed)} sent")
+        except ui.Stopped:
+            self.workspace(SYNC)["not_sent"] = reviewed[done:]
+            return "Stopped. The rest was not sent."
+        return ui.toast("The plan was sent.")
+
+    @ui.action
+    def after_send(self, outcome: dict):
+        if outcome["status"] == "done":
+            self.workspace(SYNC).drop()
+
+
+@ui.page("/sync", requires=ui.signed_in)
+def sync():
+    return ui.record(
+        title="Sync",
+        sections=[ui.section("Last run", ui.outcome(SyncState.send))],
+        actions=[ui.button("Send the plan", SyncState.send)],
+    )
+```
+
+The pieces, one at a time.
+
+## `workspace=`: the job's area
+
+`workspace=SYNC` pins the job's area while it runs, so it is not dropped halfway, even at sign-out. Inside the
+body, `self.workspace(SYNC)` is that same area for the whole run. What the job writes there survives a stop, a
+failure and a page reload, because area values are not part of the page's state and so are not thrown away with
+a stopped job's changes. See [workspace](workspace.md).
+
+## `claim=`, `one_at_a_time=` and `wait=`
+
+`claim="write"` makes each start take the claim called `write` in the job's area. Other jobs and handlers that
+name the same claim cannot run at the same time, so a pass that reads the plan and the write can be kept apart.
+It needs `workspace=`.
+
+`one_at_a_time` says how far the claim reaches: `"tab"` (the default) or `"user"`, the person across all their
+tabs. `wait=` is how many seconds a start waits for the claim (default 0). When the claim is still taken, the
+start is refused in words that name what is running, for example "Send the plan is running in another of your
+tabs. Try again when it has finished." The person sees it as a toast.
+
+When the body itself takes the job's claim again with `area.claim("write", scope="user")`, give it the same scope
+as `one_at_a_time`. The default scope of `area.claim` is the tab.
+
+## `confirm=ui.review(...)`: a review that the server enforces
+
+`ui.review(title, summary=, acknowledge=, type_word=, snapshot=)` makes every button that runs the job open a
+review first. A button that has its own `confirm=` text is not allowed on such a job.
+
+- `summary=` is the name of a method of the job's own state, or a plain function. Start the method's name with
+  an underscore (`"_plan_summary"`) so that it is not something the browser can call. A handler is refused.
+  It runs on the server, as the person, when the review opens, and only reads. It returns the facts to show, as
+  `ui.fact(...)` items.
+- `acknowledge=` lines become tick boxes; `type_word=` adds a field where the person types a word. Confirm is
+  enabled when everything is ticked and typed, and the server checks the same again when Confirm arrives.
+- Opening the review issues a one-time key, good for 15 minutes or until the person cancels. Confirm runs the job
+  exactly once with that key. A second press is ignored; a stale or invented key is refused with "This review is
+  no longer current. Open it again." The job cannot be started without a confirmed review, even by an event sent
+  straight to the server. A start that is refused because another run holds the claim leaves the key unused, so
+  the person can confirm again.
+- With `snapshot=True` (which needs `workspace=`), the summary returns `ui.summary(*facts, value=...)`, and the
+  job receives that value as `reviewed=`. What the person looked at is exactly what runs.
+
+## `ui.Stopped`: stopping between units
+
+A job stops when the person presses Stop, calls `ui.cancel`, or leaves a page with `stop_on_leave=True`. The stop
+takes effect at the body's next `yield ui.progress(...)`, so the unit in flight always finishes. At that point
+`ui.Stopped` is raised into the body. Catch it to record what was not reached, then return a sentence (it is
+shown to the person) or raise it again; either way the run ends as stopped. `except Exception` does not catch it.
+Do not yield again after it: the job fails with "the job went on after it was stopped".
+
+## `ui.outcome` and `on_end=`: what happened last time
+
+With `workspace=`, every run is recorded in the area when it ends: done, failed or stopped. Each record has the
+status, a plain message and the time it ended (UTC). A failure also carries the reference the person was shown,
+the same one written to the log. The message is the words the job returned when it was stopped, the first toast
+it returned when it was done (otherwise "Done."), or lex.ui's standard words for a failure.
+
+`ui.outcome(SyncState.send)` puts the latest outcome on a page: a status badge, the message and the reference.
+It reaches the browser like a table's rows and is never stored with the state. It needs a job declared with
+`workspace=`.
+
+`on_end="after_send"` names an action of the job's state (or give another state's action itself). It runs after a
+done, failed or stopped end and receives the outcome as a dictionary with `status`, `message`, `reference` and
+`ended`. Use it for the follow-up that you would otherwise start from a hidden trigger. A start that was refused
+before it ran records nothing.
+
+## A server restart
+
+If the server restarts while a job runs, the run is gone and so is the area. When the page opens again,
+`ui.outcome` shows "This run was interrupted when the server restarted." No code is needed for that. `on_end` does
+not run for it, because no process saw the end. A tool that keeps its own durable records keeps reconciling those
+itself.

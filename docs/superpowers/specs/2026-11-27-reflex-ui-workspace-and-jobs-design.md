@@ -1,7 +1,7 @@
 # The lex.ui tool workspace and the fuller `@ui.job` — design
 
 **Date:** 2026-11-27
-**Status:** Design approved section by section in conversation. Nothing is built yet.
+**Status:** Built on this branch; the sections below record the rulings made during the build.
 **Lands as:** a new lex-app PR from `feat/reflex-ui-workspace`, built on top of #917 (`feat/reflex-ui-forms`).
 **Depends on:** #917 (lex.ui pages, actions, jobs, `ui.private`); #907 (sign-in through lex-app and its session cookie).
 
@@ -81,7 +81,8 @@ class SyncState(ui.State):
 
 - An area is bound to the signed-in person who first reached it, and only that person reaches it again.
 - When another person signs in on the same tab, they get a fresh area. The previous person's areas on that tab
-  are dropped at once, or, when one of their operations holds a claim, as soon as it ends.
+  are dropped when the new person first reaches a workspace on it (signing out drops them at once), or, when
+  one of their operations holds a claim, as soon as it ends.
 
 ### 4.3 When an area is dropped
 
@@ -121,16 +122,19 @@ handle = area.stage_file("plan.zip", upload)
 
 - `stage_file(name, data)` takes bytes, a binary file object (read in chunks), or an iterator of bytes. It
   returns a `ui.StagedFile` handle with the file's name, size and when it was staged.
-- Files go under `LEX_UI_WORKSPACE_DIR`, in a directory per process and area, created with mode `0700`. They are
+- Files go under `LEX_UI_WORKSPACE_DIR`, in a directory per process and area, created with mode `0700`. The
+  root and each process's folder must be real directories (not links) owned by the server's user; anything else
+  is refused. They are
   never placed in Reflex's upload folder, which Reflex serves to anyone. The default is
   `<system temp dir>/lex-ui-workspace-<uid>`.
 - `area.files` lists the area's files. `area.file(handle_or_name)` opens one for reading (binary).
   `area.remove_file(handle_or_name)` deletes it. A name never carries path parts: `"../x"` is refused.
 - **`max_mb` bounds the area's staged bytes.** A file that would take the area past it is refused in plain words:
   "This file would take the working area over its limit of 200 MB."
-- **Files are deleted with their area.** At start-up, lex-app removes the directories of processes that are no
-  longer running. It uses the same process ids and liveness check (`runs.BOOT`, `runs.alive`) that lex.ui
-  already uses to clear the marks of runs whose process ended.
+- **Files are deleted with their area.** A process's folder is kept alive by a lock file it holds. At start-up,
+  lex-app removes only the folders whose lock nobody holds; for a folder without a lock file it falls back to
+  the same process ids and liveness check (`runs.BOOT`, `runs.alive`) that lex.ui already uses to clear the marks
+  of runs whose process ended.
 
 ### 4.6 Downloads
 
@@ -211,8 +215,10 @@ arguments, a repeat ignored, `limit=` counting runs per process.
 
 `ui.review(title, summary="method", acknowledge=[...], type_word=None, snapshot=False)`
 
-`summary=` and `on_end=` take the name of a method of the job's own state (inside the class body the class
-does not exist yet), or a handler of another state.
+`summary=` takes the name of a method of the job's own state, underscore-named so that it is no handler and
+the browser cannot call it (`"_plan_summary"`; inside the class body the class does not exist yet), or a plain
+function; a handler is refused. `on_end=` takes the name of a method of the job's own state, or a handler of
+another state.
 
 **Opening the review**
 - Every `ui.button` that runs the job opens RFDS's dialog for it. A button that also has its own `confirm=` text
@@ -227,8 +233,9 @@ does not exist yet), or a handler of another state.
 **The one-time key**
 - Opening the dialog issues a one-time key: random, held in this process, bound to the tab, the person, the job
   and its arguments. It is valid for 15 minutes, or until the person cancels the dialog.
-- **Confirm** sends the key. The job starts only with a valid, unused key, and the key is spent when it starts.
-  So a confirmed review runs the job exactly once.
+- **Confirm** sends the key. The job starts only with a valid, unused key. The key is checked before anything is
+  taken and spent when the run starts; a start refused as busy leaves it unspent. So a confirmed review runs the
+  job exactly once.
 - **A second press with the same key** is ignored without a message.
 - **A stale, foreign or forged key** is refused in plain words: "This review is no longer current. Open it
   again."
@@ -256,7 +263,8 @@ does not exist yet), or a handler of another state.
 **What is recorded**
 - With `workspace=`, every end is recorded in the area, under the job: done, failed or stopped.
 - Each record holds the status, a plain message, the failure's incident reference and when the run ended (UTC):
-  - **message:** the job's returned text, or lex.ui's standard words;
+  - **message:** for a stopped run, the job's returned text; for a done run, the job's first returned toast,
+    else "Done."; for a failure, lex.ui's standard words;
   - **incident reference:** the one already shown to the person and written to the log line. The log still holds
     only the type when `LEX_UI_LOG_ERROR_TEXT=false`.
 
@@ -323,9 +331,11 @@ first.
 - The start-up stops for bad combinations: `claim=` or `snapshot=True` without `workspace=`, and a button
   `confirm=` on a reviewed job.
 
-**Two tests against a real server** (AppHarness, headless Chrome on the CPU):
-- Downloading a 300 MB staged file raises the server's memory by less than 50 MB.
-- A reload while a job runs shows its progress, its Stop button, and then its outcome.
+**Two tests against a real server** (no browser, nothing on the GPU):
+- The download test runs against a real uvicorn server process: downloading a 300 MB staged file raises the
+  server's memory by less than 50 MB.
+- The reload is simulated by re-hydrating the same tab token: a running job's progress, its Stop button, and
+  then its outcome reappear.
 
 **Docs**
 - `LEX_UI_WORKSPACE_DIR` is a new setting. It goes into lex-app-docs' environment-variable reference before this

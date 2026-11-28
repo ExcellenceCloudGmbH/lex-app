@@ -1,0 +1,3 @@
+Row for lex-app-docs, "Environment Variables" reference, after `LEX_UI_LOG_ERROR_TEXT`:
+
+| `LEX_UI_WORKSPACE_DIR` | Where a Reflex dashboard's tools keep the files they stage for one person (`ui.workspace`). Default: a folder `lex-ui-workspace-<user id>` in the system's temp directory. lex-app checks that the folder is a real directory (not a link) owned by the server's user, makes it readable only by that user, and refuses to use it otherwise. Each server process keeps its files in its own folder, held with a lock file; a tool's files are deleted when its working area is dropped, and at start-up lex-app removes the folders of processes that no longer hold their lock. Never point it at a folder the web server serves. |

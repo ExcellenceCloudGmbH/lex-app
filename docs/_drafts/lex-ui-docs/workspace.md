@@ -1,0 +1,114 @@
+# Workspace: a tool's working data
+
+Some tools work on a person's behalf: they read a plan from somewhere, let the person look at it, change it, and
+send it back. That working data needs a home while the person works. It is too big, too personal or too
+short-lived for the page's state, and it should not outlive the visit. A **workspace** is that home: a holding
+area on the server, for one browser tab and one signed-in person.
+
+## Declare it
+
+Declare the workspace once, at module level, and give it a name that is unique in the app:
+
+```python
+from lex import ui
+
+SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)
+```
+
+Declaring two workspaces with the same name stops the app at start-up and tells you which two modules did it.
+
+## Read and write values
+
+Any lex.ui handler (a load, an action, a job or a rows handler) reaches the area with `self.workspace(SYNC)`.
+The area works like a dictionary:
+
+```python
+class SyncState(ui.State):
+    @ui.action
+    def choose(self, plan_id: int):
+        area = self.workspace(SYNC)
+        area["plan"] = load_plan(plan_id)
+
+    @ui.rows
+    def plan_lines(self):
+        return self.workspace(SYNC).get("plan", [])
+```
+
+You can use `area[key] = value`, `area[key]`, `area.get(key, default)`, `del area[key]`, `key in area` and
+`area.clear()`. The values are plain Python objects. They stay in the server's memory: they are never written to
+the page's state, to Redis or to disk, and they are not copied. Each call is atomic. When one update takes
+several calls, wrap it in a claim (see below).
+
+All the pages of a tool share its area, so opening another page in the same tab does not lose it. A different
+person signing in on the same tab gets a fresh area; the earlier person's areas are dropped as soon as the new
+person first reaches a workspace.
+
+## When an area goes away
+
+An area is dropped:
+
+1. after its idle time, when nothing has read or written it;
+2. when it reaches its maximum age;
+3. when its person signs out;
+4. when the server holds too much for that person (area values count toward `LEX_UI_PRIVATE_MB_PER_USER`,
+   together with their `ui.private` values; the least recently used go first);
+5. when your code calls `area.drop()`, for a tool that is finished with it;
+6. when another person signs in on the tab.
+
+An area is never dropped while an operation holds a claim on it; the drop waits until the claim is released.
+Reading an area after it was dropped shows the person a plain message: "This is no longer available: it is kept
+only for a while. Start again."
+
+## One operation at a time
+
+When two operations must not overlap, for example a pass that reads the plan and the write that sends it, give
+them the same claim:
+
+```python
+@ui.action
+def tidy(self):
+    area = self.workspace(SYNC)
+    with area.claim("write", wait=5):
+        area["plan"] = sorted(area["plan"])
+```
+
+Claims with the same name exclude each other; claims with different names do not. If the claim is still held
+after `wait` seconds (the default is 0), the person sees "Another operation is running in this tab. Try again
+when it has finished." Nothing is queued. With `scope="user"` the claim also excludes the same name in the
+person's other tabs. An operation that holds a claim may take it again, for example in a helper it calls.
+
+A job can take its claim for you: see [job options](job-options.md).
+
+## Staged files
+
+An area can keep files for download, such as a zip the tool built:
+
+```python
+@ui.action
+def build_zip(self):
+    area = self.workspace(SYNC)
+    staged = area.stage_file("plan.zip", make_zip(area["plan"]))
+    return ui.download(file=staged)
+```
+
+`stage_file(name, data)` takes bytes, a binary file object (read in chunks) or an iterator of bytes. It returns a
+handle that knows the file's `name`, `size` and when it was `staged`. `area.files` lists the area's files,
+`area.file(handle)` opens one for reading and `area.remove_file(handle)` deletes it. A name never carries path
+parts: `"../x"` is refused. If a file would take the area past `max_mb`, the person sees "This file would take
+the working area over its limit of 200 MB."
+
+`ui.download(file=handle)` offers the file to the person. The browser gets a link that is valid until the area is
+dropped, or for 15 minutes, whichever comes first. Only the person who owns the area can use it; anyone else, an
+expired link and an unknown link all get a plain "not found". The file is streamed in pieces, so a large archive
+never sits whole in memory.
+
+Files live under the folder named by `LEX_UI_WORKSPACE_DIR` (by default a folder in the system's temp directory),
+readable only by the server's user. They are deleted with their area, and at start-up lex-app removes the files
+of server processes that no longer run. Never point the setting at a folder your web server serves.
+
+## One server process
+
+An area lives in the process that the tab's connection reached. When your deployment runs several backend
+processes, a reload that reaches another process finds the area gone, and Stop cannot reach a job running in the
+first. lex-app logs one warning at start-up when a workspace is declared and several processes run. Route a tab
+to one process, or run one, where that matters.
