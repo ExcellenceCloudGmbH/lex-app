@@ -683,8 +683,13 @@ def _limit_message(fn: Callable[..., Any], limit: int) -> str:
                            name=name, limit=limit)
 
 
+#: Job key (its qualified name) -> the name of its ``workspace=``, for the jobs that have one.
+_JOB_WORKSPACE: dict[str, str] = {}
+
+
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
-        limit: int | None = None) -> Any:
+        limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
+        wait: float = 0, confirm: Any = None, on_end: Any = None) -> Any:
     """Long work, written as a plain function; the user keeps working while it runs.
 
     The body works on a copy of the state. Only what it changed is written back, at each
@@ -717,16 +722,40 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     queued: "Export is already running 2 times. Try again in a moment." -- a toast, and
     ``ui.failed``. A form's job is told so in a toast too, not above its submit button: it is about
     the press, not about what was entered, and it no longer holds once a run ends.
+
+    ``workspace=SYNC`` pins the job's area (``self.workspace(SYNC)``) while it runs, so it is not
+    dropped mid-run, sign-out included. ``claim="write"`` makes each start take that claim in the
+    area: jobs and handlers naming the same claim exclude each other, in the tab or, with
+    ``one_at_a_time="user"``, across the person's tabs. A start waits up to ``wait=`` seconds
+    (default 0) for the claim, then is refused in words naming what runs: "Send the plan is running
+    in this tab. Try again when it has finished." -- a toast and ``ui.failed``, as for ``limit=``.
+    ``claim=`` needs ``workspace=``.
     """
+    from lex.lex_app.reflex.ui import workspace as workspaces
+
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
         raise ValueError(f"@ui.job(limit=) is how many runs of the job may go at once: a whole number, 1 or "
                          f"more; got {limit!r}")
+    if workspace is not None and not isinstance(workspace, workspaces.Workspace):
+        raise TypeError(f"@ui.job(workspace=) takes a ui.workspace declared at module level; got {workspace!r}")
+    if claim is not None and workspace is None:
+        raise TypeError("@ui.job(claim=) needs workspace=: a claim is held in the job's area. "
+                        "Write @ui.job(workspace=SYNC, claim=\"write\").")
+    if claim is not None and (not isinstance(claim, str) or not claim.strip()):
+        raise TypeError(f"@ui.job(claim=) is the claim's name, a word such as \"write\"; got {claim!r}")
+    if one_at_a_time not in ("tab", "user"):
+        raise ValueError(f"@ui.job(one_at_a_time=) is \"tab\" or \"user\"; got {one_at_a_time!r}")
+    if isinstance(wait, bool) or not isinstance(wait, (int, float)) or wait < 0:
+        raise ValueError(f"@ui.job(wait=) is how many seconds a start waits for the claim: 0 or more; got {wait!r}")
+    job_workspace = workspace
 
     def decorate(fn: Callable[..., Any]) -> Any:
         _check_plain(fn, "job")
         key = fn.__qualname__
         place = f"{fn.__module__}.{fn.__qualname__}"       # limit=: two modules may both have Exports.run
         requirements = guard.normalise(requires)
+        if job_workspace is not None:
+            _JOB_WORKSPACE[key] = job_workspace.name
 
         @functools.wraps(fn)
         async def wrapper(self, *args: Any, **kwargs: Any):
@@ -743,7 +772,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
             placed = False                                 # holds one of the job's places under limit=
-            busy: Exception | None = None                  # refused for limit=: a toast, also for a form's job
+            busy: Exception | None = None                  # refused for limit=/claim=: a toast, also for a form's job
+            area: Any = None                               # workspace=: the job's area, pinned while it runs
+            op: Any = None                                 # workspace=: this run, as the holder of its claim
+            pinned = False
+            claimed = False
             message = ""
             session: context.Session | None = None
 
@@ -758,9 +791,15 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if busy is not None:          # about this press only: it leaves with the visit
                                 self._ui_busy = sorted({*self._ui_busy, key})
                 finally:
-                    if placed:
-                        runs.give_place(place)
-                    runs.release(token, key, call)
+                    try:
+                        if claimed:
+                            workspaces.release(area, claim, op, one_at_a_time)
+                        if pinned:
+                            area.unpin()
+                    finally:
+                        if placed:
+                            runs.give_place(place)
+                        runs.release(token, key, call)
 
             try:
                 try:
@@ -770,6 +809,27 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         placed = runs.take_place(place, limit)
                         if not placed:                    # refused at once, before the values: nothing else changes
                             failure = busy = results.Refuse(_limit_message(fn, limit))
+                    if failure is None and job_workspace is not None:
+                        tab = session.tab
+                        try:
+                            area = workspaces.reach_for(job_workspace, tab=tab, owner=session.user.id)
+                            area.pin()
+                            pinned = True
+                            op = workspaces.Operation(label=runs.words_of(fn), tab=tab)
+                            if claim is not None:
+                                # polled, not waited on: the claims' condition would block the event loop
+                                deadline = time.monotonic() + float(wait)
+                                while True:
+                                    taken, other = workspaces.try_take(area, claim, op, one_at_a_time)
+                                    if taken:
+                                        claimed = True
+                                        break
+                                    if time.monotonic() >= deadline:
+                                        failure = busy = results.Refuse(workspaces.busy_message(other, tab=tab))
+                                        break
+                                    await asyncio.sleep(0.05)
+                        except results.Refuse as exc:     # private.Gone: the area went as the run started
+                            failure = exc
                     if failure is None and receives is not None:
                         async with self:
                             try:
@@ -794,7 +854,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         raise failure
                     inv = context.Invocation(handler=key, kind="job", session=session,
                                              loop=asyncio.get_running_loop(), live=self,
-                                             orm=requirements is not None)
+                                             orm=requirements is not None, operation=op)
                     inv.drafts[own] = draft
                     async with contextlib.aclosing(_drive(inv, "jobs", fn, draft, args, kwargs, reports=True,
                                                           cancelled=lambda: run.cancel)) as steps:
@@ -824,7 +884,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if not discard:
                                 for event in results.to_events(found):
                                     yield event
-                    if stopped and stopped_with:              # the stopped body's own sentence
+                    if stopped and stopped_with and job_workspace is None:   # the stopped body's own sentence
                         for event in results.to_events([results.toast(stopped_with)]):
                             yield event
                     if receives is not None and not stopped:
@@ -844,8 +904,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
 
-        _mark(wrapper, fn, "job", requires=requirements, stop_on_leave=stop_on_leave, limit=limit)
-        wrapper.__ui_again__ = functools.partial(job, requires=requires, stop_on_leave=stop_on_leave, limit=limit)
+        _mark(wrapper, fn, "job", requires=requirements, stop_on_leave=stop_on_leave, limit=limit,
+              workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time, wait=wait, confirm=confirm,
+              on_end=on_end)
+        wrapper.__ui_again__ = functools.partial(job, requires=requires, stop_on_leave=stop_on_leave, limit=limit,
+                                                 workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time,
+                                                 wait=wait, confirm=confirm, on_end=on_end)
         return rx.event(wrapper, background=True)
 
     return decorate(fn) if fn is not None else decorate

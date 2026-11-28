@@ -2323,3 +2323,19 @@ does not remove user launch configurations.
 | 1.1163 | self.progress raises ui.Stopped | a plain body reporting through self.progress catches ui.Stopped, records the step, returns a sentence shown as an info toast; not failed |
 
 **Scenario range:** 1.1160 – 1.1163. **Test file:** `lex/test_project/tests/init/test_1fh_ui_job_stopped.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fh](batches.md).
+
+### 1fi. @ui.job(workspace=, claim=, one_at_a_time=, wait=): the area pinned while it runs; claims refused in the job's words; bad combinations stop start-up ✅
+
+**What it tests:** `@ui.job(workspace=WS)` pins the job's area while it runs, so sign-out drops it only after the run. `claim=` takes that claim in the area at each start: jobs naming the same claim exclude each other, in the tab or with `one_at_a_time="user"` across the person's tabs. A start waits up to `wait=` seconds, then is refused in words naming the running job. `claim=` without `workspace=`, a bad `one_at_a_time=` or `wait=` stop start-up.
+
+**Why a regression matters:** A write job loses its working data mid-run, a read pass runs beside the write over the same data, the person is told nothing useful about why a press did nothing, or a claim stays taken and every later start is refused.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1164 | Pinned while it runs | sign-out mid-run leaves the job's area and its values in place; the area is dropped when the run ends |
+| 1.1165 | A shared claim is refused in the job's words | a read job naming the write's claim is refused "Send the plan is running in this tab. Try again when it has finished." and does not run |
+| 1.1166 | one_at_a_time="user" spans tabs | the same job pressed in the person's second tab is refused "... is running in another of your tabs" |
+| 1.1167 | wait= waits; the claim is released | a start with wait=2 runs once the write ends; afterwards the claim is free |
+| 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option |
+
+**Scenario range:** 1.1164 – 1.1168. **Test file:** `lex/test_project/tests/init/test_1fi_ui_job_workspace_claims.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fi](batches.md).

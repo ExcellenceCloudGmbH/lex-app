@@ -4351,3 +4351,26 @@ Spec 2026-11-27 section 5.4.
 | 1.1161 | Re-raised, and not swallowed by `except Exception` | re-raising ends the run stopped, not failed; a body catching Exception never sees the stop; ui.Stopped subclasses GeneratorExit |
 | 1.1162 | No yield after the stop | a body that yields again fails with "Something went wrong" and a reference; the log says it went on after it was stopped |
 | 1.1163 | self.progress raises ui.Stopped | a plain body reporting through self.progress catches ui.Stopped, records the step, returns a sentence shown as an info toast; not failed |
+
+### Batch 1fi — @ui.job(workspace=, claim=, one_at_a_time=, wait=): the area pinned while it runs; claims refused in the job's words; bad combinations stop start-up ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1164 – 1.1168 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`job`: `workspace=`, `claim=`, `one_at_a_time=`, `wait=`, `_JOB_WORKSPACE`) |
+| Test file | `lex/test_project/tests/init/test_1fi_ui_job_workspace_claims.py` |
+| Test classes | `TestCluster01fi_JobClaims` (1.1164–1.1168) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (two tabs for 1.1166), a threading gate holding the write job open |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 sections 5.1-5.2.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1164 | Pinned while it runs | sign-out mid-run leaves the job's area and its values in place; the area is dropped when the run ends |
+| 1.1165 | A shared claim is refused in the job's words | a read job naming the write's claim is refused "Send the plan is running in this tab. Try again when it has finished." and does not run |
+| 1.1166 | one_at_a_time="user" spans tabs | the same job pressed in the person's second tab is refused "... is running in another of your tabs" |
+| 1.1167 | wait= waits; the claim is released | a start with wait=2 runs once the write ends; afterwards the claim is free |
+| 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option |

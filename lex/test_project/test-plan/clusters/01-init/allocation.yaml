@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1163
+max_scenario: 1168
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2958,3 +2958,16 @@ letters:
       Spec 2026-11-27 section 5.4. These tests fail when a stopped body cannot record what it did not reach, its
       returned sentence is lost, `except Exception` swallows the stop, a body yields on after it, or
       self.progress raises something other than ui.Stopped.
+  fi:
+    title: '@ui.job(workspace=, claim=, one_at_a_time=, wait=): the area pinned while it runs; claims refused in the job''s words; bad combinations stop start-up'
+    scenarios: '1.1164-1.1168'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 sections 5.1-5.2. These tests fail when a job's area is dropped mid-run at sign-out, a job
+      sharing the write's claim runs beside it, the refusal does not name the running job, one_at_a_time="user"
+      does not span the person's tabs, wait= does not wait, a claim stays taken after the run, or a bad option
+      combination is accepted at start-up.
