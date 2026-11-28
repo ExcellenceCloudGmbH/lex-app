@@ -291,6 +291,17 @@ class Button(Part):
     def click(self, ctx: Build) -> Any:
         if self.to is not None:
             return rx.redirect(links.href(ctx, self.to, self.values))
+        from lex.lex_app.reflex.ui import review as reviews
+
+        options = getattr(getattr(self.handler, "fn", None), "__ui_options__", None) or {}
+        if isinstance(options.get("confirm"), reviews.Review):     # the job's review is its question
+            if self.confirm is not None or self.ask:
+                raise ctx.fail(f"the button `{self.label}` has `{'confirm' if self.confirm is not None else 'ask'}=` "
+                               f"and its job is reviewed (`@ui.job(confirm=ui.review(...))`).",
+                               "Leave the button's question out: the job's review asks before it runs.")
+            from lex.lex_app.reflex.ui.pages import jobparts
+
+            return jobparts.review_dialog(ctx, self)
         if self.confirm is not None or self.ask:
             from lex.lex_app.reflex.ui.pages import forms
 

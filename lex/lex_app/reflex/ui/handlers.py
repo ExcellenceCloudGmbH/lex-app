@@ -769,6 +769,15 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     job's state (or give another state's action itself): it runs after each recorded end with
     ``{"status", "message", "reference", "ended"}`` (``ended`` in ISO 8601, UTC). A start refused
     before it ran (``claim=``, ``limit=``, ``requires=``) records nothing.
+
+    ``confirm=ui.review("Send the plan", summary="_plan_summary", acknowledge=[...], type_word="SEND")``
+    makes every button of the job open a review: the summary runs on the server, as the person, and its
+    facts are shown with the boxes to tick and the word to type. Confirm (checked again on the server)
+    starts the job once, with a one-time key bound to the tab, the person, the job and its arguments.
+    The job never starts without that key, not even from an event sent straight to the server: a stale,
+    another person's or a made-up key is refused, "This review is no longer current. Open it again.", and
+    a second start with a spent key is ignored. With ``snapshot=True`` (and ``workspace=``) the summary
+    returns ``ui.summary(*facts, value=...)``, and the body receives that value as ``reviewed=``.
     """
     from lex.lex_app.reflex.ui import workspace as workspaces
 
@@ -788,6 +797,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         raise ValueError(f"@ui.job(wait=) is how many seconds a start waits for the claim: 0 or more; got {wait!r}")
     if on_end is not None and not isinstance(on_end, str):
         _on_end_handler(None, on_end)                  # a handler given as itself is checked now; a name at the end
+    from lex.lex_app.reflex.ui import review as reviews
+
+    if confirm is not None and not isinstance(confirm, reviews.Review):
+        raise TypeError("@ui.job(confirm=) takes ui.review(...): a job's review is enforced on the server. "
+                        "A plain question belongs on its button: ui.button(..., confirm=\"Send it?\").")
+    if confirm is not None and confirm.snapshot and workspace is None:
+        raise TypeError("@ui.job(confirm=ui.review(..., snapshot=True)) needs workspace=: the reviewed value is "
+                        "kept in the job's area until it runs.")
     job_workspace = workspace
 
     def decorate(fn: Callable[..., Any]) -> Any:
@@ -803,6 +820,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         async def wrapper(self, *args: Any, **kwargs: Any):
             from reflex_base.event.context import EventContext
 
+            # confirm=: the review's key is no argument of the body; the call is what was reviewed without it
+            review_key = kwargs.pop("ui_review", None) if confirm is not None else None
             receives = forms.of(fn)                        # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
@@ -849,6 +868,22 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
                     session, failure = await _session(self, requirements)
+                    if failure is None and confirm is not None:
+                        # The review's key, spent before anything is taken: a start with no armed key is refused.
+                        verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
+                                                call=call)
+                        if verdict == "spent":
+                            return                        # a second press of a confirmed review: ignored
+                        if verdict == "stale":
+                            failure = results.Refuse(results.message(
+                                "lex.ui.review.stale", "This review is no longer current. Open it again."))
+                        elif confirm.snapshot:            # what was reviewed is what runs
+                            try:
+                                kept = workspaces.reach_for(job_workspace, tab=session.tab, owner=session.user.id)
+                                kwargs = {**kwargs, "reviewed": kept[("review", review_key)]}
+                                del kept[("review", review_key)]
+                            except results.Refuse as exc:     # private.Gone: the area went meanwhile
+                                failure = exc
                     if failure is None and limit is not None:
                         placed = runs.take_place(place, limit)
                         if not placed:                    # refused at once, before the values: nothing else changes
@@ -968,6 +1003,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
 
+        if confirm is not None:                           # the review's key arrives as the event's ui_review
+            signature = inspect.signature(fn)
+            params = list(signature.parameters.values())
+            at = next((i for i, one in enumerate(params) if one.kind is inspect.Parameter.VAR_KEYWORD), len(params))
+            params.insert(at, inspect.Parameter("ui_review", inspect.Parameter.KEYWORD_ONLY, default=None))
+            wrapper.__signature__ = signature.replace(parameters=params)
         _mark(wrapper, fn, "job", requires=requirements, stop_on_leave=stop_on_leave, limit=limit,
               workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time, wait=wait, confirm=confirm,
               on_end=on_end)
@@ -977,6 +1018,27 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         return rx.event(wrapper, background=True)
 
     return decorate(fn) if fn is not None else decorate
+
+
+def job_handler(key: str) -> tuple[Any, Any]:
+    """The state class and Reflex's handler of the lex.ui job ``key`` (``State.handler``); ``LookupError`` if none.
+
+    Found among the states, not kept from the decorator: the decorator sees the function before its class exists.
+    """
+    from lex.lex_app.reflex.ui.state import State
+
+    stack, seen = [State], set()
+    while stack:
+        cls = stack.pop()
+        if cls in seen:
+            continue
+        seen.add(cls)
+        stack.extend(cls.get_substates())
+        for handler in getattr(cls, "event_handlers", {}).values():
+            fn = getattr(handler, "fn", None)
+            if getattr(fn, "__ui_kind__", "") == "job" and getattr(fn, "__ui_key__", "") == key:
+                return cls, handler
+    raise LookupError(f"no @ui.job {key}")
 
 
 def load_id(handler: Any) -> str:

@@ -2357,3 +2357,22 @@ does not remove user launch configurations.
 | 1.1175 | ui.outcome needs workspace= | ui.outcome of a job without workspace= raises a TypeError naming workspace= and ui.failed/ui.running; ui.outcome of a workspace job builds inside a section; on_end=print raises a TypeError naming @ui.action |
 
 **Scenario range:** 1.1169 – 1.1175. **Test file:** `lex/test_project/tests/init/test_1fj_ui_job_outcome.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fj](batches.md).
+
+### 1fk. @ui.job(confirm=ui.review(...)): facts from the server, boxes and word checked there, a one-time key spent once; nothing runs without it ✅
+
+**What it tests:** `@ui.job(confirm=ui.review(title, summary="_method", acknowledge=[...], type_word=..., snapshot=...))`. Every button of the job opens a review: the summary runs on the server as the person and its facts reach the browser through `ReviewView`, a `data.RowsNotStored` state. Opening issues a one-time key bound to the tab, the person, the job and its arguments, valid 15 minutes or until cancelled; Confirm arms it only when the server finds every box ticked and the word typed; the job spends it before anything else is taken. A second start with the spent key is ignored; a stale, foreign, made-up or missing key is refused "This review is no longer current. Open it again.". With `snapshot=True` the summary's value waits in the job's area and the body receives it as `reviewed=`.
+
+**Why a regression matters:** A write to another system runs twice from one review, runs from a forged or stale key or with no review at all, or runs something other than what the person was shown.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1176 | The review's facts come from the server | opening the review runs the summary as the person (in her area) and shows facts [("Plan","P-7"),("Units","3")], one box, the word SEND; not ready until both; the facts are left out of the stored state; a failing summary is a toast and its dialog stays closed |
+| 1.1177 | Confirm runs once, with what was reviewed | the box, SEND, Confirm: the job runs once with reviewed={"plan": "P-7", "units": [1, 2, 3]}; the dialog closes; the snapshot held in the area under the key is gone |
+| 1.1178 | The server checks the box and the word | Confirm with no tick, then with "send": nothing runs and the review stays open; the box and SEND then run it once |
+| 1.1179 | A second press with the spent key is ignored | the job's event sent again twice with the spent ui_review key runs nothing, shows no toast or failure, leaves nothing running and the claim free |
+| 1.1180 | Stale, another person's and made-up keys are refused | a key 15 minutes and a second old, a key armed for bob on anna's tab and "made-up", each sent straight to the server: nothing runs; ui_failed is "This review is no longer current. Open it again."; Confirm on the late review says so and closes it |
+| 1.1181 | No key, no run | the job's event with no ui_review, with a forged reviewed=, and with a key armed for other arguments is refused in the same words; nothing runs; the claim is free |
+| 1.1182 | Cancelling ends the key | after cancel the key cannot be armed or spent, the job sent with it is refused, the snapshot left the area, Confirm runs nothing |
+| 1.1183 | Bad combinations stop start-up; the button opens the review | snapshot=True without workspace= and confirm="Send it?" on the job raise TypeErrors naming workspace= and ui.review; a button confirm= on a reviewed job is a PageError naming the button and ui.review; a danger button without confirm= builds, opens ReviewView.open with its dialog id, Confirm bound to ready, and never sends the job itself |
+
+**Scenario range:** 1.1176 – 1.1183. **Test file:** `lex/test_project/tests/init/test_1fk_ui_job_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fk](batches.md).

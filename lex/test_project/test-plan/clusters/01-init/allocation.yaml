@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1175
+max_scenario: 1183
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2984,3 +2984,17 @@ letters:
       the wrong status, message or reference, the outcome message is written into the stored state, a reconnect
       loses it, on_end does not run (or runs for a restart), a run cut short by a restart shows nothing, or
       ui.outcome accepts a job without workspace=.
+  fk:
+    title: '@ui.job(confirm=ui.review(...)): facts from the server, boxes and word checked there, a one-time key spent once; nothing runs without it'
+    scenarios: '1.1176-1.1183'
+    status: complete
+    tests:
+      pass: 8
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 5.3. These tests fail when a reviewed job runs without an armed key (an event sent
+      straight to the server, a forged reviewed=), runs twice from one review, accepts a stale, cancelled,
+      another person's or made-up key, binds the key to other arguments than were reviewed, lets the browser
+      decide the boxes and the word, stores the reviewed facts with the state, hands the body something other
+      than the reviewed value, or a bad option combination or a button question on a reviewed job is accepted.
