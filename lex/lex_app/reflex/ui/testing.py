@@ -207,6 +207,49 @@ def _registry_with_app() -> Any:
     return fork
 
 
+#: Longest one event may take in a test before the harness fails it (a stuck event, a dead processor).
+SEND_TIMEOUT_SECONDS = 30
+
+
+class _Watched:
+    """An event's future that fails instead of hanging.
+
+    Reflex's processor runs every event from one queue task. When that task dies -- a handler passed on an
+    event the registry lacks, and Reflex raised ``KeyError: No registered handler found for event`` -- the
+    event's future never resolves and an awaiting test would block forever. Awaiting this raises the task's
+    exception as soon as it has died, and an ``AssertionError`` after :data:`SEND_TIMEOUT_SECONDS`.
+    """
+
+    def __init__(self, future: Any, processor: Any, name: str):
+        self._future, self._processor, self._name = future, processor, name
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._future, name)
+
+    async def _guard(self, waiting: Any) -> Any:
+        waiter = asyncio.ensure_future(waiting)
+        queue_task = getattr(self._processor, "_queue_task", None)
+        watched = {waiter} | ({queue_task} if queue_task is not None else set())
+        done, _ = await asyncio.wait(watched, timeout=SEND_TIMEOUT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+        if waiter in done:
+            return waiter.result()
+        waiter.cancel()
+        if queue_task is not None and queue_task in done:
+            failure = queue_task.exception() if not queue_task.cancelled() else None
+            if failure is not None:
+                raise failure
+            raise AssertionError(f"{self._name}: Reflex's event processor stopped before the event finished")
+        raise AssertionError(f"{self._name} did not finish within {SEND_TIMEOUT_SECONDS} s: a handler is stuck, or "
+                             "it passed on an event the test never runs")
+
+    def __await__(self):
+        return self._guard(asyncio.shield(self._future) if isinstance(self._future, asyncio.Future)
+                           else self._future).__await__()
+
+    async def wait_all(self) -> Any:
+        return await self._guard(self._future.wait_all())
+
+
 class Harness:
     """Reflex's own event processor, with a fake browser and a fake signed-in user.
 
@@ -296,9 +339,10 @@ class Harness:
         """Send one event, as the browser would; returns a future that resolves when it has run."""
         from reflex_base.event import Event
 
-        return await self._processor.enqueue(self.token, Event(name=f"{state_cls.get_full_name()}.{handler}",
-                                                               router_data=_router_data or {},
-                                                               payload=arguments))
+        name = f"{state_cls.get_full_name()}.{handler}"
+        future = await self._processor.enqueue(self.token, Event(name=name, router_data=_router_data or {},
+                                                                 payload=arguments))
+        return _Watched(future, self._processor, name)
 
     async def fields(self, state_cls: Any) -> dict:
         """The state's own fields and the status fields, as they stand."""

@@ -2224,3 +2224,16 @@ does not remove user launch configurations.
 | 1.1113 | The handler's user is the user the API acts as | lex_api(client) with user= another than the client's: the first call refused with user='e2e_user' to write; the same user answered |
 
 **Scenario range:** 1.1038 – 1.1040. **Test file:** `lex/test_project/tests/init/test_1fb_ui_testing_search_gone_api.py`. **Type:** U (1.1038-1.1039), E (1.1040). **Status:** ✅ Complete (2026-11-24). Batch: [1fb](batches.md).
+
+### 1fc. ui.testing: an event that cannot run fails the test instead of hanging it ✅
+
+**What it tests:** `Harness.send` returns a future whose `await` and `wait_all()` raise the exception of Reflex's dead queue task at once, or an `AssertionError` naming the event after `SEND_TIMEOUT_SECONDS`.
+
+**Why a regression matters:** A handler that passes on an event the harness does not know kills Reflex's queue task and the awaiting test blocks forever, freezing the whole run instead of failing with the reason.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1131 | A dead processor fails the awaiting test | the queue task has died with a KeyError: awaiting the event's future raises that KeyError within 5 s |
+| 1.1132 | A stuck event fails after SEND_TIMEOUT_SECONDS | with the timeout at 0.2 s, await and wait_all both raise AssertionError "State.never did not finish within 0.2 s" |
+
+**Scenario range:** 1.1131 – 1.1132. **Test file:** `lex/test_project/tests/init/test_1fc_ui_harness_fails_fast.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fc](batches.md).

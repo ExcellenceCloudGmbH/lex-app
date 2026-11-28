@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1130
+max_scenario: 1132
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2889,3 +2889,14 @@ letters:
       xfail: 0
     note: >-
       The calculation tests' ViewsClient is now ui.testing.LexViews. These tests fail on a searched field a test cannot drive, a logged warning when seeding GONE, or self.api not answered by lex-app's views.
+  fc:
+    title: 'ui.testing: an event that cannot run fails the test instead of hanging it'
+    scenarios: '1.1131-1.1132'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 6. These tests fail on a harness await that blocks when Reflex's queue task died,
+      or that waits past SEND_TIMEOUT_SECONDS without saying which event.

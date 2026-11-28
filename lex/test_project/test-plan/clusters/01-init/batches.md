@@ -4210,3 +4210,23 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | 1.1039 | A private value is seeded as gone without a logged error | no WARNING log while seeding GONE; refused with the gone sentence; a seeded value read |
 | 1.1040 | self.api is answered by lex-app's views in-process | Acme Ltd, Gamma Ltd from a real list with search; calls == GET /api/model_entries/uicustomer/list |
 | 1.1113 | The handler's user is the user the API acts as | lex_api(client) with user= another than the client's: the first call refused with user='e2e_user' to write; the same user answered |
+
+### Batch 1fc — ui.testing: an event that cannot run fails the test instead of hanging it ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1131 – 1.1132 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/testing.py` (`Harness.send`, `_Watched`, `SEND_TIMEOUT_SECONDS`) |
+| Test file | `lex/test_project/tests/init/test_1fc_ui_harness_fails_fast.py` |
+| Test classes | `TestCluster01fc_HarnessFailsFast` (1.1131–1.1132) |
+| Fixtures | `SimpleTestCase` with `ui.testing.Harness` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 section 6.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1131 | A dead processor fails the awaiting test | the queue task has died with a KeyError: awaiting the event's future raises that KeyError within 5 s |
+| 1.1132 | A stuck event fails after SEND_TIMEOUT_SECONDS | with the timeout at 0.2 s, await and wait_all both raise AssertionError "State.never did not finish within 0.2 s" |
