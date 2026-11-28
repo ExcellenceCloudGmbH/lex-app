@@ -2916,7 +2916,7 @@ letters:
     scenarios: '1.1143-1.1147'
     status: complete
     tests:
-      pass: 5
+      pass: 7
       skip: 0
       xfail: 0
     note: >-

@@ -358,6 +358,10 @@ def try_take(area: Area, name: str, holder: Any, scope: str = "tab") -> tuple[bo
         if held is not None and held[0] is not holder:
             return False, held[0]
         if held is None:
+            # a new claim never revives an area that is doomed (dropping) or past its time
+            if area.dropping or (not area.pins and _expired(area, _now())):
+                _drop_locked(area)
+                raise private.Gone()
             _CLAIMS[slot] = [holder, 1, area]
             area.pins += 1
         else:

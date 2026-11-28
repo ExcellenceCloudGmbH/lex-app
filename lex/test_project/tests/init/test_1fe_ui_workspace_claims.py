@@ -56,6 +56,11 @@ class TestCluster01fe_Claims(SimpleTestCase):
                                  "Another operation is running in this tab. Try again when it has finished.")
                 with area.claim("read"):
                     pass
+        named = workspace.Operation(label="Sync", tab="t1")
+        self.assertEqual(workspace.busy_message(named, tab="t1"),
+                         "Sync is running in this tab. Try again when it has finished.")
+        self.assertEqual(workspace.busy_message(named, tab="t2"),
+                         "Sync is running in another of your tabs. Try again when it has finished.")
 
     def test_01_1144_wait_then_granted(self):
         """
@@ -66,22 +71,29 @@ class TestCluster01fe_Claims(SimpleTestCase):
         """
         area = workspace.reach_for(TOOL, tab="t1", owner="anna")
         a, b = workspace.Operation(tab="t1"), workspace.Operation(tab="t1")
-        taken = threading.Event()
+        taken, outcome = threading.Event(), {}
 
         def hold():
             # not through _as(): patching context.active from two threads at once leaves the patch behind
-            workspace.try_take(area, "write", a)
-            taken.set()
-            time.sleep(0.2)
-            workspace.release(area, "write", a)
+            try:
+                outcome["took"] = workspace.try_take(area, "write", a)[0]
+                taken.set()
+                time.sleep(0.2)
+                workspace.release(area, "write", a)
+            except Exception as error:  # noqa: BLE001 - surfaced by the assertion below
+                outcome["error"] = error
+                taken.set()
 
         holder = threading.Thread(target=hold)
         holder.start()
-        taken.wait(2)
+        self.assertTrue(taken.wait(2), "the holder took the claim")
         started = time.monotonic()
         with _as(b), area.claim("write", wait=2):
             waited = time.monotonic() - started
         holder.join(2)
+        self.assertFalse(holder.is_alive())
+        self.assertNotIn("error", outcome)
+        self.assertTrue(outcome["took"])
         self.assertGreater(waited, 0.1, "it waited for the holder")
         self.assertLess(waited, 1.5, "and was granted when the holder released")
 
@@ -103,6 +115,10 @@ class TestCluster01fe_Claims(SimpleTestCase):
                                                        "Try again when it has finished.")
             with _as(c), bobs.claim("write", scope="user"):
                 pass
+            with _as(a), mine2.claim("write", scope="user"):
+                pass
+            self.assertEqual((mine1.pins, mine2.pins), (1, 0), "the area that first took it holds the pin")
+        self.assertEqual((mine1.pins, mine2.pins), (0, 0), "the final release unpins the area that took it")
 
     def test_01_1146_reentrant_for_its_holder(self):
         """
@@ -139,3 +155,36 @@ class TestCluster01fe_Claims(SimpleTestCase):
         with mock.patch.object(workspace, "_now", return_value=later):
             workspace.sweep()
         self.assertTrue(area.dropped, "dropped once released")
+
+    def test_01_1147_a_doomed_area_takes_no_new_claim(self):
+        """
+        Scenario 1.1147 (doomed area): a claim cannot revive an area that is waiting to be dropped
+        Given: A holds "write" on anna's area and anna signs out (forget)
+        When: B claims "read"; A claims "write" again
+        Then: B finds it gone; A's re-entry is granted; after A's full release the area is dropped
+        """
+        area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+        a, b = workspace.Operation(tab="t1"), workspace.Operation(tab="t1")
+        with _as(a), area.claim("write"):
+            workspace.forget("anna")
+            self.assertFalse(area.dropped)
+            with _as(b), self.assertRaises(private.Gone), area.claim("read"):
+                pass
+            with area.claim("write"):
+                pass
+            self.assertFalse(area.dropped, "still held by A")
+        self.assertTrue(area.dropped)
+
+    def test_01_1147_a_new_claim_on_an_expired_area_finds_it_gone(self):
+        """
+        Scenario 1.1147 (expired area): a fresh claim on an unpinned area past its time drops it
+        Given: anna's area is past its idle time and not yet swept
+        When: A claims "write"
+        Then: the claim finds the area gone and the area is dropped
+        """
+        area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+        later = workspace._now() + 31 * 60
+        with mock.patch.object(workspace, "_now", return_value=later), _as(workspace.Operation(tab="t1")):
+            with self.assertRaises(private.Gone), area.claim("write"):
+                pass
+        self.assertTrue(area.dropped)
