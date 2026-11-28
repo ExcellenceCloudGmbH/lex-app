@@ -193,7 +193,8 @@ class Invocation:
     orm: bool = False
     drafts: dict = dataclasses.field(default_factory=dict)   # state class -> Draft (load, job)
     saved: dict = dataclasses.field(default_factory=dict)    # live state object id -> (state, snapshot) (action)
-    operation: Any = None           # the claim holder of a run (a later task)
+    operation: Any = None           # the claim holder of a run: a job's Operation
+    areas: dict = dataclasses.field(default_factory=dict)    # workspace name -> the area a job pinned
 
     def on_loop(self, coro: Awaitable[Any]) -> Any:
         """Run ``coro`` on the event loop from the body's thread and wait for it."""

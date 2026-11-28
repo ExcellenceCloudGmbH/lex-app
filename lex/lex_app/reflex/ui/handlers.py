@@ -729,7 +729,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     ``one_at_a_time="user"``, across the person's tabs. A start waits up to ``wait=`` seconds
     (default 0) for the claim, then is refused in words naming what runs: "Send the plan is running
     in this tab. Try again when it has finished." -- a toast and ``ui.failed``, as for ``limit=``.
-    ``claim=`` needs ``workspace=``.
+    A start waiting for its claim is not shown as running until it has the claim. ``claim=`` needs
+    ``workspace=``. ``self.workspace(SYNC)`` in the body is the pinned area for the whole run. A body
+    that claims the job's own claim again with ``area.claim(...)`` under ``one_at_a_time="user"``
+    passes ``scope="user"``: ``area.claim`` defaults to ``"tab"``, a different claim.
     """
     from lex.lex_app.reflex.ui import workspace as workspaces
 
@@ -855,6 +858,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     inv = context.Invocation(handler=key, kind="job", session=session,
                                              loop=asyncio.get_running_loop(), live=self,
                                              orm=requirements is not None, operation=op)
+                    if area is not None:
+                        inv.areas[job_workspace.name] = area      # self.workspace(WS) in the body: this area
                     inv.drafts[own] = draft
                     async with contextlib.aclosing(_drive(inv, "jobs", fn, draft, args, kwargs, reports=True,
                                                           cancelled=lambda: run.cancel)) as steps:

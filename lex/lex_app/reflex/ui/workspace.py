@@ -447,6 +447,10 @@ def reach(ws: Workspace) -> Area:
         raise RuntimeError(_NOT_IN_A_HANDLER)
     if not isinstance(ws, Workspace):
         raise TypeError(f"self.workspace() takes a ui.workspace declared at module level; got {ws!r}")
+    pinned = inv.areas.get(ws.name)
+    if pinned is not None and not pinned.dropped:
+        # a job's own area, even once a sign-out marked it dropping: what the job reads and writes stays there
+        return pinned
     return reach_for(ws, tab=inv.session.tab, owner=inv.session.user.id)
 
 

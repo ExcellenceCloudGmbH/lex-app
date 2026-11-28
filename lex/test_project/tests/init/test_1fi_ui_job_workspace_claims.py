@@ -25,6 +25,8 @@ pytestmark = pytest.mark.init
 
 TOOL = ui.workspace("tool-1fi")
 GATE = threading.Event()
+#: What a body saw after the gate opened.
+SEEN: dict = {}
 
 
 class SyncState(ui.State):
@@ -34,6 +36,9 @@ class SyncState(ui.State):
     def write(self):
         self.workspace(TOOL)["wrote"] = True
         GATE.wait(5)
+        area = self.workspace(TOOL)            # after a sign-out mid-run: still the pinned area
+        area["after"] = area["wrote"]
+        SEEN["area"], SEEN["after"] = area, area.get("after")
         yield
 
     @ui.job(workspace=TOOL, claim="write")
@@ -48,6 +53,10 @@ class SyncState(ui.State):
     @ui.job(workspace=TOOL, claim="write", wait=2)
     def patient(self):
         self.workspace(TOOL)["patient"] = True
+
+    @ui.job(workspace=TOOL, claim="write")
+    def broken(self):
+        raise ValueError("the body failed")
 
 
 async def _started(h, state, handler):
@@ -79,13 +88,15 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         workspace.clear()
         private.clear()
         GATE.clear()
+        SEEN.clear()
 
     def test_01_1164_pinned_while_running(self):
         """
         Scenario 1.1164: a job's area is pinned while it runs: sign-out waits for it
         Given: write is running for anna
-        When: anna signs out (private.forget) mid-run, then the job ends
-        Then: the area still holds "wrote" during the run, and is dropped after the end
+        When: anna signs out (private.forget) mid-run; the body then reads "wrote" and writes "after"
+        Then: the area still holds "wrote" during the run; the body's self.workspace(TOOL) is the pinned area,
+              its read and write succeed and the run does not fail; the area is dropped after the end
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -97,6 +108,9 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
                 self.assertTrue(area.get("wrote"), "its values are still there mid-run")
                 GATE.set()
                 await future
+                self.assertIs(SEEN.get("area"), area, "the body reached the pinned area, not a fresh one")
+                self.assertIs(SEEN.get("after"), True, "the body read and wrote the pinned area")
+                self.assertNotIn("SyncState.write", (await h.fields(SyncState))["ui_failed"], "the run did not fail")
                 self.assertIsNone(workspace.find(TOOL.name, tab=h.token, owner="anna"), "dropped after the end")
 
         asyncio.run(scenario())
@@ -107,7 +121,7 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         Given: write is running; its button says "Send the plan"
         When: read_pass is pressed in the same tab
         Then: read_pass is refused "Send the plan is running in this tab. Try again when it has finished."
-              and did not run
+              and did not run; the refused start let go of its pin, and the area is unpinned after the end
         """
         from lex.lex_app.reflex.ui import runs
 
@@ -120,8 +134,11 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
                 await (await h.send(SyncState, "read_pass"))
                 failed = (await h.fields(SyncState))["ui_failed"].get("SyncState.read_pass", "")
                 self.assertEqual(failed, "Send the plan is running in this tab. Try again when it has finished.")
+                area = workspace.find(TOOL.name, tab=h.token, owner="anna")
+                self.assertEqual(area.pins, 2, "only write's pin and claim hold it: the refused start let go")
                 GATE.set()
                 await future
+                self.assertEqual(area.pins, 0, "nothing pins the area after the end")
                 self.assertNotIn("read", workspace.find(TOOL.name, tab=h.token, owner="anna"), "read_pass never ran")
 
         asyncio.run(scenario())
@@ -153,6 +170,7 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         Given: write running; patient pressed (wait=2)
         When: write ends 0.2 s later
         Then: patient runs; afterwards the claim is free (try_take succeeds)
+              and a body that fails also releases its pin and its claim
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -165,6 +183,9 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
                 await waiting
                 area = workspace.find(TOOL.name, tab=h.token, owner="anna")
                 self.assertTrue(area.get("patient"), "patient ran after waiting")
+                await (await h.send(SyncState, "broken"))
+                self.assertTrue((await h.fields(SyncState))["ui_failed"].get("SyncState.broken"), "broken failed")
+                self.assertEqual(area.pins, 0, "a failed run let go of its pin and its claim")
                 taken, _ = workspace.try_take(area, "write", object())
                 self.assertTrue(taken, "the claim was released")
 

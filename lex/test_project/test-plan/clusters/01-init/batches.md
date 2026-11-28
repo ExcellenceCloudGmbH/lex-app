@@ -4369,8 +4369,8 @@ Spec 2026-11-27 sections 5.1-5.2.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.1164 | Pinned while it runs | sign-out mid-run leaves the job's area and its values in place; the area is dropped when the run ends |
-| 1.1165 | A shared claim is refused in the job's words | a read job naming the write's claim is refused "Send the plan is running in this tab. Try again when it has finished." and does not run |
+| 1.1164 | Pinned while it runs | sign-out mid-run leaves the job's area and its values in place; the body's self.workspace(TOOL) is that pinned area, its read and write succeed and the run does not fail; the area is dropped when the run ends |
+| 1.1165 | A shared claim is refused in the job's words | a read job naming the write's claim is refused "Send the plan is running in this tab. Try again when it has finished." and does not run; the refused start let go of its pin, and nothing pins the area after the end |
 | 1.1166 | one_at_a_time="user" spans tabs | the same job pressed in the person's second tab is refused "... is running in another of your tabs" |
-| 1.1167 | wait= waits; the claim is released | a start with wait=2 runs once the write ends; afterwards the claim is free |
+| 1.1167 | wait= waits; the claim is released | a start with wait=2 runs once the write ends; afterwards the claim is free; a failing body also releases its pin and claim |
 | 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option |
