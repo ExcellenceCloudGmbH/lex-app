@@ -2292,3 +2292,19 @@ does not remove user launch configurations.
 | 1.1154 | One warning for several backend processes | none with 1 worker; one naming 5 backend processes and the reload with 5; an unreadable count is no warning and no failure |
 
 **Scenario range:** 1.1148 – 1.1154. **Test file:** `lex/test_project/tests/init/test_1ff_ui_workspace_files.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1ff](batches.md).
+
+### 1fg. ui.download(file=): a staged file streamed to its owner only; 404 for anyone else, an expired link or a dropped area ✅
+
+**What it tests:** `ui.download(file=handle)` sends the browser a link to `/_lex/ui/files/<id>`; the route streams the staged file to the area's person only, as an attachment with `Cache-Control: no-store`, for at most 15 minutes and while the area lives.
+
+**Why a regression matters:** One person's export is handed to another, stays reachable after sign-out, a 404 reveals that the file exists, or a large file is loaded whole into the server's memory.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1155 | The owner gets the bytes, streamed, as an attachment | 200, the bytes, Content-Disposition attachment with the name, Cache-Control no-store |
+| 1.1156 | Anyone else gets 404 with an empty body | another person and an anonymous request: 404, empty body, no-store |
+| 1.1157 | Expired, unknown and dropped links 404 | past 15 minutes, an id never issued, and a link of an area dropped at sign-out each 404; the dropped area's links are forgotten |
+| 1.1158 | ui.download(file=handle) from a handler | one download whose url holds the FILES_PREFIX link and whose filename is the staged name; the link serves its owner |
+| 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError |
+
+**Scenario range:** 1.1155 – 1.1159. **Test file:** `lex/test_project/tests/init/test_1fg_ui_workspace_downloads.py`. **Type:** E. **Status:** ✅ Complete (2026-11-28). Batch: [1fg](batches.md).

@@ -729,6 +729,8 @@ def _guarded(scope: Mapping[str, Any]) -> dict[str, Any]:
 
 def transformer(app: Any) -> Any:
     """The ASGI layer: the hand-off routes, and the guard on the event socket (see the module)."""
+    from lex.lex_app.reflex.ui import workspace
+
     event_path = _event_path()
 
     async def asgi(scope: Any, receive: Any, send: Any) -> None:
@@ -739,6 +741,10 @@ def transformer(app: Any) -> Any:
         path = scope.get("path") or ""
         if kind == "http" and path in _ROUTES and scope.get("method") in ("GET", "HEAD"):
             response = await _ROUTES[path](scope)
+            await response(scope, receive, send)
+            return
+        if kind == "http" and path.startswith(workspace.FILES_PREFIX) and scope.get("method") in ("GET", "HEAD"):
+            response = await workspace.serve(scope)
             await response(scope, receive, send)
             return
         if path == event_path or path.startswith(event_path.rstrip("/") + "/"):

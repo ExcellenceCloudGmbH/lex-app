@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1154
+max_scenario: 1159
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2934,3 +2934,15 @@ letters:
       Spec 2026-11-27 section 4.5. These tests fail on a staged file outside the area's 0700 directory, one over
       max_mb kept or refused in other words, a file left after its area or its process is gone, or no warning
       for several backend processes.
+  fg:
+    title: 'ui.download(file=): a staged file streamed to its owner only; 404 for anyone else, an expired link or a dropped area'
+    scenarios: '1.1155-1.1159'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 4.5. These tests fail on a staged file served to another person or to nobody, a
+      link that outlives 15 minutes or its area, a 404 that tells whether the file exists, or a file loaded whole
+      into memory instead of streamed.

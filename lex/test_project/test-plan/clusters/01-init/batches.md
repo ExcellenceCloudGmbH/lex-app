@@ -4306,3 +4306,26 @@ Spec 2026-11-27 section 4.5.
 | 1.1152 | Files leave with their area | remove_file deletes one file; drop() deletes the area's directory; a write in progress when its area is dropped is refused as gone and leaves no file; the drop removes the folder the area made, creates nothing, and cannot raise |
 | 1.1153 | Start-up sweep removes dead processes' directories | a folder whose `.alive` lock is held stays although the heartbeat says dead; an old dead one is removed; live, fresh and own stay; nothing is swept or made when no workspace is declared |
 | 1.1154 | One warning for several backend processes | none with 1 worker; one naming 5 backend processes and the reload with 5; an unreadable count is no warning and no failure |
+
+### Batch 1fg — ui.download(file=): a staged file streamed to its owner only; 404 for anyone else, an expired link or a dropped area ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1155 – 1.1159 |
+| Type | E |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`issue_link`, `serve`, `FILES_PREFIX`, `LINK_SECONDS`), `lex/lex_app/reflex/ui/results.py` (`download`), `lex/lex_app/reflex/session.py` (`transformer`) |
+| Test file | `lex/test_project/tests/init/test_1fg_ui_workspace_downloads.py` |
+| Test classes | `TestCluster01fg_Downloads` (1.1155–1.1159) |
+| Fixtures | `SimpleTestCase`, a temporary `LEX_UI_WORKSPACE_DIR`, lex-app's ASGI layer around an empty Starlette app through `TestClient` with `session._request_principal` replaced |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 section 4.5.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1155 | The owner gets the bytes, streamed, as an attachment | 200, the bytes, Content-Disposition attachment with the name, Cache-Control no-store |
+| 1.1156 | Anyone else gets 404 with an empty body | another person and an anonymous request: 404, empty body, no-store |
+| 1.1157 | Expired, unknown and dropped links 404 | past 15 minutes, an id never issued, and a link of an area dropped at sign-out each 404; the dropped area's links are forgotten |
+| 1.1158 | ui.download(file=handle) from a handler | one download whose url holds the FILES_PREFIX link and whose filename is the staged name; the link serves its owner |
+| 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError |

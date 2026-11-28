@@ -682,3 +682,83 @@ def warn_if_many_processes(workers: Any = None) -> bool:
         "that reaches another process finds its area gone, and Stop cannot reach a job running in the first. "
         "Route a tab to one process, or run one backend process, where that matters.", count)
     return True
+
+
+# -- download links: a staged file reaches its area's person only --------------------------------
+
+FILES_PREFIX = "/_lex/ui/files/"
+LINK_SECONDS = 15 * 60
+
+
+@dataclasses.dataclass(frozen=True)
+class _Link:
+    area: Area
+    name: str
+    expires: float
+
+
+_LINKS: dict[str, _Link] = {}
+
+
+def issue_link(handle: StagedFile) -> str:
+    """A link to a staged file, valid for :data:`LINK_SECONDS` or until its area is dropped: the route's path."""
+    import secrets
+
+    with _LOCK:
+        area = next((one for one in _AREAS.values() if one.ident == handle.area and not one.dropped), None)
+        if area is None or handle.name not in area._files:
+            raise private.Gone()
+        now = _now()
+        for ident, link in list(_LINKS.items()):
+            if link.expires < now or link.area.dropped:
+                del _LINKS[ident]
+        ident = secrets.token_urlsafe(32)
+        _LINKS[ident] = _Link(area, handle.name, now + LINK_SECONDS)
+        return FILES_PREFIX + ident
+
+
+def _forget_links(area: Area) -> None:
+    for ident, link in list(_LINKS.items()):
+        if link.area is area:
+            del _LINKS[ident]
+
+
+_ON_DROP.append(_forget_links)
+
+
+async def serve(scope: Any, principal: Any = None) -> Any:
+    """``GET /_lex/ui/files/<id>``: the file, streamed, to its area's person only.
+
+    Everything else -- an unknown id, an expired link, a dropped area, another person, nobody signed in, a
+    removed file -- is the same 404 with an empty body, so nobody learns whether a file exists.
+    """
+    import hmac
+
+    from starlette.requests import Request
+    from starlette.responses import FileResponse, Response
+
+    from lex.lex_app.reflex import session
+
+    def missing() -> Any:
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+
+    ident = str(scope.get("path") or "")[len(FILES_PREFIX):]
+    with _LOCK:
+        link = _LINKS.get(ident)
+        if link is None or link.expires < _now() or link.area.dropped:
+            return missing()
+        area, name = link.area, link.name
+    try:
+        who = await (principal or session._request_principal)(Request(scope))
+    except Exception:  # noqa: BLE001 - nobody known
+        return missing()
+    if not who or not hmac.compare_digest(str(who).encode(), str(area.owner).encode()):
+        return missing()
+    try:
+        path = area.path_of(name)                    # from the area, never from the request
+        if not stat.S_ISREG(os.lstat(path).st_mode):  # a regular file, not a link planted in its place
+            return missing()
+    except (private.Gone, OSError):
+        return missing()
+    return FileResponse(path, filename=name, content_disposition_type="attachment",
+                        headers={"Cache-Control": "no-store"})

@@ -108,11 +108,25 @@ def _toast_link(link: Any) -> tuple:
     return (str(link.label), str(where), bool(outside))
 
 
-def download(*, url: str | None = None, filename: str | None = None, data: Any = None) -> Download:
-    """Hand the user a file: by ``url``, or ``data`` with a ``filename``. The browser is told what
-    the file is from its name (``report.pdf`` is a PDF)."""
+def download(*, url: str | None = None, filename: str | None = None, data: Any = None, file: Any = None) -> Download:
+    """Hand the user a file: by ``url``, ``data`` with a ``filename``, or ``file`` -- a staged file of a
+    ``ui.workspace`` area, streamed by lex-app to its owner only. The browser is told what the file is from
+    its name (``report.pdf`` is a PDF)."""
+    if file is not None:
+        from lex.lex_app.reflex import session
+        from lex.lex_app.reflex.ui import context, workcopy, workspace
+
+        if not isinstance(file, workspace.StagedFile):
+            raise TypeError(f"ui.download(file=) takes a staged file's handle (area.stage_file(...)); got {file!r}")
+        if url is not None or data is not None:
+            raise ValueError("ui.download() takes one of url=, data= or file=")
+        path = workspace.issue_link(file)
+        inv = context.active()
+        live = getattr(inv, "live", None)
+        origin = session._backend_origin_of(workcopy.raw(live)) if live is not None else ""
+        return Download(origin + path, filename or file.name, None, None)
     if url is None and data is None:
-        raise ValueError("ui.download() needs url= or data=")
+        raise ValueError("ui.download() needs url=, data= or file=")
     import mimetypes
 
     kind = mimetypes.guess_type(filename)[0] if (data is not None and filename) else None
