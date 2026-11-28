@@ -100,7 +100,8 @@ class Area:
         if self.dropped:
             raise private.Gone()
         self.used = _now()
-        _AREAS.move_to_end(self.key)
+        if _AREAS.get(self.key) is self:
+            _AREAS.move_to_end(self.key)
 
     def __getitem__(self, name: str) -> Any:
         with _LOCK:
@@ -123,7 +124,7 @@ class Area:
         size = private._size(value)
         with private._LOCK, _LOCK:
             self._live()
-            make_room(self.owner, size - self._sizes.get(name, 0), keep=self)
+            make_room(self.owner, size - self._sizes.get(name, 0), keep=self, whole=size)
             self._values[name] = value
             self._sizes[name] = size
 
@@ -195,7 +196,8 @@ def reach_for(ws: Workspace, *, tab: str, owner: str) -> Area:
         if area is not None and not area.pins and _expired(area, _now()):
             _drop_locked(area)
             area = None
-        if area is None or area.dropped:
+        # a dropping area (pinned, its drop waiting) is doomed: it stays with its pin, a fresh one takes its key
+        if area is None or area.dropped or area.dropping:
             area = _AREAS[(tab, owner, ws.name)] = Area(ws, tab, owner)
         area.used = _now()
         _AREAS.move_to_end(area.key)
@@ -220,32 +222,43 @@ def find(ws_name: str, *, tab: str, owner: str) -> Area | None:
         return area if area is not None and not area.dropped else None
 
 
-def make_room(owner: str, size: int, *, keep: Any = None) -> None:
+def _over_budget(size: float, room: float) -> ValueError:
+    return ValueError(
+        f"about {size / 1048576:.1f} MB is more than one user may keep in this process "
+        f"({room / 1048576:g} MB, the setting LEX_UI_PRIVATE_MB_PER_USER). Keep less, or raise "
+        f"LEX_UI_PRIVATE_MB_PER_USER.")
+
+
+def make_room(owner: str, size: int, *, keep: Any = None, whole: int | None = None) -> None:
     """Make room for ``size`` more bytes of ``owner``'s values; call holding ``private._LOCK`` and ``_LOCK``.
 
     The person's ``ui.private`` values and unpinned areas count together; the least recently used go first
-    (never ``keep``). One value larger than the budget is refused.
+    (never ``keep``). ``whole`` is the full size of the value being written (``size`` is the growth, when it
+    replaces one): a value larger than the budget alone is refused, and so is a write that would still not
+    fit once everything evictable is gone -- then nothing is evicted and nothing written (``ValueError``).
     """
     room = private.per_user()
-    if size > room:
-        raise ValueError(
-            f"one value of about {size / 1048576:.1f} MB is more than one user may keep in this process "
-            f"({room / 1048576:g} MB, the setting LEX_UI_PRIVATE_MB_PER_USER). Keep less, or raise "
-            f"LEX_UI_PRIVATE_MB_PER_USER.")
+    if (size if whole is None else whole) > room:
+        raise _over_budget(size if whole is None else whole, room)
     held: list[tuple[float, int, Any]] = []
     for name, entry in private._STORE.items():
         if entry.owner == owner and entry is not keep:
             held.append((entry.used, entry.size, ("private", name)))
+    pinned = 0
     for area in _AREAS.values():
         if area.owner == owner and area is not keep:
-            held.append((area.used, area.size, area))
-    total = sum(item[1] for item in held) + (keep.size if isinstance(keep, Area) else 0)
+            if area.pins:
+                pinned += area.size
+            else:
+                held.append((area.used, area.size, area))
+    kept = keep.size if isinstance(keep, Area) else 0
+    if kept + pinned + size > room:
+        raise _over_budget(kept + pinned + size, room)
+    total = sum(item[1] for item in held) + kept + pinned
     for _, used_size, what in sorted(held, key=lambda item: item[0]):
         if total + size <= room:
             break
         if isinstance(what, Area):
-            if what.pins:
-                continue
             _drop_locked(what)
         else:
             private._STORE.pop(what[1], None)

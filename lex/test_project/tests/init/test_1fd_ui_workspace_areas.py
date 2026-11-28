@@ -61,6 +61,21 @@ class ToolState(ui.State):
         self.workspace(TOOL).drop()
 
 
+class NoteState(ui.State):
+    """A ui.private note, for the budget it shares with the areas."""
+
+    _note: str = ui.private()
+    seen: str = ""
+
+    @ui.action
+    def write_note(self, kilobytes: int):
+        self._note = "n" * (kilobytes * 1024)
+
+    @ui.action
+    def read_note(self):
+        self.seen = str(len(self._note))
+
+
 GONE_SENTENCE = "no longer available"
 
 
@@ -193,8 +208,14 @@ class TestCluster01fd_WorkspaceAreas(SimpleTestCase):
         private.forget("anna")
         self.assertTrue(free.dropped, "dropped at sign-out")
         self.assertFalse(held.dropped, "a pinned area waits")
+        again = workspace.reach_for(TOOL, tab="t2", owner="anna")
+        self.assertIsNot(again, held, "a dropping area is not handed out again")
+        self.assertNotIn("a", again, "the fresh area is empty")
+        again["b"] = 2
         held.unpin()
         self.assertTrue(held.dropped, "dropped as soon as the claim ends")
+        self.assertFalse(again.dropped, "the fresh area is not touched by the old one's drop")
+        self.assertIs(workspace.find(TOOL.name, tab="t2", owner="anna"), again, "the fresh area keeps its key")
         self.assertFalse(other.dropped, "another person's area stays")
 
     def test_01_1141_drop_and_the_page_finishing(self):
@@ -232,3 +253,67 @@ class TestCluster01fd_WorkspaceAreas(SimpleTestCase):
             self.assertTrue(old.dropped, "the least recently used area goes first")
             with self.assertRaisesRegex(ValueError, "LEX_UI_PRIVATE_MB_PER_USER"):
                 new["huge"] = b"z" * 1_200_000
+
+    def test_01_1142_budget_is_a_bound_not_a_hint(self):
+        """
+        Scenario 1.1142 (continued): the budget holds for replacements, a second key and pinned areas
+        Given: LEX_UI_PRIVATE_MB_PER_USER=1
+        When: a 0.9 MB value is replaced by 1.2 MB; a second 0.9 MB key is written; the only other area is pinned
+        Then: each is refused naming the setting, and nothing is written or evicted
+        """
+        with mock.patch.dict("os.environ", {"LEX_UI_PRIVATE_MB_PER_USER": "1"}):
+            with self.subTest("a replacement larger than the budget"):
+                area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+                area["a"] = b"x" * 900_000
+                with self.assertRaisesRegex(ValueError, "LEX_UI_PRIVATE_MB_PER_USER"):
+                    area["a"] = b"y" * 1_200_000
+                self.assertEqual(area["a"], b"x" * 900_000, "the old value stays")
+            with self.subTest("a second key that cannot fit beside the first"):
+                with self.assertRaisesRegex(ValueError, "LEX_UI_PRIVATE_MB_PER_USER"):
+                    area["b"] = b"z" * 900_000
+                self.assertNotIn("b", area, "nothing was written")
+                self.assertFalse(area.dropped)
+            with self.subTest("the only other area is pinned"):
+                held = workspace.reach_for(TOOL, tab="t2", owner="anna")
+                held["a"] = b"h" * 600_000
+                held.pin()
+                other = workspace.reach_for(TOOL, tab="t3", owner="anna")
+                with self.assertRaisesRegex(ValueError, "LEX_UI_PRIVATE_MB_PER_USER"):
+                    other["a"] = b"o" * 600_000
+                self.assertNotIn("a", other, "nothing was written")
+                self.assertFalse(held.dropped, "a pinned area is never evicted")
+                held.unpin()
+
+    def test_01_1142_budget_is_shared_with_ui_private(self):
+        """
+        Scenario 1.1142 (continued): ui.private values and areas evict each other, never a pinned area
+        Given: LEX_UI_PRIVATE_MB_PER_USER=1; anna's ui.private note of 600 KB, written by a handler
+        When: an area write takes the budget over; then, reversed, a private write takes it over with a pinned
+              area and an older unpinned one present
+        Then: the older private note reads as gone; the older unpinned area is dropped, the pinned one stays
+        """
+        async def scenario():
+            async with testing.Harness(user="anna", token="tab1") as h:
+                await h.open_tab("/")
+                await (await h.send(NoteState, "write_note", kilobytes=600))
+                area = workspace.reach_for(TOOL, tab="tab1", owner="anna")
+                area["blob"] = b"x" * 600_000
+                await (await h.send(NoteState, "read_note"))
+                self.assertIn(GONE_SENTENCE, _refused(h), "the older private note was evicted")
+                workspace.clear()
+                private.clear()
+                h.outcomes.clear()
+                pinned = workspace.reach_for(TOOL, tab="t1", owner="anna")
+                pinned["a"] = b"p" * 400_000
+                pinned.pin()
+                older = workspace.reach_for(TOOL, tab="t2", owner="anna")
+                older["a"] = b"o" * 400_000
+                await (await h.send(NoteState, "write_note", kilobytes=400))
+                self.assertTrue(older.dropped, "the older unpinned area went for the private write")
+                self.assertFalse(pinned.dropped, "the pinned area did not")
+                await (await h.send(NoteState, "read_note"))
+                self.assertEqual(_refused(h), "", "the new private note is kept")
+                pinned.unpin()
+
+        with mock.patch.dict("os.environ", {"LEX_UI_PRIVATE_MB_PER_USER": "1"}):
+            asyncio.run(scenario())

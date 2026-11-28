@@ -4241,7 +4241,7 @@ Spec 2026-11-27 section 6.
 | Test file | `lex/test_project/tests/init/test_1fd_ui_workspace_areas.py` |
 | Test classes | `TestCluster01fd_WorkspaceAreas` (1.1133–1.1142) |
 | Fixtures | `SimpleTestCase` with `ui.testing.Harness` and `ui.testing.run` |
-| Tests landed | **10 pass / 0 fail** |
+| Tests landed | **12 pass / 0 fail** (1.1142 has three tests) |
 | Status | ✅ Complete |
 
 Spec 2026-11-27 section 4.3.
