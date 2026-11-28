@@ -13,6 +13,7 @@ Run: python -m lex pytest lex/test_project/tests/init/test_1ff_ui_workspace_file
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import io
 import os
 import stat
@@ -37,13 +38,13 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
     """Cluster 1ff: staged files."""
 
     def setUp(self):
-        workspace.clear()
-        private.clear()
         self.dir = tempfile.TemporaryDirectory()
         patcher = mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": self.dir.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self.dir.cleanup)
+        workspace.clear()       # after the patch: nothing is ever made outside the temporary directory
+        private.clear()
 
     def test_01_1148_three_input_kinds(self):
         """
@@ -77,6 +78,58 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
         import reflex as rx
         self.assertNotIn(str(rx.get_upload_dir()), str(path), "never in Reflex's served upload folder")
 
+    def test_01_1149_a_root_that_is_a_link_or_not_ours_is_refused(self):
+        """
+        Scenario 1.1149: the root folder must be a real directory owned by the running user
+        Given: LEX_UI_WORKSPACE_DIR is a symlink to a directory, then a directory owned by another user
+        When: workspace.root() is asked for
+        Then: a RuntimeError naming LEX_UI_WORKSPACE_DIR refuses each; a folder we own is made 0700 and accepted
+        """
+        target = Path(self.dir.name) / "target"
+        target.mkdir()
+        link = Path(self.dir.name) / "link"
+        link.symlink_to(target)
+        with mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(link)}):
+            with self.assertRaisesRegex(RuntimeError, "LEX_UI_WORKSPACE_DIR"):
+                workspace.root()
+        mine = Path(self.dir.name) / "mine"
+        mine.mkdir(mode=0o755)
+        with mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(mine)}):
+            self.assertEqual(workspace.root(), mine)
+            self.assertEqual(stat.S_IMODE(mine.stat().st_mode), 0o700, "an existing folder of ours is made private")
+            with mock.patch.object(os, "geteuid", return_value=os.geteuid() + 1):
+                with self.assertRaisesRegex(RuntimeError, "LEX_UI_WORKSPACE_DIR"):
+                    workspace.root()
+
+    def test_01_1150_two_writes_cannot_both_take_the_last_room(self):
+        """
+        Scenario 1.1150: two files staged at once cannot together pass max_mb
+        Given: max_mb=1 and two writers that both pass the early check before either finishes
+        When: each stages 0.6 MB under its own name
+        Then: exactly one is refused in words; one file is kept
+        """
+        area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+        gate = threading.Barrier(2, timeout=5)
+        outcomes = []
+
+        def stage(name):
+            def data():
+                gate.wait()
+                yield b"x" * 600_000
+            try:
+                area.stage_file(name, data())
+                outcomes.append("kept")
+            except ui.Refuse:
+                outcomes.append("refused")
+
+        threads = [threading.Thread(target=stage, args=(name,)) for name in ("a.bin", "b.bin")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(sorted(outcomes), ["kept", "refused"])
+        self.assertEqual(len(area.files), 1)
+
     def test_01_1150_max_mb_refused_in_words(self):
         """
         Scenario 1.1150: a file that would take the area over max_mb is refused in plain words, and leaves nothing
@@ -104,7 +157,7 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
         for name in ("../x", "a/b", "a\\b", "", ".."):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 area.stage_file(name, b"x")
-        self.assertEqual([p for p in Path(self.dir.name).rglob("*") if p.is_file()], [], "nothing was written")
+        self.assertEqual([p for p in Path(self.dir.name).rglob("*") if p.is_file() and p.name != ".alive"], [], "nothing was written")
 
     def test_01_1152_files_leave_with_their_area(self):
         """
@@ -146,7 +199,29 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
         go.set()
         worker.join(5)
         self.assertEqual([type(p) for p in outcome], [private.Gone], "the late write is refused as gone")
-        self.assertEqual([p for p in Path(self.dir.name).rglob("*") if p.is_file()], [], "no file is left on disk")
+        self.assertEqual([p for p in Path(self.dir.name).rglob("*") if p.is_file() and p.name != ".alive"], [], "no file is left on disk")
+
+    def test_01_1152_the_drop_deletes_the_folder_it_made_and_never_fails(self):
+        """
+        Scenario 1.1152: an area's drop removes the folder it staged into, as it was, and cannot raise
+        Given: a staged file, then LEX_UI_WORKSPACE_DIR pointing elsewhere; and an area that staged nothing
+        When: each area is dropped; and once more with the deletion failing
+        Then: the first folder is gone; the other directory is never made; the failing drop still completes
+        """
+        area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+        folder = area.path_of(area.stage_file("a.bin", b"x")).parent
+        elsewhere = Path(self.dir.name) / "elsewhere"
+        with mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(elsewhere)}):
+            area.drop()
+            workspace.reach_for(TOOL, tab="t2", owner="anna").drop()
+        self.assertFalse(folder.exists(), "the folder the area made is the one removed")
+        self.assertFalse(elsewhere.exists(), "a drop never makes a directory")
+        stuck = workspace.reach_for(TOOL, tab="t3", owner="anna")
+        stuck.stage_file("a.bin", b"x")
+        with mock.patch.object(workspace.shutil, "rmtree", side_effect=PermissionError("no")):
+            with self.assertLogs("lex.lex_app.reflex.ui.workspace", level="WARNING"):
+                stuck.drop()
+        self.assertTrue(stuck.dropped, "the drop finished")
 
     def test_01_1153_start_up_sweep_removes_dead_processes_dirs(self):
         """
@@ -157,19 +232,46 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
         """
         root = workspace.root()
         dead, live, fresh = (root / name for name in ("deadboot", "liveboot", "freshboot"))
-        for folder in (dead, live, fresh, root / runs.BOOT):
+        running, stale = root / "runningboot", root / "staleboot"
+        for folder in (dead, live, fresh, running, stale, root / runs.BOOT):
             folder.mkdir(parents=True, exist_ok=True)
+        for folder in (running, stale):
+            (folder / ".alive").touch()
         old = time.time() - 3600
-        for folder in (dead, live):
+        for folder in (dead, live, running, stale):
             os.utime(folder, (old, old))
+        holder = os.open(running / ".alive", os.O_RDWR)     # another process's lock, held on disk
+        self.addCleanup(os.close, holder)
+        fcntl.flock(holder, fcntl.LOCK_EX)
 
         async def alive(boot):
             return boot == "liveboot"
 
-        removed = asyncio.run(workspace.sweep_dirs(alive=alive))
-        self.assertEqual(removed, 1, "one directory removed")
-        self.assertFalse(dead.exists(), "the dead process's files are gone")
+        removed = asyncio.run(workspace.sweep_dirs(alive=lambda boot: alive(boot) if boot != "x" else None))
+        self.assertEqual(removed, 2, "the dead process's folder and the one whose lock nobody holds")
+        self.assertFalse(dead.exists() or stale.exists(), "their files are gone")
         self.assertTrue(live.exists() and fresh.exists() and (root / runs.BOOT).exists(), "the others stay")
+        self.assertTrue(running.exists(), "a folder whose lock is held stays although the heartbeat says dead")
+        area = workspace.reach_for(TOOL, tab="t1", owner="anna")
+        area.stage_file("a.bin", b"x")
+        mark = area.path_of("a.bin").parent.parent / ".alive"
+        probe = os.open(mark, os.O_RDWR)
+        self.addCleanup(os.close, probe)
+        with self.assertRaises(BlockingIOError, msg="this process holds its own lock"):
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_01_1153_without_a_workspace_nothing_is_swept_or_made(self):
+        """
+        Scenario 1.1153: with no workspace declared, start-up touches no disk
+        When: sweep_dirs runs with nothing declared
+        Then: it removes nothing and the root directory is not created
+        """
+        elsewhere = Path(self.dir.name) / "never"
+        with mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(elsewhere)}), \
+                mock.patch.dict(workspace._DECLARED, clear=True):
+            self.assertEqual(asyncio.run(workspace.sweep_dirs()), 0)
+            self.assertFalse(workspace.warn_if_many_processes(lambda: 5))
+        self.assertFalse(elsewhere.exists())
 
     def test_01_1154_one_process_warning(self):
         """

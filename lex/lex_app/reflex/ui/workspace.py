@@ -17,10 +17,12 @@ import collections
 import contextlib
 import dataclasses
 import datetime
+import fcntl
 import logging
 import os
 import pathlib
 import shutil
+import stat
 import sys
 import tempfile
 import threading
@@ -90,15 +92,50 @@ def _boot() -> str:
 
 
 def root() -> pathlib.Path:
-    """Where staged files go: ``LEX_UI_WORKSPACE_DIR``, else a folder of this user's in the system temp dir."""
+    """Where staged files go: ``LEX_UI_WORKSPACE_DIR``, else a folder of this user's in the system temp dir.
+
+    It must be a real directory (not a link) owned by the running user, and is made 0700; anything else is
+    refused, since a folder someone else made or can reach would expose people's files.
+    """
+    return _private_dir(_root_path(), parents=True)
+
+
+def _root_path() -> pathlib.Path:
     given = (os.getenv("LEX_UI_WORKSPACE_DIR") or "").strip()
-    folder = pathlib.Path(given) if given else pathlib.Path(tempfile.gettempdir()) / f"lex-ui-workspace-{os.getuid()}"
-    return _private_dir(folder)
+    return pathlib.Path(given) if given else pathlib.Path(tempfile.gettempdir()) / f"lex-ui-workspace-{os.getuid()}"
 
 
-def _private_dir(folder: pathlib.Path) -> pathlib.Path:
-    folder.mkdir(parents=True, exist_ok=True)
+def _private_dir(folder: pathlib.Path, *, parents: bool = False) -> pathlib.Path:
+    with contextlib.suppress(FileExistsError):
+        folder.mkdir(parents=parents, exist_ok=True, mode=0o700)
+    found = os.lstat(folder)
+    if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
+        raise RuntimeError(
+            f"lex.ui: {folder} is not a folder of this user's own (it is a link, a file, or belongs to another "
+            f"user), so staged files cannot be kept there. Set LEX_UI_WORKSPACE_DIR to a folder you own, or "
+            f"remove it.")
     os.chmod(folder, 0o700)
+    return folder
+
+
+#: process folder -> the fd holding its ``.alive`` lock for the life of this process.
+_PROCESS_LOCKS: dict[str, int] = {}
+
+
+def _process_dir() -> pathlib.Path:
+    """This process's folder under the root, with its ``.alive`` lock held: other apps' sweeps see it is live."""
+    folder = _private_dir(root() / _boot())
+    mark = folder / ".alive"
+    key = str(folder)
+    if key not in _PROCESS_LOCKS or not mark.exists():
+        with contextlib.suppress(OSError):
+            os.close(_PROCESS_LOCKS.pop(key, -1))
+        fd = os.open(mark, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            pass
+        _PROCESS_LOCKS[key] = fd
     return folder
 
 
@@ -149,6 +186,7 @@ class Area:
         self._values: dict[str, Any] = {}
         self._sizes: dict[str, int] = {}
         self._files: dict[str, StagedFile] = {}
+        self._folder: pathlib.Path | None = None     # set at the first staged file
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -168,13 +206,6 @@ class Area:
         if _AREAS.get(self.key) is self:
             _AREAS.move_to_end(self.key)
 
-    @property
-    def folder(self) -> pathlib.Path:
-        """This area's own directory (read at call time: a forked process has a new boot id)."""
-        from lex.lex_app.reflex.ui import runs
-
-        return root() / runs.BOOT / self.ident
-
     def stage_file(self, name: str, data: Any) -> StagedFile:
         """Keep a file in this area: bytes, a binary file (read in chunks) or an iterator of bytes.
 
@@ -193,14 +224,15 @@ class Area:
         limit = int(self.ws.max_mb * 1024 * 1024)
         with _LOCK:
             self._live()
-            folder = _private_dir(_private_dir(root() / _boot()) / self.ident)
+            if self._folder is None:
+                self._folder = _private_dir(_process_dir() / self.ident)
+            folder = self._folder
             room = limit - sum(f.size for n, f in self._files.items() if n != name)
         partial = folder / f".{uuid.uuid4().hex}.part"
         written = 0
         try:
             try:
-                with open(partial, "wb") as out:
-                    os.chmod(partial, 0o600)
+                with os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
                     for part in _chunks(data):
                         written += len(part)
                         if written > room:
@@ -244,11 +276,14 @@ class Area:
         """Where a staged file is on disk (lex.ui's own use: the download route)."""
         with _LOCK:
             self._live()
-            return self.folder / self._name_of(handle_or_name)
+            return self._folder / self._name_of(handle_or_name)
 
     def file(self, handle_or_name: Any):
         """Open a staged file for reading (binary); close it when done."""
-        return open(self.path_of(handle_or_name), "rb")
+        try:
+            return open(self.path_of(handle_or_name), "rb")
+        except FileNotFoundError:
+            raise private.Gone() from None
 
     def remove_file(self, handle_or_name: Any) -> None:
         """Delete one staged file now."""
@@ -256,7 +291,7 @@ class Area:
             self._live()
             name = self._name_of(handle_or_name)
             self._files.pop(name, None)
-            (self.folder / name).unlink(missing_ok=True)
+            (self._folder / name).unlink(missing_ok=True)
 
     def __getitem__(self, name: str) -> Any:
         with _LOCK:
@@ -373,7 +408,13 @@ _ON_DROP: list = []
 
 def _delete_files(area: Area) -> None:
     area._files.clear()
-    shutil.rmtree(area.folder, ignore_errors=True)
+    if area._folder is not None:        # the folder this area made, never one worked out again now
+        try:
+            shutil.rmtree(area._folder)
+        except FileNotFoundError:
+            pass
+        except Exception:  # noqa: BLE001 - a drop must finish: later hooks and the caller's lock depend on it
+            logger.warning("lex.ui: could not delete the staged files in %s", area._folder, exc_info=True)
 
 
 _ON_DROP.append(_delete_files)
@@ -568,6 +609,20 @@ def busy_message(holder: Any, *, tab: str) -> str:
                            "Another operation is running in another of your tabs. Try again when it has finished.")
 
 
+def _hold_if_unlocked(mark: pathlib.Path):
+    """``False`` without a lock file; ``None`` when a running process holds it; else an fd holding it."""
+    try:
+        fd = os.open(mark, os.O_RDWR)
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
 async def sweep_dirs(alive: Any = None) -> int:
     """Remove the staged files of backend processes that are no longer running; returns how many directories.
 
@@ -575,10 +630,16 @@ async def sweep_dirs(alive: Any = None) -> int:
     """
     from lex.lex_app.reflex.ui import runs
 
+    if not _DECLARED:
+        return 0
     check = alive or runs.alive
     removed = 0
     try:
-        folders = [one for one in root().iterdir() if one.is_dir()]
+        base = _root_path()         # never made by a sweep: no staged file, nothing to sweep
+        found = os.lstat(base)
+        if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.geteuid():
+            return 0
+        folders = [one for one in base.iterdir() if one.is_dir() and not one.is_symlink()]
     except OSError:
         return 0
     for folder in folders:
@@ -587,12 +648,20 @@ async def sweep_dirs(alive: Any = None) -> int:
         try:
             if time.time() - folder.stat().st_mtime < runs.HEARTBEAT_TTL_SECONDS:
                 continue
-            if await check(folder.name):
-                continue
+            held = _hold_if_unlocked(folder / ".alive")
+            if held is None:
+                continue            # a process holds its lock: it runs, whatever Redis says
+            try:
+                # no lock file: an older process, or another kind: ask the heartbeat
+                if held is False and await check(folder.name):
+                    continue
+                shutil.rmtree(folder, ignore_errors=True)
+                removed += 1
+            finally:
+                if held:
+                    os.close(held)
         except Exception:  # noqa: BLE001 - unknown: leave it for the next start
             continue
-        shutil.rmtree(folder, ignore_errors=True)
-        removed += 1
     return removed
 
 
@@ -604,7 +673,7 @@ def warn_if_many_processes(workers: Any = None) -> bool:
         if workers is None:
             from reflex.utils.processes import get_num_workers as workers
         count = int(workers())
-    except BaseException:  # noqa: BLE001 - get_num_workers exits when Redis cannot be reached
+    except (Exception, SystemExit):  # get_num_workers exits when Redis cannot be reached
         return False
     if count <= 1:
         return False
