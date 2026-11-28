@@ -4425,3 +4425,23 @@ Spec 2026-11-27 section 5.3.
 | 1.1181 | No key, no run | the job's event with no ui_review, with a forged reviewed=, and with a key armed for other arguments is refused in the same words; nothing runs; the claim is free |
 | 1.1182 | Cancelling ends the key | after cancel the key cannot be armed or spent, the job sent with it is refused, the snapshot left the area, Confirm runs nothing; a review cancelled while its slow summary runs never opens, and its key and snapshot are gone |
 | 1.1183 | Bad combinations stop start-up; the button opens the review | snapshot=True without workspace= or on a body without reviewed, a handler as summary=, and confirm="Send it?" on the job raise TypeErrors naming workspace=, reviewed=, the method's name and ui.review; a button confirm= on a reviewed job is a PageError naming the button and ui.review; a danger button without confirm= builds, opens ReviewView.open with its dialog id, Confirm bound to ready, and never sends the job itself |
+
+### Batch 1fl — ui.workspace against a real server: a 300 MB download under 50 MB memory growth; a reload re-attaches to a running job ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1184 – 1.1185 |
+| Type | E (1.1184: a uvicorn process and httpx over 127.0.0.1), U (1.1185: `testing.Harness`) |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`stage_file`, `issue_link`, `serve`), `lex/lex_app/reflex/session.py` (`transformer`), `lex/lex_app/reflex/ui/state.py` (`ui_open`, `ui_cancel`), `lex/lex_app/reflex/ui/handlers.py` (job progress and outcome), `lex/lex_app/reflex/ui/pages/jobparts.py` (`OutcomeView`) |
+| Test file | `lex/test_project/tests/init/test_1fl_ui_workspace_real_server.py` (server: `_1fl_workspace_server.py`, not collected) |
+| Test classes | `TestCluster01fl_RealServer` (1.1184–1.1185) |
+| Fixtures | `SimpleTestCase`; 1.1184: a subprocess running uvicorn on a free port with `LEX_UI_WORKSPACE_DIR` in a temp dir, `session._request_principal` replaced in that process by a header check, killed and the 300 MB removed in a `finally`; 1.1185: `testing.Harness`, `handlers.register_page("/tool")` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27. No browser, no Chrome, no Playwright, no `reflex run` on this machine (a GPU reset kills its desktop): the reload in 1.1185 is simulated by re-hydrating the same tab token (`hydrate`, `set_is_hydrated`) on a new socket id and sending the page's `ui_open` again, as Reflex does on a reload. 1.1184 measured a server VmRSS of 254.9 MB before and 260.6 MB at peak (growth 5.7 MB) for 314572800 bytes; with `serve` changed to read the file whole the growth was 300 MB and the test failed.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1184 | A 300 MB staged file downloads with less than 50 MB of server memory growth | 300 MB staged from 1 MB chunks in the server process; an anonymous request gets 404 and an empty body; anna's download is 200 with 300 * 1024 * 1024 bytes read in 1 MB chunks; peak VmRSS minus VmRSS before the download < 50 MB |
+| 1.1185 | A reload while a job runs shows its progress and its Stop, then its outcome | once "Step 2" shows, the tab reloads (same token, new socket, hydrate and ui_open again): the job is still in ui_running, its progress not below what was shown and its "Step N" message kept, not failed; ui_cancel stops it: not running, not failed; OutcomeView.load shows status "stopped" with the job's words |

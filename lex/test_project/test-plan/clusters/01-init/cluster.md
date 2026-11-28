@@ -2376,3 +2376,16 @@ does not remove user launch configurations.
 | 1.1183 | Bad combinations stop start-up; the button opens the review | snapshot=True without workspace= or on a body without reviewed, a handler as summary=, and confirm="Send it?" on the job raise TypeErrors naming workspace=, reviewed=, the method's name and ui.review; a button confirm= on a reviewed job is a PageError naming the button and ui.review; a danger button without confirm= builds, opens ReviewView.open with its dialog id, Confirm bound to ready, and never sends the job itself |
 
 **Scenario range:** 1.1176 – 1.1183. **Test file:** `lex/test_project/tests/init/test_1fk_ui_job_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fk](batches.md).
+
+### 1fl. ui.workspace against a real server: a 300 MB download under 50 MB memory growth; a reload re-attaches to a running job ✅
+
+**What it tests:** a staged file's link served by lex-app's own ASGI layer under uvicorn, in a process of its own, sends 300 MB over a real socket while that process's resident memory grows less than 50 MB; and a reload while a workspace job runs (the same tab token hydrating again on a new socket, the page's opener again -- simulated without a browser) still shows the job running with its progress and its Stop, which ends it stopped, and `ui.outcome`'s view then shows "stopped" with the job's words.
+
+**Why a regression matters:** A large export read whole into memory takes the server down under a few people's downloads; a reload that loses a running job leaves a person unable to see or stop a write to another system.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1184 | A 300 MB staged file downloads with less than 50 MB of server memory growth | 300 MB staged from 1 MB chunks in the server process; an anonymous request gets 404 and an empty body; anna's download is 200 with 300 * 1024 * 1024 bytes read in 1 MB chunks; peak VmRSS minus VmRSS before the download < 50 MB |
+| 1.1185 | A reload while a job runs shows its progress and its Stop, then its outcome | once "Step 2" shows, the tab reloads (same token, new socket, hydrate and ui_open again): the job is still in ui_running, its progress not below what was shown and its "Step N" message kept, not failed; ui_cancel stops it: not running, not failed; OutcomeView.load shows status "stopped" with the job's words |
+
+**Scenario range:** 1.1184 – 1.1185. **Test file:** `lex/test_project/tests/init/test_1fl_ui_workspace_real_server.py`. **Type:** E / U. **Status:** ✅ Complete (2026-11-28). Batch: [1fl](batches.md).

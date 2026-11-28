@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1183
+max_scenario: 1185
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2998,3 +2998,19 @@ letters:
       another person's or made-up key, binds the key to other arguments than were reviewed, lets the browser
       decide the boxes and the word, stores the reviewed facts with the state, hands the body something other
       than the reviewed value, or a bad option combination or a button question on a reviewed job is accepted.
+  fl:
+    title: 'ui.workspace against a real server: a 300 MB download under 50 MB memory growth; a reload re-attaches to a running job'
+    scenarios: '1.1184-1.1185'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27. 1.1184 starts lex-app's ASGI layer (session.transformer) under uvicorn in a process of its
+      own and downloads 300 MB over 127.0.0.1 with httpx, sampling the server's VmRSS every 0.1 s (measured
+      growth 5.7 MB); it fails when a staged file is read whole into memory (checked: a non-streaming serve grows
+      300 MB and fails). 1.1185 runs through testing.Harness: the reload is simulated by re-hydrating the same
+      tab token on a new socket id and running ui_open again, as Reflex does; no browser. It fails when a reload
+      loses a running job, its progress or its Stop, or the stopped outcome. Skips only when uvicorn or httpx is
+      not installed.
