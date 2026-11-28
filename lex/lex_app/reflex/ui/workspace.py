@@ -16,13 +16,21 @@ from __future__ import annotations
 import collections
 import contextlib
 import dataclasses
+import datetime
+import logging
+import os
+import pathlib
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import uuid
 from typing import Any
 
 from lex.lex_app.reflex.ui import private
+
+logger = logging.getLogger(__name__)
 
 _NOT_IN_A_HANDLER = ("self.workspace(...) belongs in a lex.ui handler (@ui.load, @ui.action, @ui.job, @ui.rows): "
                      "it finds the area of the tab and the person the handler runs for.")
@@ -72,6 +80,61 @@ def declared() -> dict[str, Workspace]:
     return dict(_DECLARED)
 
 
+CHUNK = 1024 * 1024
+
+
+def _boot() -> str:
+    from lex.lex_app.reflex.ui import runs
+
+    return runs.BOOT
+
+
+def root() -> pathlib.Path:
+    """Where staged files go: ``LEX_UI_WORKSPACE_DIR``, else a folder of this user's in the system temp dir."""
+    given = (os.getenv("LEX_UI_WORKSPACE_DIR") or "").strip()
+    folder = pathlib.Path(given) if given else pathlib.Path(tempfile.gettempdir()) / f"lex-ui-workspace-{os.getuid()}"
+    return _private_dir(folder)
+
+
+def _private_dir(folder: pathlib.Path) -> pathlib.Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    return folder
+
+
+@dataclasses.dataclass(frozen=True)
+class StagedFile:
+    """A file staged in an area: its name, size in bytes, when it was staged (UTC), and its area's id."""
+
+    name: str
+    size: int
+    staged: datetime.datetime
+    area: str
+
+
+def _check_name(name: Any) -> str:
+    if not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name or "\0" in name:
+        raise ValueError(f"a staged file's name is a plain file name, without folders: \"plan.zip\"; got {name!r}")
+    return name
+
+
+def _chunks(data: Any):
+    if isinstance(data, (bytes, bytearray, memoryview)):
+        yield bytes(data)
+    elif hasattr(data, "read"):
+        while True:
+            part = data.read(CHUNK)
+            if not part:
+                return
+            yield part
+    else:
+        for part in data:
+            if not isinstance(part, (bytes, bytearray, memoryview)):
+                raise TypeError("stage_file() takes bytes, a binary file or an iterator of bytes; "
+                                f"got a part of type {type(part).__name__}")
+            yield bytes(part)
+
+
 class Area:
     """One (tab, person, workspace)'s values. Read and write it like a dict; each call is atomic."""
 
@@ -85,6 +148,7 @@ class Area:
         self.dropped = False
         self._values: dict[str, Any] = {}
         self._sizes: dict[str, int] = {}
+        self._files: dict[str, StagedFile] = {}
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -103,6 +167,96 @@ class Area:
         self.used = _now()
         if _AREAS.get(self.key) is self:
             _AREAS.move_to_end(self.key)
+
+    @property
+    def folder(self) -> pathlib.Path:
+        """This area's own directory (read at call time: a forked process has a new boot id)."""
+        from lex.lex_app.reflex.ui import runs
+
+        return root() / runs.BOOT / self.ident
+
+    def stage_file(self, name: str, data: Any) -> StagedFile:
+        """Keep a file in this area: bytes, a binary file (read in chunks) or an iterator of bytes.
+
+        The bytes are written outside the lock, to a part file in the area's 0700 directory, and moved into
+        place under it; a file over ``max_mb`` or staged into an area dropped meanwhile leaves nothing behind.
+        """
+        from lex.lex_app.reflex.ui import results
+
+        _check_name(name)
+
+        def full() -> Exception:
+            return results.Refuse(results.message(
+                "lex.ui.workspace.full", "This file would take the working area over its limit of {mb} MB.",
+                mb=f"{self.ws.max_mb:g}"))
+
+        limit = int(self.ws.max_mb * 1024 * 1024)
+        with _LOCK:
+            self._live()
+            folder = _private_dir(_private_dir(root() / _boot()) / self.ident)
+            room = limit - sum(f.size for n, f in self._files.items() if n != name)
+        partial = folder / f".{uuid.uuid4().hex}.part"
+        written = 0
+        try:
+            try:
+                with open(partial, "wb") as out:
+                    os.chmod(partial, 0o600)
+                    for part in _chunks(data):
+                        written += len(part)
+                        if written > room:
+                            raise full()
+                        out.write(part)
+            except FileNotFoundError:
+                with _LOCK:
+                    self._live()    # the directory went with a dropped area: refuse as gone
+                raise
+            with _LOCK:
+                self._live()
+                if written + sum(f.size for n, f in self._files.items() if n != name) > limit:
+                    raise full()    # another write took the room meanwhile
+                os.replace(partial, folder / name)
+                handle = StagedFile(name, written, datetime.datetime.now(datetime.timezone.utc), self.ident)
+                self._files[name] = handle
+                return handle
+        finally:
+            with contextlib.suppress(OSError):
+                partial.unlink()
+
+    @property
+    def files(self) -> list[StagedFile]:
+        """The files staged in this area, in the order they were staged."""
+        with _LOCK:
+            self._live()
+            return list(self._files.values())
+
+    def _name_of(self, handle_or_name: Any) -> str:
+        if isinstance(handle_or_name, StagedFile):
+            if handle_or_name.area != self.ident:
+                raise private.Gone()
+            name = handle_or_name.name
+        else:
+            name = _check_name(handle_or_name)
+        if name not in self._files:
+            raise private.Gone()
+        return name
+
+    def path_of(self, handle_or_name: Any) -> pathlib.Path:
+        """Where a staged file is on disk (lex.ui's own use: the download route)."""
+        with _LOCK:
+            self._live()
+            return self.folder / self._name_of(handle_or_name)
+
+    def file(self, handle_or_name: Any):
+        """Open a staged file for reading (binary); close it when done."""
+        return open(self.path_of(handle_or_name), "rb")
+
+    def remove_file(self, handle_or_name: Any) -> None:
+        """Delete one staged file now."""
+        with _LOCK:
+            self._live()
+            name = self._name_of(handle_or_name)
+            self._files.pop(name, None)
+            (self.folder / name).unlink(missing_ok=True)
 
     def __getitem__(self, name: str) -> Any:
         with _LOCK:
@@ -212,8 +366,17 @@ def _drop_locked(area: Area) -> None:
         hook(area)
 
 
-#: Called with each area as it is dropped (staged files and download links, Tasks 4-5).
+#: Called with each area as it is dropped (staged files and download links). They run under ``_LOCK`` and
+#: possibly ``private._LOCK``: quick, and never taking ``private._LOCK``.
 _ON_DROP: list = []
+
+
+def _delete_files(area: Area) -> None:
+    area._files.clear()
+    shutil.rmtree(area.folder, ignore_errors=True)
+
+
+_ON_DROP.append(_delete_files)
 
 
 def reach_for(ws: Workspace, *, tab: str, owner: str) -> Area:
@@ -403,3 +566,50 @@ def busy_message(holder: Any, *, tab: str) -> str:
     return results.message("lex.ui.workspace.busy.tab" if here else "lex.ui.workspace.busy.user",
                            "Another operation is running in this tab. Try again when it has finished." if here else
                            "Another operation is running in another of your tabs. Try again when it has finished.")
+
+
+async def sweep_dirs(alive: Any = None) -> int:
+    """Remove the staged files of backend processes that are no longer running; returns how many directories.
+
+    A directory younger than the heartbeat's lifetime is left: its process may not have beaten yet.
+    """
+    from lex.lex_app.reflex.ui import runs
+
+    check = alive or runs.alive
+    removed = 0
+    try:
+        folders = [one for one in root().iterdir() if one.is_dir()]
+    except OSError:
+        return 0
+    for folder in folders:
+        if folder.name == runs.BOOT:
+            continue
+        try:
+            if time.time() - folder.stat().st_mtime < runs.HEARTBEAT_TTL_SECONDS:
+                continue
+            if await check(folder.name):
+                continue
+        except Exception:  # noqa: BLE001 - unknown: leave it for the next start
+            continue
+        shutil.rmtree(folder, ignore_errors=True)
+        removed += 1
+    return removed
+
+
+def warn_if_many_processes(workers: Any = None) -> bool:
+    """Log one warning when a workspace is declared and Reflex runs several backend processes."""
+    if not _DECLARED:
+        return False
+    try:
+        if workers is None:
+            from reflex.utils.processes import get_num_workers as workers
+        count = int(workers())
+    except BaseException:  # noqa: BLE001 - get_num_workers exits when Redis cannot be reached
+        return False
+    if count <= 1:
+        return False
+    logger.warning(
+        "lex.ui: %s backend processes run this app, and ui.workspace areas live in one process's memory. A reload "
+        "that reaches another process finds its area gone, and Stop cannot reach a job running in the first. "
+        "Route a tab to one process, or run one backend process, where that matters.", count)
+    return True

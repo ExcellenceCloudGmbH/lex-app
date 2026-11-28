@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1147
+max_scenario: 1154
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2922,3 +2922,15 @@ letters:
     note: >-
       Spec 2026-11-27 section 4.4. These tests fail on two writes overlapping in one area, a holder blocked on
       itself, a wait that never grants or never ends, or an area dropped under a running claim.
+  ff:
+    title: 'ui.workspace staged files: private 0700 directories, max_mb in words, gone with the area, dead processes swept at start-up; the one-process warning'
+    scenarios: '1.1148-1.1154'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 4.5. These tests fail on a staged file outside the area's 0700 directory, one over
+      max_mb kept or refused in other words, a file left after its area or its process is gone, or no warning
+      for several backend processes.

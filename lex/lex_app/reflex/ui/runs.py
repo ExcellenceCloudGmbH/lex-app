@@ -332,6 +332,11 @@ async def heartbeat(app: Any):
                 pass
             await asyncio.sleep(HEARTBEAT_SECONDS)
 
+    from lex.lex_app.reflex.ui import workspace
+
+    with contextlib.suppress(Exception):
+        await workspace.sweep_dirs()    # staged files of processes that ended
+    workspace.warn_if_many_processes()
     task = asyncio.ensure_future(beat())
     try:
         yield

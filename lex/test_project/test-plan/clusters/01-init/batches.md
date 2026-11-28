@@ -4281,3 +4281,28 @@ Spec 2026-11-27 section 4.4.
 | 1.1145 | scope="user" spans the person's tabs | anna's other tab is refused with the other-tabs sentence; bob's area is granted |
 | 1.1146 | The holder may claim again | a nested claim by A is granted, B stays refused after the inner block, and is granted after the outer one |
 | 1.1147 | A claim pins its area | the area survives a sweep past its idle time during the claim and is dropped by the next sweep after release |
+
+### Batch 1ff — ui.workspace staged files: private 0700 directories, max_mb in words, gone with the area, dead processes swept at start-up; the one-process warning ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1148 – 1.1154 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`StagedFile`, `Area.stage_file/files/file/path_of/remove_file`, `root`, `sweep_dirs`, `warn_if_many_processes`), `lex/lex_app/reflex/ui/runs.py` (`heartbeat`) |
+| Test file | `lex/test_project/tests/init/test_1ff_ui_workspace_files.py` |
+| Test classes | `TestCluster01ff_StagedFiles` (1.1148–1.1154) |
+| Fixtures | `SimpleTestCase` with a temporary `LEX_UI_WORKSPACE_DIR` |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 section 4.5.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1148 | Three input kinds are staged alike | bytes, a binary file and an iterator give the right name, size and bytes back; files lists all three |
+| 1.1149 | Private directories outside Reflex's uploads | path is LEX_UI_WORKSPACE_DIR/<process>/<area>/<file>; area, process and root directories are 0700; not in rx.get_upload_dir() |
+| 1.1150 | max_mb refused in words, nothing left | a second 0.6 MB file is refused with the over-its-limit-of-1-MB sentence, no partial file; replacing the same name is allowed |
+| 1.1151 | Names never carry path parts | ../x, a/b, a\\b, empty and .. raise ValueError; nothing is written |
+| 1.1152 | Files leave with their area | remove_file deletes one file; drop() deletes the area's directory; a write in progress when its area is dropped is refused as gone and leaves no file |
+| 1.1153 | Start-up sweep removes dead processes' directories | only the old directory of a process that is not alive is removed; live, fresh and own stay |
+| 1.1154 | One warning for several backend processes | none with 1 worker; one naming 5 backend processes and the reload with 5; an unreadable count is no warning and no failure |

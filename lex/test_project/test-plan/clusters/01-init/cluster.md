@@ -2274,3 +2274,21 @@ does not remove user launch configurations.
 | 1.1147 | A claim pins its area | the area survives a sweep past its idle time during the claim and is dropped by the next sweep after release |
 
 **Scenario range:** 1.1143 – 1.1147. **Test file:** `lex/test_project/tests/init/test_1fe_ui_workspace_claims.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fe](batches.md).
+
+### 1ff. ui.workspace staged files: private 0700 directories, max_mb in words, gone with the area, dead processes swept at start-up; the one-process warning ✅
+
+**What it tests:** `area.stage_file(...)` keeps a file in the area's own 0700 directory under `LEX_UI_WORKSPACE_DIR` (never Reflex's upload folder), refuses one over `max_mb` in plain words, and deletes files with their area; start-up removes the directories of processes that ended, and one warning names several backend processes.
+
+**Why a regression matters:** A person's export is served to anyone, survives a sign-out or a restart on disk, fills the disk past its limit, or a tool loses its area on reload with no word why.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1148 | Three input kinds are staged alike | bytes, a binary file and an iterator give the right name, size and bytes back; files lists all three |
+| 1.1149 | Private directories outside Reflex's uploads | path is LEX_UI_WORKSPACE_DIR/<process>/<area>/<file>; area, process and root directories are 0700; not in rx.get_upload_dir() |
+| 1.1150 | max_mb refused in words, nothing left | a second 0.6 MB file is refused with the over-its-limit-of-1-MB sentence, no partial file; replacing the same name is allowed |
+| 1.1151 | Names never carry path parts | ../x, a/b, a\\b, empty and .. raise ValueError; nothing is written |
+| 1.1152 | Files leave with their area | remove_file deletes one file; drop() deletes the area's directory; a write in progress when its area is dropped is refused as gone and leaves no file |
+| 1.1153 | Start-up sweep removes dead processes' directories | only the old directory of a process that is not alive is removed; live, fresh and own stay |
+| 1.1154 | One warning for several backend processes | none with 1 worker; one naming 5 backend processes and the reload with 5; an unreadable count is no warning and no failure |
+
+**Scenario range:** 1.1148 – 1.1154. **Test file:** `lex/test_project/tests/init/test_1ff_ui_workspace_files.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1ff](batches.md).
