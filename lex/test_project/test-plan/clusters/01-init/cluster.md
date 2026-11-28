@@ -2339,3 +2339,21 @@ does not remove user launch configurations.
 | 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option |
 
 **Scenario range:** 1.1164 – 1.1168. **Test file:** `lex/test_project/tests/init/test_1fi_ui_job_workspace_claims.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fi](batches.md).
+
+### 1fj. @ui.job outcomes: done, failed, stopped and interrupted recorded in the area, shown by ui.outcome without being stored, handed to on_end ✅
+
+**What it tests:** A `@ui.job(workspace=)` run that started records how it ended in its area: done (the returned toast's words), failed (the words the person was shown, with the incident reference) or stopped (the body's sentence), with the time in UTC. `ui.outcome(Job)` shows the latest through `OutcomeView`, a `data.RowsNotStored` state, so the message is never stored with the state and is read again after a reconnect. `on_end=` runs after each recorded end with the ending as a dict. A run cut short by a server restart shows "This run was interrupted when the server restarted."; on_end does not run for it. `ui.outcome` of a job without `workspace=` stops start-up.
+
+**Why a regression matters:** The person coming back to a long write cannot tell how it ended, a personal message lands in Redis, the tool's follow-up never runs, or a restart leaves the page silent about a run that never finished.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1169 | A done run is recorded with its message | status "done", the returned toast's words "All 12 units sent.", no reference, ended in UTC |
+| 1.1170 | A failed run keeps its reference; a refusal its own words | an error: status "failed", the message the person was shown, with the incident reference inside it; a ui.Refuse in the body: "failed", "Nothing to send.", no reference |
+| 1.1171 | on_end runs after each end | on_end="after" gets a dict (status, message, reference, ended in UTC) after a done and a failed end, in order; an on_end naming no @ui.action of the state fails with a TypeError saying what it must be |
+| 1.1172 | ui.outcome's state reads it and never stores it | OutcomeView.load shows the ending's message and status; the pickled state does not contain the message; restore after a reconnect reads it again |
+| 1.1173 | A stopped run keeps the body's words | a body catching ui.Stopped and returning "Stopped. The rest was not sent." is recorded "stopped" with those words; on_end gets one "stopped" entry; the job is neither failed nor running |
+| 1.1174 | The restart notice | runs.sweep of a gone boot records "This run was interrupted when the server restarted." for the workspace job only; OutcomeView shows it as "interrupted"; on_end does not run; the next start clears the notice |
+| 1.1175 | ui.outcome needs workspace= | ui.outcome of a job without workspace= raises a TypeError naming workspace= and ui.failed/ui.running; ui.outcome of a workspace job builds inside a section; on_end=print raises a TypeError naming @ui.action |
+
+**Scenario range:** 1.1169 – 1.1175. **Test file:** `lex/test_project/tests/init/test_1fj_ui_job_outcome.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fj](batches.md).

@@ -51,6 +51,8 @@
                             another state read again; ``ui.scroll_to("Errors")`` brings a
                             section (by its title) or ``ui.scroll_to(State.rows)`` a table into view
 ``ui.progress``             what a job yields
+``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
+                            reference), stopped (with the job's words) or interrupted by a restart
 ``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
                             to record what was not reached, then return a sentence or re-raise
 ``ui.private``              a state field kept in the server's memory only, for its user, for a
@@ -151,6 +153,7 @@ from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.forms import field, form, step
+from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
 from lex.lex_app.reflex.ui.pages.links import address, reflex_page
 from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.list is the page kind
@@ -168,7 +171,7 @@ from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 __all__ = [
     "ApiError", "PageError", "Refuse", "State", "action", "address", "button", "calculation", "cancel", "column",
     "create", "custom", "custom_block", "dashboard", "delete", "download", "each", "edit", "embed", "fact",
-    "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message", "page", "permission", "private", "progress",
+    "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message", "outcome", "page", "permission", "private", "progress",
     "progress_of", "read", "record", "reflex_page", "refresh", "rows", "rule", "running", "scroll_to", "section", "signed_in", "status",
     "step", "switch", "table", "testing", "text", "toast", "workspace", "StagedFile", "Stopped",
 ]

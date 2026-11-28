@@ -485,7 +485,9 @@ def _fits(ctx: Build, part: Part, where: str) -> None:
                        "Give the page each section itself, in `sections=[...]`.")
 
 
-CONTENT = (Text, Fact, Status, Message, Link, Button, CustomBlock, Each, Switch)
+from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's outcome sits where its text would
+
+CONTENT = (Text, Fact, Status, Message, Link, Button, CustomBlock, Each, Switch, Outcome)
 
 
 def build_all(ctx: Build, parts: list) -> list:

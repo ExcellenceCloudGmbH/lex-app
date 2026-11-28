@@ -215,6 +215,9 @@ class State(rx.State):
     ui_running: dict[str, list[str]] = {}
     #: Handler key -> the failure message of its last run.
     ui_failed: dict[str, str] = {}
+    #: Job key -> the restart notice of a ``@ui.job(workspace=)`` run cut short by a server restart
+    #: (``runs.sweep``), shown by ``ui.outcome``. lex.ui's standard words only, nothing personal: it is stored.
+    ui_interrupted: dict[str, str] = {}
     #: The handlers whose last failure was a press refused for ``limit=``: about that moment only,
     #: it leaves ``ui_failed`` with the visit.
     _ui_busy: list[str] = []

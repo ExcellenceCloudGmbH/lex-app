@@ -55,6 +55,10 @@ def mark_started(s: Any, key: str, arg: str) -> None:
     busy = getattr(s, "_ui_busy", ())
     if key in busy:
         s._ui_busy = [one for one in busy if one != key]
+    if key in getattr(s, "ui_interrupted", {}):          # a new run: the restart notice of the last one goes
+        interrupted = dict(s.ui_interrupted)
+        interrupted.pop(key, None)
+        s.ui_interrupted = interrupted
     s._ui_boots = {**dict(s._ui_boots), f"{key}|{arg}": BOOT}
 
 
@@ -286,6 +290,8 @@ async def sweep(s: Any, alive: Any = None) -> int:
         await asyncio.wait_for(ask(), REDIS_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
         pass
+    from lex.lex_app.reflex.ui import handlers, results
+
     cleared = 0
     for entry, boot in boots.items():
         if gone.get(boot):
@@ -293,6 +299,9 @@ async def sweep(s: Any, alive: Any = None) -> int:
             mark_finished(s, key, arg)
             while arg in dict(s.ui_running).get(key, []):   # every run under this record
                 mark_finished(s, key, arg)
+            if key in handlers._JOB_WORKSPACE:             # ui.outcome shows it; no process saw the end: no on_end
+                s.ui_interrupted = {**dict(s.ui_interrupted), key: results.message(
+                    "lex.ui.job.interrupted", "This run was interrupted when the server restarted.")}
             cleared += 1
     return cleared
 

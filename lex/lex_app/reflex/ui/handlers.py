@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import datetime
 import functools
 import inspect
 import logging
@@ -32,11 +33,13 @@ _FALSY = {"0", "false", "no", "n", "off"}
 
 @dataclasses.dataclass(frozen=True)
 class Outcome:
-    """How a handler ended, besides success: ``kind`` is refused, denied or error."""
+    """How a handler ended, besides success: ``kind`` is refused, denied or error; ``reference`` is an
+    error's incident reference (as in ``message`` and the log line), else ''."""
 
     kind: str
     title: str
     message: str
+    reference: str = ""
 
 
 class Stopped(GeneratorExit):
@@ -245,6 +248,7 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
             "error",
             results.message("lex.ui.error.title", "Something went wrong"),
             results.message("lex.ui.error.reference", "Something went wrong. Reference: {incident}", incident=reference),
+            reference=reference,
         )
     if OUTCOMES is not None:
         OUTCOMES.append(outcome)
@@ -687,6 +691,30 @@ def _limit_message(fn: Callable[..., Any], limit: int) -> str:
 _JOB_WORKSPACE: dict[str, str] = {}
 
 
+def _utcnow() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _on_end_handler(state_cls: Any, on_end: Any) -> Any:
+    """``on_end=``: a lex.ui action, given as itself or as the name of a method of the job's state (R1)."""
+    if on_end is None:
+        return None
+    found = getattr(state_cls, on_end, None) if isinstance(on_end, str) else on_end
+    if getattr(getattr(found, "fn", None), "__ui_kind__", "") != "action":
+        raise TypeError(f"@ui.job(on_end={on_end!r}) is a @ui.action of a state (or the name of one of the job's "
+                        f"state): it runs after the job ends, with the outcome.")
+    return found
+
+
+def _done_words(value: Any) -> str:
+    """A done run's message: the text of the toast the job returned, else lex.ui's standard words."""
+    items = list(value) if isinstance(value, (list, tuple)) else [value]
+    for item in items:
+        if isinstance(item, results.Toast):
+            return item.message
+    return results.message("lex.ui.job.done", "Done.")
+
+
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
         limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
         wait: float = 0, confirm: Any = None, on_end: Any = None) -> Any:
@@ -733,6 +761,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     ``workspace=``. ``self.workspace(SYNC)`` in the body is the pinned area for the whole run. A body
     that claims the job's own claim again with ``area.claim(...)`` under ``one_at_a_time="user"``
     passes ``scope="user"``: ``area.claim`` defaults to ``"tab"``, a different claim.
+
+    With ``workspace=``, each run that started is recorded in the area as it ends: done (with the
+    words of the toast it returned), failed (with the incident reference the person was shown) or
+    stopped (with the sentence the body returned). ``ui.outcome(Job)`` shows the latest; a run cut
+    short by a server restart shows as interrupted. ``on_end="after"`` names a ``@ui.action`` of the
+    job's state (or give another state's action itself): it runs after each recorded end with
+    ``{"status", "message", "reference", "ended"}`` (``ended`` in ISO 8601, UTC). A start refused
+    before it ran (``claim=``, ``limit=``, ``requires=``) records nothing.
     """
     from lex.lex_app.reflex.ui import workspace as workspaces
 
@@ -750,6 +786,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         raise ValueError(f"@ui.job(one_at_a_time=) is \"tab\" or \"user\"; got {one_at_a_time!r}")
     if isinstance(wait, bool) or not isinstance(wait, (int, float)) or wait < 0:
         raise ValueError(f"@ui.job(wait=) is how many seconds a start waits for the claim: 0 or more; got {wait!r}")
+    if on_end is not None and not isinstance(on_end, str):
+        _on_end_handler(None, on_end)                  # a handler given as itself is checked now; a name at the end
     job_workspace = workspace
 
     def decorate(fn: Callable[..., Any]) -> Any:
@@ -759,6 +797,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         requirements = guard.normalise(requires)
         if job_workspace is not None:
             _JOB_WORKSPACE[key] = job_workspace.name
+            from lex.lex_app.reflex.ui.pages import jobparts  # noqa: F401 - OutcomeView exists before the app
 
         @functools.wraps(fn)
         async def wrapper(self, *args: Any, **kwargs: Any):
@@ -774,6 +813,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             started = False
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
+            returned: Any = None                           # what the body returned (a done run's words)
+            ended_outcome: Outcome | None = None           # a run that started and failed: what the person was told
             placed = False                                 # holds one of the job's places under limit=
             busy: Exception | None = None                  # refused for limit=/claim=: a toast, also for a form's job
             area: Any = None                               # workspace=: the job's area, pinned while it runs
@@ -866,6 +907,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         async for step in steps:
                             final = isinstance(step, _Return)
                             only_progress = isinstance(step, _Report)     # self.progress(): the other fields wait
+                            if final:
+                                returned = step.value
                             if final and step.stopped:     # a stopped run: its changes since the last merge are discarded
                                 stopped = True
                                 stopped_with = step.value if isinstance(step.value, str) else ""
@@ -900,12 +943,28 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 except Exception as exc:  # noqa: BLE001 - the body has finished here; reported to the user
                     outcome = _classify(key, exc, user=_user_id(session))
                     message = outcome.message
+                    ended_outcome = outcome
                     if _in_place(outcome, receives, "job") and exc is not busy:
                         async with self:
                             forms.refused(self, key, outcome.title, outcome.message)
                     else:
                         for event in results.to_events([_toast(outcome)]):
                             yield event
+                if started and job_workspace is not None:   # a refusal before the start is not a run: no ending
+                    if ended_outcome is not None:
+                        ending = workspaces.Ending("failed", ended_outcome.message, ended_outcome.reference, _utcnow())
+                    elif stopped:
+                        words = stopped_with or results.message("lex.ui.job.stopped", "Stopped.")
+                        ending = workspaces.Ending("stopped", words, "", _utcnow())
+                    else:
+                        ending = workspaces.Ending("done", _done_words(returned), "", _utcnow())
+                    workspaces.record_ending(area, key, ending)
+                    from lex.lex_app.reflex.ui.pages import jobparts
+
+                    yield jobparts.OutcomeView.load(key)      # a page showing ui.outcome(job) reads it
+                    follow = _on_end_handler(type(workcopy.raw(self)), on_end)
+                    if follow is not None:
+                        yield follow(ending.as_dict())
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
 

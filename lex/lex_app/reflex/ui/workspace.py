@@ -187,6 +187,8 @@ class Area:
         self._sizes: dict[str, int] = {}
         self._files: dict[str, StagedFile] = {}
         self._folder: pathlib.Path | None = None     # set at the first staged file
+        #: Job key -> how its latest run ended (``@ui.job(workspace=)``). Short texts: not counted toward ``max_mb``.
+        self._endings: dict[str, Ending] = {}
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -395,6 +397,7 @@ def _drop_locked(area: Area) -> None:
     area.dropped = True
     area._values.clear()
     area._sizes.clear()
+    area._endings.clear()
     if _AREAS.get(area.key) is area:
         del _AREAS[area.key]
     for hook in _ON_DROP:
@@ -418,6 +421,36 @@ def _delete_files(area: Area) -> None:
 
 
 _ON_DROP.append(_delete_files)
+
+
+@dataclasses.dataclass(frozen=True)
+class Ending:
+    """How a job's latest run ended: ``status`` is done, failed, stopped or interrupted; ``ended`` is UTC."""
+
+    status: str
+    message: str
+    reference: str
+    ended: datetime.datetime
+
+    def as_dict(self) -> dict[str, str]:
+        """The ending as ``on_end`` and the page get it: ``ended`` in ISO 8601, UTC."""
+        return {"status": self.status, "message": self.message, "reference": self.reference,
+                "ended": self.ended.isoformat()}
+
+
+def record_ending(area: Area, job_key: str, ending: Ending) -> None:
+    """Keep ``ending`` as the latest of ``job_key`` in ``area`` (nothing once the area is dropped)."""
+    with _LOCK:
+        if not area.dropped:
+            area._endings[job_key] = ending
+
+
+def ending_of(area: Area | None, job_key: str) -> Ending | None:
+    """The latest ending of ``job_key`` in ``area``; ``None`` without one, or without the area."""
+    if area is None:
+        return None
+    with _LOCK:
+        return None if area.dropped else area._endings.get(job_key)
 
 
 def reach_for(ws: Workspace, *, tab: str, owner: str) -> Area:

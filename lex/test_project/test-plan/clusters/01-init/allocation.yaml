@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1168
+max_scenario: 1175
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2971,3 +2971,16 @@ letters:
       sharing the write's claim runs beside it, the refusal does not name the running job, one_at_a_time="user"
       does not span the person's tabs, wait= does not wait, a claim stays taken after the run, or a bad option
       combination is accepted at start-up.
+  fj:
+    title: '@ui.job outcomes: done, failed, stopped and interrupted recorded in the area, shown by ui.outcome without being stored, handed to on_end'
+    scenarios: '1.1169-1.1175'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 sections 5.5 and 5.7. These tests fail when a workspace job's end is not recorded or records
+      the wrong status, message or reference, the outcome message is written into the stored state, a reconnect
+      loses it, on_end does not run (or runs for a restart), a run cut short by a restart shows nothing, or
+      ui.outcome accepts a job without workspace=.
