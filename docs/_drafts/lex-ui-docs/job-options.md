@@ -119,7 +119,7 @@ the same one written to the log. The message is the words the job returned when 
 it returned when it was done (otherwise "Done."), or lex.ui's standard words for a failure.
 
 `ui.outcome(SyncState.send)` puts the latest outcome on a page: a status badge, the message and the reference.
-It reaches the browser like a table's rows and is never stored with the state. It needs a job declared with
+It needs a job declared with
 `workspace=`.
 
 `on_end="after_send"` names an action of the job's state (or give another state's action itself). It runs after a

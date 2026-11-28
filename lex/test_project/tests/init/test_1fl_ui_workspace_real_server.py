@@ -121,12 +121,14 @@ class TestCluster01fl_RealServer(SimpleTestCase):
         folder = tempfile.TemporaryDirectory(prefix="lex-1fl-")
         secret = secrets.token_urlsafe(16)
         env = {**os.environ, "LEX_UI_WORKSPACE_DIR": str(pathlib.Path(folder.name) / "ws"),
-               "LEX_1FL_SECRET": secret, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+               "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
         proc = None
         try:
             with open(pathlib.Path(folder.name) / "server.err", "wb") as errors:
                 proc = subprocess.Popen([sys.executable, str(SERVER), str(SIZE_MB)], env=env,
-                                        stdout=subprocess.PIPE, stderr=errors)
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors)
+                proc.stdin.write(secret.encode() + b"\n")
+                proc.stdin.close()
             try:
                 _, port, link = _ready_line(proc, timeout=180).split()
             except AssertionError:

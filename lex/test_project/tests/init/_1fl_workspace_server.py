@@ -3,14 +3,14 @@
 Run by ``test_1fl_ui_workspace_real_server`` as its own process, never collected by pytest. It stages
 ``argv[1]`` MB into anna's area of a workspace (from an iterator of 1 MB chunks, so the staging itself never
 holds the file), issues a link to it, and answers as anna only for a request carrying the header
-``X-Lex-1fl`` with the value of ``LEX_1FL_SECRET`` (the owner check itself is test_1fg's). It prints one line,
+``X-Lex-1fl`` with the secret it reads as the first line of its standard input (the owner check itself is test_1fg's).
+It prints one line,
 ``READY <port> <link path>``, and serves on 127.0.0.1 until it is killed.
 """
 
 from __future__ import annotations
 
 import hmac
-import os
 import socket
 import sys
 
@@ -30,7 +30,7 @@ def main() -> None:
     from lex.lex_app.reflex.ui import workspace
 
     megabytes = int(sys.argv[1])
-    secret = os.environ["LEX_1FL_SECRET"].encode()
+    secret = sys.stdin.readline().strip().encode()
     tool = ui.workspace("tool-1fl", max_mb=megabytes + 100)
     area = workspace.reach_for(tool, tab="t1", owner="anna")
     block = bytes(range(256)) * (workspace.CHUNK // 256)
