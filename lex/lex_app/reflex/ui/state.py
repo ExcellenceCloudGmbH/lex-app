@@ -205,8 +205,10 @@ class State(rx.State):
                 f"handler's helper, and a field, computed var or method of that name would hide it. "
                 f"Rename it, e.g. {name}_value or _{name}."
             )
-        super().__init_subclass__(**kwargs)
         from lex.lex_app.reflex.ui import handlers, private
+
+        handlers.check_on_end(cls)          # before Reflex registers it: a misspelt on_end name stops start-up
+        super().__init_subclass__(**kwargs)
 
         private.check_computed(cls)         # a computed var never reads a private field
         handlers.own_handlers(cls)          # a handler from a mixin keeps its status under this state's name

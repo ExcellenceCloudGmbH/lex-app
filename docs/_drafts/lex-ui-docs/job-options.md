@@ -35,6 +35,8 @@ class SyncState(ui.State):
         on_end="after_send",
     )
     def send(self, reviewed):
+        if not reviewed:
+            return ui.toast("There is nothing to send.")
         done = 0
         try:
             for unit in reviewed:
@@ -48,8 +50,9 @@ class SyncState(ui.State):
 
     @ui.action
     def after_send(self, outcome: dict):
-        if outcome["status"] == "done":
-            self.workspace(SYNC).drop()
+        # Decide on the area, kept on the server, not on the outcome the browser sent back.
+        if self.workspace(SYNC).get("not_sent"):
+            return ui.toast("Part of the plan was not sent. Review it and send again.")
 
 
 @ui.page("/sync", requires=ui.signed_in)
@@ -98,8 +101,8 @@ review first. A button that has its own `confirm=` text is not allowed on such a
 - Opening the review issues a one-time key, good for 15 minutes or until the person cancels. Confirm runs the job
   exactly once with that key. A second press is ignored; a stale or invented key is refused with "This review is
   no longer current. Open it again." The job cannot be started without a confirmed review, even by an event sent
-  straight to the server. A start that is refused because another run holds the claim leaves the key unused, so
-  the person can confirm again.
+  straight to the server. A start that is refused after Confirm (another run holds the claim, for example) ends
+  that review: press the button again to review again.
 - With `snapshot=True` (which needs `workspace=`), the summary returns `ui.summary(*facts, value=...)`, and the
   job receives that value as `reviewed=`. What the person looked at is exactly what runs.
 
@@ -126,6 +129,10 @@ It needs a job declared with
 done, failed or stopped end and receives the outcome as a dictionary with `status`, `message`, `reference` and
 `ended`. Use it for the follow-up that you would otherwise start from a hidden trigger. A start that was refused
 before it ran records nothing.
+
+`on_end` runs while the person's tab is open: the outcome goes to the page and the page sends the action back, so
+a closed tab never runs it. Its argument is the browser's copy of the outcome, so decide nothing that matters on
+it: read your own data on the server, such as the job's area, as `after_send` does above.
 
 ## A server restart
 

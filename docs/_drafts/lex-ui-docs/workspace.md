@@ -109,6 +109,7 @@ of server processes that no longer run. Never point the setting at a folder your
 ## One server process
 
 An area lives in the process that the tab's connection reached. When your deployment runs several backend
-processes, a reload that reaches another process finds the area gone, and Stop cannot reach a job running in the
-first. lex-app logs one warning at start-up when a workspace is declared and several processes run. Route a tab
-to one process, or run one, where that matters.
+processes, a reload that reaches another process finds the area gone, Stop cannot reach a job running in the
+first, and a staged file's download that reaches another process gets "not found". When a workspace is declared
+and more than one backend process runs, each process logs one warning at start-up. Route a tab to one process,
+or run one, where that matters.

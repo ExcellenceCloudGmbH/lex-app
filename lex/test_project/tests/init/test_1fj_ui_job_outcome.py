@@ -16,18 +16,20 @@ from __future__ import annotations
 import asyncio
 import pickle
 import time
+from unittest import mock
 
 import pytest
 from django.test import SimpleTestCase
 
 from lex import ui
-from lex.lex_app.reflex.ui import private, runs, testing, workspace
+from lex.lex_app.reflex.ui import handlers, private, runs, testing, workspace
 from lex.lex_app.reflex.ui.pages import jobparts
 
 pytestmark = pytest.mark.init
 
 TOOL = ui.workspace("tool-1fj")
 ENDS: list = []
+FOLLOWED: list = []
 INTERRUPTED = "This run was interrupted when the server restarted."
 
 
@@ -55,13 +57,22 @@ class SendState(ui.State):
         except ui.Stopped:
             return "Stopped. The rest was not sent."
 
-    @ui.job(workspace=TOOL, on_end="missing")
-    def misnamed(self):
+    @ui.job(workspace=TOOL, claim="write", on_end="after_claimed")
+    def claimed(self):
         return None
 
     @ui.action
     def after(self, ending: dict):
         ENDS.append(ending)
+
+    @ui.action
+    def after_claimed(self, ending: dict):
+        area = self.workspace(TOOL)
+        holder = object()
+        taken, _ = workspace.try_take(area, "write", holder)
+        if taken:
+            workspace.release(area, "write", holder)
+        FOLLOWED.append((bool(self.ui_running.get("SendState.claimed")), taken))
 
     @ui.job
     def plain(self):
@@ -93,6 +104,7 @@ class TestCluster01fj_Outcome(SimpleTestCase):
         workspace.clear()
         private.clear()
         ENDS.clear()
+        FOLLOWED.clear()
 
     async def _ending(self, h, handler):
         await (await h.send(SendState, handler)).wait_all()
@@ -140,9 +152,11 @@ class TestCluster01fj_Outcome(SimpleTestCase):
         """
         Scenario 1.1171: on_end runs after done and failed ends with the ending as a dict
         Given: anna's tab is open; on_end="after" names an action of the job's own state
-        When: ok, then broken; then a job whose on_end names no action of its state
-        Then: ENDS holds two dicts, statuses done and failed, each with message, reference and ended;
-              the misnamed on_end fails with a TypeError saying what on_end must be
+        When: ok, then broken; then claimed (claim="write"), whose on_end looks at the job and its claim; then a
+              state is declared with a job whose on_end names no action of that state
+        Then: ENDS holds two dicts, statuses done and failed, each with message, reference and ended; claimed's
+              on_end finds the run finished and the claim free; the misnamed on_end is refused when the state
+              class is created, with a TypeError naming the job and the name
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -154,10 +168,22 @@ class TestCluster01fj_Outcome(SimpleTestCase):
                 self.assertEqual(set(ENDS[0]), {"status", "message", "reference", "ended"})
                 self.assertEqual(ENDS[0]["message"], "All 12 units sent.")
                 self.assertTrue(ENDS[0]["ended"].endswith("+00:00"), ENDS[0])
-                with self.assertRaisesRegex(TypeError, r"on_end='missing'.*@ui\.action"):
-                    await self._ending(h, "misnamed")
+                shielded = handlers._shielded
+
+                async def slow_wind_up(work):     # a slow wind-up: a follow-up sent before it would see the run
+                    await asyncio.sleep(0.3)
+                    return await shielded(work)
+
+                with mock.patch.object(handlers, "_shielded", slow_wind_up):
+                    await self._ending(h, "claimed")
+                self.assertEqual(FOLLOWED, [(False, True)], "on_end runs once the run is wound up")
 
         asyncio.run(scenario())
+        with self.assertRaisesRegex(TypeError, r"MisnamedState\.misnamed.*on_end='missing'.*@ui\.action"):
+            class MisnamedState(ui.State):
+                @ui.job(workspace=TOOL, on_end="missing")
+                def misnamed(self):
+                    return None
 
     def test_01_1172_outcome_view_reads_it_and_never_stores_it(self):
         """

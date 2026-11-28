@@ -3336,7 +3336,7 @@ settled is in the `@ui.job` part of section 6.4 of `docs/superpowers/specs/2026-
 | Scenario | Title | Asserts |
 | --- | --- | --- |
 | 1.856 | A callback on the library's thread shows the job's progress | each fraction and message reaches the browser in order, as a yield's; the callback ran on the library's thread; a report carries no other field; the job ends with its result; `self.progress` on the body's thread beside `yield ui.progress` |
-| 1.857 | After Stop the next report raises the stop a yield would | Stop and leaving a `stop_on_leave` page: `GeneratorExit` in the calling thread; the library stops; the body's cleanup runs; changes since the last yield discarded; no error; nothing running |
+| 1.857 | After Stop the next report raises the stop a yield would | Stop and leaving a `stop_on_leave` page: `ui.Stopped` (a `GeneratorExit`) in the calling thread; the library stops; the body's cleanup runs; changes since the last yield discarded; no error; nothing running |
 | 1.858 | Elsewhere self.progress says it belongs in a job | an action, a load, a job that has ended: `RuntimeError` naming `self.progress` and `@ui.job`; nothing reported |
 | 1.859 | progress is a name a ui.State reserves | a property the browser cannot call; a field, computed var or method named `progress` refused when the class is defined; the route argument `[progress]` refused; `lex reflex check` reports it |
 | 1.914 | A flood of reports never waits, and the page gets the latest | 200 self.progress calls from a library's thread return at once; the browser gets at most about four reports a second, in order, always the last; a call after the job ended says the job has ended |
@@ -4250,7 +4250,7 @@ Spec 2026-11-27 section 4.3.
 | --- | --- | --- |
 | 1.1133 | Two modules declaring one workspace name stop start-up | ValueError naming this module and the other one |
 | 1.1134 | Bad limits are refused | max_mb=0, idle_minutes=True and max_hours=-1 each raise ValueError naming the option |
-| 1.1135 | An area is reached from an action, a job and a load | choose("Q4") then show, read_in_job and read_in_load each read "Q4" |
+| 1.1135 | An area is reached from an action, a job, a load and a @ui.rows handler | choose("Q4") then show, read_in_job and read_in_load each read "Q4"; the state's @ui.rows handler returns [{"plan": "Q4"}] |
 | 1.1136 | Reaching an area outside a handler says where it belongs | RuntimeError mentioning self.workspace(...) and @ui.action |
 | 1.1137 | Another person on the tab gets a fresh area | bob on anna's tab is refused with the gone sentence; anna's area is gone from the store |
 | 1.1138 | A missing key reads as gone; get() is optional | show refused with the gone sentence; show_optional reads "none" |
@@ -4328,7 +4328,7 @@ Spec 2026-11-27 section 4.5.
 | 1.1156 | Anyone else gets 404 with an empty body | another person and an anonymous request: 404, empty body, no-store |
 | 1.1157 | Expired, unknown and dropped links 404 | past 15 minutes, an id never issued, and a link of an area dropped at sign-out each 404; the dropped area's links are forgotten |
 | 1.1158 | ui.download(file=handle) from a handler | one download whose url holds the FILES_PREFIX link and whose filename is the staged name; the link serves its owner |
-| 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError |
+| 1.1159 | ui.download takes one form | a name instead of a handle raises TypeError; file= with url= raises ValueError; file= with filename= raises ValueError |
 
 ### Batch 1fh — ui.Stopped: Stop raised into a job's body between units; caught, re-raised, never swallowed; no yield after it ✅
 
@@ -4373,7 +4373,7 @@ Spec 2026-11-27 sections 5.1-5.2.
 | 1.1165 | A shared claim is refused in the job's words | a read job naming the write's claim is refused "Send the plan is running in this tab. Try again when it has finished." and does not run; the refused start let go of its pin, and nothing pins the area after the end |
 | 1.1166 | one_at_a_time="user" spans tabs | the same job pressed in the person's second tab is refused "... is running in another of your tabs" |
 | 1.1167 | wait= waits; the claim is released | a start with wait=2 runs once the write ends; afterwards the claim is free; a failing body also releases its pin and claim |
-| 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option |
+| 1.1168 | Bad combinations stop start-up | claim= without workspace=, one_at_a_time="all", wait=-1 and a workspace= that is not a ui.workspace each raise, naming the option; a workspace= or confirm= job whose qualified name another module's job already has raises ValueError naming both modules, the same module again is allowed |
 
 ### Batch 1fj — @ui.job outcomes: done, failed, stopped and interrupted recorded in the area, shown by ui.outcome without being stored, handed to on_end ✅
 
@@ -4394,7 +4394,7 @@ Spec 2026-11-27 sections 5.5 and 5.7.
 | --- | --- | --- |
 | 1.1169 | A done run is recorded with its message | status "done", the returned toast's words "All 12 units sent.", no reference, ended in UTC |
 | 1.1170 | A failed run keeps its reference; a refusal its own words | an error: status "failed", the message the person was shown, with the incident reference inside it; a ui.Refuse in the body: "failed", "Nothing to send.", no reference |
-| 1.1171 | on_end runs after each end | on_end="after" gets a dict (status, message, reference, ended in UTC) after a done and a failed end, in order; an on_end naming no @ui.action of the state fails with a TypeError saying what it must be |
+| 1.1171 | on_end runs after each end | on_end="after" gets a dict (status, message, reference, ended in UTC) after a done and a failed end, in order; a claim= job's on_end runs once the run is wound up (not running, claim free); a state whose job's on_end names no @ui.action of it is refused at class creation with a TypeError naming the job and the name |
 | 1.1172 | ui.outcome's state reads it and never stores it | OutcomeView.load shows the ending's message and status; the pickled state does not contain the message; restore after a reconnect reads it again |
 | 1.1173 | A stopped run keeps the body's words | a body catching ui.Stopped and returning "Stopped. The rest was not sent." is recorded "stopped" with those words; on_end gets one "stopped" entry; the job is neither failed nor running |
 | 1.1174 | The restart notice | runs.sweep of a gone boot records "This run was interrupted when the server restarted." for the workspace job only; OutcomeView shows it as "interrupted"; on_end does not run; the next start clears the notice |
@@ -4420,7 +4420,7 @@ Spec 2026-11-27 section 5.3.
 | 1.1176 | The review's facts come from the server | opening the review runs the summary as the person (in her area) and shows facts [("Plan","P-7"),("Units","3")], one box, the word SEND; not ready until both; the facts are left out of the stored state; a failing summary is a toast and its dialog stays closed |
 | 1.1177 | Confirm runs once, with what was reviewed | the box, SEND, Confirm: the job runs once with reviewed={"plan": "P-7", "units": [1, 2, 3]}; the dialog closes; the snapshot held in the area under the key is gone; an int-hinted job reviewed with "7" runs once with 7 |
 | 1.1178 | The server checks the box and the word | Confirm with no tick, then with "send": nothing runs and the review stays open; the box and SEND then run it once |
-| 1.1179 | A second press with the spent key is ignored | a Confirm refused as busy (another holder of the claim) runs nothing and keeps the key, which runs the job once after the claim frees; the job's event sent again twice with the spent ui_review key runs nothing, shows no toast or failure, leaves nothing running and the claim free |
+| 1.1179 | A second press with the spent key is ignored | a Confirm refused as busy (another holder of the claim) runs nothing and ends the review: its snapshot leaves the area and its key is then refused as no longer current; a new review runs the job once; a second queued Confirm and the job's event sent twice with the spent ui_review key run nothing, show no toast or failure, leave nothing running and the claim free |
 | 1.1180 | Stale, another person's and made-up keys are refused | a key 15 minutes and a second old, a key armed for bob on anna's tab and "made-up", each sent straight to the server: nothing runs; ui_failed is "This review is no longer current. Open it again."; Confirm on the late review says so and closes it |
 | 1.1181 | No key, no run | the job's event with no ui_review, with a forged reviewed=, and with a key armed for other arguments is refused in the same words; nothing runs; the claim is free |
 | 1.1182 | Cancelling ends the key | after cancel the key cannot be armed or spent, the job sent with it is refused, the snapshot left the area, Confirm runs nothing; a review cancelled while its slow summary runs never opens, and its key and snapshot are gone |

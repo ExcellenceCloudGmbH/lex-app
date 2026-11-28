@@ -689,6 +689,9 @@ def _limit_message(fn: Callable[..., Any], limit: int) -> str:
 
 #: Job key (its qualified name) -> the name of its ``workspace=``, for the jobs that have one.
 _JOB_WORKSPACE: dict[str, str] = {}
+#: Job key -> the module that declared it, for the jobs with ``workspace=`` or ``confirm=``: both are found
+#: again by that key alone (the area's name, the review's job), so two modules may not share one.
+_JOB_MODULE: dict[str, str] = {}
 
 
 def _utcnow() -> datetime.datetime:
@@ -704,6 +707,28 @@ def _on_end_handler(state_cls: Any, on_end: Any) -> Any:
         raise TypeError(f"@ui.job(on_end={on_end!r}) is a @ui.action of a state (or the name of one of the job's "
                         f"state): it runs after the job ends, with the outcome.")
     return found
+
+
+def check_on_end(cls: Any) -> None:
+    """Refuse, as ``cls`` is created, a job of it whose ``on_end="name"`` names no ``@ui.action`` of ``cls``.
+
+    Called before Reflex sets the class up, so a refused class is never registered. The name is resolved again
+    when a run ends; this only makes a misspelling fail at start-up instead of after a real run.
+    """
+    sources = [cls, *(base for base in cls.__mro__[1:] if base.__dict__.get("_mixin"))]
+    for source in sources:
+        for name, value in list(source.__dict__.items()):
+            fn = getattr(value, "fn", value)
+            if getattr(fn, "__ui_kind__", "") != "job":
+                continue
+            on_end = getattr(fn, "__ui_options__", {}).get("on_end")
+            if not isinstance(on_end, str):
+                continue
+            found = getattr(cls, on_end, None)
+            if getattr(getattr(found, "fn", found), "__ui_kind__", "") != "action":
+                raise TypeError(f"{cls.__name__}.{name}: @ui.job(on_end={on_end!r}) names no @ui.action of "
+                                f"{cls.__name__}. on_end is a @ui.action of a state (or the name of one of the "
+                                f"job's state): it runs after the job ends, with the outcome.")
 
 
 def _done_words(value: Any) -> str:
@@ -771,7 +796,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     stopped (with the sentence the body returned). ``ui.outcome(Job)`` shows the latest; a run cut
     short by a server restart shows as interrupted. ``on_end="after"`` names a ``@ui.action`` of the
     job's state (or give another state's action itself): it runs after each recorded end with
-    ``{"status", "message", "reference", "ended"}`` (``ended`` in ISO 8601, UTC). A start refused
+    ``{"status", "message", "reference", "ended"}`` (``ended`` in ISO 8601, UTC). It runs while the tab
+    is open (the page sends it back; a closed tab never runs it), and its argument is the browser's
+    copy of the outcome: decide nothing that matters on it, read the area or other server-side data
+    instead. A misspelled name is refused when the state class is created. A start refused
     before it ran (``claim=``, ``limit=``, ``requires=``) records nothing.
 
     ``confirm=ui.review("Send the plan", summary="_plan_summary", acknowledge=[...], type_word="SEND")``
@@ -780,8 +808,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     starts the job once, with a one-time key bound to the tab, the person, the job and its arguments.
     The job never starts without that key, not even from an event sent straight to the server: a stale,
     another person's or a made-up key is refused, "This review is no longer current. Open it again.", and
-    a second start with a spent key is ignored. With ``snapshot=True`` (and ``workspace=``) the summary
-    returns ``ui.summary(*facts, value=...)``, and the body receives that value as ``reviewed=``.
+    a second start with a spent key is ignored. A start refused after Confirm (busy, ``limit=``, the area
+    gone, a form's problem) ends the review: its key and snapshot are dropped. With ``snapshot=True``
+    (and ``workspace=``) the summary returns ``ui.summary(*facts, value=...)``, and the body receives
+    that value as ``reviewed=``.
     """
     from lex.lex_app.reflex.ui import workspace as workspaces
 
@@ -816,6 +846,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         key = fn.__qualname__
         place = f"{fn.__module__}.{fn.__qualname__}"       # limit=: two modules may both have Exports.run
         requirements = guard.normalise(requires)
+        if job_workspace is not None or confirm is not None:
+            first = _JOB_MODULE.setdefault(key, fn.__module__)
+            if first != fn.__module__:              # the same module again is a reload: allowed
+                raise ValueError(f"@ui.job {key} is declared in {first} and in {fn.__module__}: a job with "
+                                 f"workspace= or confirm= is found by its class and name, so two modules may not "
+                                 f"both have it. Rename the state class in one of them.")
         if job_workspace is not None:
             _JOB_WORKSPACE[key] = job_workspace.name
             from lex.lex_app.reflex.ui.pages import jobparts  # noqa: F401 - OutcomeView exists before the app
@@ -844,6 +880,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             op: Any = None                                 # workspace=: this run, as the holder of its claim
             pinned = False
             claimed = False
+            review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
+            follow_up: list = []                           # workspace=: what runs once the run is wound up
             message = ""
             session: context.Session | None = None
 
@@ -859,6 +897,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 self._ui_busy = sorted({*self._ui_busy, key})
                 finally:
                     try:
+                        if review_pending:              # refused after Confirm, before the start: the review ends
+                            from lex.lex_app.reflex.ui.pages import jobparts
+
+                            jobparts._drop_key(session, review_key, key)
                         if claimed:
                             workspaces.release(area, claim, op, one_at_a_time)
                         if pinned:
@@ -880,6 +922,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             return                        # a second press of a confirmed review: ignored
                         if verdict == "stale":
                             failure = results.Refuse(_stale_review())
+                        review_pending = verdict == "ok"
                     if failure is None and limit is not None:
                         placed = runs.take_place(place, limit)
                         if not placed:                    # refused at once, before the values: nothing else changes
@@ -915,9 +958,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         if not go:
                             return                        # a field has a problem, or a wizard has steps left
                     if failure is None and confirm is not None:
-                        # Spent now that the run has its place and claim: a start refused as busy keeps it.
+                        # Spent once the run has its place and claim; a start refused before this ends the review.
                         verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
                                                 call=call)
+                        review_pending = verdict == "stale"   # spent: nothing left to end; stale: its snapshot
                         if verdict == "spent":
                             return                        # another press spent it meanwhile: ignored
                         if verdict == "stale":
@@ -1006,12 +1050,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     workspaces.record_ending(area, key, ending)
                     from lex.lex_app.reflex.ui.pages import jobparts
 
-                    yield jobparts.OutcomeView.load(key)      # a page showing ui.outcome(job) reads it
+                    follow_up.append(jobparts.OutcomeView.load(key))   # a page showing ui.outcome(job) reads it
                     follow = _on_end_handler(type(workcopy.raw(self)), on_end)
                     if follow is not None:
-                        yield follow(ending.as_dict())
+                        follow_up.append(follow(ending.as_dict()))
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
+            for event in follow_up:                       # after the wind-up: a follow-up finds the claim released
+                yield event
 
         if confirm is not None:                           # the review's key arrives as the event's ui_review
             signature = inspect.signature(fn)

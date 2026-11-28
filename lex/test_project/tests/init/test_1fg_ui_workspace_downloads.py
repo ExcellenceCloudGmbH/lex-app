@@ -122,12 +122,15 @@ class TestCluster01fg_Downloads(SimpleTestCase):
     def test_01_1159_download_takes_one_form(self):
         """
         Scenario 1.1159: ui.download takes url=, data= or file=, and file= is a staged file's handle
-        When: ui.download(file="plan.csv"); ui.download(file=h, url="/x")
-        Then: TypeError for a name instead of a handle; ValueError for two forms at once
+        When: ui.download(file="plan.csv"); ui.download(file=h, url="/x"); ui.download(file=h, filename="b.csv")
+        Then: TypeError for a name instead of a handle; ValueError for two forms at once, and for filename= with
+              file= (the staged file's own name is what the server sends)
         """
         area = workspace.reach_for(TOOL, tab="t1", owner="anna")
         handle = area.stage_file("plan.csv", b"x")
         with self.assertRaises(TypeError):
             ui.download(file="plan.csv")
+        with self.assertRaisesRegex(ValueError, "filename"):
+            ui.download(file=handle, filename="other.csv")
         with self.assertRaises(ValueError):
             ui.download(file=handle, url="/x")

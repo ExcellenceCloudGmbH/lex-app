@@ -716,7 +716,8 @@ def warn_if_many_processes(workers: Any = None) -> bool:
         return False
     logger.warning(
         "lex.ui: %s backend processes run this app, and ui.workspace areas live in one process's memory. A reload "
-        "that reaches another process finds its area gone, and Stop cannot reach a job running in the first. "
+        "that reaches another process finds its area gone, Stop cannot reach a job running in the first, and a "
+        "staged file's download that reaches another process is not found. "
         "Route a tab to one process, or run one backend process, where that matters.", count)
     return True
 

@@ -157,7 +157,8 @@ An area lives in the memory and disk of the backend process the tab's websocket 
 process when no Redis is configured, and `2 × CPU count + 1` when one is.
 
 With several processes, a reload that reaches another process finds the area gone (the plain refusal of 4.3) and
-cannot stop a job still running in the first. That is the same as `ui.private` today.
+cannot stop a job still running in the first. That is the same as `ui.private` today. A staged file's download
+link is held in the process that staged it too: a download request that reaches another process gets the plain 404.
 
 When a workspace is declared and Reflex's worker count (`reflex.utils.processes.get_num_workers()`) is above
 one, lex-app logs one warning at start-up naming this condition. It does not fail.
@@ -234,8 +235,9 @@ another state.
 - Opening the dialog issues a one-time key: random, held in this process, bound to the tab, the person, the job
   and its arguments. It is valid for 15 minutes, or until the person cancels the dialog.
 - **Confirm** sends the key. The job starts only with a valid, unused key. The key is checked before anything is
-  taken and spent when the run starts; a start refused as busy leaves it unspent. So a confirmed review runs the
-  job exactly once.
+  taken and spent when the run starts; a start refused after Confirm and before that (busy, `limit=`, the area
+  gone, a form's problem) ends the review: its key and snapshot are dropped, and the person reviews again. So a
+  confirmed review runs the job at most once.
 - **A second press with the same key** is ignored without a message.
 - **A stale, foreign or forged key** is refused in plain words: "This review is no longer current. Open it
   again."

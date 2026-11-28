@@ -371,7 +371,7 @@ def put(state: Any, field: Private, value: Any) -> None:
             from lex.lex_app.reflex.ui import workspace
 
             with workspace._LOCK:
-                workspace.make_room(owner, size, keep=_STORE.get(key))
+                workspace.make_room(owner, size, keep=None)     # its old value was popped above
             now = _now()
             stamps[path] = uuid.uuid4().hex
             _STORE[key] = _Entry(owner, stamps[path], value, now, now, field, size)

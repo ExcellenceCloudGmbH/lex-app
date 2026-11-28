@@ -120,11 +120,14 @@ def download(*, url: str | None = None, filename: str | None = None, data: Any =
             raise TypeError(f"ui.download(file=) takes a staged file's handle (area.stage_file(...)); got {file!r}")
         if url is not None or data is not None:
             raise ValueError("ui.download() takes one of url=, data= or file=")
+        if filename is not None:
+            raise ValueError("ui.download(file=) sends the staged file under its own name: leave filename= out, "
+                             "or stage the file under the name the person should get")
         path = workspace.issue_link(file)
         inv = context.active()
         live = getattr(inv, "live", None)
         origin = session._backend_origin_of(workcopy.raw(live)) if live is not None else ""
-        return Download(origin + path, filename or file.name, None, None)
+        return Download(origin + path, file.name, None, None)
     if url is None and data is None:
         raise ValueError("ui.download() needs url=, data= or file=")
     import mimetypes

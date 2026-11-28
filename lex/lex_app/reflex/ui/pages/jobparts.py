@@ -262,6 +262,8 @@ class ReviewView(RowsNotStored, rx.State):
         from lex.lex_app.reflex.ui import context, handlers, results
         from lex.lex_app.reflex.ui import review as reviews
 
+        if not self._key:
+            return None                           # a second Confirm queued behind the first: already on its way
         session = await context.resolve(self)
         tab, owner = session.tab, session.user.id
         if not reviews.arm(self._key, tab=tab, owner=owner, ticked=sum(1 for one in self.ticked if one),

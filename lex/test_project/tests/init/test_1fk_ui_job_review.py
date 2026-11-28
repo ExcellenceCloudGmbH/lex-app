@@ -203,12 +203,14 @@ class TestCluster01fk_Review(SimpleTestCase):
 
     def test_01_1179_second_press_with_the_same_key_ignored(self):
         """
-        Scenario 1.1179: sending the job again with the spent key is ignored, without a message; a press refused
-        as busy does not spend it
+        Scenario 1.1179: sending the job again with the spent key is ignored, without a message; a start refused
+        after Confirm (busy) ends the review
         Given: the review is confirmed while another operation holds the job's claim "write"
-        When: Confirm; the claim is released; the job's event is sent with the same key, then twice more
-        Then: Confirm is refused as busy and nothing runs; the same key then runs send once; the later presses are
-              ignored: SENT has one entry, no further failure is shown, nothing is left running, the claim is free
+        When: Confirm; the claim is released; the job's event is sent with that key; then the review is opened and
+              confirmed again, Confirm is pressed once more, and the job's event is sent twice with the spent key
+        Then: Confirm is refused as busy and nothing runs; the refused review's snapshot left the area and its key
+              is refused as no longer current; the new review runs send once; the later Confirm and presses are
+              ignored: SENT has one entry, no further message, nothing is left running, the claim is free
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -220,18 +222,25 @@ class TestCluster01fk_Review(SimpleTestCase):
                 await self._confirm(h)
                 self.assertEqual(SENT, [])
                 self.assertEqual(_refused(h), "Reading the plan is running in this tab. Try again when it has finished.")
+                self.assertNotIn(("review", key), area, "the refused review's snapshot is gone")
                 workspace.release(area, "write", other)
                 await self._straight(h, key)
-                self.assertEqual(SENT, [("P-7", {"plan": "P-7", "units": [1, 2, 3]})], "the same key, once")
+                self.assertEqual(SENT, [], "the refused review's key ended with it")
+                self.assertEqual((await h.fields(PlanState))["ui_failed"].get(JOB), STALE)
+
+                key = (await self._open(h))._key
+                await self._confirm(h)
+                self.assertEqual(SENT, [("P-7", {"plan": "P-7", "units": [1, 2, 3]})], "a new review, once")
                 h.outcomes.clear()
                 h.results.clear()
+                await (await h.send(jobparts.ReviewView, "confirm")).wait_all()   # a second Confirm, queued
                 await self._straight(h, key)
                 await self._straight(h, key)
                 self.assertEqual(len(SENT), 1, "a spent key runs nothing")
                 fields = await h.fields(PlanState)
                 self.assertFalse(fields["ui_running"].get(JOB))
                 self.assertEqual(h.outcomes, [], "ignored without a message")
-                self.assertEqual(_toasts(h), [])
+                self.assertEqual(_toasts(h), [], "no stale toast for the second Confirm")
                 area = workspace.find(TOOL.name, tab=h.token, owner="anna")
                 taken, _ = workspace.try_take(area, "write", object())
                 self.assertTrue(taken, "the ignored presses released the claim")

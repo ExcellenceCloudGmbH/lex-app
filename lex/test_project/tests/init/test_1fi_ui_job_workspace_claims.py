@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+import types
 
 import pytest
 from django.test import SimpleTestCase
@@ -196,7 +197,9 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         Scenario 1.1168: claim= without workspace=, a bad one_at_a_time, a bad wait stop start-up
         Given: a job body
         When: each is declared
-        Then: TypeError or ValueError naming the option
+        Then: TypeError or ValueError naming the option; a job with workspace= or confirm= whose qualified name a
+              job of another module already has is refused with a ValueError naming both modules (the same
+              module declaring it again, as a reload does, is allowed)
         """
         cases = [({"claim": "write"}, TypeError, "workspace="),
                  ({"workspace": TOOL, "claim": "w", "one_at_a_time": "all"}, ValueError, "one_at_a_time"),
@@ -205,3 +208,18 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         for options, error, words in cases:
             with self.subTest(options=options), self.assertRaisesRegex(error, words):
                 ui.job(**options)(lambda self: None)
+
+        def body(self):
+            return None
+
+        def twin(module):
+            copy = types.FunctionType(body.__code__, body.__globals__, "send")
+            copy.__qualname__, copy.__module__ = "Twin1168State.send", module
+            return copy
+
+        ui.job(workspace=TOOL)(twin("tools.first"))
+        ui.job(workspace=TOOL)(twin("tools.first"))             # the same module again: a reload, allowed
+        with self.assertRaisesRegex(ValueError, r"Twin1168State\.send.*tools\.first.*tools\.second"):
+            ui.job(workspace=TOOL)(twin("tools.second"))
+        with self.assertRaisesRegex(ValueError, r"tools\.first.*tools\.third"):
+            ui.job(confirm=ui.review("Send", summary="_summary"))(twin("tools.third"))

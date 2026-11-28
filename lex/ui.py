@@ -46,7 +46,8 @@
                             user may hold both); a further press is refused
 ``@ui.rows``                a table's rows, as a list of dicts; read-only, read as the user
 ``@ui.custom``              a raw Reflex handler, marked for review
-``ui.goto/toast/download``  what a handler returns; ``ui.toast(link=ui.link(...))`` offers to
+``ui.goto/toast/download``  what a handler returns; ``ui.download(file=area.stage_file(...))``
+                            offers a staged file; ``ui.toast(link=ui.link(...))`` offers to
                             open something; ``ui.refresh(State.rows)`` makes the tables of
                             another state read again; ``ui.scroll_to("Errors")`` brings a
                             section (by its title) or ``ui.scroll_to(State.rows)`` a table into view
@@ -68,7 +69,7 @@
                             ``SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)``
                             at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
                             area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
-                            ``ui.private`` rules, never while a claim holds it
+                            ``ui.private`` rules, never while a claim holds it or a job pins it
 ``ui.StagedFile``           what ``area.stage_file(name, data)`` returns: ``.name``, ``.size``,
                             ``.staged``, ``.area``
 ``ui.Refuse``               an expected refusal, shown in its own words (``title=`` heads it): in

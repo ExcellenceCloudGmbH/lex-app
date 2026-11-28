@@ -19,7 +19,7 @@ import pytest
 from django.test import SimpleTestCase
 
 from lex import ui
-from lex.lex_app.reflex.ui import private, testing, workspace
+from lex.lex_app.reflex.ui import private, rows, testing, workspace
 
 pytestmark = pytest.mark.init
 
@@ -59,6 +59,10 @@ class ToolState(ui.State):
     @ui.action
     def finish(self):
         self.workspace(TOOL).drop()
+
+    @ui.rows
+    def plan_rows(self):
+        return [{"plan": self.workspace(TOOL)["plan"]["name"]}]
 
 
 class NoteState(ui.State):
@@ -116,10 +120,11 @@ class TestCluster01fd_WorkspaceAreas(SimpleTestCase):
 
     def test_01_1135_reached_from_action_job_and_load(self):
         """
-        Scenario 1.1135: an action writes the area; a later action, a job and a load of the same tab read it
+        Scenario 1.1135: an action writes the area; a later action, a job, a load and a @ui.rows handler of the
+        same tab read it
         Given: one harness tab, user anna
-        When: choose("Q4") then show, read_in_job, read_in_load
-        Then: each sees "Q4"
+        When: choose("Q4") then show, read_in_job, read_in_load; then the table's plan_rows reads
+        Then: each sees "Q4"; the rows are [{"plan": "Q4"}]
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -130,6 +135,8 @@ class TestCluster01fd_WorkspaceAreas(SimpleTestCase):
                     self.assertEqual((await h.fields(ToolState))["seen"], "", "blank before each read")
                     await (await h.send(ToolState, handler)).wait_all()
                     self.assertEqual((await h.fields(ToolState))["seen"], "Q4", f"{handler} reads the area")
+                got = await rows.read(ToolState.plan_rows, await h._state(ToolState))
+                self.assertEqual(got, [{"plan": "Q4"}], "a @ui.rows handler reads the area (spec 4.1)")
 
         asyncio.run(scenario())
 
