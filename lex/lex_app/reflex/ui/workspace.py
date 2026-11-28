@@ -14,6 +14,7 @@ shared with ``ui.private``), and on ``area.drop()`` -- never while an operation 
 from __future__ import annotations
 
 import collections
+import contextlib
 import dataclasses
 import sys
 import threading
@@ -157,6 +158,35 @@ class Area:
             if not self.pins and self.dropping:
                 _drop_locked(self)
 
+    @contextlib.contextmanager
+    def claim(self, name: str, *, wait: float = 0, scope: str = "tab"):
+        """Hold ``name`` in this area (``scope="user"``: across the person's tabs) while the block runs.
+
+        Waits up to ``wait`` seconds for another operation to release it, then refuses in plain words. The
+        operation holding it may claim it again. The area is not dropped while a claim holds it.
+        """
+        from lex.lex_app.reflex.ui import context, results
+
+        inv = context.active()
+        if inv is None:
+            raise RuntimeError(_NOT_IN_A_HANDLER)
+        holder = inv.operation if inv.operation is not None else inv
+        deadline = time.monotonic() + max(0.0, float(wait))
+        # _CLAIMED.wait() gives _LOCK up while it waits; no other hold of _LOCK may surround this block
+        with _CLAIMED:
+            while True:
+                taken, other = try_take(self, name, holder, scope)
+                if taken:
+                    break
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise results.Refuse(busy_message(other, tab=self.tab))
+                _CLAIMED.wait(left)
+        try:
+            yield self
+        finally:
+            release(self, name, holder, scope)
+
 
 _AREAS: "collections.OrderedDict[tuple[str, str, str], Area]" = collections.OrderedDict()
 #: Taken after ``private._LOCK`` when both are needed, never before it.
@@ -288,9 +318,84 @@ def forget(owner: str) -> int:
 
 
 def clear() -> None:
-    """Forget every area (tests)."""
+    """Forget every area and claim (tests)."""
     with _LOCK:
+        _CLAIMS.clear()
         for area in list(_AREAS.values()):
             area.pins = 0
             _drop_locked(area)
         _AREAS.clear()
+
+
+@dataclasses.dataclass(eq=False)
+class Operation:
+    """Who holds a claim: one run of a handler. ``label`` names it in refusals (a job's button words)."""
+
+    label: str = ""
+    tab: str = ""
+
+
+#: (scope key, claim name) -> [holder, depth, area]. Scope key: the area's key ("tab") or (owner, workspace) ("user").
+_CLAIMS: dict[tuple, list] = {}
+_CLAIMED = threading.Condition(_LOCK)
+
+
+def _scope_key(area: Area, scope: str) -> tuple:
+    if scope == "tab":
+        return ("tab", *area.key)
+    if scope == "user":
+        return ("user", area.owner, area.ws.name)
+    raise ValueError(f"a claim's scope is \"tab\" or \"user\"; got {scope!r}")
+
+
+def try_take(area: Area, name: str, holder: Any, scope: str = "tab") -> tuple[bool, Any]:
+    """Take ``name`` for ``holder`` at once, or say who holds it. Re-entrant for the same holder."""
+    with _LOCK:
+        if area.dropped:
+            raise private.Gone()
+        slot = (_scope_key(area, scope), name)
+        held = _CLAIMS.get(slot)
+        if held is not None and held[0] is not holder:
+            return False, held[0]
+        if held is None:
+            _CLAIMS[slot] = [holder, 1, area]
+            area.pins += 1
+        else:
+            held[1] += 1
+        return True, None
+
+
+def release(area: Area, name: str, holder: Any, scope: str = "tab") -> None:
+    """Give ``name`` back; the last release of a re-entered claim frees it and unpins the area that holds it."""
+    with _LOCK:
+        slot = (_scope_key(area, scope), name)
+        held = _CLAIMS.get(slot)
+        if held is None or held[0] is not holder:
+            return
+        held[1] -= 1
+        if held[1] <= 0:
+            del _CLAIMS[slot]
+            pinned = held[2]
+            pinned.pins = max(0, pinned.pins - 1)
+            if not pinned.pins and pinned.dropping:
+                _drop_locked(pinned)
+        _CLAIMED.notify_all()
+
+
+def busy_message(holder: Any, *, tab: str) -> str:
+    """The refusal for a claim ``holder`` has: named after its job when it has a label, in this tab or another."""
+    from lex.lex_app.reflex.ui import results
+
+    holder_tab = getattr(holder, "tab", None)
+    if holder_tab is None:
+        holder_tab = getattr(getattr(holder, "session", None), "tab", tab)
+    here = holder_tab == tab
+    label = getattr(holder, "label", "")
+    if label:
+        return results.message("lex.ui.job.busy.tab" if here else "lex.ui.job.busy.user",
+                               "{name} is running in this tab. Try again when it has finished." if here else
+                               "{name} is running in another of your tabs. Try again when it has finished.",
+                               name=label)
+    return results.message("lex.ui.workspace.busy.tab" if here else "lex.ui.workspace.busy.user",
+                           "Another operation is running in this tab. Try again when it has finished." if here else
+                           "Another operation is running in another of your tabs. Try again when it has finished.")

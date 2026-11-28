@@ -4258,3 +4258,26 @@ Spec 2026-11-27 section 4.3.
 | 1.1140 | Sign-out drops the person's areas | forget(anna) drops her unpinned area at once, the pinned one on unpin; bob's stays |
 | 1.1141 | drop() drops now; another page does not | ui_open of another page keeps "Q4"; after finish (drop) show is refused as gone |
 | 1.1142 | Area values share the person's budget | with 1 MB, the newer 0.6 MB write drops the older unpinned area; a 1.2 MB value is refused naming LEX_UI_PRIVATE_MB_PER_USER |
+
+### Batch 1fe — ui.workspace claims: one operation at a time in a tab or across a person's tabs; re-entrant, waiting, pinning ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1143 – 1.1147 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`Operation`, `Area.claim`, `try_take`, `release`, `busy_message`) |
+| Test file | `lex/test_project/tests/init/test_1fe_ui_workspace_claims.py` |
+| Test classes | `TestCluster01fe_Claims` (1.1143–1.1147) |
+| Fixtures | `SimpleTestCase` with `mock.patch` of `context.active` |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-27 section 4.4.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1143 | A claim excludes its own name, not another name | B refused "write" with the tab sentence; "read" granted |
+| 1.1144 | wait= waits for the release, then grants | B claims with wait=2 while A releases after 0.2 s: granted after 0.1-1.5 s |
+| 1.1145 | scope="user" spans the person's tabs | anna's other tab is refused with the other-tabs sentence; bob's area is granted |
+| 1.1146 | The holder may claim again | a nested claim by A is granted, B stays refused after the inner block, and is granted after the outer one |
+| 1.1147 | A claim pins its area | the area survives a sweep past its idle time during the claim and is dropped by the next sweep after release |

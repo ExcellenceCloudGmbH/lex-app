@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1142
+max_scenario: 1147
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2911,3 +2911,14 @@ letters:
     note: >-
       Spec 2026-11-27 section 4.3. These tests fail on an area shown to another person, kept past its time or
       dropped under a pin, a duplicate workspace name that starts, or area values outside the per-user budget.
+  fe:
+    title: 'ui.workspace claims: one operation at a time in a tab or across a person''s tabs; re-entrant, waiting, pinning'
+    scenarios: '1.1143-1.1147'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 4.4. These tests fail on two writes overlapping in one area, a holder blocked on
+      itself, a wait that never grants or never ends, or an area dropped under a running claim.

@@ -2258,3 +2258,19 @@ does not remove user launch configurations.
 | 1.1142 | Area values share the person's budget | with 1 MB, the newer 0.6 MB write drops the older unpinned area; a 1.2 MB value is refused naming LEX_UI_PRIVATE_MB_PER_USER |
 
 **Scenario range:** 1.1133 – 1.1142. **Test file:** `lex/test_project/tests/init/test_1fd_ui_workspace_areas.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fd](batches.md).
+
+### 1fe. ui.workspace claims: one operation at a time in a tab or across a person's tabs; re-entrant, waiting, pinning ✅
+
+**What it tests:** `area.claim(name, wait=, scope=)` lets one operation at a time hold a name in a tab's area or across a person's tabs; the holder may claim again, a waiting claim is granted on release or refused after `wait`, and a claim pins its area.
+
+**Why a regression matters:** A tool's write runs twice at once over the same working data, a handler blocks on itself, or the area is dropped under a running write.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1143 | A claim excludes its own name, not another name | B refused "write" with the tab sentence; "read" granted |
+| 1.1144 | wait= waits for the release, then grants | B claims with wait=2 while A releases after 0.2 s: granted after 0.1-1.5 s |
+| 1.1145 | scope="user" spans the person's tabs | anna's other tab is refused with the other-tabs sentence; bob's area is granted |
+| 1.1146 | The holder may claim again | a nested claim by A is granted, B stays refused after the inner block, and is granted after the outer one |
+| 1.1147 | A claim pins its area | the area survives a sweep past its idle time during the claim and is dropped by the next sweep after release |
+
+**Scenario range:** 1.1143 – 1.1147. **Test file:** `lex/test_project/tests/init/test_1fe_ui_workspace_claims.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fe](batches.md).
