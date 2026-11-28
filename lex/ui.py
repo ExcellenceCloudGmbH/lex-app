@@ -57,7 +57,8 @@
                             acknowledge=[...], type_word="SEND", snapshot=True))``: the job's
                             buttons open a review of facts the server computed; Confirm runs it
                             exactly once, with ``reviewed=`` what was shown; nothing starts it
-                            without a confirmed review
+                            without a confirmed review. ``summary=`` is the name of a method of the
+                            job's own state, or a plain function; never a handler
 ``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
                             to record what was not reached, then return a sentence or re-raise
 ``ui.private``              a state field kept in the server's memory only, for its user, for a

@@ -715,6 +715,10 @@ def _done_words(value: Any) -> str:
     return results.message("lex.ui.job.done", "Done.")
 
 
+def _stale_review() -> str:
+    return results.message("lex.ui.review.stale", "This review is no longer current. Open it again.")
+
+
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
         limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
         wait: float = 0, confirm: Any = None, on_end: Any = None) -> Any:
@@ -869,21 +873,13 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
                     session, failure = await _session(self, requirements)
                     if failure is None and confirm is not None:
-                        # The review's key, spent before anything is taken: a start with no armed key is refused.
-                        verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
+                        # The review's key, asked first (nothing is taken without one) and spent as the run starts.
+                        verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=key,
                                                 call=call)
                         if verdict == "spent":
                             return                        # a second press of a confirmed review: ignored
                         if verdict == "stale":
-                            failure = results.Refuse(results.message(
-                                "lex.ui.review.stale", "This review is no longer current. Open it again."))
-                        elif confirm.snapshot:            # what was reviewed is what runs
-                            try:
-                                kept = workspaces.reach_for(job_workspace, tab=session.tab, owner=session.user.id)
-                                kwargs = {**kwargs, "reviewed": kept[("review", review_key)]}
-                                del kept[("review", review_key)]
-                            except results.Refuse as exc:     # private.Gone: the area went meanwhile
-                                failure = exc
+                            failure = results.Refuse(_stale_review())
                     if failure is None and limit is not None:
                         placed = runs.take_place(place, limit)
                         if not placed:                    # refused at once, before the values: nothing else changes
@@ -918,6 +914,20 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 failure, go = exc, True
                         if not go:
                             return                        # a field has a problem, or a wizard has steps left
+                    if failure is None and confirm is not None:
+                        # Spent now that the run has its place and claim: a start refused as busy keeps it.
+                        verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
+                                                call=call)
+                        if verdict == "spent":
+                            return                        # another press spent it meanwhile: ignored
+                        if verdict == "stale":
+                            failure = results.Refuse(_stale_review())
+                        elif confirm.snapshot:            # what was reviewed is what runs
+                            try:
+                                kwargs = {**kwargs, "reviewed": area[("review", review_key)]}
+                                del area[("review", review_key)]
+                            except results.Refuse as exc:     # private.Gone: the area went meanwhile
+                                failure = exc
                     if failure is None:
                         async with self:                  # the first copy, and the "running" mark
                             own = type(workcopy.raw(self))
@@ -1006,6 +1016,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         if confirm is not None:                           # the review's key arrives as the event's ui_review
             signature = inspect.signature(fn)
             params = list(signature.parameters.values())
+            if confirm.snapshot and "reviewed" not in signature.parameters and \
+                    not any(one.kind is inspect.Parameter.VAR_KEYWORD for one in params):
+                raise TypeError(f"@ui.job(confirm=ui.review(..., snapshot=True)) {key}: the body receives what was "
+                                f"reviewed as reviewed=; give it the parameter: def {fn.__name__}(self, ..., "
+                                f"reviewed=None).")
             at = next((i for i, one in enumerate(params) if one.kind is inspect.Parameter.VAR_KEYWORD), len(params))
             params.insert(at, inspect.Parameter("ui_review", inspect.Parameter.KEYWORD_ONLY, default=None))
             wrapper.__signature__ = signature.replace(parameters=params)

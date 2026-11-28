@@ -127,6 +127,21 @@ def _call_of(handler: Any, args: list) -> str:
     return runs.call_key(fn, (), payload)
 
 
+def _drop_key(session: Any, key: str, job: str) -> None:
+    """End a review's key and remove its snapshot from the job's area."""
+    from lex.lex_app.reflex.ui import handlers, results, workspace
+    from lex.lex_app.reflex.ui import review as reviews
+
+    reviews.cancel(key)
+    name = handlers._JOB_WORKSPACE.get(job)
+    area = workspace.find(name, tab=session.tab, owner=session.user.id) if name else None
+    if area is not None:
+        try:
+            del area[("review", key)]
+        except results.Refuse:            # the area went meanwhile: so did the snapshot
+            pass
+
+
 class ReviewView(RowsNotStored, rx.State):
     """The open review of a job (``@ui.job(confirm=ui.review(...))``): its facts, boxes, typed word and key.
 
@@ -146,6 +161,7 @@ class ReviewView(RowsNotStored, rx.State):
     _key: str = ""
     _job: str = ""
     _args: list = []
+    _opening: str = ""                      # the opening under way (its summary runs); "" once shown or cancelled
 
     @rx.var
     def ready(self) -> bool:
@@ -155,19 +171,10 @@ class ReviewView(RowsNotStored, rx.State):
 
     def _close(self, session: Any, *, spent: bool = False) -> None:
         """Close the review; unless the job is about to spend it, its key ends and its snapshot goes."""
-        from lex.lex_app.reflex.ui import handlers, results, workspace
-        from lex.lex_app.reflex.ui import review as reviews
-
         if self._key and not spent:
-            reviews.cancel(self._key)
-            name = handlers._JOB_WORKSPACE.get(self._job)
-            area = workspace.find(name, tab=session.tab, owner=session.user.id) if name else None
-            if area is not None:
-                try:
-                    del area[("review", self._key)]
-                except results.Refuse:            # the area went meanwhile: so did the snapshot
-                    pass
+            _drop_key(session, self._key, self._job)
         self.asking, self.title, self.facts, self._key, self._job, self._args = "", "", [], "", "", []
+        self._opening = ""
         self.acknowledge, self.ticked, self.type_word, self.typed = [], [], "", ""
 
     @rx.event(background=True)
@@ -175,6 +182,7 @@ class ReviewView(RowsNotStored, rx.State):
         """Run the job's summary on the server, as the person, and issue the review's key."""
         import asyncio
         import contextlib
+        import uuid
 
         from lex.lex_app.reflex.ui import context, handlers, results, workcopy, workspace
         from lex.lex_app.reflex.ui import review as reviews
@@ -194,13 +202,14 @@ class ReviewView(RowsNotStored, rx.State):
                 raise failure
             async with self:
                 self._close(session)                      # one review open at a time: an earlier key ends
+                self._opening = opening = uuid.uuid4().hex   # cleared by a cancel while the summary runs
                 draft = workcopy.Draft(state_cls, workcopy.snapshot(await self.get_state(state_cls)))
             inv = context.Invocation(handler=f"{job}.review", kind="load", session=session,
                                      loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
             inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
-            named = wanted.summary
+            named = wanted.summary                    # a method of the job's own state, or a plain function
             fn = getattr(state_cls, named, None) if isinstance(named, str) else named
-            fn = getattr(getattr(fn, "fn", fn), "__ui_fn__", getattr(fn, "fn", fn))
+            fn = getattr(fn, "fn", fn)                # a public method's name: Reflex made it an event handler
             if not callable(fn):
                 raise TypeError(f"@ui.job {job}: ui.review(summary={named!r}) names no method of {state_cls.__name__}")
             answer = None
@@ -226,6 +235,10 @@ class ReviewView(RowsNotStored, rx.State):
                 yield event
             return
         async with self:
+            if self._opening != opening:              # cancelled (or opened again) while the summary ran
+                _drop_key(session, key, job)
+                return
+            self._opening = ""
             self.asking, self.title, self.facts = dialog, wanted.title, shown
             self.acknowledge, self.ticked = list(wanted.acknowledge), [False] * len(wanted.acknowledge)
             self.type_word, self.typed = wanted.type_word or "", ""

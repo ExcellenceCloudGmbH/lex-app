@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import pickle
+import time
 from unittest import mock
 
 import pytest
@@ -52,6 +53,21 @@ class PlanState(ui.State):
     def send_other(self, plan_id: str):
         SENT.append(("other", plan_id))
 
+    def _unit_summary(self, unit: int):
+        return [ui.fact("Unit", unit, kind="number")]
+
+    @ui.job(confirm=ui.review("Send the unit", summary="_unit_summary"))
+    def send_unit(self, unit: int):
+        SENT.append(("unit", unit))
+
+    def _slow_summary(self, plan_id: str):
+        time.sleep(0.4)
+        return ui.summary(ui.fact("Plan", plan_id), value={"plan": plan_id})
+
+    @ui.job(workspace=TOOL, confirm=ui.review("Send slowly", summary="_slow_summary", snapshot=True))
+    def send_slow(self, plan_id: str, reviewed=None):
+        SENT.append(("slow", plan_id))
+
 
 DIALOG = "plan-review"
 
@@ -59,6 +75,12 @@ DIALOG = "plan-review"
 def _toasts(h) -> list:
     """The toasts the person was shown."""
     return [one for one in h.results if isinstance(one, results.Toast)]
+
+
+def area_names(h) -> list:
+    """What anna's area of the tool holds, by name."""
+    area = workspace.find(TOOL.name, tab=h.token, owner="anna")
+    return [] if area is None else list(area._values)
 
 
 def _refused(h) -> str:
@@ -133,7 +155,8 @@ class TestCluster01fk_Review(SimpleTestCase):
         Scenario 1.1177: a confirmed review runs the job once, with what was reviewed as reviewed=
         Given: the review of send("P-7") is open
         When: the box is ticked, SEND typed, Confirm pressed
-        Then: SENT == [("P-7", {"plan": "P-7", "units": [1, 2, 3]})]; the dialog closed; the snapshot left the area
+        Then: SENT == [("P-7", {"plan": "P-7", "units": [1, 2, 3]})]; the dialog closed; the snapshot left the area;
+              a job whose argument is an int, reviewed with it given as the text "7", runs once with 7
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -148,6 +171,12 @@ class TestCluster01fk_Review(SimpleTestCase):
                 self.assertEqual((view.asking, view.facts, view._key), ("", [], ""))
                 self.assertNotIn(("review", key), area, "spent: the snapshot is gone")
                 self.assertNotIn(JOB, (await h.fields(PlanState))["ui_failed"])
+
+                view = await self._open(h, plan_id="7", job="PlanState.send_unit")   # the browser sent text
+                self.assertEqual([(f["label"], f["value"]) for f in view.facts], [("Unit", "7")])
+                await (await h.send(jobparts.ReviewView, "confirm")).wait_all()
+                self.assertEqual(SENT[1:], [("unit", 7)], "the key was bound to the call as the job receives it")
+                self.assertEqual(_refused(h), "")
 
         asyncio.run(scenario())
 
@@ -174,24 +203,34 @@ class TestCluster01fk_Review(SimpleTestCase):
 
     def test_01_1179_second_press_with_the_same_key_ignored(self):
         """
-        Scenario 1.1179: sending the job again with the spent key is ignored, without a message
-        Given: a confirmed review ran send once
-        When: the job's event is sent again with the same ui_review key, twice
-        Then: SENT has one entry; no failure is shown; the job is not left running
+        Scenario 1.1179: sending the job again with the spent key is ignored, without a message; a press refused
+        as busy does not spend it
+        Given: the review is confirmed while another operation holds the job's claim "write"
+        When: Confirm; the claim is released; the job's event is sent with the same key, then twice more
+        Then: Confirm is refused as busy and nothing runs; the same key then runs send once; the later presses are
+              ignored: SENT has one entry, no further failure is shown, nothing is left running, the claim is free
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
                 await h.open_tab("/")
                 key = (await self._open(h))._key
+                area = workspace.find(TOOL.name, tab=h.token, owner="anna")
+                other = workspace.Operation(label="Reading the plan", tab=h.token)
+                self.assertTrue(workspace.try_take(area, "write", other)[0])
                 await self._confirm(h)
-                self.assertEqual(len(SENT), 1)
+                self.assertEqual(SENT, [])
+                self.assertEqual(_refused(h), "Reading the plan is running in this tab. Try again when it has finished.")
+                workspace.release(area, "write", other)
+                await self._straight(h, key)
+                self.assertEqual(SENT, [("P-7", {"plan": "P-7", "units": [1, 2, 3]})], "the same key, once")
+                h.outcomes.clear()
+                h.results.clear()
                 await self._straight(h, key)
                 await self._straight(h, key)
                 self.assertEqual(len(SENT), 1, "a spent key runs nothing")
                 fields = await h.fields(PlanState)
-                self.assertNotIn(JOB, fields["ui_failed"], "ignored without a message")
                 self.assertFalse(fields["ui_running"].get(JOB))
-                self.assertEqual(h.outcomes, [])
+                self.assertEqual(h.outcomes, [], "ignored without a message")
                 self.assertEqual(_toasts(h), [])
                 area = workspace.find(TOOL.name, tab=h.token, owner="anna")
                 taken, _ = workspace.try_take(area, "write", object())
@@ -272,8 +311,10 @@ class TestCluster01fk_Review(SimpleTestCase):
         """
         Scenario 1.1182: cancelling the dialog makes its key unusable
         Given: the review of send("P-7") is open, its box ticked and word typed
-        When: the review is cancelled, and the job is then sent with that key; Confirm is then pressed
-        Then: refused as no longer current; nothing runs; the snapshot left the area; the dialog is closed
+        When: the review is cancelled, and the job is then sent with that key; Confirm is then pressed; then a
+              review whose summary is slow is cancelled while its summary runs
+        Then: refused as no longer current; nothing runs; the snapshot left the area; the dialog is closed; the slow
+              review never opens, and its key and snapshot are gone
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -291,22 +332,48 @@ class TestCluster01fk_Review(SimpleTestCase):
                 await (await h.send(jobparts.ReviewView, "confirm")).wait_all()
                 self.assertEqual(SENT, [])
 
+                opening = await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job="PlanState.send_slow",
+                                       args=["P-9"])
+                await asyncio.sleep(0.1)                       # its summary is running
+                await (await h.send(jobparts.ReviewView, "cancel", open=False)).wait_all()
+                await opening.wait_all()
+                view = await h._state(jobparts.ReviewView)
+                self.assertEqual((view.asking, view._key, view.facts), ("", "", []), "a cancelled review stays shut")
+                self.assertEqual(review._KEYS, {}, "its key was dropped")
+                self.assertFalse([name for name in area_names(h) if isinstance(name, tuple)], "and its snapshot")
+
         asyncio.run(scenario())
 
     def test_01_1183_bad_combinations_stop_start_up(self):
         """
-        Scenario 1.1183: snapshot=True without workspace=, a question as the job's confirm=, and a button
-        confirm= on a reviewed job stop start-up; a reviewed job's button opens its review
+        Scenario 1.1183: snapshot=True without workspace= or without a reviewed parameter, a question as the job's
+        confirm=, a handler as summary=, and a button confirm= on a reviewed job stop start-up; a reviewed job's
+        button opens its review
         Given: PlanState.send is reviewed
-        When: @ui.job(confirm=ui.review(..., snapshot=True)) without workspace=; @ui.job(confirm="Send it?");
+        When: @ui.job(confirm=ui.review(..., snapshot=True)) without workspace=; the same with workspace= on a body
+              without reviewed; ui.review(summary=PlanState.send_other); @ui.job(confirm="Send it?");
               a page with ui.button("Send", PlanState.send, "P-7", confirm="Send it?"); the same page without
               the button's confirm=
-        Then: TypeError naming workspace=; TypeError naming ui.review; PageError naming the button and ui.review;
+        Then: TypeError naming workspace=; TypeError naming reviewed=; TypeError asking for the method's name;
+              TypeError naming ui.review; PageError naming the button and ui.review;
               the page builds, the button opens the review (ReviewView.open) and the review dialog is on the page
         """
         with self.assertRaises(TypeError) as raised:
             ui.job(confirm=ui.review("Send the plan", summary="_plan_summary", snapshot=True))
         self.assertIn("workspace=", str(raised.exception))
+
+        def body(self, plan_id: str):
+            return None
+
+        body.__qualname__ = "PlanState.body"
+        with self.assertRaises(TypeError) as raised:
+            ui.job(workspace=TOOL, confirm=ui.review("Send the plan", summary="_plan_summary", snapshot=True))(body)
+        self.assertIn("reviewed=", str(raised.exception))
+        for handler in (PlanState.send_other, PlanState.send_other.fn):
+            with self.subTest(summary=handler), self.assertRaises(TypeError) as raised:
+                ui.review("Send the plan", summary=handler)
+            self.assertIn("summary=\"_plan_summary\"", str(raised.exception))
+        self.assertEqual(ui.review("Send", summary=lambda self, plan_id: []).title, "Send", "a plain function")
         with self.assertRaises(TypeError) as raised:
             ui.job(confirm="Send it?")
         self.assertIn("ui.review", str(raised.exception))

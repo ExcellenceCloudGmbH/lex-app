@@ -40,8 +40,8 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
            snapshot: bool = False) -> Review:
     """A review before a job runs: ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary"))``.
 
-    ``summary`` names a method of the job's state (start its name with ``_``: it is no handler), or is a
-    function; it runs on the server as the person when the review opens, with the job's arguments, and only
+    ``summary`` is the name of a method of the job's own state (start it with ``_``: it is no handler), or a
+    plain function, called with the job's state as ``self``; a handler (``OtherState.method``) is refused. It runs on the server as the person when the review opens, with the job's arguments, and only
     reads. It returns the facts to show (``ui.fact``), or with ``snapshot=True`` ``ui.summary(*facts,
     value=...)``, whose value is what the job then receives as ``reviewed=``. ``acknowledge`` lines are boxes to
     tick; ``type_word`` a word to type. Confirm is enabled when all are done, and the server checks them again.
@@ -51,6 +51,10 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     if summary is None or not (isinstance(summary, str) and summary.strip() or callable(summary)):
         raise ValueError("ui.review(summary=) is the method that returns what the person reviews: its name "
                          "(\"_plan_summary\") or a function")
+    if not isinstance(summary, str) and (hasattr(summary, "fn") or hasattr(summary, "__ui_kind__")):
+        raise TypeError(f"ui.review(summary=) got the handler {summary!r}: a handler runs as an event, with its "
+                        f"own state and requirements. Pass the name of a method of the job's own state "
+                        f"(summary=\"_plan_summary\"), or a plain function.")
     lines = tuple(acknowledge)
     if not all(isinstance(line, str) and line.strip() for line in lines):
         raise TypeError("ui.review(acknowledge=) is a list of sentences to tick")
@@ -122,19 +126,31 @@ def cancel(key: str) -> None:
         _KEYS.pop(key or "", None)
 
 
+def _verdict(key: str | None, tab: str, owner: str, job: str, call: str) -> tuple[str, _Key | None]:
+    held = _KEYS.get(key or "") if isinstance(key, str) else None
+    if held is None or (held.tab, held.owner, held.job, held.call) != (tab, owner, job, call) \
+            or _now() - held.issued > KEY_SECONDS:
+        return "stale", None
+    if held.state == "spent":
+        return "spent", None
+    if held.state != "armed":
+        return "stale", None
+    return "ok", held
+
+
+def check(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
+    """What :func:`spend` would answer now, without spending: the job asks first, before it takes anything."""
+    with _LOCK:
+        return _verdict(key, tab, owner, job, call)[0]
+
+
 def spend(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
     """``"ok"`` (armed and now spent), ``"spent"`` (a second press: ignore it), or ``"stale"`` (refuse)."""
     with _LOCK:
-        held = _KEYS.get(key or "") if isinstance(key, str) else None
-        if held is None or (held.tab, held.owner, held.job, held.call) != (tab, owner, job, call) \
-                or _now() - held.issued > KEY_SECONDS:
-            return "stale"
-        if held.state == "spent":
-            return "spent"
-        if held.state != "armed":
-            return "stale"
-        held.state = "spent"
-        return "ok"
+        verdict, held = _verdict(key, tab, owner, job, call)
+        if held is not None:
+            held.state = "spent"
+        return verdict
 
 
 def clear() -> None:
