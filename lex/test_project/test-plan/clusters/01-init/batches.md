@@ -88,7 +88,7 @@
 | Test file | `lex/test_project/tests/init/test_1u_fast_health_asgi.py` |
 | Test classes | `TestCluster01u_FastHealthAsgi` (1.171 path helpers separate liveness/readiness, 1.172 health app drains request body and returns static Healthy payload, 1.173 readiness returns 200/503 based on DB readiness seam, 1.174 top-level HTTP ASGI app short-circuits probe paths before Django, 1.175 non-probe HTTP delegates to Django) |
 | Fixtures | none — ASGI `receive`/`send` callables and `AsyncMock` seams only |
-| Tests landed | **7 pass / 0 fail** (direct pytest) |
+| Tests landed | **5 pass / 0 fail** (direct pytest) |
 | Coverage gain | `fast_health.py` path helpers + health/readiness ASGI apps; `asgi.py` `http_application` health/readiness/Django routing branches |
 | Status | ✅ Complete (Session 81 — June 18). `python -m lex pytest ...` blocked locally by no PostgreSQL service; pure U tests pass with `DJANGO_SETTINGS_MODULE=lex_app.settings python -m pytest ...`. |
 
@@ -118,7 +118,7 @@
 | Test file | `lex/test_project/tests/init/test_1v_scheduler_tz_invariant.py` |
 | Test classes | `TestCluster01v_TimezoneInvariant` (1.179 `USE_TZ=False ⟹ TIME_ZONE=="UTC"`, 1.180 `timezone.now()` naive frame within seconds of real UTC, 1.181 recovery `IntervalSchedule` due in live frame via `ModelEntry.is_due` replica, 1.182 future-edit `clocked(now+30s)` ~30s away not hours + past due, 1.183 naive-UTC round-trips exact vs naive-Berlin misread ≥3600s) |
 | Fixtures | none — `celery.schedules.schedule` / `django_celery_beat.clockedschedule.clocked` against `lex.lex_app.celery.app` |
-| Tests landed | **7 pass / 0 fail** (direct pytest) |
+| Tests landed | **5 pass / 0 fail** (direct pytest) |
 | Coverage gain | settings-level `TIME_ZONE` coupling under `USE_TZ=False`; pins the `maybe_make_aware` naive-as-UTC read for both the recovery interval sweep and future-edit clocked schedule |
 | Status | ✅ Complete (Session 84 — June 26). Regression: history+init+settings 63 pass / 1 skip; celery_async+audit_logging 262 pass / 4 skip / 1 xfail. |
 
@@ -1611,7 +1611,7 @@ the provider's form again, at once, after signing out.
 | Test file | `lex/test_project/tests/init/test_1as_reflex_token_cookie_compression.py` |
 | Test classes | `TestCluster01as_TokenCookieCompression` (1.376–1.380) |
 | Fixtures | JWTs shaped like Keycloak access tokens, with the user's roles in 3 to 160 clients under varied names (seeded); a session's state tree from Reflex's root `State`, its router carrying the `Cookie` header a browser sends; the ID token's signature check stubbed (it needs Keycloak's keys) where the plugin's own `_set_tokens` runs, the plugin's `_set_tokens` stubbed where only the value lex-app hands it matters |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -2025,7 +2025,7 @@ threads, now has to apply it itself.
 | Test file | `lex/test_project/tests/init/test_1ay_allowed_hosts_in_cluster.py` |
 | Test classes | `TestCluster1ay_AllowedHostsAcceptsTheInClusterService` (1.410–1.414) |
 | Fixtures | none — the two helpers are pure, so no settings re-import and no environment patching is needed |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -2557,7 +2557,7 @@ test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenari
 | Test file | `lex/test_project/tests/init/test_1bz_reflex_lex_look.py` |
 | Test classes | `TestCluster01bz_Tokens` (1.740), `_Precedence` (1.741), `_Accent` (1.742), `_Components` (1.743), `_Pages` (1.744) |
 | Fixtures | none; 1.741 reads RFDS's generated `rfds.css` from the installed package |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -2922,7 +2922,7 @@ test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenari
 | Test file | `lex/test_project/tests/init/test_1cs_ui_page_kinds.py` |
 | Test classes | `TestCluster01cs_PageKinds` (1.799–1.802, 1.1127) |
 | Fixtures | record and list pages built on stand-in pages with a state, a load and sections |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -3230,7 +3230,7 @@ section 6.14 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1di_ui_form_submit.py` |
 | Test classes | `TestCluster01di_FormSubmit` (1.837–1.841) |
 | Fixtures | neutral order, invoice and ticket states |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Step 2 of the pages design: forms (`ui.form`, `ui.field`, `ui.step`, `confirm=`, `ask=`). What building settled is
@@ -3254,7 +3254,7 @@ section 6.14 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1dj_ui_form_page.py` |
 | Test classes | `TestCluster01dj_FormPage` (1.842–1.846) |
 | Fixtures | neutral order, invoice and ticket states |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Step 2 of the pages design: forms (`ui.form`, `ui.field`, `ui.step`, `confirm=`, `ask=`). What building settled is
@@ -3278,7 +3278,7 @@ section 6.14 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1dk_ui_button_confirm_ask.py` |
 | Test classes | `TestCluster01dk_ButtonAsks` (1.847–1.851) |
 | Fixtures | neutral order, invoice and ticket states |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Step 2 of the pages design: forms (`ui.form`, `ui.field`, `ui.step`, `confirm=`, `ask=`). What building settled is
@@ -3326,7 +3326,7 @@ kinds gains `choices`, and the message for options on a field that is no choice 
 | Test file | `lex/test_project/tests/init/test_1dm_ui_job_progress_callback.py` |
 | Test classes | `TestCluster01dm_JobProgressCallback` (1.856–1.859, 1.914) |
 | Fixtures | a neutral reports state, and a stand-in library that reports from its own worker thread |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 `self.progress` beside `yield ui.progress(...)`, for libraries that report through a callback. What building
@@ -3576,7 +3576,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1dw_ui_job_limit.py` |
 | Test classes | `TestCluster01dw_JobLimit` (1.927–1.929, 1.915, 1.919) |
 | Fixtures | a neutral export state (an export held at a gate, a report form, a job that stops) |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 `limit=` on `@ui.job`. What building settled is section 6.12 of `docs/superpowers/specs/2026-11-23-reflex-ui-action-state-layer-design.md`.
@@ -3627,7 +3627,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1eb_ui_frame_nav.py` |
 | Test classes | `TestCluster01eb_FrameNav` (1.960–1.964) |
 | Fixtures | neutral orders, reports and regions pages; the frame's registries emptied per test |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 What building settled is section 6.19 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3824,7 +3824,7 @@ Fourth piece of the calculation page (section 6.20 of `docs/superpowers/specs/20
 | Test file | `lex/test_project/tests/init/test_1ej_ui_frame_decided.py` |
 | Test classes | `TestCluster01ej_FrameDecidedOnTheServer` (1.1000–1.1003), `TestCluster01ej_WholeFrame` (1.1022) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` with grants per user; a rule recording its calls |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3849,7 +3849,7 @@ Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1ek_ui_frame_nav_links.py` |
 | Test classes | `TestCluster01ek_FrameNavLinks` (1.1004–1.1008) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` per user; functions of the user and a rule recording their calls |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3936,7 +3936,7 @@ Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1eo_ui_frame_refused_as_missing.py` |
 | Test classes | `TestCluster01eo_RefusedAsMissing` (1.1016–1.1019; 1.1016 in two tests, with and without the switch) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` for the opener, with the opener's permission answer patched (RFDS's resolver needs a signed-in identity) |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
