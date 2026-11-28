@@ -12,6 +12,7 @@ Run: python -m lex pytest lex/test_project/tests/init/test_1fc_ui_harness_fails_
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 
 import pytest
@@ -42,10 +43,18 @@ class TestCluster01fc_HarnessFailsFast(SimpleTestCase):
                 dead = asyncio.get_running_loop().create_future()
                 dead.set_exception(KeyError("No registered handler found for event: x"))
                 h._processor._queue_task = dead       # as Reflex's queue task is after that KeyError
-                started = time.monotonic()
-                with self.assertRaises(KeyError, msg="the processor's failure reaches the test"):
-                    await (await h.send(ui.State, "ui_ask_close", open=False))
-                self.assertLess(time.monotonic() - started, 5, "it fails at once, not after the timeout")
+                try:
+                    started = time.monotonic()
+                    with self.assertRaises(KeyError, msg="the processor's failure reaches the test"):
+                        await (await h.send(ui.State, "ui_ask_close", open=False))
+                    self.assertLess(time.monotonic() - started, 5, "it fails at once, not after the timeout")
+                finally:
+                    dead.exception()                  # retrieved: nothing is logged for it
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task                    # the cancelled original is awaited, not orphaned
+                    quiet = asyncio.get_running_loop().create_future()
+                    quiet.set_result(None)
+                    h._processor._queue_task = quiet  # teardown finds a finished task with no failure
 
         asyncio.run(scenario())
 

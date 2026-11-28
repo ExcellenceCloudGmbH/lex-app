@@ -228,12 +228,17 @@ class _Watched:
 
     async def _guard(self, waiting: Any) -> Any:
         waiter = asyncio.ensure_future(waiting)
+        # Read once, at await time: with no queue task only the timeout guards the wait.
         queue_task = getattr(self._processor, "_queue_task", None)
         watched = {waiter} | ({queue_task} if queue_task is not None else set())
-        done, _ = await asyncio.wait(watched, timeout=SEND_TIMEOUT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+        try:
+            done, _ = await asyncio.wait(watched, timeout=SEND_TIMEOUT_SECONDS,
+                                         return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            if not waiter.done():
+                waiter.cancel()      # the caller was cancelled, or the wait ended without it
         if waiter in done:
             return waiter.result()
-        waiter.cancel()
         if queue_task is not None and queue_task in done:
             failure = queue_task.exception() if not queue_task.cancelled() else None
             if failure is not None:
