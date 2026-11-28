@@ -315,11 +315,13 @@ async def heartbeat(app: Any):
     global _CLIENT
 
     async def beat() -> None:
-        from lex.lex_app.reflex.ui import private
+        from lex.lex_app.reflex.ui import private, workspace
 
         while True:
             with contextlib.suppress(Exception):
                 private.sweep()         # private values past their idle time or age leave memory
+            with contextlib.suppress(Exception):
+                workspace.sweep()       # areas past their idle time or age leave too
             try:
                 redis = _redis()
                 if redis is not None:

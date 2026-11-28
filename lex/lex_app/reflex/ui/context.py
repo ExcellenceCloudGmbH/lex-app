@@ -17,7 +17,7 @@ LOOP_TIMEOUT_SECONDS = 60.0
 #: The body's helpers on ``self`` (``ui.State``). A field, method or computed var of a ``ui.State``
 #: may not take these names, nor may a page route's dynamic argument (Reflex makes it a field of
 #: every state, which it reads before the helper).
-RESERVED = ("user", "api", "params", "can", "state", "tab_id", "progress")
+RESERVED = ("user", "api", "params", "can", "state", "tab_id", "progress", "workspace")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -193,6 +193,7 @@ class Invocation:
     orm: bool = False
     drafts: dict = dataclasses.field(default_factory=dict)   # state class -> Draft (load, job)
     saved: dict = dataclasses.field(default_factory=dict)    # live state object id -> (state, snapshot) (action)
+    operation: Any = None           # the claim holder of a run (a later task)
 
     def on_loop(self, coro: Awaitable[Any]) -> Any:
         """Run ``coro`` on the event loop from the body's thread and wait for it."""

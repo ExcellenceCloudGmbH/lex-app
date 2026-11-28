@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1132
+max_scenario: 1142
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -2900,3 +2900,14 @@ letters:
     note: >-
       Spec 2026-11-27 section 6. These tests fail on a harness await that blocks when Reflex's queue task died,
       or that waits past SEND_TIMEOUT_SECONDS without saying which event.
+  fd:
+    title: 'ui.workspace: an area per tab and person, reached from handlers, dropped on the private rules and never while pinned'
+    scenarios: '1.1133-1.1142'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-27 section 4.3. These tests fail on an area shown to another person, kept past its time or
+      dropped under a pin, a duplicate workspace name that starts, or area values outside the per-user budget.

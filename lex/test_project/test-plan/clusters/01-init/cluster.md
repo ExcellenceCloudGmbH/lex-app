@@ -2237,3 +2237,24 @@ does not remove user launch configurations.
 | 1.1132 | A stuck event fails after SEND_TIMEOUT_SECONDS | with the timeout at 0.2 s, await and wait_all both raise AssertionError "State.never did not finish within 0.2 s" |
 
 **Scenario range:** 1.1131 – 1.1132. **Test file:** `lex/test_project/tests/init/test_1fc_ui_harness_fails_fast.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fc](batches.md).
+
+### 1fd. ui.workspace: an area per tab and person, reached from handlers, dropped on the private rules and never while pinned ✅
+
+**What it tests:** `ui.workspace` declares a tool's holding area once; `self.workspace(WS)` gives a dict-like area per (tab, person, workspace) from an action, a job or a load; areas leave on idle time, maximum age, sign-out, another person on the tab, the shared `LEX_UI_PRIVATE_MB_PER_USER` budget and `area.drop()`, never while pinned.
+
+**Why a regression matters:** One person's working data shows to another, data outlives its time, or an area is dropped under a running operation.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1133 | Two modules declaring one workspace name stop start-up | ValueError naming this module and the other one |
+| 1.1134 | Bad limits are refused | max_mb=0, idle_minutes=True and max_hours=-1 each raise ValueError naming the option |
+| 1.1135 | An area is reached from an action, a job and a load | choose("Q4") then show, read_in_job and read_in_load each read "Q4" |
+| 1.1136 | Reaching an area outside a handler says where it belongs | RuntimeError mentioning self.workspace(...) and @ui.action |
+| 1.1137 | Another person on the tab gets a fresh area | bob on anna's tab is refused with the gone sentence; anna's area is gone from the store |
+| 1.1138 | A missing key reads as gone; get() is optional | show refused with the gone sentence; show_optional reads "none" |
+| 1.1139 | The sweep drops idle areas, never a pinned one | after 121 s one area is swept, the pinned one stays; after unpin and a sweep it is dropped and reads as gone |
+| 1.1140 | Sign-out drops the person's areas | forget(anna) drops her unpinned area at once, the pinned one on unpin; bob's stays |
+| 1.1141 | drop() drops now; another page does not | ui_open of another page keeps "Q4"; after finish (drop) show is refused as gone |
+| 1.1142 | Area values share the person's budget | with 1 MB, the newer 0.6 MB write drops the older unpinned area; a 1.2 MB value is refused naming LEX_UI_PRIVATE_MB_PER_USER |
+
+**Scenario range:** 1.1133 – 1.1142. **Test file:** `lex/test_project/tests/init/test_1fd_ui_workspace_areas.py`. **Type:** U. **Status:** ✅ Complete (2026-11-28). Batch: [1fd](batches.md).

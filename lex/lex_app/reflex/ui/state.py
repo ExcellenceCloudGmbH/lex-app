@@ -8,6 +8,7 @@ import reflex as rx
 
 from lex.lex_app.reflex.ui import context
 from lex.lex_app.reflex.ui.context import RESERVED
+from lex.lex_app.reflex.ui.workspace import reach as _reach_workspace
 
 #: The page a failed required load sends the browser to.
 ERROR_ROUTE = "/ui-error"
@@ -305,6 +306,8 @@ class State(rx.State):
     tab_id = property(lambda self: context.current().session.tab)
     #: A running job's progress, shown in the page: from its body or a thread it started (``@ui.job``).
     progress = property(_progress)
+    #: The tool's holding area for this tab and person: ``self.workspace(SYNC)`` (``ui.workspace``).
+    workspace = property(lambda self: _reach_workspace)
 
     @rx.event
     async def ui_open(self, page: str):

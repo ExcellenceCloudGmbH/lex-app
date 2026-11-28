@@ -1,0 +1,283 @@
+"""``ui.workspace``: a tool's working data, held in this server process for one browser tab and one person.
+
+A workspace is declared once per tool, at module level::
+
+    SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)
+
+and reached from any lex.ui handler with ``self.workspace(SYNC)``: an *area*, one per (tab, signed-in person,
+workspace). Its values are plain Python, read and written like a dict; they never enter Reflex state, Redis or
+a pickle. An area is dropped after its idle time, at its maximum age, when its person signs out, when another
+person signs in on the tab, when the process holds too much for its person (``LEX_UI_PRIVATE_MB_PER_USER``,
+shared with ``ui.private``), and on ``area.drop()`` -- never while an operation holds a claim on it.
+"""
+
+from __future__ import annotations
+
+import collections
+import dataclasses
+import sys
+import threading
+import time
+import uuid
+from typing import Any
+
+from lex.lex_app.reflex.ui import private
+
+_NOT_IN_A_HANDLER = ("self.workspace(...) belongs in a lex.ui handler (@ui.load, @ui.action, @ui.job, @ui.rows): "
+                     "it finds the area of the tab and the person the handler runs for.")
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def _caller_module() -> str:
+    frame = sys._getframe(2)
+    return str(frame.f_globals.get("__name__", "?"))
+
+
+@dataclasses.dataclass(frozen=True)
+class Workspace:
+    """A tool's declared holding area: its name and limits."""
+
+    name: str
+    idle_minutes: float
+    max_hours: float
+    max_mb: float
+    module: str
+
+
+_DECLARED: dict[str, Workspace] = {}
+
+
+def workspace(name: str, *, idle_minutes: float = 30, max_hours: float = 8, max_mb: float = 200) -> Workspace:
+    """Declare a tool's workspace, once, at module level. See the module docstring."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"ui.workspace() takes the tool's name first: ui.workspace(\"sync\"); got {name!r}")
+    for option, given in (("idle_minutes", idle_minutes), ("max_hours", max_hours), ("max_mb", max_mb)):
+        if isinstance(given, bool) or not isinstance(given, (int, float)) or given <= 0:
+            raise ValueError(f"ui.workspace({option}=) is a number above 0; got {given!r}")
+    module = _caller_module()
+    found = _DECLARED.get(name)
+    if found is not None and found.module != module:
+        raise ValueError(f"ui.workspace({name!r}) is declared twice: in {found.module} and in {module}. "
+                         f"A workspace's name is unique in the app; rename one.")
+    made = Workspace(name, float(idle_minutes), float(max_hours), float(max_mb), module)
+    _DECLARED[name] = made          # the same module declaring it again (a reload) replaces it
+    return made
+
+
+def declared() -> dict[str, Workspace]:
+    return dict(_DECLARED)
+
+
+class Area:
+    """One (tab, person, workspace)'s values. Read and write it like a dict; each call is atomic."""
+
+    def __init__(self, ws: Workspace, tab: str, owner: str):
+        self.ws, self.tab, self.owner = ws, tab, owner
+        self.ident = uuid.uuid4().hex
+        now = _now()
+        self.written = self.used = now
+        self.pins = 0
+        self.dropping = False        # dropped as soon as nothing pins it
+        self.dropped = False
+        self._values: dict[str, Any] = {}
+        self._sizes: dict[str, int] = {}
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        return (self.tab, self.owner, self.ws.name)
+
+    @property
+    def size(self) -> int:
+        return sum(self._sizes.values())
+
+    def _live(self) -> None:
+        """Raise ``Gone`` if the area was dropped or is past its time; else mark it used. Call under _LOCK."""
+        if not self.dropped and not self.pins and _expired(self, _now()):
+            _drop_locked(self)
+        if self.dropped:
+            raise private.Gone()
+        self.used = _now()
+        _AREAS.move_to_end(self.key)
+
+    def __getitem__(self, name: str) -> Any:
+        with _LOCK:
+            self._live()
+            if name not in self._values:
+                raise private.Gone()
+            return self._values[name]
+
+    def get(self, name: str, default: Any = None) -> Any:
+        with _LOCK:
+            self._live()
+            return self._values.get(name, default)
+
+    def __contains__(self, name: str) -> bool:
+        with _LOCK:
+            self._live()
+            return name in self._values
+
+    def __setitem__(self, name: str, value: Any) -> None:
+        size = private._size(value)
+        with private._LOCK, _LOCK:
+            self._live()
+            make_room(self.owner, size - self._sizes.get(name, 0), keep=self)
+            self._values[name] = value
+            self._sizes[name] = size
+
+    def __delitem__(self, name: str) -> None:
+        with _LOCK:
+            self._live()
+            self._values.pop(name, None)
+            self._sizes.pop(name, None)
+
+    def clear(self) -> None:
+        with _LOCK:
+            self._live()
+            self._values.clear()
+            self._sizes.clear()
+
+    def drop(self) -> None:
+        """Drop the area now (the tool is finished with it); when an operation holds a claim, as it ends."""
+        with _LOCK:
+            _drop_locked(self)
+
+    def pin(self) -> None:
+        with _LOCK:
+            if self.dropped:
+                raise private.Gone()
+            self.pins += 1
+
+    def unpin(self) -> None:
+        with _LOCK:
+            self.pins = max(0, self.pins - 1)
+            if not self.pins and self.dropping:
+                _drop_locked(self)
+
+
+_AREAS: "collections.OrderedDict[tuple[str, str, str], Area]" = collections.OrderedDict()
+#: Taken after ``private._LOCK`` when both are needed, never before it.
+_LOCK = threading.RLock()
+
+
+def _expired(area: Area, now: float) -> bool:
+    return now - area.used > area.ws.idle_minutes * 60 or now - area.written > area.ws.max_hours * 3600
+
+
+def _drop_locked(area: Area) -> None:
+    if area.dropped:
+        return
+    if area.pins:
+        area.dropping = True
+        return
+    area.dropped = True
+    area._values.clear()
+    area._sizes.clear()
+    if _AREAS.get(area.key) is area:
+        del _AREAS[area.key]
+    for hook in _ON_DROP:
+        hook(area)
+
+
+#: Called with each area as it is dropped (staged files and download links, Tasks 4-5).
+_ON_DROP: list = []
+
+
+def reach_for(ws: Workspace, *, tab: str, owner: str) -> Area:
+    """The area of ``tab`` and ``owner`` in ``ws``, made when there is none. Another person's areas on the tab go."""
+    with _LOCK:
+        for key, other in list(_AREAS.items()):
+            if key[0] == tab and key[1] != owner:
+                _drop_locked(other)
+        area = _AREAS.get((tab, owner, ws.name))
+        if area is not None and not area.pins and _expired(area, _now()):
+            _drop_locked(area)
+            area = None
+        if area is None or area.dropped:
+            area = _AREAS[(tab, owner, ws.name)] = Area(ws, tab, owner)
+        area.used = _now()
+        _AREAS.move_to_end(area.key)
+        return area
+
+
+def reach(ws: Workspace) -> Area:
+    """``self.workspace(ws)``: the area of the running handler's tab and person."""
+    from lex.lex_app.reflex.ui import context
+
+    inv = context.active()
+    if inv is None:
+        raise RuntimeError(_NOT_IN_A_HANDLER)
+    if not isinstance(ws, Workspace):
+        raise TypeError(f"self.workspace() takes a ui.workspace declared at module level; got {ws!r}")
+    return reach_for(ws, tab=inv.session.tab, owner=inv.session.user.id)
+
+
+def find(ws_name: str, *, tab: str, owner: str) -> Area | None:
+    with _LOCK:
+        area = _AREAS.get((tab, owner, ws_name))
+        return area if area is not None and not area.dropped else None
+
+
+def make_room(owner: str, size: int, *, keep: Any = None) -> None:
+    """Make room for ``size`` more bytes of ``owner``'s values; call holding ``private._LOCK`` and ``_LOCK``.
+
+    The person's ``ui.private`` values and unpinned areas count together; the least recently used go first
+    (never ``keep``). One value larger than the budget is refused.
+    """
+    room = private.per_user()
+    if size > room:
+        raise ValueError(
+            f"one value of about {size / 1048576:.1f} MB is more than one user may keep in this process "
+            f"({room / 1048576:g} MB, the setting LEX_UI_PRIVATE_MB_PER_USER). Keep less, or raise "
+            f"LEX_UI_PRIVATE_MB_PER_USER.")
+    held: list[tuple[float, int, Any]] = []
+    for name, entry in private._STORE.items():
+        if entry.owner == owner and entry is not keep:
+            held.append((entry.used, entry.size, ("private", name)))
+    for area in _AREAS.values():
+        if area.owner == owner and area is not keep:
+            held.append((area.used, area.size, area))
+    total = sum(item[1] for item in held) + (keep.size if isinstance(keep, Area) else 0)
+    for _, used_size, what in sorted(held, key=lambda item: item[0]):
+        if total + size <= room:
+            break
+        if isinstance(what, Area):
+            if what.pins:
+                continue
+            _drop_locked(what)
+        else:
+            private._STORE.pop(what[1], None)
+        total -= used_size
+
+
+def sweep() -> int:
+    """Drop every unpinned area past its idle time or age (the lex.ui clock); returns how many."""
+    now, gone = _now(), 0
+    with _LOCK:
+        for area in list(_AREAS.values()):
+            if (area.dropping or _expired(area, now)) and not area.pins:
+                _drop_locked(area)
+                gone += 1
+    return gone
+
+
+def forget(owner: str) -> int:
+    """``owner`` signed out: drop their areas (a pinned one as soon as it is released); returns how many."""
+    if not owner:
+        return 0
+    with _LOCK:
+        mine = [area for area in _AREAS.values() if area.owner == owner]
+        for area in mine:
+            _drop_locked(area)
+    return len(mine)
+
+
+def clear() -> None:
+    """Forget every area (tests)."""
+    with _LOCK:
+        for area in list(_AREAS.values()):
+            area.pins = 0
+            _drop_locked(area)
+        _AREAS.clear()

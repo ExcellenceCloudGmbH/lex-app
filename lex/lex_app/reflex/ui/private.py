@@ -368,13 +368,10 @@ def put(state: Any, field: Private, value: Any) -> None:
                     f"LEX_UI_PRIVATE_MB_PER_USER). Keep less -- the rows the page shows, not every row read -- or "
                     f"raise LEX_UI_PRIVATE_MB_PER_USER."
                 )
-            own = [(name, entry) for name, entry in _STORE.items() if entry.owner == owner]
-            held = sum(entry.size for _, entry in own)
-            for name, entry in own:                                 # this user's least recently used first
-                if held + size <= room:
-                    break
-                del _STORE[name]
-                held -= entry.size
+            from lex.lex_app.reflex.ui import workspace
+
+            with workspace._LOCK:
+                workspace.make_room(owner, size, keep=_STORE.get(key))
             now = _now()
             stamps[path] = uuid.uuid4().hex
             _STORE[key] = _Entry(owner, stamps[path], value, now, now, field, size)
@@ -423,7 +420,9 @@ def forget(owner: str) -> int:
         gone = [key for key, entry in _STORE.items() if entry.owner == owner]
         for key in gone:
             del _STORE[key]
-    return len(gone)
+    from lex.lex_app.reflex.ui import workspace
+
+    return len(gone) + workspace.forget(owner)
 
 
 def sweep() -> int:

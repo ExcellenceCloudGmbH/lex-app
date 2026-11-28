@@ -54,6 +54,11 @@
 ``ui.private``              a state field kept in the server's memory only, for its user, for a
                             while: ``_report: dict = ui.private()``; a ``@ui.rows`` handler reads
                             it, a computed var may not
+``ui.workspace``            a tool's working data on the server, for one tab and person:
+                            ``SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)``
+                            at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
+                            area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
+                            ``ui.private`` rules, never while a claim holds it
 ``ui.Refuse``               an expected refusal, shown in its own words (``title=`` heads it): in
                             a form above its submit button, elsewhere as a toast
 ``ui.ApiError``             lex-app's API refused a call (``.status``, ``.denied``,
@@ -154,11 +159,12 @@ from lex.lex_app.reflex.ui.results import Refuse, download, goto, progress, refr
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
 from lex.lex_app.reflex.ui.state import State
+from lex.lex_app.reflex.ui.workspace import workspace
 
 __all__ = [
     "ApiError", "PageError", "Refuse", "State", "action", "address", "button", "calculation", "cancel", "column",
     "create", "custom", "custom_block", "dashboard", "delete", "download", "each", "edit", "embed", "fact",
     "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message", "page", "permission", "private", "progress",
     "progress_of", "read", "record", "reflex_page", "refresh", "rows", "rule", "running", "scroll_to", "section", "signed_in", "status",
-    "step", "switch", "table", "testing", "text", "toast",
+    "step", "switch", "table", "testing", "text", "toast", "workspace",
 ]
