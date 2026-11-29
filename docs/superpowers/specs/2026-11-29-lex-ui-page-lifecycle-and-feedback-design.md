@@ -55,3 +55,56 @@ also when leaving the frame, but relies on React's cleanup timing); both togethe
 
 **Cost:** leaving for a page outside lex-app's frame, or closing the tab, drops nothing until that tab opens another
 lex.ui page or its stored state expires.
+
+### D4 — Which states a leave resets (section 1, approved by the goal "make your own decisions")
+
+**Decided:** when a tab opens a page (`ui_open`, or `ui_frame_open` for a raw page in the frame), lex.ui resets the
+previous page's states to their declared defaults. A page's states are learned when the page is built: the states its
+parts read and whose handlers they call (Reflex records the state of every value), raw parts in `ui.custom_block`
+included. Not reset: states the new page also uses (a tool's pages may share one); `keep=True` states
+(`ui.page(..., keep=True)`, `class S(ui.State, keep=True)`, `ui.private(keep=True)` as today); workspace areas (own
+rules); a state with a running job — its reset waits for the job's end and happens then if the tab is still elsewhere
+(`stop_on_leave=True` jobs stop as today). `on_leave=Handler` on a page runs once on that leave, as a lex.ui action of
+its state, before the reset. A reload or reconnect of the same page is no leave.
+
+### D5 — Status words and tones from the state, everywhere
+
+**Decided:** `ui.status(value, tones={...}, words={...})` takes a state value; the tone is chosen per value as table
+status columns already do (`ui.column(kind="status", tones=)`), so one rule serves both. `ui.message(text,
+tone=...)` takes a state value as its tone, limited to the tones. An unknown value shows neutral.
+
+### D6 — A list of messages is one part
+
+**Decided:** `ui.messages(State.lines)` shows a list of `{"tone": ..., "text": ...}` dicts, one RFDS inline message
+each, in order; an empty list shows nothing. The handler writes the list; family B adds result lines a handler
+returns.
+
+### D7 — Small standard parts for what every page repeats
+
+**Decided:** `ui.note(text)` (a small muted line under a heading or a control: RFDS's caption); `ui.help(text)` and
+`help=` on `ui.field`, `ui.button`, `ui.fact` and `ui.section` (RFDS's toggletip "?" beside the label); `ui.stat(label,
+value, kind=, tone=)` (one RFDS KPI tile; several in a list are one RFDS metrics bar, `ui.stats([...])`). Each has no
+styling argument.
+
+### D8 — A load can say "not found"
+
+**Decided:** `raise ui.NotFound()` in a load (or `ui.NotFound("This report no longer exists.")`) shows lex-app's
+not-found page for that address, as a missing record does; `ui.Refuse` keeps meaning "refused in words". This replaces
+hand-written `rx.redirect("/404")`.
+
+### D9 — Docs live in the lex.ui docs site
+
+**Decided:** the lex.ui docs site (`docs_site/`, from the docs-site branch, merged into this branch) is where every
+component is documented: the reference page is built from docstrings, and each family extends the content pages
+(`docs_site/content/...`). The workspace and job-option drafts in `docs/_drafts/lex-ui-docs/` move there. Each
+component's docstring states its purpose in its first sentence, when to use it and not, an example, and the way out
+to raw Reflex.
+
+## 3. Tests
+
+Cluster 1, next free letters, scenarios after the current `max_scenario`. Through public entry points (`ui.testing.Harness`,
+page builds, the docs site's own tests): a leave resets the left page's fields and not one the new page shares;
+`keep=` stops it; a running job delays the reset; `on_leave` runs once; a reload is no leave; return reloads; the slow
+notice appears after `slow_after` and Try again restarts only that load; a failed load shows its reference and Try again
+reruns it; status/message tones from state; `ui.messages`, `ui.note`, `ui.help`, `ui.stat(s)` build with RFDS's
+components; `ui.NotFound` from a load shows the not-found page; docs-site tests pass with the new pages.

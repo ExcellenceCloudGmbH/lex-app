@@ -78,5 +78,8 @@ After each family: an adoption pass in the reviewed project, measured in code li
 | 3 | 2026-11-29 | A | On a real leave, every lex.ui page drops what it showed by default; `keep=` opts out; `on_leave=` adds work. |
 | 4 | 2026-11-29 | A | Every load shows "taking longer… Try again" after 30 s and Try again beside a failure; `slow_after=` changes the wait. |
 | 5 | 2026-11-29 | A | A leave is detected on the server at the next page open (`ui_open`, `ui_frame_open`), not by a browser unmount. |
+| 6 | 2026-11-29 | all | The user set the goal: decide alone, build all families with docs, then finish the desk refactoring and merge desk main into its refactor branch. Decisions keep being logged here. |
+| 7 | 2026-11-29 | A | D4-D9 of the family A spec: what a leave resets, tones from state, `ui.messages`, `ui.note`/`ui.help`/`ui.stat(s)`, `ui.NotFound`, docs in the docs site (merged in). |
+| 8 | 2026-11-29 | all | Each family is built by one implementer agent (spec section -> plan -> TDD -> docs page) and reviewed by a separate reviewer, fixes reviewed again; the desk moves after all families, area by area, measured. |
 
 The family specs hold each decision's reasons and costs.
