@@ -691,10 +691,68 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     asked = () if ask is None else tuple(ask) if isinstance(ask, (list, tuple)) else (ask,)
     if (confirm is not None or asked) and handler is None:
         raise ValueError("ui.button(): confirm= and ask= come before a handler runs; a button with to= opens a page.")
-    if confirm is not None and not (isinstance(confirm, (str, rx.Var)) and (isinstance(confirm, rx.Var) or confirm.strip())):
-        raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`; got {confirm!r}")
+    if confirm is not None and not isinstance(confirm, Confirm) and not (
+            isinstance(confirm, (str, rx.Var)) and (isinstance(confirm, rx.Var) or confirm.strip())):
+        raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`, or "
+                        f"`ui.confirm(...)`; got {confirm!r}")
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
                   disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help)
+
+
+@dataclasses.dataclass(frozen=True)
+class Confirm:
+    """What ``ui.confirm`` returns: a button's question with what will happen and the boxes to tick."""
+
+    question: str
+    body: tuple = ()
+    irreversible: bool = False
+    acknowledge: tuple = ()
+
+
+def check_question(question: str) -> str | None:
+    """What is wrong with ``question`` as a confirmation's title, or ``None``: it names the action, as a question."""
+    if not question.rstrip().endswith("?"):
+        return "ends with a question mark"
+    if "are you sure" in question.lower():
+        return "names the action"
+    return None
+
+
+def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknowledge: Any = ()) -> Confirm:
+    """A question before a button's handler runs, with what will happen: ``ui.button(..., confirm=ui.confirm(...))``.
+
+    ::
+
+        ui.button("Delete draft", DraftState.delete, row["id"], confirm=ui.confirm(
+            "Delete this draft?", body=[ui.note("Its attachments go too.")], irreversible=True,
+            acknowledge=["I told the customer"]))
+
+    ``body`` is what a section holds (``ui.note``, ``ui.text``, ``ui.fact``, ``ui.message``...), never a button.
+    ``irreversible=True`` adds "This cannot be undone." and RFDS's danger tone. ``acknowledge=`` are boxes to tick:
+    the server counts them before it hands on the button's handler, with the values held for the open dialog. A
+    plain string, ``confirm="Delete this draft?"``, stays the short form.
+
+    It is the button's question, shown in the browser: a handler sent straight to the server still runs, so the
+    handler checks what matters. A job that must not run without a review the server enforces is
+    ``@ui.job(confirm=ui.review(...))``. A confirmation drawn otherwise is ``rfds.confirm_dialog(...)`` in a
+    ``ui.custom_block``.
+    """
+    if not isinstance(question, str) or not question.strip():
+        raise TypeError(f"ui.confirm() takes the question first: ui.confirm(\"Delete this draft?\"); got {question!r}")
+    wrong = check_question(question)
+    if wrong == "ends with a question mark":
+        raise ValueError(f"ui.confirm({question!r}): the question ends with a question mark and names the action and "
+                         f"its object: \"Delete this draft?\".")
+    if wrong:
+        raise ValueError(f"ui.confirm({question!r}): ask what is about to happen, naming the action and its object: "
+                         f"\"Delete this draft?\".")
+    if not isinstance(irreversible, bool):
+        raise TypeError(f"ui.confirm(irreversible=) is True or False; got {irreversible!r}")
+    lines = tuple(acknowledge) if isinstance(acknowledge, (list, tuple)) else (acknowledge,)
+    if not all(isinstance(line, str) and line.strip() for line in lines):
+        raise TypeError("ui.confirm(acknowledge=) is a list of sentences to tick: [\"I told the customer\"]")
+    parts = tuple(body) if isinstance(body, (list, tuple)) else (body,)
+    return Confirm(question, parts, irreversible, lines)
 
 
 def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:

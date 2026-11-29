@@ -554,6 +554,34 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_invalid, self.ui_refused = {}, {}
 
     @rx.event
+    def ui_confirm(self, dialog: str, values: dict | None = None):
+        """A ``ui.confirm(acknowledge=)`` dialog was confirmed: count its ticks here, then hand the handler on.
+
+        Only while that dialog is the open one; the handler and the number of boxes are the server's (as the page
+        was built), the values passed on those held for the open dialog. A box missing: its message, and the
+        dialog stays open.
+        """
+        from lex.lex_app.reflex.ui import forms, runs
+        from lex.lex_app.reflex.ui.pages import forms as page_forms
+
+        held = page_forms.acknowledged(dialog)
+        if held is None or self.ui_asking != dialog:
+            return None
+        handler, boxes = held
+        given = dict(values or {}) if isinstance(values, dict) else {}
+        key = runs.key_of(handler)
+        missing = [index for index in range(boxes) if given.get(f"ack_{index}") not in forms._YES]
+        kept = {name: text for name, text in dict(self.ui_invalid).items() if not name.startswith(f"{key}|ack_")}
+        if missing:
+            words = forms._say("tick", "Tick this box to continue.")
+            self.ui_invalid = {**kept, **{f"{key}|ack_{index}": words for index in missing}}
+            return None
+        args = list(self.ui_asking_args)
+        self.ui_invalid = kept
+        self.ui_asking, self.ui_asking_args = "", []
+        return handler(*args)
+
+    @rx.event
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
         """The open dialog was answered or dismissed."""
         if not open:

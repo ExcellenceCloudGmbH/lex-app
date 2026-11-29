@@ -688,16 +688,34 @@ def dialog(ctx: Build, button: Any) -> Any:
                tuple(one.key for one in button.ask if isinstance(one, Field)), tuple(str(one) for one in button.args))
     if written in ctx.asked:
         return ctx.asked[written]
+    richer = question if isinstance(question, vocab.Confirm) else None      # ui.confirm(...): body, ticks
+    if richer is not None:
+        question = richer.question
+        if richer.acknowledge and button.ask:
+            raise ctx.fail(f"the button `{button.label}` has `ask=` and `ui.confirm(acknowledge=...)`: acknowledge= "
+                           "and ask= would be two forms in one dialog.",
+                           "Ask for the values and the ticks in one place: give `ask=` a required box, "
+                           "`ui.field(\"told\", kind=\"bool\", required=True, label=\"I told the customer\")`.")
     ident = f"{slug(ctx.page)}-ask-{next(_DIALOGS)}"
     is_open = State.ui_asking == ident
     passed = [State.ui_asking_args[index] for index in range(len(button.args))]
     opening: list = []
     if question is not None:
-        if isinstance(question, str) and (not question.rstrip().endswith("?") or "are you sure" in question.lower()):
+        if isinstance(question, str) and vocab.check_question(question):
             raise ctx.fail(f"`confirm=` is `{question}`.",
                            "Ask what is about to happen, naming the action and its object, as a question: "
                            "`confirm=\"Close this order?\"`. The button to agree repeats the button's label.")
         question = say(question)
+    explained: list = []                                # ui.confirm's body and its "cannot be undone"
+    if richer is not None:
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        explained = dialogs._body(ctx.at(f"{ctx.slot}.confirm" if ctx.slot else "confirm"), richer.body)
+        if richer.irreversible:
+            explained.append(rx.text(say("This cannot be undone.")))
+    danger = button.tone == "danger" or (richer is not None and richer.irreversible)
+    if richer is not None and richer.acknowledge and not button.ask:
+        return _acknowledged(ctx, button, richer, ident, is_open, question, explained, danger, written)
     if button.ask:
         _receiver(ctx, handler, also=len(passed))
         asked = _fields(ctx.at(f"{ctx.slot}.ask" if ctx.slot else "ask"), list(button.ask))
@@ -706,17 +724,55 @@ def dialog(ctx: Build, button: Any) -> Any:
         with form_scope(ident):
             controls = [one.control(ctx, handler, opening) for one in asked]
         send = rfds.button(say(button.label), type="submit", loading=runs.running(handler),
-                           intent="danger" if button.tone == "danger" else "primary")
-        body = rfds.form(*controls, _refusal(handler),
+                           intent="danger" if danger else "primary", **vocab.exclusive_why_not(ctx, handler, {}))
+        body = rfds.form(*explained, *controls, _refusal(handler),
                          form_actions(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))),
                          id=ident, on_submit=lambda data: handler(*passed, data))
         shown_dialog = kinds._rfds(ctx, lambda: rfds.dialog(body, open=is_open, on_open_change=State.ui_ask_close,
                                                             title=say(button.label), description=question))
     else:
         shown_dialog = kinds._rfds(ctx, lambda: rfds.confirm_dialog(
-            open=is_open, on_open_change=State.ui_ask_close, title=question, body=rx.fragment(),
+            open=is_open, on_open_change=State.ui_ask_close, title=question,
+            body=rfds.stack(*explained) if explained else rx.fragment(),
             confirm_label=say(button.label), on_confirm=[State.ui_ask_close(False), handler(*passed)],
-            tone="danger" if button.tone == "danger" else "neutral"))
+            tone="danger" if danger else "neutral"))
     ctx.overlays.append(shown_dialog)
+    ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
+    return ctx.asked[written]
+
+
+#: Dialog id -> (the button's handler, how many boxes it asks to tick): a ``ui.confirm(acknowledge=)`` dialog's,
+#: as the page was built. The browser names the id; the server counts the ticks and hands the handler on.
+_ACKNOWLEDGED: dict[str, tuple] = {}
+
+
+def acknowledged(ident: str) -> tuple | None:
+    """(the handler, the number of boxes) of the ``ui.confirm(acknowledge=)`` dialog ``ident``; ``None`` if none."""
+    return _ACKNOWLEDGED.get(str(ident or ""))
+
+
+def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any, question: Any, explained: list,
+                  danger: bool, written: tuple) -> list:
+    """The dialog of a ``ui.confirm(acknowledge=)``: its boxes are a form sent to ``State.ui_confirm``, which counts
+    them on the server and only then hands on the button's handler with the values held for the dialog."""
+    import rfds
+    from rfds.components.inputs import form_actions, form_scope
+
+    from lex.lex_app.reflex.ui.state import State
+
+    handler = button.handler
+    opening: list = []
+    boxes = [Field(f"ack_{index}", line, "bool", required=True) for index, line in enumerate(richer.acknowledge)]
+    with form_scope(ident):
+        controls = [one.control(ctx, handler, opening) for one in boxes]
+    send = rfds.button(say(button.label), type="submit", intent="danger" if danger else "primary",
+                       loading=runs.running(handler), **vocab.exclusive_why_not(ctx, handler, {}))
+    body = rfds.form(*explained, *controls,
+                     form_actions(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))),
+                     id=ident, on_submit=lambda data: State.ui_confirm(ident, data))
+    shown_dialog = kinds._rfds(ctx, lambda: rfds.dialog(body, open=is_open, on_open_change=State.ui_ask_close,
+                                                        title=question))
+    ctx.overlays.append(shown_dialog)
+    _ACKNOWLEDGED[ident] = (handler, len(boxes))
     ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
     return ctx.asked[written]

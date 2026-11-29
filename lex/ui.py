@@ -182,7 +182,7 @@ from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
 from lex.lex_app.reflex.ui.pages.tables import column, table
 from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.help is the part
-from lex.lex_app.reflex.ui.pages.vocab import (button, custom_block, each, fact, link, message, messages, note, stat,
+from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, link, message, messages, note, stat,
                                                stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
 from lex.lex_app.reflex.ui.results import NotFound, Refuse, download, goto, progress, refresh, scroll_to, toast
