@@ -93,7 +93,7 @@ def _body(ctx: Build, parts: tuple) -> list:
     """The dialog's body, built as a section's content (no buttons, no sections)."""
     from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
 
-    allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button,) and kind.__name__ != "Menu")
+    allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button, vocab.Menu, vocab.Reveal))
     found = take(ctx, list(parts), (*allowed, tables.Table),
                  "a dialog's body shows what a section holds -- `ui.note`, `ui.text`, `ui.fact`, `ui.message`, a "
                  "table, `ui.custom_block(...)` -- and never a button: its buttons are its submit and Cancel.")

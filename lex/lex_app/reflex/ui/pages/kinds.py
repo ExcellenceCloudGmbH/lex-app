@@ -18,6 +18,21 @@ def _many(value: Any) -> tuple:
     return () if value is None else tuple(value) if isinstance(value, (list, tuple)) else (value,)
 
 
+def working_line(ctx: Build) -> list:
+    """The line under a page's header while an ``exclusive=True`` handler runs on it, one second after it started:
+    "Please wait: Send the plan is running." -- on a page that holds such a handler only (``ctx.exclusive``)."""
+    if not ctx.exclusive:
+        return []
+    import rfds
+
+    from lex.lex_app.reflex.ui.state import State
+
+    words = State.ui_exclusive.get("words", "").to(str)
+    working = State.ui_exclusive.get("working", "").to(str)
+    return [rx.cond(working != "", rfds.inline_message(say("Please wait: {words} is running.", words=words),
+                                                       tone="info"))]
+
+
 def try_again(event: Any) -> rx.Component:
     """RFDS's small secondary button that starts a load over: beside a failure, and in a slow notice."""
     import rfds
@@ -58,7 +73,7 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str) -> rx.Compo
 
 #: The parts that keep their own width in a page: RFDS places buttons and badges in a row (``rfds.cluster``),
 #: never stretched across the page as a stack stretches what it holds.
-_INLINE = (vocab.Button, vocab.Status)
+_INLINE = (vocab.Button, vocab.Status, vocab.Menu, vocab.Reveal)
 
 
 def _stacked(ctx: Build, parts: list) -> list:
@@ -107,6 +122,7 @@ class Section(Part):
     actions: tuple = ()
     slow_after: Any = None
     help: Any = None
+    hidden: bool = False
 
     def body(self, ctx: Build) -> rx.Component:
         """The section's content, under a heading its page draws (a record page's section, a tab).
@@ -130,6 +146,12 @@ class Section(Part):
             raise ctx.fail(f"the section `{self.title}` has `actions=`, and {where} has no heading of its own "
                            "to hold them.",
                            "Put the buttons inside the section, or give the page `actions=[...]`.")
+        if self.hidden:
+            raise ctx.fail(f"the section `{self.title}` is hidden until revealed, and {where} always lists its "
+                           "sections.",
+                           "Put the hidden section in a `ui.form`'s result or a section's place on a page whose "
+                           "sections are its own; on a record page, `ui.button(..., opens=ui.dialog(...))` shows "
+                           "the panel instead.")
 
     def titled(self, ctx: Build) -> rx.Component:
         """The section with its heading: RFDS's section, closed at first when ``collapsed``.
@@ -153,9 +175,16 @@ class Section(Part):
             heading_parts.append(vocab.help_tip(self.title, self.help))
         if self.actions:
             at = ctx.at("actions")
-            buttons = take(at, list(self.actions), (vocab.Button, vocab.Link),
-                           "A section's `actions=` holds `ui.button(...)` and `ui.link(...)`.")
+            buttons = take(at, list(self.actions), (vocab.Button, vocab.Link, vocab.Menu, vocab.Reveal),
+                           "A section's `actions=` holds `ui.button(...)`, `ui.link(...)`, `ui.menu(...)` and "
+                           "`ui.reveal(...)`.")
             heading_parts.extend(part.build(at) for part in buttons)
+        if self.hidden:                                   # shown by ui.reveal; its Close hides it again
+            from lex.lex_app.reflex.ui.state import State
+
+            anchor = section_anchor(self.title)
+            heading_parts.append(rfds.button(say("Close"), intent="tertiary", size="sm",
+                                             on_click=State.ui_conceal(anchor)))
         if heading_parts:
             extra["actions"] = rfds.cluster(*heading_parts, gap="2")
         if opened is not None:
@@ -164,8 +193,13 @@ class Section(Part):
         if isinstance(self.title, str):                   # ui.scroll_to("<title>") brings it into view
             extra["id"] = _section_ids([*ctx.anchors, self.title])[-1]
             ctx.anchors.append(extra["id"])
-        return rfds.section(content, title=title, collapsible=self.collapsed, default_open=not self.collapsed,
-                            **extra)
+        shown_section = rfds.section(content, title=title, collapsible=self.collapsed,
+                                     default_open=not self.collapsed, **extra)
+        if self.hidden:
+            from lex.lex_app.reflex.ui.state import State
+
+            return rx.cond(State.ui_revealed.contains(section_anchor(self.title)), shown_section)
+        return shown_section
 
     def _counted(self, title: Any, parts: list) -> Any:
         """A closed section's title, with its table's row count once the table has read its rows."""
@@ -206,9 +240,11 @@ class Section(Part):
         ctx = dataclasses.replace(ctx, caption=self.title, headed=headed,
                                   under_load=ctx.under_load or self.load is not None,
                                   slow_after=ctx.slow_after if self.slow_after is None else self.slow_after)
+        # What its buttons' handlers said (ui.lines), at its top: under its heading and its actions.
+        said = vocab.lines_for([*self.actions, *parts], parts)
         if opened is None:
-            return states(ctx, self.load, rfds.stack(*_stacked(ctx, parts)), shape), parts
-        built: list = []
+            return states(ctx, self.load, rfds.stack(*_stacked(ctx, [*said, *parts])), shape), parts
+        built: list = [one.build(ctx) for one in said]
         group: list = []
 
         def close() -> None:
@@ -226,14 +262,14 @@ class Section(Part):
         return states(ctx, self.load, rfds.stack(*built), shape), parts
 
     def _render(self, ctx: Build) -> rx.Component:
-        if self.collapsed or self.actions or self.help is not None:
+        if self.collapsed or self.actions or self.help is not None or self.hidden:
             return self.titled(ctx)
         return self._content(ctx)[0]
 
 
 def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visible: Any = None,
             collapsed: bool = False, actions: Any = (), slow_after: Any = None,
-            help: Any = None) -> Section:  # noqa: A002 - the design's word
+            help: Any = None, hidden: bool = False) -> Section:  # noqa: A002 - the design's word
     """A titled part of the page. With ``load=`` it loads on its own and shows its own skeleton and failure.
 
     ``title`` is a sentence, or a state value (``ImportState.lines_title``, "Lines (12)") where the
@@ -250,16 +286,29 @@ def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visi
 
     ``help="Only the funds you manage."`` puts a "?" in the section's heading that opens the sentence (on a
     record page or a tab, whose heading holds words only, at the top of the section).
+
+    ``hidden=True`` keeps it off the page until a ``ui.reveal(title)`` shows it (and scrolls to it); a Close in
+    its heading hides it again, and a new visit starts with it hidden. For a panel the user asks for now and then
+    (corrections, history). Its title is fixed words; a record page and tabs, which list their sections, refuse it.
+
+    The lines (``ui.lines``) its buttons' handlers said show at its top, under its heading.
     """
     if isinstance(title, str) and not title or not isinstance(title, (str, rx.Var)):
         raise TypeError(f"ui.section() takes its title first, a sentence or a state value; got {title!r}")
     if not isinstance(collapsed, bool):
         raise TypeError(f"ui.section(collapsed=) takes True or False; got {collapsed!r}. `collapsed=True` closes "
                         "the section until the user opens it.")
+    if not isinstance(hidden, bool):
+        raise TypeError(f"ui.section(hidden=) takes True or False; got {hidden!r}. `hidden=True` keeps the section "
+                        "off the page until ui.reveal(title) shows it.")
+    if hidden and not isinstance(title, str):
+        raise TypeError("ui.section(hidden=True) needs a fixed title: ui.reveal(title) finds the section by it.")
+    if hidden and collapsed:
+        raise TypeError("ui.section(): hidden=True shows the section when it is revealed, open; leave collapsed= out.")
     from lex.lex_app.reflex.ui.pages.parts import wait_of
 
     return Section(title, tuple(content), load, empty, visible, collapsed, _many(actions),
-                   wait_of("ui.section(...", slow_after), help)
+                   wait_of("ui.section(...", slow_after), help, hidden)
 
 
 #: An action RFDS treats as a Save: it wants a "last saved" time beside it, which a page header cannot give.
@@ -450,8 +499,11 @@ class Kind:
         ``lead=False`` when the page has its primary action elsewhere (a form's submit button).
         """
         ctx = ctx.at("actions", "actions")
-        parts = take(ctx, list(self.actions), (vocab.Button, vocab.Link),
-                     "`actions=` holds `ui.button(...)` (or `ui.link(...)`, shown as a button).")
+        for part in self.actions:
+            if isinstance(part, vocab.Menu):
+                part.build(ctx)                 # refused, saying to give the page its entries directly
+        parts = take(ctx, list(self.actions), (vocab.Button, vocab.Link, vocab.Reveal),
+                     "`actions=` holds `ui.button(...)` (or `ui.link(...)`, shown as a button), and `ui.reveal(...)`.")
         for part in parts:
             if isinstance(part.label, str) and _SAVE.search(part.label):
                 raise ctx.fail(f"an action is called `{part.label}`.",
@@ -468,6 +520,15 @@ class Kind:
         else:
             built.extend(part.menu_entry(ctx) for part in rest)
         return built
+
+    def _notices(self, ctx: Build, also: Any = (), working: bool = True) -> list:
+        """What the page says under its header: the working line of an exclusive run (``working``), and the lines
+        (``ui.lines``) its actions' handlers -- and ``also``, the form's submit -- said. Nothing on a page without."""
+        said = vocab.lines_for(list(self.actions))
+        for key in [runs.key_of(one) for one in also]:
+            if key not in {one.key for one in said}:
+                said.append(vocab.LinesOf(key))
+        return [*(working_line(ctx) if working else []), *(one.build(ctx.at("lines")) for one in said)]
 
     def _title(self, ctx: Build) -> Any:
         title = self.title
@@ -572,6 +633,7 @@ class Record(Kind):
         facts = take(ctx.at("facts"), list(self.facts), (vocab.Fact,), "Use `ui.fact(label, value)`.")
         if facts:
             head.append(vocab.facts(ctx.at("facts"), facts))
+        head.extend(self._notices(ctx))             # an exclusive run's working line, its actions' lines
         if self.load is not None:
             ctx = dataclasses.replace(ctx, under_load=True)
         title, actions, sections = self._title(ctx), self._buttons(ctx), self._sections(ctx)   # lex's checks first
@@ -617,6 +679,9 @@ class List(Kind):
         named = dataclasses.replace(ctx.at("table"), caption=self.title, headed=True,
                                     under_load=ctx.under_load or self.load is not None, page_search=True)
         table = self.table.build(named)
+        notices = self._notices(ctx)                # an exclusive run's working line, its actions' lines
+        if notices:
+            table = rx.fragment(*notices, table)
         page = _rfds(ctx, lambda: templates.list_report(title=title, path=ctx.route or "/", table=table, actions=actions))
         return states(ctx, self.load, page, "table")
 

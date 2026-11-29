@@ -295,6 +295,58 @@ class Note(Part):
         return rx.el.p(say(self.sentence, **self.values), class_name="rfds-field-hint")
 
 
+@dataclasses.dataclass(eq=False)
+class LinesOf(Part):
+    ui_name = "lines_of"
+
+    key: str
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from lex.lex_app.reflex.ui.state import State
+
+        return Messages(State.ui_lines.get(self.key, []))._render(ctx)
+
+
+def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
+    """The lines (``ui.lines``) the last run of ``handler`` said, one RFDS inline message each; nothing before.
+
+    ``ui.lines_of(ImportState.check)``. A section shows the lines of its own buttons' handlers at its top, and a
+    page those of its actions under its header, without it: write it for a handler run from elsewhere (a table's
+    row actions, a ``ui.each``), or to place the lines yourself. The lines leave with a new visit and the
+    handler's next run, and are never stored with the state. A notice of your own is ``ui.message``; notices a
+    handler keeps in a field of its state, ``ui.messages``.
+    """
+    from lex.lex_app.reflex.ui import runs
+
+    if getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
+        raise TypeError(f"ui.lines_of() takes a @ui.action or @ui.job, whose ui.lines it shows; got {called(handler)}")
+    return LinesOf(runs.key_of(handler), visible)
+
+
+def said_by(parts: Any) -> list[str]:
+    """The keys of the handlers the buttons among ``parts`` run (a menu's too), in order, each once."""
+    found: list[str] = []
+    for part in parts:
+        handlers = [one.runs_handler for one in part.items if isinstance(one, Button)] if isinstance(part, Menu) \
+            else [part.runs_handler] if isinstance(part, Button) else []
+        for handler in handlers:
+            if handler is None:
+                continue
+            from lex.lex_app.reflex.ui import runs
+
+            key = runs.key_of(handler)
+            if key not in found:
+                found.append(key)
+    return found
+
+
+def lines_for(parts: Any, given: Any = ()) -> list:
+    """``ui.lines_of`` for each handler the buttons among ``parts`` run, except those ``given`` already shows."""
+    shown = {one.key for one in given if isinstance(one, LinesOf)}
+    return [LinesOf(key) for key in said_by(parts) if key not in shown]
+
+
 def note(sentence: Any, *, visible: Any = None, **values: Any) -> Note:
     """A small muted line under a heading or a control: what the reader should know in passing.
 
@@ -779,6 +831,98 @@ def menu_entry(ctx: Build, label: Any, click: Any, visible: Any, *, tone: str = 
 
 
 @dataclasses.dataclass(eq=False)
+class Reveal(Part):
+    title: str
+    words: Any = None
+    visible: Any = None
+
+    @property
+    def label(self) -> Any:
+        """What it says: its own words, else the section's title."""
+        return self.words if self.words is not None else self.title
+
+    def click(self, ctx: Build) -> Any:
+        from lex.lex_app.reflex.ui.pages.kinds import section_anchor
+        from lex.lex_app.reflex.ui.state import State
+
+        return State.ui_reveal(section_anchor(self.title))
+
+    def menu_entry(self, ctx: Build) -> rx.Component:
+        return menu_entry(ctx, self.label, self.click(ctx), self.visible)
+
+    def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
+        return _marked(component, shown(ctx, component, self.visible))
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+
+        if ctx.place == "row":
+            raise ctx.fail(f"`ui.reveal(\"{self.title}\")` is among a table row's actions, and a hidden section is "
+                           "the page's, not a row's.",
+                           "Put it in a section or the page's `actions=`; a row's details belong to a page of their "
+                           "own, or `ui.button(..., opens=ui.dialog(...))`.")
+        return rfds.button(say(self.label), intent="secondary", on_click=self.click(ctx))
+
+
+def reveal(title: str, *, label: Any = None, visible: Any = None) -> Reveal:
+    """Shows the page's hidden section titled ``title`` (``ui.section(title, ..., hidden=True)``) and scrolls to it.
+
+    ``ui.menu("More", [ui.button(...), ui.reveal("Corrections")])``, or on its own as a button, in a section or
+    the page's ``actions=``. ``label=`` are its words when the title is not (the title by default). The section's
+    Close hides it again; a new visit starts with it hidden. Which sections are shown is lex.ui's own (per visit):
+    no flag in the project's state. For a section the user opens and closes in place, ``collapsed=True``.
+    """
+    if not isinstance(title, str) or not title.strip():
+        raise TypeError(f"ui.reveal() takes the title of the hidden section it shows; got {title!r}")
+    return Reveal(title, label, visible)
+
+
+@dataclasses.dataclass(eq=False)
+class Menu(Part):
+    label: Any
+    items: tuple
+    visible: Any = None
+
+    def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
+        return _marked(component, shown(ctx, component, self.visible))
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+
+        if ctx.place == "actions" and ctx.slot == "actions":
+            raise ctx.fail(f"`ui.menu(\"{self.label}\")` is in the page's `actions=`, whose further actions already "
+                           "go into RFDS's \"More actions\" menu.",
+                           "Give the page its entries directly: `actions=[ui.button(...), ui.reveal(\"...\")]`.")
+        if ctx.place == "row":
+            raise ctx.fail(f"`ui.menu(\"{self.label}\")` is among a table row's actions, which RFDS already folds "
+                           "into a menu.", "Give the row its buttons directly.")
+        at = ctx.at(f"{ctx.slot}.menu" if ctx.slot else "menu")
+        entries = [item.menu_entry(at) for item in self.items]
+        return rfds.menu(rfds.button(say(self.label), intent="secondary", icon="chevron_down",
+                                     icon_position="end"), *entries, label=say(self.label))
+
+
+def menu(label: Any, items: Any, *, visible: Any = None) -> Menu:
+    """RFDS's menu button: ``label`` opens a list of entries -- ``ui.button``, ``ui.link`` and ``ui.reveal``.
+
+    ``ui.menu("More", [ui.button("Export", State.export), ui.reveal("Corrections")])`` in a section or in a
+    section's ``actions=``. An entry runs as its button would (``confirm=``, ``opens=``, ``disabled=``); a button
+    with ``help=`` has no room for its "?" there. A page's own ``actions=`` already fold the actions after the
+    first two into "More actions": give them the entries directly. A menu drawn otherwise is ``rfds.menu(...)`` in a
+    ``ui.custom_block``.
+    """
+    given = list(items) if isinstance(items, (list, tuple)) else None
+    if not given or not all(isinstance(one, (Button, Link, Reveal)) for one in given):
+        raise TypeError(f"ui.menu(label, items) takes a list of ui.button, ui.link and ui.reveal; got {items!r}")
+    try:
+        say(label)
+    except NotASentence:
+        raise TypeError(f"ui.menu() takes its words first, a sentence: ui.menu(\"More\", [...]); got {label!r}") \
+            from None
+    return Menu(label, tuple(given), visible)
+
+
+@dataclasses.dataclass(eq=False)
 class CustomBlock(Part):
     ui_name = "custom_block"
 
@@ -857,7 +1001,7 @@ def _fits(ctx: Build, part: Part, where: str) -> None:
 from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's outcome sits where its text would
 
 CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
-           Outcome)
+           Outcome, LinesOf, Menu, Reveal)
 
 
 def build_all(ctx: Build, parts: list) -> list:

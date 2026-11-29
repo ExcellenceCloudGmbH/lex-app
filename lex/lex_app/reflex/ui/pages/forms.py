@@ -552,12 +552,13 @@ class Form(kinds.Kind):
             body.extend(groups[0])
         name = say(handler.fn.__name__.replace("_", " ").capitalize())
         send = rfds.button(rx.cond(at < last, say("Continue"), name) if wizard else name, type="submit",
-                           intent="primary", loading=runs.running(handler))
+                           intent="primary", loading=runs.running(handler), **vocab.exclusive_why_not(ctx, handler, {}))
         buttons = [send]
         if wizard:
             buttons.append(rx.cond(at > 0, rfds.button(say("Back"), intent="tertiary", on_click=State.ui_step_back(key))))
         form = rfds.form(*body, _refusal(handler), form_actions(*buttons), id=form_id, on_submit=handler)
-        entry: list = [form]
+        # An exclusive run's working line above the form; what the submit and the actions said (ui.lines) under it.
+        entry: list = [*kinds.working_line(ctx), form, *self._notices(ctx, also=[handler], working=False)]
         if handler.fn.__ui_kind__ == "job":
             entry.append(_progress(handler))
         if self.keep:       # the user may have been away when its failure was toasted, or its result went

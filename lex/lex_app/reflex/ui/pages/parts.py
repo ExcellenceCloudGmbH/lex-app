@@ -46,6 +46,9 @@ class Build:
     anchors: list = dataclasses.field(default_factory=list)
     #: How many seconds a load or a table here reads before it says it takes longer than usual (``slow_after=``).
     slow_after: float = SLOW_AFTER_SECONDS
+    #: The page holds a handler declared ``exclusive=True``: its action and job buttons say "Please wait" while
+    #: another runs, and its header has the working line. ``False``: built as without it.
+    exclusive: bool = False
 
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)

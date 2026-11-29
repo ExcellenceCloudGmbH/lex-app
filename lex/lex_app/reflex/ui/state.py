@@ -318,6 +318,15 @@ class State(rx.State, metaclass=_StateMeta):
     #: Only the stamp is part of the state: the value itself is never stored with it.
     _ui_private: dict[str, str] = {}
 
+    #: The ``exclusive=True`` handler running on the page this tab shows: ``{"key", "words", "working"}`` (``working``
+    #: is "yes" once it has run a second); ``{}`` when none does. The page's other buttons say "Please wait" from it.
+    ui_exclusive: dict[str, str] = {}
+    #: The exclusive run of this tab, wherever it was started: ``{"key", "words", "page", "working"}``; ``ui_open``
+    #: shows it as ``ui_exclusive`` on its own page only. The handlers refuse other presses on that page from it.
+    _ui_exclusive: dict[str, str] = {}
+    #: The ids of the hidden sections (``ui.section(hidden=True)``) shown in this visit by ``ui.reveal``.
+    ui_revealed: list[str] = []
+
     #: Handler key -> the ``ui.lines`` its last run said (``{"tone", "text"}``, RFDS's tones), shown by
     #: ``ui.lines_of``. Data: it reaches the browser and is never stored with the state (:meth:`__getstate__`);
     #: a new run of the handler and a new visit drop it.
@@ -392,12 +401,19 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_asking, self.ui_asking_args = "", []
         if self.ui_lines:                           # the lines a handler said belong to the visit that pressed
             self.ui_lines = {}
+        if self.ui_revealed:                        # a hidden section is hidden again on a new visit
+            self.ui_revealed = []
         if self.ui_slow:                            # an earlier page's loads are no longer shown
             self.ui_slow = {}
         from lex.lex_app.reflex.ui import leave
 
         leaving = leave.on_open(self, self._ui_page, page)    # another page: what the left one showed is reset
         self._ui_page = page
+        running = dict(self._ui_exclusive)          # an exclusive run is shown on its own page only
+        shown = {name: running.get(name, "") for name in ("key", "words", "working")} \
+            if running and running.get("page") == page else {}
+        if shown != dict(self.ui_exclusive):
+            self.ui_exclusive = shown
         self._ui_reset = []
         started = await self._ui_start(page)
         return [*leaving, *(started or [])] if leaving else started
@@ -589,6 +605,19 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_invalid = kept
         self.ui_asking, self.ui_asking_args = "", []
         return handler(*args)
+
+    @rx.event
+    def ui_reveal(self, section: str):
+        """``ui.reveal``: the hidden section ``section`` (its id) shows, and is scrolled into view."""
+        anchor = str(section or "")[:200]
+        if anchor and anchor not in self.ui_revealed:
+            self.ui_revealed = [*self.ui_revealed, anchor][-50:]       # what a page can hold, not what is sent
+        return rx.scroll_to(anchor) if anchor else None
+
+    @rx.event
+    def ui_conceal(self, section: str):
+        """A revealed section's Close: it is hidden again."""
+        self.ui_revealed = [one for one in self.ui_revealed if one != section]
 
     @rx.event
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
