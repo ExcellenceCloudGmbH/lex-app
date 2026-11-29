@@ -616,6 +616,7 @@ class Button(Part):
     ask: tuple = ()                     # the fields of a small dialog whose values go to the handler
     help: Any = None                    # a "?" beside it, opening this sentence
     opens: Any = None                   # the ui.dialog it opens, with ``args`` as the dialog's values
+    needs: str | None = None            # "one" / "many": a table's action for its ticked rows (``ui.table(actions=)``)
 
     @property
     def runs_handler(self) -> Any:
@@ -630,6 +631,10 @@ class Button(Part):
             return rx.redirect(links.href(ctx, self.to, self.values))
         from lex.lex_app.reflex.ui.pages import steps
 
+        if self.needs is not None and ctx.place != "toolbar":
+            raise ctx.fail(f"the button `{self.label}` has `needs=\"{self.needs}\"` outside a table's toolbar.",
+                           "A button that needs ticked rows goes in the table's actions: `ui.table(State.rows, "
+                           "select=\"many\", actions=[ui.button(\"Send\", State.send, needs=\"many\")])`.")
         steps.placed(ctx, self.handler)           # a locked step's handler sits nowhere else
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
@@ -717,7 +722,8 @@ class Button(Part):
 
 def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm: Any = None, ask: Any = (),
            tone: str = "neutral", icon: str | None = None, visible: Any = None, disabled: Any = None,
-           help: Any = None, opens: Any = None, **values: Any) -> Button:  # noqa: A002 - the design's word
+           help: Any = None, opens: Any = None, needs: str | None = None,
+           **values: Any) -> Button:  # noqa: A002 - the design's word
     """Runs a handler, or opens a page (``to=``, with the page's parameters by name).
 
     A button shows its handler running. ``confirm="Close this order?"`` asks that question before
@@ -745,7 +751,24 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
 
     ``opens=EDIT`` opens a dialog declared with ``ui.dialog``; the values after the label are the dialog's (its
     check's and its submit's): ``ui.button("Change deadline", row["id"], opens=EDIT)``.
+
+    ``needs="many"`` (or ``"one"``) makes it a table's action for the rows ticked in it, in
+    ``ui.table(select=..., actions=[...])``: greyed until rows are ticked, its handler taking ``keys``
+    (``"one"``: ``key``), checked on the server against the table's rows.
     """
+    if needs is not None:
+        if needs not in ("one", "many"):
+            raise ValueError(f"ui.button(needs=) is \"one\" or \"many\": how many ticked rows the action takes; "
+                             f"got {needs!r}")
+        if getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
+            raise TypeError("ui.button(needs=) runs a @ui.action or a @ui.job for the ticked rows: "
+                            "`ui.button(\"Send\", State.send, needs=\"many\")`.")
+        if args or values or to is not None or opens is not None or disabled is not None:
+            given = ("values after the handler" if args else "to=" if to is not None else "opens=" if opens is not None
+                     else "disabled=" if disabled is not None else ", ".join(values))
+            raise ValueError(f"ui.button(needs=) takes the ticked rows' keys, and {given} does something else: the "
+                             "table gives the handler `keys` (needs=\"one\": `key`) and greys the button with the "
+                             "reason until rows are ticked.")
     if opens is not None:
         from lex.lex_app.reflex.ui.pages import dialogs
 
@@ -787,7 +810,7 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
         else:
             review.plain(handler, "a ui.button" + (" with ask=" if asked else ""))
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
-                  disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help)
+                  disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help, needs=needs)
 
 
 @dataclasses.dataclass(frozen=True)

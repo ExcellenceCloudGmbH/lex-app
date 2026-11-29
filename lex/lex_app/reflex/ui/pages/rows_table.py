@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 
 import reflex as rx
 from rfds.patterns.exports.state import ExportMixin
+from rfds.state.selection import SelectionMixin, clean_ids
 from rfds.state.table import DataTableMixin, query_rows
 
 from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, rows_read
@@ -39,9 +40,17 @@ _CACHE_BY_TABLE: "weakref.WeakKeyDictionary[Any, type]" = weakref.WeakKeyDiction
 _COUNTER = itertools.count(1)
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
+#: The most rows a table shows open with their details at once (``expand=`` a rows handler).
+MAX_OPEN = 20
+#: The most rows a row's detail area shows (``expand=`` a rows handler).
+MAX_DETAIL = 50
+#: The most groups a table remembers as closed or shown in full (``group_by=``).
+MAX_GROUPS = 200
+
 #: How long a table keeps its rows handler's rows in this process's memory while it is not used, in seconds.
 ROWS_IDLE = 600
-#: (tab, user, table state, search) -> [when last used, the rows as the table shows them]. In this process's
+#: (tab, user, table state, search, view) -> [when last used, the rows as the table shows them, its own total row]. In
+#: this process's
 #: memory only, like a ``ui.private`` value: never in a state Reflex stores (Redis, disk). A page turn, a
 #: sort, a filter or a search the handler does not do itself reads them here, not from the handler.
 _KEPT: dict[tuple, list] = {}
@@ -55,7 +64,8 @@ def _kept_key(state: Any, query: str) -> tuple:
         tab = str(state.router.session.client_token or "")
     except Exception:  # noqa: BLE001 - no tab: nothing is kept for it
         tab = ""
-    return tab, context.user_id_of(state), cls.get_full_name(), query if cls.takes_search else ""
+    view = json.dumps(state._view(), sort_keys=True) if cls.takes_view else ""
+    return tab, context.user_id_of(state), cls.get_full_name(), query if cls.takes_search else "", view
 
 
 def forget_rows(state: Any = None, *, tab: str | None = None) -> None:
@@ -70,7 +80,7 @@ def forget_rows(state: Any = None, *, tab: str | None = None) -> None:
 
 
 def _prune(now: float) -> None:
-    for one in [key for key, (used, _) in _KEPT.items() if now - used > ROWS_IDLE]:
+    for one in [key for key, entry in _KEPT.items() if now - entry[0] > ROWS_IDLE]:
         _KEPT.pop(one, None)
 
 
@@ -105,6 +115,21 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
     #: The ``requires=`` of the ``@ui.page`` the table is on: asked before every read, as the rows
     #: handler's own ``requires=`` is.
     requires: ClassVar[tuple] = ()
+    #: ``ui.table(select=)``: "one" or "many" rows can be ticked; ``select_if=``: the row's field saying it can be.
+    select: ClassVar[str] = ""
+    select_if: ClassVar[str] = ""
+    #: ``ui.table(group_by=, more_after=)``: the field whose value groups the rows; how many a group shows at first.
+    group_by: ClassVar[str] = ""
+    more_after: ClassVar[int] = 0
+    #: ``ui.table(expand=State.detail, expand_columns=)``: the owner's rows handler taking a row's key, its fields.
+    expand_handler: ClassVar[str] = ""
+    expand_fields: ClassVar[tuple[str, ...]] = ()
+    #: ``ui.chips`` / ``ui.switch_filter``: ((name, "chips", (values...)) | (name, "switch", ())), in order.
+    view_spec: ClassVar[tuple] = ()
+    takes_view: ClassVar[bool] = False              # the rows handler takes ``view``
+    remember: ClassVar[bool] = False                # ``remember="browser"``: the filters kept in the browser
+    #: ``ui.table(total_row=State.total)``: the owner's rows handler giving the data's own total row.
+    total_handler: ClassVar[str] = ""
 
     shown: bool = False
     totals_rows: list[dict] = []
@@ -125,6 +150,9 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         self.shown = True
         self.page = 0
         self._totals_all_read = False
+        self._new_visit()
+        if type(self).remember:
+            self._recall()
         name = type(self).query_param
         if name:
             self.query = " ".join(str(self.router.page.params.get(name, "") or "").split())[:200]
@@ -140,6 +168,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         self.totals_rows = []
         self.choices = {}
         self._row_to = {}
+        self._new_visit()
         forget_rows(self)
 
     @rx.event
@@ -160,6 +189,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         forget_rows(self)
         self.page = 0
         self._totals_all_read = False
+        self._new_visit()
         async for _ in self.load():
             yield
 
@@ -268,8 +298,36 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             kept[0] = now
             return kept[1]
         rows = await self._read_all(query)
-        _KEPT[key] = [now, rows]
+        total = await self._read_total() if cls.total_handler else None
+        _KEPT[key] = [now, rows, total]
         return rows
+
+    def _kept_total(self, query: str) -> list[dict]:
+        """The data's own total row (``total_row=``) read with the rows ``query`` gave, as RFDS's total row."""
+        kept = _KEPT.get(_kept_key(self, query))
+        return [kept[2]] if kept is not None and len(kept) > 2 and kept[2] is not None else []
+
+    async def _read_total(self) -> dict | None:
+        """The owner's ``total_row=`` handler's one row, in wire form, as RFDS's total row."""
+        from rfds.errors import RFDSUserError
+
+        from lex.lex_app.reflex.data import wire_value
+
+        cls = type(self)
+        handler = getattr(cls.owner, cls.total_handler)
+        try:
+            owner = await self.get_state(cls.owner)
+            raw = await rows_mod.read(handler, owner, view=self._view())
+            if len(raw) > 1:
+                raise rows_mod.RowsError(f"{handler.fn.__ui_key__} returned {len(raw)} rows; the table's total_row= "
+                                         "handler returns its one total row.")
+        except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
+            raise RFDSUserError(rows_mod.describe(exc, handler.fn.__ui_key__, "")) from None
+        if not raw:
+            return None
+        keep = set(cls.row_fields)
+        row = {name: wire_value(value) for name, value in raw[0].items() if name in keep}
+        return {**row, "id": "__total__", "_row_kind": "total"}
 
     async def _read_all(self, query: str) -> list[dict]:
         """Every row from the rows handler, read as the user now."""
@@ -279,7 +337,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         handler = getattr(cls.owner, cls.handler_name)
         try:
             owner = await self.get_state(cls.owner)
-            raw = await rows_mod.read(handler, owner, search=query if cls.takes_search else "")
+            raw = await rows_mod.read(handler, owner, search=query if cls.takes_search else "", view=self._view())
             return self._wire(handler.fn.__ui_key__, raw)
         except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
             raise RFDSUserError(rows_mod.describe(exc, handler.fn.__ui_key__, "")) from None
@@ -407,7 +465,15 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         found = self._matching(rows, sort=sort, filters=filters, query=query)
         cls = type(self)
         searched = bool(query) and cls.searchable
-        if cls.totals_spec and cls.totals_of_all:
+        if cls.remember:
+            self._keep_in_browser()
+        if cls.select:                          # a tick stays only on a row the table holds and may tick
+            tickable = {str(r["id"]) for r in found if self._tickable_row(r)}
+            if any(one not in tickable for one in self.selected_ids):
+                self.selected_ids = [one for one in self.selected_ids if one in tickable]
+        if cls.total_handler:                   # the data's own total row, read with the rows
+            self.totals_rows = self._kept_total(query)
+        elif cls.totals_spec and cls.totals_of_all:
             # Every row the handler gives, whatever the search and filters leave, totalled when the
             # table reads its rows; a search or a filter keeps that total. A handler that searches for
             # itself is asked for every row once then, not on each keystroke.
@@ -419,11 +485,142 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             self.totals_rows = self._totals_all[1 if searched or filters else 0]
         else:
             self.totals_rows = self._totals(found, narrowed=searched or bool(filters))
-        page = found[offset:offset + limit]
+        listed = found
+        if cls.group_by:                        # group rows, each followed by its open rows
+            self.matching_rows = len(found)
+            listed = self._grouped(found)
+        page = listed[offset:offset + limit]
+        if cls.expand_handler:                  # an open row's details: only rows of this page stay open
+            ids = {str(r["id"]) for r in page}
+            if any(one not in ids for one in self.opened):
+                self.opened = [one for one in self.opened if one in ids]
+            await self._details_shown()
         rows_read(self)
         if type(self).row_open:
             self._row_to = {str(r["id"]): str(r.get(type(self).row_open, "") or "") for r in page}
-        return page, len(found)
+        return page, len(listed)
+
+    # -- the rows the table holds now ---------------------------------------------------------------
+    async def current(self) -> list[dict]:
+        """The rows the table holds now: every row its search and filters leave (not only the page)."""
+        rows = await self._all(self.query)
+        return self._matching(rows, sort=[], filters=dict(self.filters), query=self.query)
+
+    def _tickable_row(self, row: Mapping[str, Any]) -> bool:
+        field = type(self).select_if
+        return not field or bool(row.get(field))
+
+    def _new_visit(self) -> None:
+        """A new visit, or the table left the screen: nothing is ticked, no row is open, every group open."""
+        cls = type(self)
+        if cls.select and (self.selected_ids or self.select_all_matching):
+            self.selected_ids, self.select_all_matching = [], False
+        if cls.expand_handler and (self.opened or self.details or self.detail_errors):
+            self.opened, self.details, self.detail_errors = [], {}, {}
+        if cls.group_by and (self._groups_closed or self._groups_all):
+            self._groups_closed, self._groups_all = [], []
+
+    def _view(self) -> dict[str, Any]:
+        """What the person chose to see (``ui.chips``, ``ui.switch_filter``): what the rows handler's ``view`` gets."""
+        cls = type(self)
+        if not cls.view_spec:
+            return {}
+        chips, switches = dict(self.view_chips), dict(self.view_switches)
+        out: dict[str, Any] = {}
+        for name, kind, values in cls.view_spec:
+            if kind == "chips":
+                got = str(chips.get(name, ""))
+                out[name] = got if got in values else values[0]
+            else:
+                out[name] = bool(switches.get(name, False))
+        return out
+
+    # -- selection (``select=``) --------------------------------------------------------------------
+    async def _tickable(self, ids: Sequence[str]) -> list[str]:
+        """Of ``ids`` (from the browser), those the table holds now and may tick, in order."""
+        rows = {str(r["id"]): r for r in await self.current()}
+        return [one for one in ids if one in rows and self._tickable_row(rows[one])]
+
+    async def chosen_keys(self, *, one: bool) -> Any:
+        """The ticked rows' keys for a toolbar action (``needs="many"``: a list; ``"one"``: the key), checked against
+        the rows the table holds now. Refused (``ui.Refuse``) when nothing fits."""
+        from lex.lex_app.reflex.ui.table_actions import refuse
+
+        chosen = list(self.selected_ids)
+        if not chosen:
+            raise refuse("choose_first", "Choose a row in the table first.")
+        if one and len(chosen) != 1:
+            raise refuse("choose_one", "Choose one row.")
+        held = await self._tickable(chosen)
+        if len(held) != len(chosen):            # a row went, or may no longer be ticked: the person looks again
+            self.selected_ids = held
+            raise refuse("chosen_gone", "A row you chose is no longer in the table. Check the selection and try again.")
+        return held[0] if one else held
+
+    async def row_key(self, key: Any) -> str:
+        """``key`` (from the browser) when the table holds that row now; refused otherwise."""
+        from lex.lex_app.reflex.ui.table_actions import refuse
+
+        key = str(key)
+        if key not in {str(r["id"]) for r in await self.current()}:
+            raise refuse("row_gone", "This row is no longer in the table.")
+        return key
+
+    # -- groups (``group_by=``) ---------------------------------------------------------------------
+    def _grouped(self, found: list[dict]) -> list[dict]:
+        """The matching rows as the table lists them: a group row per value (in the order the rows come), then, while
+        the group is open, its rows -- the first ``more_after`` and a "Show N more" row, until shown in full."""
+        cls = type(self)
+        groups: dict[str, list[dict]] = {}
+        for row in found:
+            groups.setdefault(_text(row.get(cls.group_by)), []).append(row)
+        closed, every = set(self._groups_closed), set(self._groups_all)
+        out: list[dict] = []
+        for value, members in groups.items():
+            is_open = value not in closed
+            out.append({"id": f"__group__{value}", "_row_kind": "group", "_group": value, "_count": len(members),
+                        "_open": is_open, "_more": 0})
+            if not is_open:
+                continue
+            cut = cls.more_after if cls.more_after and value not in every else 0
+            shown = members[:cut] if cut and len(members) > cut else members
+            out.extend(shown)
+            if len(shown) < len(members):
+                out.append({"id": f"__more__{value}", "_row_kind": "more", "_group": value, "_count": len(members),
+                            "_open": True, "_more": len(members) - len(shown)})
+        return out
+
+    async def group_value(self, value: Any) -> str:
+        """``value`` (from the browser) when it is a group of the rows the table holds now; refused otherwise."""
+        from lex.lex_app.reflex.ui.table_actions import refuse
+
+        value = str(value)
+        if value not in {_text(r.get(type(self).group_by)) for r in await self.current()}:
+            raise refuse("group_gone", "This group is no longer in the table.")
+        return value
+
+    # -- details (``expand=`` a rows handler) -------------------------------------------------------
+    async def _details_shown(self) -> None:
+        """Every open row's details, read for those the state does not hold (just opened, or left out when stored)."""
+        from lex.lex_app.reflex.data import wire_value
+
+        cls = type(self)
+        details, errors = dict(self.details), dict(self.detail_errors)
+        missing = [one for one in self.opened if one not in details and one not in errors]
+        if not missing and set(details) | set(errors) <= set(self.opened):
+            return
+        handler = getattr(cls.owner, cls.expand_handler)
+        owner = await self.get_state(cls.owner)
+        for one in missing:
+            try:
+                raw = await rows_mod.read(handler, owner, key=one)
+            except Exception as exc:  # noqa: BLE001 - shown in the row's detail area, never the exception's text
+                errors[one] = rows_mod.describe(exc, handler.fn.__ui_key__, "")
+                continue
+            details[one] = [{**{name: wire_value(row.get(name)) for name in cls.expand_fields}, "id": str(index)}
+                            for index, row in enumerate(raw[:MAX_DETAIL])]
+        self.details = {one: details[one] for one in self.opened if one in details}
+        self.detail_errors = {one: errors[one] for one in self.opened if one in errors}
 
     # -- export ------------------------------------------------------------------------------------
     async def _export_column_kinds(self) -> dict[str, str]:
@@ -450,6 +647,180 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             about["Filters"] = "; ".join(f"{name} = {dict(spec).get('value', '')}"
                                          for name, spec in sorted(dict(self.filters).items()))
         return labels, out, about
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+class SelectRows(SelectionMixin, mixin=True):
+    """RFDS's selection, every tick checked on the server: only rows the table holds now and may tick (``select_if``),
+    one at most for ``select="one"``. The ticks are keys, kept with the state; they belong to the visit."""
+
+    @rx.event
+    async def toggle_row(self, row_id: str):
+        try:
+            (rid,) = clean_ids([row_id], limit=1)
+        except ValueError:
+            return
+        if rid in self.selected_ids:
+            self.selected_ids = [one for one in self.selected_ids if one != rid]
+            return
+        if not await self._tickable([rid]):
+            return
+        if type(self).select == "one":
+            self.selected_ids = [rid]
+        elif len(self.selected_ids) < type(self).max_selected:
+            self.selected_ids = [*self.selected_ids, rid]
+
+    @rx.event
+    async def set_selection(self, ids: list[str]):
+        try:
+            wanted = clean_ids(ids, limit=type(self).max_selected)
+        except ValueError:
+            return
+        held = await self._tickable(wanted)
+        self.selected_ids = held[:1] if type(self).select == "one" else held
+        self.select_all_matching = False
+
+    @rx.event
+    async def select_page(self, ids: list[str]):
+        if type(self).select != "many":
+            return
+        try:
+            page = await self._tickable(clean_ids(ids, limit=type(self).max_selected))
+        except ValueError:
+            return
+        if page and all(one in self.selected_ids for one in page):
+            self.selected_ids = [one for one in self.selected_ids if one not in page]
+            return
+        merged = [*self.selected_ids, *[one for one in page if one not in self.selected_ids]]
+        self.selected_ids = merged[:type(self).max_selected]
+
+    @rx.event
+    def set_select_all_matching(self, value: bool):
+        """Not offered: a table's action gets the rows ticked, never "every matching row"."""
+        self.select_all_matching = False
+
+
+class GroupRows(rx.State, mixin=True):
+    """Groups shown closed or in full (``group_by=``, ``more_after=``): per visit, the browser names only a value."""
+
+    matching_rows: int = 0
+    _groups_closed: list[str] = []
+    _groups_all: list[str] = []
+
+    @rx.event
+    async def toggle_group(self, value: str):
+        value = _text(value)[:200]
+        closed = list(self._groups_closed)
+        self._groups_closed = [one for one in closed if one != value] if value in closed else \
+            [*closed, value][-MAX_GROUPS:]
+        async for _ in self.load():
+            yield
+
+    @rx.event
+    async def show_all(self, value: str):
+        value = _text(value)[:200]
+        if value not in self._groups_all:
+            self._groups_all = [*self._groups_all, value][-MAX_GROUPS:]
+        async for _ in self.load():
+            yield
+
+
+class OpenRows(rx.State, mixin=True):
+    """Rows opened with their details from a rows handler (``expand=State.detail``): the keys kept, the details not."""
+
+    opened: list[str] = []
+    details: dict[str, list[dict[str, Any]]] = {}
+    detail_errors: dict[str, str] = {}
+
+    @rx.event
+    async def toggle_detail(self, key: str):
+        key = _text(key)
+        if key in self.opened:
+            self.opened = [one for one in self.opened if one != key]
+        else:
+            if key not in {str(r["id"]) for r in await self.current()}:
+                return                          # a row the table does not hold: nothing opens
+            self.opened = [*self.opened, key][-MAX_OPEN:]
+        await self._details_shown()
+
+
+class ViewRows(rx.State, mixin=True):
+    """What the person chose to see with chips and switches (``ui.chips``, ``ui.switch_filter``)."""
+
+    view_chips: dict[str, str] = {}
+    view_switches: dict[str, bool] = {}
+
+    @rx.event
+    async def set_chip(self, name: str, value: str):
+        spec = next((one for one in type(self).view_spec if one[0] == name and one[1] == "chips"), None)
+        if spec is None or str(value) not in spec[2]:
+            return
+        self.view_chips = {**self.view_chips, name: str(value)}
+        await self._view_changed()
+
+    @rx.event
+    async def set_switch(self, name: str, on: bool):
+        if not any(one[0] == name and one[1] == "switch" for one in type(self).view_spec):
+            return
+        self.view_switches = {**self.view_switches, name: bool(on)}
+        await self._view_changed()
+
+    async def _view_changed(self) -> None:
+        forget_rows(self)                       # the handler is asked for what the person now chose
+        self.page = 0
+        if "select_all_matching" in type(self).base_vars:
+            self.select_all_matching = False
+        async for _ in self.load():
+            pass
+
+
+class RememberRows(rx.State, mixin=True):
+    """``remember="browser"``: the table's dropdowns, ranges, chips and switches kept in the browser (its local
+    storage, one entry per table), and checked like any value from the browser when the table opens again."""
+
+    def _keep_in_browser(self) -> None:
+        kept: dict[str, Any] = {"chosen": dict(self.chosen), "dates": dict(self.dates)}
+        if type(self).view_spec:
+            kept.update(chips=dict(self.view_chips), switches=dict(self.view_switches))
+        text = json.dumps(kept, sort_keys=True)
+        if self.remembered != text:
+            self.remembered = text
+
+    def _recall(self) -> None:
+        cls = type(self)
+        try:
+            kept = json.loads(str(self.remembered or "") or "{}")
+        except ValueError:
+            return
+        if not isinstance(kept, dict) or not kept:
+            return
+
+        def part(name: str) -> dict:
+            got = kept.get(name)
+            return got if isinstance(got, dict) else {}
+
+        filters: dict[str, Any] = {}
+        chosen: dict[str, str] = {}
+        dates: dict[str, dict[str, str]] = {}
+        for name, value in part("chosen").items():
+            if name in cls.choice_fields and isinstance(value, str) and value and value != ALL and len(value) <= 200:
+                filters[name], chosen[name] = {"op": "eq", "value": value}, value
+        for name, value in part("dates").items():
+            if name in cls.date_fields and isinstance(value, dict):
+                start, end = _day(value.get("start")), _day(value.get("end"))
+                if start or end:
+                    filters[name], dates[name] = {"op": "between", "value": [start, end]}, {"start": start, "end": end}
+        self.filters, self.chosen, self.dates = filters, chosen, dates
+        if cls.view_spec:
+            given = part("chips")
+            self.view_chips = {name: str(given[name]) for name, kind, values in cls.view_spec
+                               if kind == "chips" and str(given.get(name, "")) in values}
+            given = part("switches")
+            self.view_switches = {name: given[name] for name, kind, _ in cls.view_spec
+                                  if kind == "switch" and isinstance(given.get(name), bool)}
 
 
 def _day(value: Any) -> str:
@@ -496,15 +867,42 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
                  "page_size_options": tuple(sorted({25, 50, 100, 200, page_size})),
                  "row_fields": tuple(row_fields), "takes_search": rows_mod.takes_search(handler),
                  "export_entity": str(config.pop("entity", handler.fn.__name__)), **config}
+    mixins: list[type] = []
+    stored_not: dict[str, Any] = {}
+    if classvars.get("select"):
+        mixins.append(SelectRows)
+    if classvars.get("group_by"):
+        mixins.append(GroupRows)
+    if classvars.get("expand_handler"):
+        mixins.append(OpenRows)
+        stored_not.update(details=dict, detail_errors=dict)      # the details are data: never stored
+    if classvars.get("view_spec"):
+        mixins.append(ViewRows)
+    fields: dict[str, Any] = {}
+    if classvars.get("remember"):
+        mixins.append(RememberRows)
+        fields["remembered"] = rx.LocalStorage("", name=remembered_name(handler, key), sync=False)
+    if stored_not:
+        classvars["_NOT_STORED"] = {**RowsNotStored._NOT_STORED, **stored_not}
     annotations = {k: ClassVar[Any] for k in classvars}
     annotations["page_size"] = int
-    cls = type(name, (LexRowsTableState, rx.State), {"__module__": __name__, "__annotations__": annotations,
-                                                     "page_size": page_size, **classvars})
+    if fields:
+        annotations["remembered"] = str
+    cls = type(name, (LexRowsTableState, *mixins, rx.State), {"__module__": __name__, "__annotations__": annotations,
+                                                                "page_size": page_size, **classvars, **fields})
     globals()[name] = cls          # reachable by name, for Reflex's state managers (see data._state_for)
     _CACHE[key] = cls
     _BY_HANDLER.setdefault(handler_key(handler), []).append(cls)
     _BY_OWNER.setdefault(owner.get_full_name(), []).append(cls)
     return cls
+
+
+def remembered_name(handler: Any, key: tuple) -> str:
+    """The browser's name for a table's kept filters: the same for the same table in every process and start."""
+    import hashlib
+
+    digest = hashlib.sha1(repr(key).encode()).hexdigest()[:10]
+    return f"lex.ui.table.{handler_key(handler)}.{digest}"
 
 
 def on_route(route: str, cls: type) -> None:

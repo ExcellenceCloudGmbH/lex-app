@@ -60,10 +60,12 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
             raise TypeError(f"@ui.rows {fn.__qualname__} returns its rows; it does not yield. "
                             "Return a list of dicts.")
         names = [name for name in inspect.signature(fn).parameters][1:]
-        if names not in ([], ["search"], ["values"], ["search", "values"]):
+        if names != ["key"] and (len(set(names)) != len(names) or not set(names) <= {"search", "values", "view"}):
             raise TypeError(f"@ui.rows {fn.__qualname__} takes no arguments, or `search` alone; got "
                             f"{', '.join(names)}. Read the page's values from `self.params`; the options of a "
-                            f"searched choice may also take `values`, the form's earlier choices.")
+                            f"searched choice may also take `values`, the form's earlier choices; a table with "
+                            f"chips or switches may also give `view`, what the person chose to see; a row's details "
+                            f"(`ui.table(expand=)`) take `key` alone, the row's key.")
         key = fn.__qualname__
         requirements = guard.normalise(requires)
 
@@ -76,7 +78,7 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
                                "it is not an event to send.")
 
         handlers._mark(wrapper, fn, "rows", requires=requirements, search="search" in names,
-                       values="values" in names)
+                       values="values" in names, view="view" in names, key=names == ["key"])
         wrapper.__ui_again__ = functools.partial(rows, requires=requires)
         return rx.event(wrapper)
 
@@ -90,6 +92,16 @@ def is_rows(handler: Any) -> bool:
 
 def takes_search(handler: Any) -> bool:
     return bool(handler.fn.__ui_options__.get("search"))
+
+
+def takes_view(handler: Any) -> bool:
+    """Whether a rows handler takes ``view``: what the person chose with a table's chips and switches."""
+    return is_rows(handler) and bool(handler.fn.__ui_options__.get("view"))
+
+
+def takes_key(handler: Any) -> bool:
+    """Whether a rows handler takes ``key`` alone: the details of one row (``ui.table(expand=)``)."""
+    return is_rows(handler) and bool(handler.fn.__ui_options__.get("key"))
 
 
 def takes_values(handler: Any) -> bool:
@@ -109,7 +121,7 @@ def copy_of(owner: Any) -> ReadOnly:
 
 
 async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | None = None,
-               values: dict | None = None) -> list:
+               values: dict | None = None, view: dict | None = None, key: Any = None) -> list:
     """Run the rows handler of ``owner`` (the live state) as the user and return what it returned.
 
     ``draft``: the copy to read, taken earlier under the user's lock (a read that runs without it).
@@ -131,9 +143,17 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
     inv = context.Invocation(handler=key, kind="rows", session=session, loop=asyncio.get_running_loop(),
                              live=owner, orm=requirements is not None)
     inv.drafts[type(live)] = draft
-    args = ((search,) if options.get("search") else ()) + ((dict(values or {}),) if options.get("values") else ())
+    named: dict[str, Any] = {}              # by name: the handler may take them in any order
+    if options.get("search"):
+        named["search"] = search
+    if options.get("values"):
+        named["values"] = dict(values or {})
+    if options.get("view"):
+        named["view"] = dict(view or {})
+    if options.get("key"):
+        named["key"] = key
     value: Any = None
-    async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, args, {})) as steps:
+    async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, (), named)) as steps:
         async for step in steps:
             value = step.value
     return checked(key, value)

@@ -18,7 +18,7 @@ from typing import Any, AsyncIterator, Callable
 
 import reflex as rx
 
-from lex.lex_app.reflex.ui import context, forms, guard, pools, results, runs, workcopy
+from lex.lex_app.reflex.ui import context, forms, guard, pools, results, runs, table_actions, workcopy
 
 logger = logging.getLogger(__name__)
 
@@ -782,6 +782,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
+            if failure is None and table_actions.holds(fn):   # a table's rows: taken from the table, checked now
+                try:
+                    args, kwargs = await table_actions.given(self, fn, args, kwargs)
+                except results.Refuse as exc:
+                    failure = busy = exc
             if failure is None and receives is not None:
                 try:
                     args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
@@ -1165,6 +1170,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if _exclusive_own(self, key):
                                 return                    # the holder pressed again: ignored, as a repeat is
                             failure = busy = _exclusive_refusal(self, key)
+                    if failure is None and table_actions.holds(fn):   # a table's rows: from the table, checked now
+                        async with self:
+                            try:
+                                args, kwargs = await table_actions.given(self, fn, args, kwargs)
+                            except results.Refuse as exc:
+                                failure = busy = exc
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,

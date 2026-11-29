@@ -49,10 +49,22 @@ class Column:
     show: Callable[[Any], Any] | None = None
     #: Set by a page kind, never by ``ui.column()``: the words a status column shows for its values.
     words: tuple = ()
+    digits: int | None = None
 
 
-def column(key: str, *, label: str | None = None, kind: str | None = None, currency: str | None = None,
-           tones: dict | None = None, open: str | None = None, show: Callable[[Any], Any] | None = None) -> Column:
+def _header(c: Column) -> Any:
+    """A column's header: its label (a sentence, or a state value), else its field in words."""
+    return c.label if c.label is not None else c.key.replace("_", " ").capitalize()
+
+
+def _plain_label(c: Column) -> str:
+    """A column's label where only text fits (an exported file's header): a state value's column says its field."""
+    return c.label if isinstance(c.label, str) else c.key.replace("_", " ").capitalize()
+
+
+def column(key: str, *, label: Any = None, kind: str | None = None, currency: str | None = None,
+           tones: dict | None = None, open: str | None = None, show: Callable[[Any], Any] | None = None,
+           digits: int | None = None) -> Column:
     """A table column that needs more than its name.
 
     ``kind`` says what the values are, and each kind is drawn the same way on every page: text,
@@ -65,6 +77,10 @@ def column(key: str, *, label: str | None = None, kind: str | None = None, curre
     row's field that holds the code (``currency="currency"``). ``tones`` goes with status:
     ``{"Open": "info", "Late": "warning"}``. ``open`` names the row's field holding a
     ``ui.address``: the cell becomes a link.
+
+    ``digits=4`` shows a number, money or percent column with that many decimals (0 to 12; RFDS's
+    own per kind otherwise). ``label=`` is a sentence, or a state value (``label=ReportState.year_label``):
+    the header follows the state.
 
     ``show`` draws a cell no kind describes: a function of the row returning ``ui.text``,
     ``ui.status`` or ``ui.link``. ``row["x"]`` there stands for the value in the browser, not the
@@ -80,8 +96,13 @@ def column(key: str, *, label: str | None = None, kind: str | None = None, curre
         raise ValueError(f"ui.column() takes a field name such as \"amount\"; got {key!r}")
     if kind is not None and kind not in _RFDS_KIND:
         raise ValueError(f"{where}, kind=) must be one of {', '.join(KINDS)}; got {kind!r}")
-    if label is not None and not (isinstance(label, str) and label):
-        raise ValueError(f"{where}, label=) takes a sentence; got {label!r}")
+    if label is not None and not (isinstance(label, str) and label) and not isinstance(label, rx.Var):
+        raise ValueError(f"{where}, label=) takes a sentence, or a state value; got {label!r}")
+    if digits is not None:
+        if isinstance(digits, bool) or not isinstance(digits, int) or not 0 <= digits <= 12:
+            raise ValueError(f"{where}, digits=) takes a whole number of decimals from 0 to 12; got {digits!r}")
+        if kind not in _NUMERIC:
+            raise ValueError(f"{where}, digits=) goes with kind=\"number\", \"money\" or \"percent\"")
     if currency is not None and kind != "money":
         raise ValueError(f"{where}, currency=) goes with kind=\"money\"")
     if isinstance(currency, str) and re.fullmatch(r"[a-z]{3}", currency) and currency.upper() in _COMMON_CODES:
@@ -103,7 +124,7 @@ def column(key: str, *, label: str | None = None, kind: str | None = None, curre
         raise ValueError(f"{where}): give kind= or show=, not both. show= draws the cell itself.")
     if show is not None and not callable(show):
         raise TypeError(f"{where}, show=) takes a function of the row: `show=lambda row: ui.text(row[\"x\"])`")
-    return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show)
+    return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show, digits=digits)
 
 
 class _Recorder:
@@ -150,6 +171,19 @@ class Table(Part):
     #: template with ``{<key>}``), and the order of its rows until the user sorts (``"-id"``).
     row_link: str | None = None
     ordering: str = ""
+    #: Family C (``ui.table(select=..., group_by=..., expand=..., total_row=...)``); a table without them is as before.
+    select: str | None = None
+    select_if: str | None = None
+    actions: tuple = ()
+    group_by: str | None = None
+    group_actions: tuple = ()
+    more_after: int | None = None
+    expand: Any = None
+    expand_columns: tuple = ()
+    views: tuple = ()
+    remember: str | None = None
+    total_row: Any = None
+    sticky_header: bool = True
 
     def build(self, ctx: Build) -> rx.Component:
         # A model table reads through the API as the user; without the grant it could only show an error.
@@ -236,12 +270,18 @@ class Table(Part):
                 layout["sticky"] = "start"
             if given is not None and c.kind is None and c.show is None and c.open is None and c.currency is None:
                 spec = dict(given)                       # a model's field: its own kind and label
-                if c.label is not None:
+                if isinstance(c.label, rx.Var):
+                    spec.pop("header_id", None)
+                    spec.update(header=c.label)
+                elif c.label is not None:
                     spec.update(header=c.label, header_id=c.label)
                 specs.append({**spec, **layout})
                 continue
-            header = c.label or (given or {}).get("header") or c.key.replace("_", " ").capitalize()
-            options: dict[str, Any] = {"header_id": header, **layout}
+            header = c.label if c.label is not None else (given or {}).get("header") or _header(c)
+            # A state value is shown as it is (RFDS translates a header by its id: words only).
+            options: dict[str, Any] = {**({} if isinstance(header, rx.Var) else {"header_id": header}), **layout}
+            if c.digits is not None:
+                options["digits"] = c.digits
             if c.currency is not None:
                 if _CODE.fullmatch(c.currency):
                     options["ccy"] = c.currency
@@ -257,16 +297,16 @@ class Table(Part):
         return specs
 
     def _toolbar(self, ctx: Build, state: Any, cols: list[Column], specs: list[dict], *,
-                 choices: Any, dated: set | None = None) -> rx.Component | None:
+                 choices: Any, dated: set | None = None, actions: list | None = None) -> rx.Component | None:
         import rfds
 
-        from lex.lex_app.reflex.ui.pages import rows_table
+        from lex.lex_app.reflex.ui.pages import rows_table, table_parts
 
         search = rfds.search_input(value=state.query, on_change=state.set_query.debounce(250),
                                    label=say("Search")) if self.search else None
         filters = None
         if self.filters:
-            labels = {c.key: (c.label or c.key.replace("_", " ").capitalize()) for c in cols}
+            labels = {c.key: _header(c) for c in cols}
             boxes = []
             dated = dated if dated is not None else {c.key for c in cols if c.kind in _DATE_KINDS}
             for name in self.filters:
@@ -282,16 +322,20 @@ class Table(Part):
                                          on_change=lambda value, name=name: state.set_choice(name, value),
                                          label=label, name=f"filter_{name}", width="sm"))
             filters = rfds.cluster(*boxes, gap="2")
+        if self.views:                          # chips and switches: what the rows handler is asked for
+            shown = table_parts.views_bar(ctx, state, self.views)
+            filters = shown if filters is None else rfds.cluster(filters, shown, gap="2")
         export = _export_split(state) if self.export else None
         chooser = None
         if self.choose_columns:
             chooser = rfds.column_chooser(columns=specs, visible=state.view_columns, on_change=state.set_view_columns,
                                           order=state.column_order, on_reorder=state.set_column_order,
                                           widths=state.column_widths, on_width_change=state.set_column_widths)
-        if search is None and filters is None and export is None and chooser is None:
+        if search is None and filters is None and export is None and chooser is None and not actions:
             return None
+        count = state.matching_rows if self.group_by else state.total_rows     # grouped: the rows, not the lines
         return rfds.table_toolbar(search=search, filters=filters, export=export, column_chooser=chooser,
-                                  density_toggle=False, result_count=state.total_rows)
+                                  density_toggle=False, result_count=count, actions=list(actions or ()))
 
     def _paging(self, state: Any) -> dict[str, Any]:
         """The data table's paging and column choice.
@@ -305,6 +349,8 @@ class Table(Part):
         if self.choose_columns:
             props.update(visible_columns=state.view_columns, column_order=state.column_order,
                          column_widths=state.column_widths)
+        if not self.sticky_header:              # grows with the page: no scroll region of its own
+            props.update(sticky_header=False, max_height=None)
         props["pager"] = False
         props["footer"] = rx.cond(state.total_rows > state.page_size, rfds.pagination(
             page=state.page, page_count=state.page_count, on_page_change=state.set_page,
@@ -364,6 +410,9 @@ class Table(Part):
         from lex.lex_app.reflex.ui.pages import rows_table
 
         model = self.source
+        from lex.lex_app.reflex.ui.pages import table_parts
+
+        table_parts.model_refusals(ctx, self)
         cols = self._columns()
         known = {field.name: field for field in model._meta.concrete_fields}
         unknown = [c.key for c in cols if c.key not in known]
@@ -499,6 +548,13 @@ class Table(Part):
         if self.row_actions is not None:
             fields |= _record(self.row_actions)[1]
         fields |= set(open_fields)
+        from lex.lex_app.reflex.ui.pages import table_parts
+
+        more = table_parts.rows_options(ctx, self, cols)           # select=, group_by=, expand=, chips, total_row=
+        fields |= set(more.pop("fields"))
+        if more.get("total_handler"):           # RFDS draws a total row's number columns that say they add up
+            specs = [{**spec, "aggregate": "sum"} if spec.get("kind") in ("number", "money", "percent") else spec
+                     for spec in specs]
         money = [c for c in cols if c.kind == "money" and c.currency and not _CODE.fullmatch(c.currency)]
         kinds_by_key = {c.key: c.kind for c in cols}
         totals_spec = tuple({**spec, "aggregate": "sum" if spec["field"] in dict(self.totals or {}) else "none"}
@@ -519,7 +575,7 @@ class Table(Part):
                           if kinds_by_key.get(field) in _EXPORT_KIND},
             query_param="q" if (self.search and ctx.page_search and ctx.route) else "",
             searchable=bool(self.search), exportable=bool(self.export),
-            entity=self.source.fn.__name__.replace("_", " "), requires=tuple(ctx.requires or ()))
+            entity=self.source.fn.__name__.replace("_", " "), requires=tuple(ctx.requires or ()), **more)
         rows_table._CACHE_BY_TABLE[self] = state
         if not ctx.under_load:          # under a load the table appears again after it, and reads then
             rows_table.on_route(ctx.route, state)
@@ -535,14 +591,15 @@ class Table(Part):
         actions = self._row_actions(ctx)
         if actions is not None:
             props["row_actions"] = actions
-        if self.totals:
+        if self.totals or self.total_row is not None:
             props["totals"] = state.totals_rows
-        toolbar = self._toolbar(ctx, state, cols, specs, choices=True)
+        toolbar = self._toolbar(ctx, state, cols, specs, choices=True,
+                                actions=table_parts.toolbar_actions(ctx, self, state))
         if toolbar is not None:
             props["toolbar"] = toolbar
         props.update(self._paging(state))
         caption, shown_caption = _caption(ctx, say(_handler_words(self.source)))
-        table = rfds.data_table(state=state, columns=specs, caption=caption, **props)
+        table = table_parts.data_table(ctx, self, state, columns=specs, caption=caption, **props)
         if not shown_caption:
             _caption_unseen(table)
         from lex.lex_app.reflex.ui.pages.kinds import table_anchor
@@ -692,7 +749,7 @@ def _export_columns(cols: list[Column]) -> tuple[tuple[str, str], ...]:
     """The exported columns: each column's field and label, and a money column's currency field."""
     out: list[tuple[str, str]] = []
     for c in cols:
-        out.append((c.key, c.label or c.key.replace("_", " ").capitalize()))
+        out.append((c.key, _plain_label(c)))
         if c.currency and not _CODE.fullmatch(c.currency) and c.currency not in [k for k, _ in out] \
                 and c.currency not in [col.key for col in cols]:
             out.append((c.currency, "Currency"))
@@ -730,7 +787,10 @@ def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
 def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict | None = None, open: Any = None,
           search: bool = False, filters: Any = (), export: bool = False, totals: dict | None = None,
           row_actions: Callable[[Any], Any] | None = None, empty: Any = None, visible: Any = None,
-          page_size: int = 25, choose_columns: bool = False, totals_of_all: bool = False) -> Table:
+          page_size: int = 25, choose_columns: bool = False, totals_of_all: bool = False,
+          select: str | None = None, select_if: str | None = None, actions: Any = (), group_by: str | None = None,
+          group_actions: Any = (), more_after: int | None = None, expand: Any = None, expand_columns: Any = (),
+          remember: str | None = None, total_row: Any = None, sticky_header: bool = True) -> Table:
     """Rows from a model, or from a ``@ui.rows`` handler, paged on the server and read as the user.
 
     Where the rows come from:
@@ -757,6 +817,24 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       search and filters leave), one per currency; while a search or filter is on, its label says
       which ("Total of matching rows", "Total of all rows").
 
+    Rows the user picks and acts on (a ``@ui.rows`` table):
+      ``select="many"`` (a tick per row and one for the page) or ``"one"``; ``select_if="can_send"``
+      the row's field saying it can be ticked; ``actions=[ui.button("Send", State.send, needs="many")]``
+      in the toolbar, greyed until the ticks fit ("Choose a row in the table first.", "Choose one
+      row."). The handler takes ``keys`` (``needs="one"``: ``key``): the ticked rows' keys, as text,
+      checked on the server against the rows the table holds now. The ticks belong to the visit.
+      ``group_by="folder"`` a group row per value, with its count, opened and closed;
+      ``group_actions=[ui.button("Approve all", State.approve)]`` on each group row, the handler
+      taking ``group`` (the value, checked likewise); ``more_after=5`` the first rows of a group and
+      "Show N more". ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
+      ``expand=State.lines`` (a ``@ui.rows`` taking ``key``) with ``expand_columns=[...]``: read on
+      the server when the row opens. ``filters=`` may also hold ``ui.chips`` and
+      ``ui.switch_filter``, whose values the rows handler takes as ``view``; ``remember="browser"``
+      keeps the dropdowns, ranges, chips and switches in the browser, per table.
+      ``total_row=State.total`` the data's own total row (a ``@ui.rows`` giving one row), instead
+      of ``totals=``. ``sticky_header=False`` lets a long table grow with the page instead of
+      scrolling in its own region under a header that stays.
+
     ``columns`` are field names or ``ui.column(...)``s; the first names the row and is plain text.
     ``key`` names the field that tells rows apart (a model: its primary key; rows: ``"id"``). Only
     the fields the table uses reach the browser. A model table is shown only to users who may read
@@ -782,5 +860,14 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
         raise TypeError(f"ui.table(totals_of_all=) takes True or False; got {totals_of_all!r}. "
                         "`totals_of_all=True` sums every row, whatever the search and filters leave.")
     cols = tuple(columns) if isinstance(columns, (list, tuple)) else (columns,)
-    return Table(source, cols, open, empty, visible, key, where, bool(search), tuple(filters), bool(export),
-                 totals, row_actions, page_size, bool(choose_columns), totals_of_all)
+    from lex.lex_app.reflex.ui.pages import table_parts
+
+    given = tuple(filters)
+    names = tuple(one for one in given if not isinstance(one, table_parts.VIEW_PARTS))
+    views = tuple(one for one in given if isinstance(one, table_parts.VIEW_PARTS))
+    more = table_parts.checked(select=select, select_if=select_if, actions=actions, group_by=group_by,
+                               group_actions=group_actions, more_after=more_after, expand=expand,
+                               expand_columns=expand_columns, remember=remember, total_row=total_row,
+                               sticky_header=sticky_header, views=views)
+    return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),
+                 totals, row_actions, page_size, bool(choose_columns), totals_of_all, **more)
