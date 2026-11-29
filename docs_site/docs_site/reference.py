@@ -9,10 +9,11 @@ GROUPS: dict[str, tuple[str, ...]] = {
               "field", "step"),
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",
-              "outcome", "progress", "progress_of"),
+              "outcome", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of"),
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
               "workspace", "StagedFile", "review", "summary", "Stopped", "keep"),
-    "results": ("toast", "goto", "download", "scroll_to", "Refuse", "NotFound", "ApiError", "PageError"),
+    "results": ("toast", "goto", "download", "scroll_to", "lines", "line", "results", "Refuse", "NotFound", "ApiError",
+                "PageError"),
     "permissions": ("read", "create", "edit", "delete", "signed_in", "permission", "rule"),
     "testing": ("testing",),
 }

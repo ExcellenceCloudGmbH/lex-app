@@ -5,7 +5,7 @@ one that finished later. Written by hand that is a sequence counter on the state
 latest=True the older run is stopped at its next yield and nothing it would still write -- fields, toast, outcome --
 lands. A regression lets an older run's result overwrite the newer one, toasts it, records it as the outcome, or
 ignores a restart with the same values.
-Cluster 1fw -- scenarios 1.1236-1.1238. Type: U.
+Cluster 1fw -- scenarios 1.1233-1.1235. Type: U.
 Covers: lex/lex_app/reflex/ui/handlers.py (job latest=, superseded runs), lex/lex_app/reflex/ui/runs.py (Run.superseded,
 supersede).
 Run: python -m lex pytest lex/test_project/tests/init/test_1fw_ui_job_latest.py -v
@@ -82,9 +82,9 @@ class TestCluster01fw_Latest(SimpleTestCase):
             await asyncio.sleep(0.01)
         raise AssertionError(f"{count} runs never started: {STARTS}")
 
-    def test_01_1236_a_newer_run_stops_the_older_and_only_it_writes(self):
+    def test_01_1233_a_newer_run_stops_the_older_and_only_it_writes(self):
         """
-        Scenario 1.1236: start "a", then "b"; "b" ends first, then "a" is released
+        Scenario 1.1233: start "a", then "b"; "b" ends first, then "a" is released
         Given: Finder.search with latest=True and workspace=
         When: search("a") starts, search("b") starts, b's gate opens, then a's
         Then: result "b"; one toast, "Found b"; the recorded outcome is done with "Found b"; a's run stopped at its
@@ -111,9 +111,9 @@ class TestCluster01fw_Latest(SimpleTestCase):
         self.assertEqual((ending.status, ending.message), ("done", "Found b"))
         self.assertEqual(fields["ui_running"], {})
 
-    def test_02_1237_a_restart_with_the_same_values_is_not_ignored(self):
+    def test_02_1234_a_restart_with_the_same_values_is_not_ignored(self):
         """
-        Scenario 1.1237: latest=True restarts with the same values; a body that never yields is discarded at its end
+        Scenario 1.1234: latest=True restarts with the same values; a body that never yields is discarded at its end
         Given: search("a") running
         When: search("a") is pressed again; then quiet_search("x") and quiet_search("y") with y released first
         Then: search ran twice, and the newer wrote; quiet_search's older run finished last and wrote nothing:
@@ -146,9 +146,9 @@ class TestCluster01fw_Latest(SimpleTestCase):
         self.assertEqual(restarted, ["a", "a"], "the same values start again")
         self.assertEqual((result, toasts), ("y", ["Found y"]))
 
-    def test_03_1238_without_latest_a_repeat_is_still_ignored(self):
+    def test_03_1235_without_latest_a_repeat_is_still_ignored(self):
         """
-        Scenario 1.1238: a job without latest= keeps ignoring a repeat with the same values
+        Scenario 1.1235: a job without latest= keeps ignoring a repeat with the same values
         Given: plain("p") running
         When: plain("p") is pressed again; latest= is given something that is not a bool
         Then: one run; the wrong latest= is refused

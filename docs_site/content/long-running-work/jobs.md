@@ -3,6 +3,7 @@ title: "Work that takes a while"
 description: "A handler for work that takes a while, which reports its progress and can be cancelled."
 api:
   - "@ui.job"
+  - "ui.lines"
 ---
 
 `@ui.job` marks a handler for work that takes longer than a click should: an export, a
@@ -195,6 +196,101 @@ named, so `export` reads "Export".
 There is no live demo of `limit=`: on this site it would count the runs of every visitor at
 once.
 ```
+
+## One at a time on a page
+
+`@ui.job(exclusive=True)` (or `@ui.action(exclusive=True)`) makes a run the only one on its page. While it goes,
+every other button and menu entry of the page that runs an action or a job is greyed, and says why when pointed
+at: "Please wait: Send statements is running." - the job named as its button says it. A press sent anyway is
+refused on the server in the same words, as a toast. After a second, a line under the page's header says so too.
+
+```python exec
+class Statements(ui.State):
+    sent: int = 0
+
+    @ui.job(exclusive=True)
+    def send_all(self):
+        rows = self.api.list(Commitment, ordering="signed_on")[:6]
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.5)
+            self.sent = done
+            yield ui.progress(done / len(rows), f"{done} of {len(rows)} statements")
+        return ui.lines(ui.line(f"{len(rows)} statements sent.", tone="success"),
+                        ui.line("One investor has no address on file.", tone="warning"))
+
+    @ui.action
+    def recount(self):
+        self.sent = 0
+```
+
+```python
+class Statements(ui.State):
+    sent: int = 0
+
+    @ui.job(exclusive=True)
+    def send_all(self):
+        rows = self.api.list(Commitment, ordering="signed_on")[:6]
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.5)
+            self.sent = done
+            yield ui.progress(done / len(rows), f"{done} of {len(rows)} statements")
+        return ui.lines(ui.line(f"{len(rows)} statements sent.", tone="success"),
+                        ui.line("One investor has no address on file.", tone="warning"))
+
+    @ui.action
+    def recount(self):
+        self.sent = 0
+```
+
+```python demo
+ui.section(
+    "Statements",
+    ui.fact("Sent", Statements.sent, kind="number"),
+    ui.button("Send statements", Statements.send_all),
+    ui.button("Reset the count", Statements.recount),
+)
+```
+
+Click **Send statements**, then point at **Reset the count**: it waits, and says for what. When the job ends, its
+two lines appear at the top of the section.
+
+- The hold is per tab and per page: the tab's other pages, the tables, loads and links stay usable, and **Stop**
+  still stops the job.
+- A page holding no `exclusive=True` handler is built as before. `claim=` and `one_at_a_time="user"`
+  ([job options](/long-running-work/job-options#claim-one-at-a-time-and-wait)) hold a tool across tabs.
+
+## Only the newest run
+
+`@ui.job(latest=True)` is for work that is started again as the person changes their mind - a preview, a search.
+Starting it again in the tab, with any values, stops the run going at its next `yield` (as **Stop** does) and
+discards everything it would still write: its fields, its toast, its lines, its recorded outcome. Only the newest
+run writes. Without it, starting a job again with the same values while it runs is ignored.
+
+```python
+@ui.job(latest=True)
+def preview(self, values):
+    for part in parts_of(values):
+        self.preview_rows = [*self.preview_rows, render(part)]
+        yield ui.progress(...)
+```
+
+A body that never yields cannot be stopped early; it runs to its end, and what it would write is discarded.
+
+## Saying how it went
+
+`return ui.lines(ui.line("3 reminders sent.", tone="success"), ui.line("2 had no address.", tone="warning"))` -
+or `yield` it as a step - says how a run went, a sentence each, in a tone: info, success, warning or error.
+
+- Lines that are all success are one toast.
+- Any other lines are shown in the page: at the top of the section holding the button that ran the handler, or
+  under the page's header for its `actions=` and under a form for its submit. `ui.lines_of(State.handler)` places
+  them yourself - for a table's row actions, a handler run from elsewhere, or one whose lines come from a helper
+  of yours (a page places the lines of the handlers whose body says `ui.lines(...)`, read from their code).
+- They replace the handler's lines before them, and leave with its next run and with a new visit. They reach the
+  browser and are never stored with the state.
+
+For what happened to each item of a run, one line each in a dialog, return
+[`ui.results`](/long-running-work/job-options#what-happened-to-each-item-ui-results).
 
 ## In the page
 

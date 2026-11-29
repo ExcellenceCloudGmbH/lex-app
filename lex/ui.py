@@ -43,14 +43,22 @@
 ``@ui.action``              a short handler, under about a second
 ``@ui.job``                 long work with progress; the user keeps working. ``limit=2``: at
                             most two runs at once in each server process, for all users (one
-                            user may hold both); a further press is refused
+                            user may hold both); a further press is refused. ``exclusive=True``
+                            (also on an action): one at a time on its page, the other buttons
+                            greyed "Please wait: ... is running."; ``latest=True``: a new start
+                            stops the running one, and only the newest writes
 ``@ui.rows``                a table's rows, as a list of dicts; read-only, read as the user
 ``@ui.custom``              a raw Reflex handler, marked for review
 ``ui.goto/toast/download``  what a handler returns; ``ui.download(file=area.stage_file(...))``
                             offers a staged file; ``ui.toast(link=ui.link(...))`` offers to
                             open something; ``ui.refresh(State.rows)`` makes the tables of
                             another state read again; ``ui.scroll_to("Errors")`` brings a
-                            section (by its title) or ``ui.scroll_to(State.rows)`` a table into view
+                            section (by its title) or ``ui.scroll_to(State.rows)`` a table into view;
+                            ``ui.toast(action=ui.button("Undo", State.undo, key))`` runs a handler
+``ui.lines/line``           what a run has to say, a line each: all success is one toast, else the
+                            lines show under the button's section until its next run or visit
+``ui.results``              what happened to each item of a run, in a dialog after it (and with a
+                            ``@ui.job(workspace=)``'s outcome)
 ``ui.progress``             what a job yields
 ``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
                             reference), stopped (with the job's words) or interrupted by a restart
@@ -59,7 +67,8 @@
                             buttons open a review of facts the server computed; Confirm runs it
                             exactly once, with ``reviewed=`` what was shown; nothing starts it
                             without a confirmed review. ``summary=`` is the name of a method of the
-                            job's own state, or a plain function; never a handler
+                            job's own state, or a plain function; never a handler. It may return
+                            any value parts and ``skipped=``; ``note=ui.field(...)`` asks a note
 ``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
                             to record what was not reached, then return a sentence or re-raise
 ``ui.private``              a state field kept in the server's memory only, for its user, for a
@@ -126,11 +135,19 @@ progress_of/cancel``        event of a Cancel button
 ``ui.field/step``           a form's inputs, and a wizard's steps; the handler gets ``values``.
                             ``options=`` a ``@ui.rows`` handler searches on the server as the user
                             types. ``ui.button(confirm=, ask=)`` asks before its handler runs
+``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
+                            acknowledge=[...])``: what will happen, and boxes the server counts
+``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
+                            ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``
 ``ui.section``              a titled part of a page (a sentence, or a state value where it has a
                             heading of its own); ``load=`` makes it load on its own; ``actions=``
                             buttons in its heading; ``collapsed=True`` closes it until the user
                             opens it, and mounts what it holds then (a table reads at once); ``tabs=True``
-                            on ``ui.record`` or a ``ui.form``'s result shows one section at a time
+                            on ``ui.record`` or a ``ui.form``'s result shows one section at a time;
+                            ``hidden=True`` keeps it off the page until ``ui.reveal(title)``
+``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
+                            hidden section and scrolls to it
+``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
 ``ui.text/fact/status/      what fills the slots; none takes a styling argument. In lex-app's
 message/column/             frame a ``ui.link`` is an entry: ``icon=``, ``badge=`` (a count),
 button/link``               ``requires=`` (drawn only for users who meet it, decided on the
@@ -195,10 +212,10 @@ from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 
 __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
-    "calculation", "cancel", "column", "create", "custom", "custom_block", "dashboard", "delete", "download", "each",
-    "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "keep", "link", "load", "loaded",
-    "message",
-    "messages", "note", "outcome", "page", "permission", "private", "progress", "progress_of", "read", "record",
-    "reflex_page", "refresh", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat",
-    "stats", "status", "step", "summary", "switch", "table", "testing", "text", "toast", "workspace",
+    "calculation", "cancel", "column", "confirm", "create", "custom", "custom_block", "dashboard", "delete", "dialog",
+    "download", "each", "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "keep", "line",
+    "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "note", "outcome", "page",
+    "permission", "private", "progress", "progress_of", "read", "record", "reflex_page", "refresh", "results",
+    "reveal", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status",
+    "step", "summary", "switch", "table", "testing", "text", "toast", "workspace",
 ]

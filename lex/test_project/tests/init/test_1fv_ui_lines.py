@@ -5,7 +5,7 @@ by hand that is a list field per handler, a clear on every run and every visit, 
 ui.lines a handler returns the lines; lex.ui shows success alone as one toast, and anything else under the button's
 section (or the page's actions) until the next run or visit, never storing it. A regression stores the lines with the
 state, keeps an old run's lines after a new run, shows them on the next visit, or turns a warning into a toast.
-Cluster 1fv -- scenarios 1.1225-1.1228. Type: U.
+Cluster 1fv -- scenarios 1.1229-1.1232. Type: U.
 Covers: lex/lex_app/reflex/ui/results.py (line, lines, to_events), lex/lex_app/reflex/ui/handlers.py (_shown,
 _lines_shown), lex/lex_app/reflex/ui/runs.py (mark_started), lex/lex_app/reflex/ui/state.py (ui_lines, __getstate__,
 ui_open), lex/lex_app/reflex/ui/pages/vocab.py (LinesOf, lines_of, lines_for), lex/lex_app/reflex/ui/pages/kinds.py
@@ -51,6 +51,10 @@ class Reminders(ui.State):
         yield ui.lines(ui.line("Half way: 1 failed.", tone="warning"))
         yield ui.progress(0.5, "Half")
 
+    @ui.action
+    def count(self):
+        return ui.toast("Counted.")
+
     @ui.load
     def open(self):
         return ui.lines(ui.line("Loaded with gaps.", tone="warning"))
@@ -63,9 +67,9 @@ class Reminders(ui.State):
 class TestCluster01fv_Lines(SimpleTestCase):
     """Cluster 1fv: ui.lines."""
 
-    def test_01_1225_lines_that_are_all_success_are_one_toast(self):
+    def test_01_1229_lines_that_are_all_success_are_one_toast(self):
         """
-        Scenario 1.1225: ui.lines of success lines only
+        Scenario 1.1229: ui.lines of success lines only
         Given: an action returning two success lines
         When: it runs
         Then: one success toast "3 reminders sent. All done."; nothing waits in the page
@@ -74,9 +78,9 @@ class TestCluster01fv_Lines(SimpleTestCase):
         self.assertEqual([(t.message, t.tone) for t in result.toasts], [("3 reminders sent. All done.", "success")])
         self.assertEqual(dict(result.fields.get("ui_lines") or {}), {})
 
-    def test_02_1226_other_lines_wait_in_the_page_until_the_next_run_or_visit(self):
+    def test_02_1230_other_lines_wait_in_the_page_until_the_next_run_or_visit(self):
         """
-        Scenario 1.1226: lines with a warning are shown in the page, never stored, gone after a new run or visit
+        Scenario 1.1230: lines with a warning are shown in the page, never stored, gone after a new run or visit
         Given: an action returning success, warning and error lines
         When: it runs; it runs again saying nothing; it runs once more and the tab opens another page
         Then: ui_lines[Reminders.send] is the three lines (error shown as danger), no toast, and the stored state
@@ -107,9 +111,9 @@ class TestCluster01fv_Lines(SimpleTestCase):
         self.assertEqual(quiet, {}, "a new run of the handler drops its lines")
         self.assertEqual(visit, {}, "a new visit drops them")
 
-    def test_03_1227_a_job_yields_lines_and_a_load_toasts_them(self):
+    def test_03_1231_a_job_yields_lines_and_a_load_toasts_them(self):
         """
-        Scenario 1.1227: a job may yield ui.lines as a step; outside an action or a job they are toasts
+        Scenario 1.1231: a job may yield ui.lines as a step; outside an action or a job they are toasts
         Given: a job that yields a warning line then progress; a load that returns a warning line
         When: each runs
         Then: the job's line waits in the page under its key; the load's line is a warning toast
@@ -125,13 +129,14 @@ class TestCluster01fv_Lines(SimpleTestCase):
         load = testing.run(Reminders, "open")
         self.assertEqual([(t.message, t.tone) for t in load.toasts], [("Loaded with gaps.", "warning")])
 
-    def test_04_1228_sections_and_pages_place_the_lines_of_their_buttons(self):
+    def test_04_1232_sections_and_pages_place_the_lines_of_their_buttons(self):
         """
-        Scenario 1.1228: the lines show at a section's top for its buttons, under a page's header for its actions
+        Scenario 1.1232: the lines show at a section's top for its buttons, under a page's header for its actions
         Given: a section with Send reminders; one that also places ui.lines_of itself; a record page whose actions
                run send and resend
         When: they are built
-        Then: the section shows ui_lines[Reminders.send] once (not twice when placed by hand); the record's header
+        Then: the section shows ui_lines[Reminders.send] once (not twice when placed by hand), none for a handler
+              whose body says no ui.lines; the record's header
               shows both handlers' lines; a section without buttons shows none; ui.lines_of refuses a rows handler;
               ui.line and ui.lines refuse what they cannot show
         """
@@ -146,7 +151,9 @@ class TestCluster01fv_Lines(SimpleTestCase):
                                  ui.button("Send reminders", Reminders.send)).build(ctx))
         self.assertEqual(by_hand.count(needle), once, "placed by hand: not twice")
         quiet = str(ui.section("Reminders", ui.text("Nothing to press.")).build(ctx))
-        self.assertNotIn("ui_lines", quiet)
+        self.assertNotIn("ui_lines_rx_state_", quiet)
+        silent = str(ui.section("Reminders", ui.button("Count", Reminders.count)).build(ctx))
+        self.assertNotIn("ui_lines_rx_state_", silent, "a handler whose body says no ui.lines adds nothing to the page")
         page = str(ui.dashboard(lambda: ui.record(
             title="Reminders", sections=[ui.section("Details", ui.text("x"))],
             actions=[ui.button("Send", Reminders.send), ui.button("Resend", Reminders.resend)]))())

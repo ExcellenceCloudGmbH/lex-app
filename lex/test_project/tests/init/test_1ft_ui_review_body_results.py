@@ -30,13 +30,13 @@ from lex.lex_app.reflex.ui.pages.parts import Build
 
 pytestmark = pytest.mark.init
 
-DESK = ui.workspace("desk-1ft")
+TOOL = ui.workspace("plantool-1ft")
 SENT: list = []
 ITEMS = [{"label": "Invoice 1", "tone": "success", "text": "Sent."},
          {"label": "Invoice 2", "tone": "warning", "text": "Sent late."}]
 
 
-class PlanDesk(ui.State):
+class PlanTool(ui.State):
     """A reviewed send with a body, a fold and a note, and an action that reports per item."""
 
     def _summary(self, plan_id: str):
@@ -46,7 +46,7 @@ class PlanDesk(ui.State):
             ui.messages([{"tone": "info", "text": "Ordered by due date."}]),
             skipped=[{"label": "Invoice 3", "reason": "No address."}])
 
-    @ui.job(workspace=DESK, confirm=ui.review("Send the plan", summary="_summary",
+    @ui.job(workspace=TOOL, confirm=ui.review("Send the plan", summary="_summary",
                                               note=ui.field("note", label="Note for the bank", required=True)))
     def send(self, plan_id: str, note: str = ""):
         SENT.append((plan_id, note))
@@ -74,7 +74,7 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         SENT.clear()
 
     async def _open(self, h, plan_id="P-1"):
-        await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job="PlanDesk.send", args=[plan_id])).wait_all()
+        await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job="PlanTool.send", args=[plan_id])).wait_all()
         return await h._state(jobparts.ReviewView)
 
     def test_01_1221_the_summary_shows_any_value_parts_and_a_skipped_fold(self):
@@ -103,7 +103,7 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         self.assertEqual((stored["facts"], stored["items"], stored["skipped"]), ([], [], []))
         self.assertNotIn(b"North Bank", pickle.dumps(stored))
 
-        built = str(ui.embed(ui.section("Plan", ui.button("Send plan", PlanDesk.send, "P-1")), name="plan"))
+        built = str(ui.embed(ui.section("Plan", ui.button("Send plan", PlanTool.send, "P-1")), name="plan"))
         for needle in ('rfdsI18n.t("Show the {count} skipped", "Show the {count} skipped"', '"rfds-section"',
                        'rfdsI18n.t("Note for the bank", "Note for the bank"', 'name:"lex_review_note"',
                        "rfds-field-hint", "rfds-inline-message"):
@@ -130,7 +130,7 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
                 await (await h.send(jobparts.ReviewView, "confirm",
                                     values={"lex_review_note": "Pay by Friday"})).wait_all()
                 await asyncio.sleep(0.1)
-                await (await h.send(PlanDesk, "send", plan_id="P-1", note="made up", ui_review=key)).wait_all()
+                await (await h.send(PlanTool, "send", plan_id="P-1", note="made up", ui_review=key)).wait_all()
                 return empty
 
         empty = asyncio.run(scenario())
@@ -150,7 +150,7 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
     def test_03_1223_results_open_a_dialog_and_are_recorded_with_the_outcome(self):
         """
         Scenario 1.1223: return ui.results(items) -- a dialog after the run, and the items with the job's outcome
-        Given: the confirmed review of send("P-1") (workspace=DESK); an action that returns one error item; a load
+        Given: the confirmed review of send("P-1") (workspace=TOOL); an action that returns one error item; a load
                that returns ui.results
         When: each runs
         Then: after the job: ResultsView open, titled "Plan sent", with both items, never stored; the area's ending
@@ -165,11 +165,11 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
                 await asyncio.sleep(0.1)
                 view = await h._state(jobparts.ResultsView)
                 after_job = (view.asking, view.title, [dict(one) for one in view.items], view.__getstate__()["items"])
-                ending = workspace.ending_of(workspace.find(DESK.name, tab=h.token, owner="anna"), "PlanDesk.send")
-                await (await h.send(jobparts.OutcomeView, "load", key="PlanDesk.send")).wait_all()
-                shown = dict((await h._state(jobparts.OutcomeView)).endings["PlanDesk.send"])
+                ending = workspace.ending_of(workspace.find(TOOL.name, tab=h.token, owner="anna"), "PlanTool.send")
+                await (await h.send(jobparts.OutcomeView, "load", key="PlanTool.send")).wait_all()
+                shown = dict((await h._state(jobparts.OutcomeView)).endings["PlanTool.send"])
                 await (await h.send(jobparts.ResultsView, "close", open=False))
-                await (await h.send(PlanDesk, "check"))
+                await (await h.send(PlanTool, "check"))
                 view = await h._state(jobparts.ResultsView)
                 after_action = (view.asking, view.title, [dict(one) for one in view.items])
                 return after_job, ending, shown, after_action
@@ -179,10 +179,10 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         self.assertEqual((ending.status, list(ending.items)), ("done", ITEMS))
         self.assertEqual(shown["items"], ITEMS)
         self.assertEqual(after_action, (True, "Checked", [{"label": "Row 4", "tone": "error", "text": "No date."}]))
-        load = testing.run(PlanDesk, "open")
+        load = testing.run(PlanTool, "open")
         self.assertIn("Something went wrong", load.error, "a load's ui.results is a mistake, reported")
 
-        outcome = str(ui.outcome(PlanDesk.send).build(Build(page="plan")))
+        outcome = str(ui.outcome(PlanTool.send).build(Build(page="plan")))
         self.assertIn('?.["items"]', outcome, "ui.outcome lists the recorded items")
         for bad, words in (("x", "takes a list of"), ([{"label": "a", "tone": "loud", "text": "b"}], "with a tone of"),
                            ([{"tone": "info", "text": "b"}], "with a tone of")):

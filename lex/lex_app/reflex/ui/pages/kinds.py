@@ -527,7 +527,7 @@ class Kind:
         """What the page says under its header: the working line of an exclusive run (``working``), and the lines
         (``ui.lines``) its actions' handlers -- and ``also``, the form's submit -- said. Nothing on a page without."""
         said = vocab.lines_for(list(self.actions))
-        for key in [runs.key_of(one) for one in also]:
+        for key in [runs.key_of(one) for one in also if vocab.says_lines(one)]:
             if key not in {one.key for one in said}:
                 said.append(vocab.LinesOf(key))
         return [*(working_line(ctx) if working else []), *(one.build(ctx.at("lines")) for one in said)]

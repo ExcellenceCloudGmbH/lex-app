@@ -2476,3 +2476,119 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1212 | A load still running does not write after the reset | Mounted.open started on mount, the tab opens C, the load then ends with "late": Mounted.value stays "" |
 
 **Scenario range:** 1.1208 – 1.1212. **Test file:** `lex/test_project/tests/init/test_1fq_ui_leave_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fq](batches.md).
+
+### 1fr. ui.dialog and ui.button(opens=): a dialog declared once, checked on the server before it opens, its submit checked as a form's ✅
+
+**What it tests:** a dialog declared with ui.dialog is drawn once beside the page and opened by `ui.button(opens=)`; its check action runs on the server first and may refuse; its fields are checked as a form's and its submit receives the button's values then `values`; a refusal stays in the dialog; success closes it.
+
+**Why a regression matters:** A dialog opens on a record the check refused, on another row's values, lets a value reach the submit unchecked, or closes on a refusal.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1213 | A declared dialog is drawn once and opened by its button | RFDS dialog titled, the note, the field, Save and Cancel; the form sends the row's value then the form; the field reset on mount; an information dialog has one Close; one dialog per button as written |
+| 1.1214 | The check runs on the server before the dialog opens | row 2: check ran with 2, deadline 2026-12-02, open; row 9: the refusal is a toast, closed, ui.failed holds it; an unknown id opens nothing |
+| 1.1215 | The submit is checked as a form and closes on success | empty: field message, still open; refused: in the dialog, still open; good: saved key and date, closed; a job's dialog closes when it starts |
+| 1.1216 | A dialog declared wrongly is refused with what to write | no title, fields without submit, submit without fields, a job as check, opens= with to=/confirm=, opens= of something else, a button in the body, a submit without values |
+| 1.1217 | In a page header menu the entry opens the same dialog | two dialog ids sent by the record's menu entries; two dialogs beside the page |
+
+**Scenario range:** 1.1213 – 1.1217. **Test file:** `lex/test_project/tests/init/test_1fr_ui_dialog.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fr](batches.md).
+
+### 1fs. ui.confirm: a button's question with what will happen, "This cannot be undone." and ticks the server counts ✅
+
+**What it tests:** `confirm=ui.confirm(...)` draws the body and the irreversible line in the danger tone; acknowledgements are a form whose ticks the server counts before it hands on the button's handler with the values held for the open dialog; a plain question is unchanged.
+
+**Why a regression matters:** A handler runs with a box unticked, runs for a dialog that is not open, or a plain question changes.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1218 | The question shows what will happen and that it cannot be undone | the plain question as before; the note, "This cannot be undone." and the danger tone |
+| 1.1219 | The ticks are counted on the server before the handler runs | one box: nothing deleted, open, the missing box's message; both: row 2 deleted once, closed; a confirm for a dialog not open runs nothing |
+| 1.1220 | A confirm declared wrongly is refused | no question mark, "Are you sure?", empty acknowledgement, irreversible not a bool, a button in the body, acknowledge= with ask= |
+
+**Scenario range:** 1.1218 – 1.1220. **Test file:** `lex/test_project/tests/init/test_1fs_ui_confirm.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fs](batches.md).
+
+### 1ft. A richer ui.review (value parts, a skipped fold, a note kept with the key) and ui.results, recorded with the outcome ✅
+
+**What it tests:** a review summary shows facts first and then other value parts, a closed fold of skipped items and a note field; the note is checked on the server, kept with the key and handed to the job; `ui.results` opens a dialog after the run, never stored, and is recorded with the job's outcome.
+
+**Why a regression matters:** The job receives a note the browser made up, runs without a required note, the summary's lines are stored with the state, or the result list is lost.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1221 | The summary shows any value parts and a skipped fold | facts Plan and Bank; items message, stat, note, message in order; skipped Invoice 3; none stored; the fold and the note field drawn |
+| 1.1222 | The note is required and handed on from the key | empty: note_error, nothing sent; with the note: sent once with it; the job's straight event with a made-up note runs nothing; missing parameter and non-text note refused |
+| 1.1223 | Results open a dialog and are recorded with the outcome | ResultsView open with title and items, not stored; ending done with the items; OutcomeView shows them; an action's results; a load's results fail; bad items refused |
+| 1.1224 | lex-app's frame holds the results dialog once | one ResultsView dialog with its title and Close in lex_chrome |
+
+**Scenario range:** 1.1221 – 1.1224. **Test file:** `lex/test_project/tests/init/test_1ft_ui_review_body_results.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1ft](batches.md).
+
+### 1fu. exclusive=True: one operation at a time on a page, other presses refused and greyed with the reason, a working line after a second ✅
+
+**What it tests:** while an exclusive run goes, any other action or job pressed on its page in the tab is refused with "Please wait: ... is running."; the mark turns to working after a second and is gone after the run; another page is not held; a page holding such a handler greys its other buttons with the reason.
+
+**Why a regression matters:** A second write starts beside the first, another page is held, the page stays held after the run, or pages without an exclusive handler change.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1225 | Other presses are refused while it runs | ui_exclusive names Send the plan; Rename, Export and the Note dialog refused with the toast; nothing ran; after the run {} and Rename runs |
+| 1.1226 | The working line comes after a second | working "" at once, "yes" after 1.3 s; an exclusive action holds then frees the page |
+| 1.1227 | Another page of the tab is not held | on /other ui_exclusive {} and Rename runs; back on /plan the hold shows again |
+| 1.1228 | The page greys its other buttons with the reason | the reason sentence, each button's key compared, the working line; none on a page without; bad exclusive= refused |
+
+**Scenario range:** 1.1225 – 1.1228. **Test file:** `lex/test_project/tests/init/test_1fu_ui_exclusive.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fu](batches.md).
+
+### 1fv. ui.lines: success only is one toast; other lines wait in the page under the button's section, never stored, gone with the next run or visit ✅
+
+**What it tests:** a handler's success-only lines are one toast; other lines are kept for `ui.lines_of` (never stored), dropped by the handler's next run and a new visit; a job may yield them; a load's are toasts; sections and pages place them for their buttons.
+
+**Why a regression matters:** Lines are stored with the state, an old run's lines stay after a new run or visit, or a warning becomes a toast.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1229 | Lines that are all success are one toast | one success toast; nothing waits in the page |
+| 1.1230 | Other lines wait in the page until the next run or visit | three lines (error as danger), no toast, not stored; gone after a quiet run and after a new visit |
+| 1.1231 | A job yields lines and a load toasts them | the job's warning under its key; the load's line a warning toast |
+| 1.1232 | Sections and pages place the lines of their buttons | a section shows its button's lines once at its top, not twice when placed by hand; a record's header both handlers'; none without buttons; bad arguments refused |
+
+**Scenario range:** 1.1229 – 1.1232. **Test file:** `lex/test_project/tests/init/test_1fv_ui_lines.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fv](batches.md).
+
+### 1fw. latest=True: a new start stops the running run and discards it; only the newest writes ✅
+
+**What it tests:** a newer start supersedes the running run, which stops at its next yield and writes nothing more (no fields, toast or outcome); the same values restart; a body that never yields is discarded at its end; without latest= a repeat is still ignored.
+
+**Why a regression matters:** An older run's result overwrites the newer, is toasted or recorded, or a restart is ignored.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1233 | A newer run stops the older and only it writes | result b, one toast Found b, outcome done Found b, nothing running |
+| 1.1234 | A restart with the same values is not ignored | two starts of a; quiet_search: result y, one toast Found y |
+| 1.1235 | Without latest a repeat is still ignored | one run of plain; latest= not a bool refused |
+
+**Scenario range:** 1.1233 – 1.1235. **Test file:** `lex/test_project/tests/init/test_1fw_ui_job_latest.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fw](batches.md).
+
+### 1fx. ui.toast(action=ui.button(...)): a toast's button runs a handler with its values, as the button would ✅
+
+**What it tests:** a toast carries the button's words, handler and values; RFDS's toast sends the handler with them and stays 10 s; the handler's requires= holds for the press; a button that asks, opens or hides is refused.
+
+**Why a regression matters:** The toast loses the handler or the row's value, an Undo asks first, or its press skips requires=.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1236 | The toast carries the handler with the row's value | (Undo, restore, (7,)); RFDS action with restore and 10000 ms; with the permission 7 restored, without it denied |
+| 1.1237 | A toast button that cannot work is refused | a link, to=, confirm=, opens=, visible=; link= and action= together |
+
+**Scenario range:** 1.1236 – 1.1237. **Test file:** `lex/test_project/tests/init/test_1fx_ui_toast_action.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fx](batches.md).
+
+### 1fy. ui.menu, ui.reveal and ui.section(hidden=True): a "More" menu and panels shown on demand, per visit ✅
+
+**What it tests:** a menu is RFDS's menu button with an entry per button, link and reveal; a hidden section is drawn only while revealed, with a Close; a reveal scrolls to it; a new visit hides it; a menu in page actions or a row, and a hidden section on a record page, are refused.
+
+**Why a regression matters:** A hidden panel shows before it is asked for, stays shown on the next visit, or an entry loses its handler or question.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1238 | A menu holds buttons, links and reveals | RFDS menu, trigger More, four entries: handler, question, link, ui_reveal; in actions= too; refused in page actions, in a row, with wrong items |
+| 1.1239 | A hidden section shows when revealed and hides again | drawn while ui_revealed holds corrections, Close sends ui_conceal; reveal, conceal, new visit |
+| 1.1240 | Hidden and reveal refuse what cannot work | a record's hidden section, a state title, collapsed=, an empty reveal refused; a page's reveal sends ui_reveal |
+
+**Scenario range:** 1.1238 – 1.1240. **Test file:** `lex/test_project/tests/init/test_1fy_ui_menu_reveal.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fy](batches.md).

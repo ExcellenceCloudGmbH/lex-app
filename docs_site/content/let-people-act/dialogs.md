@@ -1,0 +1,141 @@
+---
+title: "Ask for a few values in a dialog"
+description: "A dialog declared once, with its fields, a check on the server before it opens, and a submit checked like a form."
+api:
+  - "ui.dialog"
+---
+
+Some changes need a few values and nothing more: a new name, a deadline, a reason. `ui.dialog` declares such a
+dialog once - its title, what it says, its fields, the handler that receives them and a check that runs before it
+opens - and `ui.button(..., opens=...)` opens it. lex.ui keeps which dialog is open: your state has no open flag, no
+open or close handler and no setter.
+
+## A dialog on every row
+
+```python exec
+from lex import ui
+from docs_site.sandbox.models import Fund
+
+
+class Renaming(ui.State):
+    name: str = ""
+
+    @ui.rows
+    def rows(self):
+        return self.api.all(Fund, ordering="name")
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        if fund["status"] == "closed":
+            raise ui.Refuse(f"{fund['name']} is closed: its name stays.")
+        self.name = fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def rename(self, pk: int, values):
+        if values["name"] == self.api.get(Fund, pk)["name"]:
+            raise ui.Refuse("That is its name already.")
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+
+RENAME = ui.dialog(
+    "Rename the fund",
+    ui.note("Investors see the new name on their next statement."),
+    fields=[ui.field("name", required=True, value=Renaming.name)],
+    submit=Renaming.rename,
+    submit_label="Rename",
+    check=Renaming.start,
+)
+```
+
+```python
+from lex import ui
+from myproject.models import Fund
+
+
+class Renaming(ui.State):
+    name: str = ""
+
+    @ui.rows
+    def rows(self):
+        return self.api.all(Fund, ordering="name")
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        if fund["status"] == "closed":
+            raise ui.Refuse(f"{fund['name']} is closed: its name stays.")
+        self.name = fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def rename(self, pk: int, values):
+        if values["name"] == self.api.get(Fund, pk)["name"]:
+            raise ui.Refuse("That is its name already.")
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+
+RENAME = ui.dialog(
+    "Rename the fund",
+    ui.note("Investors see the new name on their next statement."),
+    fields=[ui.field("name", required=True, value=Renaming.name)],
+    submit=Renaming.rename,
+    submit_label="Rename",
+    check=Renaming.start,
+)
+```
+
+```python demo
+ui.table(
+    Renaming.rows,
+    columns=["name", ui.column("status", kind="status")],
+    row_actions=lambda row: [ui.button("Rename", row["id"], opens=RENAME)],
+)
+```
+
+Click **Rename** on a fund. The check runs on the server first: for a closed fund it refuses in a toast and the
+dialog stays closed; for the others it fills `Renaming.name`, and the dialog opens with the fund's name in the
+field. Send the name unchanged and the refusal shows inside the dialog, which stays open; send a new one and the
+dialog closes with a toast.
+
+## How it works
+
+- **The values after the label** are the dialog's: `ui.button("Rename", row["id"], opens=RENAME)` passes the
+  row's key to the check and then to the submit, before `values`. They come back from the browser, so both
+  handlers check them, as `start` and `rename` do above.
+- **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
+  `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
+  the fields start from.
+- **`fields=`** are [`ui.field`](/let-people-act/forms)s, checked on the server as a form's are: a required field
+  left empty, or a value of the wrong kind, gets its message at the field and the submit does not run. Each field
+  starts from its `value=` as the state holds it when the dialog opens.
+- **`submit=`** is an `@ui.action` or an `@ui.job` taking the button's values, then `values`. A `ui.Refuse` from
+  an action is shown inside the dialog, above its buttons; the dialog closes when the action succeeds. A job's
+  dialog closes when the job starts, and the job shows its progress where its button is.
+- **`submit_label=`** are the submit button's words; without it, the handler's name ("Rename").
+- **Without `fields=`** a dialog is information: its title, its body and one **Close**:
+
+```python
+ABOUT = ui.dialog("About fund names", ui.text("A fund keeps its name for its whole life, closed or not."))
+
+ui.button("About names", opens=ABOUT)
+```
+
+The body holds what a section holds - `ui.note`, `ui.text`, `ui.fact`, `ui.message`, a table,
+`ui.custom_block(...)` - and never a button: a dialog's buttons are its submit and **Cancel**. **Cancel**, **Esc**
+and the focus going back to the button come from RFDS.
+
+```md alert info
+A button with `opens=` works wherever a button does: in a section, in a page's `actions=` (also as an entry of
+its "More actions" menu), in a table's `row_actions=` and in a [`ui.menu`](/let-people-act/buttons-and-links#more-actions-in-a-menu).
+```
+
+## When to use something else
+
+- A whole page of input, or input in steps: [`ui.form`](/let-people-act/forms).
+- A question before a handler runs, with no values to enter:
+  [`confirm=`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen).
+- One or two values for one button only: `ui.button(..., ask=[ui.field(...)])`, the short form of the same dialog.
+- A dialog drawn otherwise: `rfds.dialog(...)` in a `ui.custom_block`, opened by a `@ui.custom` handler of your
+  own.

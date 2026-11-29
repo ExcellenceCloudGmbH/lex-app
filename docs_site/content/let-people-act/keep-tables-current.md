@@ -167,8 +167,9 @@ went wrong" with a reference, and the log says what was returned and what to wri
 
 ```text
 CommitmentDesk.raise_amount returned ... A lex.ui handler returns ui.goto(), ui.toast(),
-ui.download(), ui.refresh() or another state's handler (`Other.reload`, `Other.open(key)`),
-and a job may yield ui.progress(). Use @ui.custom for raw Reflex events such as rx.call_script().
+ui.download(), ui.refresh(), ui.scroll_to(), ui.lines(), ui.results() or a state's handler
+(`Other.reload`, `Other.open(key)`), and a job may yield ui.progress(). Use @ui.custom for raw
+Reflex events such as rx.call_script().
 ```
 
 ```md alert warning

@@ -118,3 +118,53 @@ def test_no_page_copies_a_paging_helper():
     for path in sorted(content.CONTENT.rglob("*.md")):
         text = path.read_text(encoding="utf-8")
         assert "def every(" not in text and "every(self.api" not in text, path.name
+
+
+def test_the_dialog_example_checks_and_renames():
+    """The dialogs page's example runs as written: its check refuses a closed fund, its submit renames."""
+    import sys
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.models import Fund
+    from docs_site.sandbox.store import Store
+    from lex.lex_app.reflex.ui import testing
+
+    render_page(content.load("let-people-act/dialogs"))
+    renaming = sys.modules["docs_site.pages.let_people_act_dialogs"].Renaming
+    api = SandboxApi(Store().tab("dialog"))
+    editor = [("docs.Fund", "edit")]
+    closed = testing.run(renaming, "start", grants=editor, api=api, pk=1)
+    assert closed.refused == "Northbridge Growth I is closed: its name stays."
+    opened = testing.run(renaming, "start", grants=editor, api=api, pk=2)
+    assert opened.fields["name"] == api.get(Fund, 2)["name"]
+    testing.run(renaming, "rename", grants=editor, api=api, pk=2, values={"name": "Renamed fund"})
+    assert api.get(Fund, 2)["name"] == "Renamed fund"
+
+
+def test_the_exclusive_example_says_how_it_went():
+    """The jobs page's exclusive job holds its page while it runs and ends with its two lines in the page."""
+    import asyncio
+    import sys
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex.lex_app.reflex.ui import testing
+    from lex.lex_app.reflex.ui.state import State
+
+    render_page(content.load("long-running-work/jobs"))
+    statements = sys.modules["docs_site.pages.long_running_work_jobs"].Statements
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("jobs"))) as h:
+            await h.open_tab()
+            job = await h.send(statements, "send_all")
+            await asyncio.sleep(0.2)
+            held = dict((await h._state(State)).ui_exclusive)
+            await (await h.send(statements, "recount"))
+            await job.wait_all()
+            return held, dict((await h._state(State)).ui_lines), [t.message for t in h.results if hasattr(t, "tone")]
+
+    held, lines, toasts = asyncio.run(scenario())
+    assert held["words"] == "Send statements"
+    assert toasts == ["Please wait: Send statements is running."]
+    assert [one["tone"] for one in lines["Statements.send_all"]] == ["success", "warning"]

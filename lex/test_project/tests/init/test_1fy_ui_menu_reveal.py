@@ -5,7 +5,7 @@ that is a dropdown with its entries, a flag per panel, a show handler, a close h
 ui.reveal they are declared; which panels are shown is lex.ui's own, per visit. A regression shows a hidden panel
 before it is asked for, keeps it shown on the next visit, loses an entry's handler or question, or lets a page's
 actions hold a second menu RFDS already draws.
-Cluster 1fy -- scenarios 1.1229-1.1231. Type: U.
+Cluster 1fy -- scenarios 1.1238-1.1240. Type: U.
 Covers: lex/lex_app/reflex/ui/pages/vocab.py (Menu, menu, Reveal, reveal), lex/lex_app/reflex/ui/pages/kinds.py
 (section hidden=, titled, fixed, Kind._buttons), lex/lex_app/reflex/ui/state.py (ui_reveal, ui_conceal,
 ui_revealed, ui_open).
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.init
 CTX = Build(page="tool")
 
 
-class ToolDesk(ui.State):
+class ToolPage(ui.State):
     """A tool with rare actions."""
 
     @ui.action
@@ -53,9 +53,9 @@ def _text(component: rx.Component) -> str:
 class TestCluster01fy_MenuReveal(SimpleTestCase):
     """Cluster 1fy: ui.menu, ui.reveal and hidden sections."""
 
-    def test_01_1229_a_menu_holds_buttons_links_and_reveals(self):
+    def test_01_1238_a_menu_holds_buttons_links_and_reveals(self):
         """
-        Scenario 1.1229: ui.menu("More", [...]) is RFDS's menu button with one entry per item
+        Scenario 1.1238: ui.menu("More", [...]) is RFDS's menu button with one entry per item
         Given: a menu of Export (a handler), Purge (a dangerous handler with a question), a link and a reveal, in a
                section; the same menu in a section's actions=
         When: they are built
@@ -63,12 +63,12 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
               question, the link redirects, the reveal sends State.ui_reveal("corrections"); in a page's actions,
               in a table row, or with items that are not entries, a menu is refused saying what to write
         """
-        more = ui.menu("More", [ui.button("Export", ToolDesk.export),
-                                ui.button("Purge", ToolDesk.purge, tone="danger", confirm="Purge the tool?"),
+        more = ui.menu("More", [ui.button("Export", ToolPage.export),
+                                ui.button("Purge", ToolPage.purge, tone="danger", confirm="Purge the tool?"),
                                 ui.link("Help", href="https://example.com/help"), ui.reveal("Corrections")])
         text = _text(ui.embed(ui.section("Tool", more), name="tool"))
         for needle in ('rfdsI18n.t("More", "More"', '"data-slot":"rfds-menu-content"', 'rfdsI18n.t("Export", "Export"',
-                       "tool_desk.export", 'rfdsI18n.t("Purge the tool?", "Purge the tool?"', "https://example.com/help",
+                       "tool_page.export", 'rfdsI18n.t("Purge the tool?", "Purge the tool?"', "https://example.com/help",
                        'ui_reveal", ({ ["section"] : "corrections" })'):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
@@ -78,20 +78,20 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
 
         with self.assertRaises(PageError) as in_page:
             ui.dashboard(lambda: ui.record(title="Tool", sections=[ui.section("Details", ui.text("x"))],
-                                           actions=[ui.button("Export", ToolDesk.export), more]))()
+                                           actions=[ui.button("Export", ToolPage.export), more]))()
         self.assertIn("Give the page its entries directly", str(in_page.exception))
         with self.assertRaises(PageError) as in_row:
-            _text(ui.embed(ui.table(ToolDesk.rows, columns=["name"], row_actions=lambda row: [
-                ui.menu("More", [ui.button("Export", ToolDesk.export)])]), name="tool"))
+            _text(ui.embed(ui.table(ToolPage.rows, columns=["name"], row_actions=lambda row: [
+                ui.menu("More", [ui.button("Export", ToolPage.export)])]), name="tool"))
         self.assertIn("returned `ui.menu`", str(in_row.exception))
         for bad in ([], [ui.text("x")], "x"):
             with self.subTest(bad=bad):
                 with self.assertRaises(TypeError):
                     ui.menu("More", bad)
 
-    def test_02_1230_a_hidden_section_shows_when_revealed_and_hides_again(self):
+    def test_02_1239_a_hidden_section_shows_when_revealed_and_hides_again(self):
         """
-        Scenario 1.1230: ui.section(hidden=True) is off the page until ui.reveal(title) shows it, per visit
+        Scenario 1.1239: ui.section(hidden=True) is off the page until ui.reveal(title) shows it, per visit
         Given: a hidden section "Corrections" with a table
         When: it is built; ui_reveal("corrections") is sent; ui_conceal; ui_reveal again, then a new visit
         Then: the section is drawn only while ui_revealed holds its id, with a Close that sends ui_conceal; the
@@ -118,9 +118,9 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
         shown, closed, visit, updates = asyncio.run(scenario())
         self.assertEqual((shown, closed, visit), (["corrections"], [], []))
 
-    def test_03_1231_hidden_and_reveal_refuse_what_cannot_work(self):
+    def test_03_1240_hidden_and_reveal_refuse_what_cannot_work(self):
         """
-        Scenario 1.1231: where a hidden section cannot be, and a reveal in a page's actions
+        Scenario 1.1240: where a hidden section cannot be, and a reveal in a page's actions
         Given: a record page with a hidden section; a hidden section titled by a state value or also collapsed; a
                reveal without a title; a record page whose actions are Export and a reveal
         When: each is declared or built
@@ -141,6 +141,6 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
                 self.assertIn(words, str(caught.exception))
         page = _text(ui.dashboard(lambda: ui.record(
             title="Tool", sections=[ui.section("Details", ui.text("x"))],
-            actions=[ui.button("Export", ToolDesk.export), ui.reveal("Corrections", label="Show corrections")]))())
+            actions=[ui.button("Export", ToolPage.export), ui.reveal("Corrections", label="Show corrections")]))())
         self.assertIn('rfdsI18n.t("Show corrections", "Show corrections"', page)
         self.assertIn('ui_reveal", ({ ["section"] : "corrections" })', page)

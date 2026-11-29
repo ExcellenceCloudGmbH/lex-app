@@ -40,7 +40,7 @@ NAV: tuple[Section, ...] = (
              "addresses", "one-record", "list", "tables", "on-open", "say-what-happens", "records"),
     _chapter("let-people-act", "Let people act",
              "Let the team change things: buttons, clicks, and forms that create and update records.",
-             "what-code-knows", "buttons-and-links", "clicks", "forms", "steps-and-confirmations",
+             "what-code-knows", "buttons-and-links", "clicks", "forms", "steps-and-confirmations", "dialogs",
              "keep-tables-current"),
     _chapter("long-running-work", "Long-running work",
              "Some work takes minutes: show its progress, let people stop it, and keep the result.",

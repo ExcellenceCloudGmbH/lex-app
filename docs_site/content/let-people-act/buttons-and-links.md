@@ -4,6 +4,9 @@ description: "Buttons that run handlers, links to pages and records."
 api:
   - "ui.button"
   - "ui.link"
+  - "ui.confirm"
+  - "ui.menu"
+  - "ui.reveal"
 ---
 
 `ui.button` runs a handler when the user clicks it. `ui.link` goes somewhere: a page of your
@@ -116,6 +119,115 @@ ui.button("Post", Invoices.post, row["id"], disabled=row["blocked"])   # off for
 A field holding the reason works per row: a row whose field is `""` gets a button that can be
 pressed. `disabled=True`, or a yes/no field of the state, is refused with an error asking for the
 reason as text.
+
+## A question that says what will happen
+
+`confirm=ui.confirm(...)` is the longer form of `confirm="..."`: the question, then what will happen, whether it
+can be taken back, and boxes the person ticks first.
+
+```python demo
+ui.table(
+    Closing.rows,
+    columns=["name", ui.column("status", kind="status")],
+    row_actions=lambda row: [
+        ui.button("Close", Closing.close, row["id"], disabled=row["why_not"], confirm=ui.confirm(
+            "Close this fund?",
+            body=[ui.note("Its commitments stay as they are; no new ones can be signed.")],
+            irreversible=True,
+            acknowledge=["I told the investors"],
+        )),
+    ],
+)
+```
+
+- **`body=`** is what a section holds - `ui.note`, `ui.text`, `ui.fact`, `ui.message` - shown under the question.
+- **`irreversible=True`** adds "This cannot be undone." and the danger tone, on any button.
+- **`acknowledge=`** lists sentences to tick. The server counts the ticks before it runs the handler, with the
+  values the dialog was opened for; a box left out gets its message and the dialog stays open.
+
+The question is the button's, shown in the browser: the handler still checks what matters, since its event can
+be sent without the dialog. A job that must never run without a review the server enforces takes
+[`confirm=ui.review(...)`](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces).
+To ask for values, see [dialogs](/let-people-act/dialogs).
+
+## More actions in a menu
+
+`ui.menu(label, items)` is RFDS's menu button: its entries are `ui.button`s, `ui.link`s and `ui.reveal`s. An entry
+runs as its button would - its question, its dialog, its reason for being off.
+
+`ui.reveal(title)` shows the page's section declared `ui.section(title, ..., hidden=True)` and scrolls to it. The
+section has a **Close** in its heading, and a new visit starts with it hidden again. Which sections are shown is
+lex.ui's own, so the state holds no flag for it:
+
+```python exec
+import reflex as rx
+
+
+class FundTools(ui.State):
+    @ui.action(requires=ui.edit(Fund))
+    def reopen_all(self):
+        for fund in self.api.all(Fund):
+            if fund["status"] == "closed":
+                self.api.update(Fund, fund["id"], {"status": "investing"})
+        return ui.toast("Every closed fund is investing again.", tone="success")
+```
+
+```python
+import reflex as rx
+
+
+class FundTools(ui.State):
+    @ui.action(requires=ui.edit(Fund))
+    def reopen_all(self):
+        for fund in self.api.all(Fund):
+            if fund["status"] == "closed":
+                self.api.update(Fund, fund["id"], {"status": "investing"})
+        return ui.toast("Every closed fund is investing again.", tone="success")
+```
+
+```python demo
+rx.fragment(
+    ui.embed(ui.section("Fund tools", ui.menu("More", [
+        ui.button("Reopen all", FundTools.reopen_all, confirm="Reopen every closed fund?"),
+        ui.reveal("Corrections"),
+        ui.link("Fund rules", href="https://reflex.dev/docs/"),
+    ]))),
+    ui.embed(ui.section("Corrections", ui.text("Corrections to a fund are written here."), hidden=True)),
+)
+```
+
+Open **More** and choose **Corrections**: the section appears and the page scrolls to it; its **Close** hides
+it. (The demo puts two parts side by side with `ui.embed`; on a page, both are in its sections.)
+
+- A menu sits in a section or in a section's `actions=`. A page's own `actions=` already fold the actions after
+  the first two into RFDS's "More actions" menu: give them the buttons and reveals directly, and a menu there is
+  refused. A table's row actions are folded by RFDS too.
+- A hidden section has a fixed title, which `ui.reveal` finds it by. A record page and tabs list their sections,
+  so they refuse `hidden=True`: there a [dialog](/let-people-act/dialogs) shows the panel instead.
+- `ui.reveal("Corrections", label="Show corrections")` gives the entry other words than the title.
+
+## A button in a toast
+
+A handler may return a toast with a button that runs another handler, written as the button is anywhere else - an
+Undo after a quick change:
+
+```python
+class Archive(ui.State):
+    @ui.action(requires=ui.edit(Fund))
+    def archive(self, pk: int):
+        self.api.update(Fund, pk, {"status": "archived"})
+        return ui.toast("Moved to the archive.", tone="success",
+                        action=ui.button("Undo", Archive.restore, pk))
+
+    @ui.action(requires=ui.edit(Fund))
+    def restore(self, pk: int):
+        self.api.update(Fund, pk, {"status": "investing"})
+```
+
+The button runs as it would on the page: `requires=`, refusals, the values given after the handler. RFDS keeps a
+toast with a button open for 10 seconds, and asks that what it does can also be done on the page. A toast's button
+asks nothing first, so `confirm=`, `ask=` and `opens=` are refused there; a toast takes `link=` or `action=`, one
+button.
 
 ## `ui.link`
 

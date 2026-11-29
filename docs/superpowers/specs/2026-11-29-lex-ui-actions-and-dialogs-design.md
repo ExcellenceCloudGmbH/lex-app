@@ -95,3 +95,86 @@ handler with its row; menu and reveal.
 docs_site content: let-people-act/buttons-and-links.md (confirm, menu, reveal), a dialogs section or page
 (let-people-act/dialogs.md), steps-and-confirmations.md (review body/results), long-running-work/jobs.md (exclusive,
 latest, lines).
+
+## 6. Refinements made while building (C1-C22)
+
+Each refines a decision of section 3 against the code; the roadmap's decision log has one line for them.
+
+**B1 — `ui.dialog`.**
+- C1. `ui.dialog(...)` returns a declaration (`pages/dialogs.py`), not a slot part: it is placed by the button
+  that opens it, once per page and button as written, beside the page (as `ask=` dialogs are).
+- C2. With `opens=`, the values after the label are the dialog's: `ui.button("Edit", row["id"], opens=EDIT)`. The
+  check and the submit receive them; the submit then receives `values`.
+- C3. `State.ui_dialog(dialog, args)` runs the check by driving the check action's own wrapper on the server
+  (its `requires=`, its refusal as a toast, its `ui.failed`), then opens through `ui_asking`/`ui_asking_args` --
+  the mechanics of `confirm=`/`ask=`, no parallel ones. The browser names only the dialog's id.
+- C4. Fields start from `value=` as the state holds it when the dialog opens: the dialog's content puts each
+  field back to it when it mounts (Radix mounts it on open), so a value the check just set is shown; the
+  click-time reset of `ask=` dialogs stays too.
+- C5. A dialog with `submit=` and no fields is refused (a question before a handler is `confirm=`); its body
+  refuses buttons, menus and reveals (its buttons are its submit and Cancel); `submit_label` defaults to the
+  handler's name, as a form's submit.
+
+**B2 — `ui.confirm`.**
+- C6. RFDS has no "cannot be undone" line: lex.ui writes "This cannot be undone." (translated) and gives the
+  danger tone, on any button.
+- C7. With `acknowledge=`, the boxes are a form sent to `State.ui_confirm`, which counts the ticks on the server
+  and only then hands on the button's handler with the values held for the open dialog. It stays the button's
+  question: the handler's own event sent straight still runs it; the write the server must guard is a job with
+  `ui.review`. `acknowledge=` together with `ask=` is refused (one form per dialog).
+
+**B3 — richer `ui.review`, `ui.results`.**
+- C8. A summary returns any value part worked out on the server (fact, text, note, message, a list given to
+  messages, stat), never a state value: facts first as one list (unchanged), then the other parts in order;
+  `skipped=` behind a closed "Show the N skipped" (RFDS's collapsible section). All of it is never stored.
+- C9. `note=` is kept with the review's key when Confirm arrives (checked there when `required=True`) and handed
+  to the job as `note=`; a `note` sent with the job's event is dropped. The body must take `note`.
+- C10. `ui.results` may end any action or job, not only a reviewed one. Its dialog sits in lex-app's chrome, once
+  per page (as the calculation-log dialog), so a `ui.embed` in a raw page outside the frame shows none. With
+  `workspace=` the items are recorded with the outcome (`Ending.items`; `as_dict()` carries `items` only when
+  there are some) and `ui.outcome` lists them. A load returning `ui.results` fails, saying so.
+- C11. Results and lines take the handler tones (info, success, warning, error); error is drawn as RFDS's danger.
+
+**B4 — `exclusive=True`.**
+- C12. The page held is the tab's page when the run started; `ui_exclusive` shows the hold on that page only
+  (`ui_open`), so the tab's other pages are free. While held, any lex.ui action or job pressed there is refused
+  in words as a toast (also a form's or a dialog's submit: it is about the press). Loads, tables, links and Stop
+  stay usable. A mark whose process is gone is cleared by `runs.sweep`.
+- C13. A page is built with the "Please wait" reasons only when it holds an exclusive handler (found from its
+  parts, a table's row actions asked for one row); every other page is built as before. The exclusive handler's
+  own buttons are not greyed by it; a form page's submit is greyed with the others.
+- C14. The working line is timed on the server: the driver's slow mark after one second (family A's mechanism
+  for loads). It sits in a record page's header, above a form, above a list's table; parts in a raw page
+  (`ui.embed`) show the greyed buttons, not the line.
+
+**B5 — `ui.lines`.**
+- C15. Success-only lines are one toast joining their sentences. Other lines are kept in `ui_lines` (dropped from
+  the stored state, as `ui_matches`), replaced at the handler's next start and dropped by a new visit. A load's
+  lines are toasts.
+- C16. A page places lines only for handlers whose body says `ui.lines` (read from the code): at the top of the
+  section holding the button, under a record's header, above a list's table, under a form. Other pages are built
+  as before; a helper's lines, a table's row actions and `ui.each` take `ui.lines_of`.
+
+**B6 — `latest=True`.**
+- C17. Each run of a `latest=True` job claims its own place, so a restart with the same values is not ignored;
+  a run that starts (after every refusal) supersedes the others, which stop at their next yield and write
+  nothing more -- fields, toast, lines, outcome, `on_end`. A body that never yields runs to its end and is
+  discarded.
+
+**B7 — toast action.**
+- C18. A toast's button runs a handler only, as its button would (requires, refusals, its values); `to=`,
+  `confirm=`, `ask=`, `opens=`, `visible=` and `disabled=` are refused there, and a toast takes `link=` or
+  `action=`.
+
+**B8 — menus and hidden sections.**
+- C19. `ui.menu` sits in a section and a section's `actions=`; a page's `actions=` (which RFDS already folds into
+  "More actions") and a row's actions refuse it. `ui.reveal` is a button or a menu entry, also in a page's
+  actions.
+- C20. A hidden section needs a fixed title and is not also collapsed; a record page and tabs, which list their
+  sections, refuse it. The ids shown are `ui_revealed` (at most 50, cleared by a new visit); the reveal's event
+  returns the scroll, after the section is drawn.
+
+**Docs.**
+- C21. The review's body, note and `ui.results` are documented where `ui.review` is (job-options), with pointers
+  from steps-and-confirmations; dialogs have a page of their own (let-people-act/dialogs).
+- C22. Tests: batches 1fr-1fy, scenarios 1.1213-1.1240, in letter order.

@@ -6,6 +6,7 @@ api:
   - "ui.summary"
   - "ui.Stopped"
   - "ui.outcome"
+  - "ui.results"
 ---
 
 A plain `@ui.job` runs long work while the person keeps working. For a job that changes something outside, such
@@ -114,6 +115,39 @@ review first. A button that has its own `confirm=` text is not allowed on such a
   that review: press the button again to review again.
 - With `snapshot=True` (which needs `workspace=`), the summary returns `ui.summary(*facts, value=...)`, and the
   job receives that value as `reviewed=`. What the person looked at is exactly what runs.
+
+### More than facts: a warning, figures, what is left out, a note
+
+The summary may return any part that shows a value - `ui.fact`, `ui.text`, `ui.note`, `ui.message`, a list given
+to `ui.messages`, `ui.stat` - worked out when it runs. The facts are shown first, as one list, then the other
+parts in order. `skipped=` lists what the job will leave out, each with its reason, behind a closed "Show the N
+skipped":
+
+```python
+def _plan_summary(self, plan_id):
+    plan = plans.read(self.user, plan_id)
+    return ui.summary(
+        ui.fact("Plan", plan.name),
+        ui.stat("Invoices", len(plan.invoices)),
+        ui.message("Two invoices are past due.", tone="warning"),
+        skipped=[{"label": one.number, "reason": "No address."} for one in plan.without_address],
+        value={"plan": plan.id},
+    )
+```
+
+`note=ui.field("note", label="Note for the bank", required=True)` asks for a note under the summary. The server
+checks it when Confirm arrives, keeps it with the review's key, and the job receives it as `note=` - never a
+note sent with the job's own event. Give the body the parameter: `def send(self, plan_id, reviewed=None,
+note="")`.
+
+### What happened to each item: `ui.results`
+
+A job (or an action) may end with `return ui.results(items, title="Plan sent")`, where each item is
+`{"label": ..., "tone": ..., "text": ...}` - the thing, how it went (info, success, warning, error) and what
+happened to it. A dialog lists them, one line each, once the run is over. With `workspace=` the items are
+recorded with the run's outcome, and `ui.outcome` lists them under its status. They reach the browser and are
+never stored with the state. For a sentence or two about the whole run, return
+[`ui.lines`](/long-running-work/jobs#saying-how-it-went) instead.
 
 ## `ui.Stopped`: stopping between units
 

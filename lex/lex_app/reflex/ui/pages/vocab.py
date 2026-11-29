@@ -312,8 +312,9 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
     """The lines (``ui.lines``) the last run of ``handler`` said, one RFDS inline message each; nothing before.
 
     ``ui.lines_of(ImportState.check)``. A section shows the lines of its own buttons' handlers at its top, and a
-    page those of its actions under its header, without it: write it for a handler run from elsewhere (a table's
-    row actions, a ``ui.each``), or to place the lines yourself. The lines leave with a new visit and the
+    page those of its actions under its header, without it -- for a handler whose body says ``ui.lines(...)``
+    (read from its code). Write it for a handler run from elsewhere (a table's row actions, a ``ui.each``), one
+    whose lines come from a helper of yours, or to place the lines yourself. The lines leave with a new visit and the
     handler's next run, and are never stored with the state. A notice of your own is ``ui.message``; notices a
     handler keeps in a field of its state, ``ui.messages``.
     """
@@ -324,14 +325,28 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
     return LinesOf(runs.key_of(handler), visible)
 
 
+def _names_lines(code: Any) -> bool:
+    """Whether ``code`` (a handler's body, its nested functions too) names ``lines``: ``ui.lines(...)``."""
+    if "lines" in code.co_names:
+        return True
+    return any(_names_lines(one) for one in code.co_consts if hasattr(one, "co_names"))
+
+
+def says_lines(handler: Any) -> bool:
+    """Whether ``handler``'s body says ``ui.lines``, read from its code: a page then places its lines itself."""
+    body = getattr(getattr(handler, "fn", None), "__ui_fn__", None)
+    return body is not None and _names_lines(body.__code__)
+
+
 def said_by(parts: Any) -> list[str]:
-    """The keys of the handlers the buttons among ``parts`` run (a menu's too), in order, each once."""
+    """The keys of the handlers the buttons among ``parts`` run (a menu's too) whose body says ``ui.lines``, in
+    order, each once. A handler whose lines come from a helper is placed with ``ui.lines_of``."""
     found: list[str] = []
     for part in parts:
         handlers = [one.runs_handler for one in part.items if isinstance(one, Button)] if isinstance(part, Menu) \
             else [part.runs_handler] if isinstance(part, Button) else []
         for handler in handlers:
-            if handler is None:
+            if handler is None or not says_lines(handler):
                 continue
             from lex.lex_app.reflex.ui import runs
 

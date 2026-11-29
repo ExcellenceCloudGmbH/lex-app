@@ -165,7 +165,8 @@ def lines(*given: Line) -> Lines:
 
     An action or a job returns it, or a job yields it as a step. Lines that are all success are one toast. Any
     other lines are shown in the page, under the section of the button that ran the handler (or under the
-    page's actions), by ``ui.lines_of(State.handler)``, which a page places for its own buttons: they replace the
+    page's actions), by ``ui.lines_of(State.handler)``, which a page places for its own buttons whose handler's
+    body says ``ui.lines`` (a helper's lines need ``ui.lines_of``): they replace the
     handler's lines before them, and leave with a new visit or the handler's next run. They reach the browser and
     are never stored with the state. For a list of what happened to each item, return ``ui.results``.
     """

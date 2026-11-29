@@ -4565,3 +4565,175 @@ leaves queued: the oldest dropped without its reset).
 | 1.1210 | Two navigations before the first reset | B and C opened back to back: A's on_leave saw a-words and B's saw b-words, once each, before their resets; AView and BView reset, CView kept |
 | 1.1211 | ui.keep and states the project does not own | @ui.keep Pinned, ui.keep(Remembered) and a site-packages LibCounter keep 4; the project's ProjectRaw is reset; ui.keep of a string, an object or a number is refused |
 | 1.1212 | A load still running does not write after the reset | Mounted.open started on mount, the tab opens C, the load then ends with "late": Mounted.value stays "" |
+
+### Batch 1fr — ui.dialog and ui.button(opens=): a dialog declared once, checked on the server before it opens, its submit checked as a form's ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1213 – 1.1217 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/dialogs.py` (`Dialog`, `dialog`, `opened`, `registered`), `lex/lex_app/reflex/ui/state.py` (`ui_dialog`), `lex/lex_app/reflex/ui/pages/vocab.py` (`button(opens=)`, `Button.click`, `runs_handler`) |
+| Test file | `lex/test_project/tests/init/test_1fr_ui_dialog.py` |
+| Test classes | `TestCluster01fr_Dialog` (1.1213–1.1217) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, parts built with `ui.embed` and `ui.dashboard` |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1213 | A declared dialog is drawn once and opened by its button | RFDS dialog titled, the note, the field, Save and Cancel; the form sends the row's value then the form; the field reset on mount; an information dialog has one Close; one dialog per button as written |
+| 1.1214 | The check runs on the server before the dialog opens | row 2: check ran with 2, deadline 2026-12-02, open; row 9: the refusal is a toast, closed, ui.failed holds it; an unknown id opens nothing |
+| 1.1215 | The submit is checked as a form and closes on success | empty: field message, still open; refused: in the dialog, still open; good: saved key and date, closed; a job's dialog closes when it starts |
+| 1.1216 | A dialog declared wrongly is refused with what to write | no title, fields without submit, submit without fields, a job as check, opens= with to=/confirm=, opens= of something else, a button in the body, a submit without values |
+| 1.1217 | In a page header menu the entry opens the same dialog | two dialog ids sent by the record's menu entries; two dialogs beside the page |
+
+### Batch 1fs — ui.confirm: a button's question with what will happen, "This cannot be undone." and ticks the server counts ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1218 – 1.1220 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (`Confirm`, `confirm`, `check_question`), `lex/lex_app/reflex/ui/pages/forms.py` (`dialog`, `_acknowledged`, `acknowledged`), `lex/lex_app/reflex/ui/state.py` (`ui_confirm`) |
+| Test file | `lex/test_project/tests/init/test_1fs_ui_confirm.py` |
+| Test classes | `TestCluster01fs_Confirm` (1.1218–1.1220) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, tables built with `ui.embed` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1218 | The question shows what will happen and that it cannot be undone | the plain question as before; the note, "This cannot be undone." and the danger tone |
+| 1.1219 | The ticks are counted on the server before the handler runs | one box: nothing deleted, open, the missing box's message; both: row 2 deleted once, closed; a confirm for a dialog not open runs nothing |
+| 1.1220 | A confirm declared wrongly is refused | no question mark, "Are you sure?", empty acknowledgement, irreversible not a bool, a button in the body, acknowledge= with ask= |
+
+### Batch 1ft — A richer ui.review (value parts, a skipped fold, a note kept with the key) and ui.results, recorded with the outcome ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1221 – 1.1224 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/review.py` (`summary(skipped=)`, `review(note=)`, `arm(note=)`, `note_of`), `lex/lex_app/reflex/ui/pages/jobparts.py` (`ReviewView`, `review_dialog`, `ResultsView`, `results_dialog`, `Outcome`), `lex/lex_app/reflex/ui/results.py` (`results`), `lex/lex_app/reflex/ui/handlers.py` (`_shown`, job `note=`), `lex/lex_app/reflex/ui/workspace.py` (`Ending.items`), `lex/lex_app/reflex/shell.py` (`lex_chrome`) |
+| Test file | `lex/test_project/tests/init/test_1ft_ui_review_body_results.py` |
+| Test classes | `TestCluster01ft_ReviewBodyResults` (1.1221–1.1224) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, `testing.run`, a `ui.workspace` area |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1221 | The summary shows any value parts and a skipped fold | facts Plan and Bank; items message, stat, note, message in order; skipped Invoice 3; none stored; the fold and the note field drawn |
+| 1.1222 | The note is required and handed on from the key | empty: note_error, nothing sent; with the note: sent once with it; the job's straight event with a made-up note runs nothing; missing parameter and non-text note refused |
+| 1.1223 | Results open a dialog and are recorded with the outcome | ResultsView open with title and items, not stored; ending done with the items; OutcomeView shows them; an action's results; a load's results fail; bad items refused |
+| 1.1224 | lex-app's frame holds the results dialog once | one ResultsView dialog with its title and Close in lex_chrome |
+
+### Batch 1fu — exclusive=True: one operation at a time on a page, other presses refused and greyed with the reason, a working line after a second ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1225 – 1.1228 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`action/job(exclusive=)`, `_exclusive_*`), `lex/lex_app/reflex/ui/state.py` (`ui_exclusive`, `_ui_exclusive`, `ui_open`), `lex/lex_app/reflex/ui/runs.py` (`sweep`), `lex/lex_app/reflex/ui/pages/vocab.py` (`exclusive_why_not`, `holds_exclusive`), `lex/lex_app/reflex/ui/pages/kinds.py` (`working_line`) |
+| Test file | `lex/test_project/tests/init/test_1fu_ui_exclusive.py` |
+| Test classes | `TestCluster01fu_Exclusive` (1.1225–1.1228) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (a job held at a threading.Event), pages built with `ui.dashboard` |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1225 | Other presses are refused while it runs | ui_exclusive names Send the plan; Rename, Export and the Note dialog refused with the toast; nothing ran; after the run {} and Rename runs |
+| 1.1226 | The working line comes after a second | working "" at once, "yes" after 1.3 s; an exclusive action holds then frees the page |
+| 1.1227 | Another page of the tab is not held | on /other ui_exclusive {} and Rename runs; back on /plan the hold shows again |
+| 1.1228 | The page greys its other buttons with the reason | the reason sentence, each button's key compared, the working line; none on a page without; bad exclusive= refused |
+
+### Batch 1fv — ui.lines: success only is one toast; other lines wait in the page under the button's section, never stored, gone with the next run or visit ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1229 – 1.1232 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/results.py` (`line`, `lines`, `to_events`), `lex/lex_app/reflex/ui/handlers.py` (`_shown`, `_lines_shown`), `lex/lex_app/reflex/ui/runs.py` (`mark_started`), `lex/lex_app/reflex/ui/state.py` (`ui_lines`, `__getstate__`, `ui_open`), `lex/lex_app/reflex/ui/pages/vocab.py` (`LinesOf`, `lines_of`, `lines_for`), `lex/lex_app/reflex/ui/pages/kinds.py` (placement) |
+| Test file | `lex/test_project/tests/init/test_1fv_ui_lines.py` |
+| Test classes | `TestCluster01fv_Lines` (1.1229–1.1232) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, `testing.run`, parts built with `Build` |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1229 | Lines that are all success are one toast | one success toast; nothing waits in the page |
+| 1.1230 | Other lines wait in the page until the next run or visit | three lines (error as danger), no toast, not stored; gone after a quiet run and after a new visit |
+| 1.1231 | A job yields lines and a load toasts them | the job's warning under its key; the load's line a warning toast |
+| 1.1232 | Sections and pages place the lines of their buttons | a section shows its button's lines once at its top, not twice when placed by hand; a record's header both handlers'; none without buttons; bad arguments refused |
+
+### Batch 1fw — latest=True: a new start stops the running run and discards it; only the newest writes ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1233 – 1.1235 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`job(latest=)`, superseded runs), `lex/lex_app/reflex/ui/runs.py` (`Run.superseded`, `supersede`) |
+| Test file | `lex/test_project/tests/init/test_1fw_ui_job_latest.py` |
+| Test classes | `TestCluster01fw_Latest` (1.1233–1.1235) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (runs held at threading.Events), a `ui.workspace` area |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1233 | A newer run stops the older and only it writes | result b, one toast Found b, outcome done Found b, nothing running |
+| 1.1234 | A restart with the same values is not ignored | two starts of a; quiet_search: result y, one toast Found y |
+| 1.1235 | Without latest a repeat is still ignored | one run of plain; latest= not a bool refused |
+
+### Batch 1fx — ui.toast(action=ui.button(...)): a toast's button runs a handler with its values, as the button would ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1236 – 1.1237 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/results.py` (`toast(action=)`, `_toast_action`, `to_events`) |
+| Test file | `lex/test_project/tests/init/test_1fx_ui_toast_action.py` |
+| Test classes | `TestCluster01fx_ToastAction` (1.1236–1.1237) |
+| Fixtures | `SimpleTestCase`, `testing.run`, `testing.Harness` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1236 | The toast carries the handler with the row's value | (Undo, restore, (7,)); RFDS action with restore and 10000 ms; with the permission 7 restored, without it denied |
+| 1.1237 | A toast button that cannot work is refused | a link, to=, confirm=, opens=, visible=; link= and action= together |
+
+### Batch 1fy — ui.menu, ui.reveal and ui.section(hidden=True): a "More" menu and panels shown on demand, per visit ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1238 – 1.1240 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (`Menu`, `menu`, `Reveal`, `reveal`), `lex/lex_app/reflex/ui/pages/kinds.py` (`section(hidden=)`, `titled`, `fixed`, `Kind._buttons`), `lex/lex_app/reflex/ui/state.py` (`ui_reveal`, `ui_conceal`, `ui_revealed`, `ui_open`) |
+| Test file | `lex/test_project/tests/init/test_1fy_ui_menu_reveal.py` |
+| Test classes | `TestCluster01fy_MenuReveal` (1.1238–1.1240) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, parts built with `ui.embed` and `ui.dashboard` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1238 | A menu holds buttons, links and reveals | RFDS menu, trigger More, four entries: handler, question, link, ui_reveal; in actions= too; refused in page actions, in a row, with wrong items |
+| 1.1239 | A hidden section shows when revealed and hides again | drawn while ui_revealed holds corrections, Close sends ui_conceal; reveal, conceal, new visit |
+| 1.1240 | Hidden and reveal refuse what cannot work | a record's hidden section, a state title, collapsed=, an empty reveal refused; a page's reveal sends ui_reveal |

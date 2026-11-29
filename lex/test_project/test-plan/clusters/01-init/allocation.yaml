@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1212
+max_scenario: 1240
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3064,3 +3064,83 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family A), review rulings R1-R4 and M1. These tests fail when a leave writes a local-storage, session-storage or cookie field back to its default, resets a library's raw state or one given to ui.keep, resets anything when the next page is a raw page that could not be learned, skips or misorders a leave when two pages open before the first reset, or lets a load still running write after the reset.
+  fr:
+    title: 'ui.dialog and ui.button(opens=): a dialog declared once, checked on the server before it opens, its submit checked as a form''s'
+    scenarios: '1.1213-1.1217'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when a dialog opens despite its check, opens on other values than the row's, its submit runs on unchecked values, a refusal closes it, a success leaves it open, or a misdeclared dialog is accepted.
+  fs:
+    title: 'ui.confirm: a button''s question with what will happen, "This cannot be undone." and ticks the server counts'
+    scenarios: '1.1218-1.1220'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when the plain question's dialog changes, the body or the irreversible line is lost, a handler runs with a box missing or for a dialog not open, or a wrong confirm is accepted.
+  ft:
+    title: 'A richer ui.review (value parts, a skipped fold, a note kept with the key) and ui.results, recorded with the outcome'
+    scenarios: '1.1221-1.1224'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when the summary's parts or skipped items are lost or stored, a required note is not enforced, the job gets the browser's note, the results dialog does not open or is stored, or the outcome loses its items.
+  fu:
+    title: 'exclusive=True: one operation at a time on a page, other presses refused and greyed with the reason, a working line after a second'
+    scenarios: '1.1225-1.1228'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when another press runs beside the exclusive run, the refusal is not in words, the working line is immediate or never comes, the hold outlives the run or reaches another page, or a page without an exclusive handler is built differently.
+  fv:
+    title: 'ui.lines: success only is one toast; other lines wait in the page under the button''s section, never stored, gone with the next run or visit'
+    scenarios: '1.1229-1.1232'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when success lines are not one toast, other lines become toasts or are stored, survive a new run or visit, or a section shows them twice or not at all.
+  fw:
+    title: 'latest=True: a new start stops the running run and discards it; only the newest writes'
+    scenarios: '1.1233-1.1235'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when an older run writes after a newer started, toasts or records its end, a restart with the same values is ignored, or a plain job stops ignoring repeats.
+  fx:
+    title: 'ui.toast(action=ui.button(...)): a toast''s button runs a handler with its values, as the button would'
+    scenarios: '1.1236-1.1237'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when the toast's action loses its handler or values, RFDS's action is not built, the press skips the handler's requirements, or a button that cannot work in a toast is accepted.
+  fy:
+    title: 'ui.menu, ui.reveal and ui.section(hidden=True): a "More" menu and panels shown on demand, per visit'
+    scenarios: '1.1238-1.1240'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when a menu loses an entry's handler, question or reveal, a hidden section shows unrevealed or after a new visit, or a menu or hidden section is accepted where it cannot work.

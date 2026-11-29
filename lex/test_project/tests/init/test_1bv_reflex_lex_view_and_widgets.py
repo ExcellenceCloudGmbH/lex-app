@@ -244,7 +244,8 @@ class TestCluster01bv_ReflexWidgets(SimpleTestCase):
         from lex.lex_app.reflex.shell import lex_chrome
 
         chrome = str(lex_chrome(rx.fragment(component, embed.lex_widgets(embed.calculation("fund", 2)))))
-        self.assertEqual(chrome.count("RadixThemesDialog.Root"), 1,
+        # Beside it the chrome holds lex.ui's one results dialog (open on results_view.asking): not a log dialog.
+        self.assertEqual(chrome.count("RadixThemesDialog.Root") - chrome.count("results_view.asking"), 1,
                          "one log dialog per page, however many widget frames it has")
         handled = embed.lex_widgets(embed.calculation("fund", 1), on_open_log=_Scope.noted, base_url=_BASE)
         self.assertIn("noted", str(_frame_of(handled).event_triggers["on_open_log"]))
