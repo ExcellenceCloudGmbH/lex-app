@@ -530,6 +530,30 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_invalid, self.ui_refused = {}, {}
 
     @rx.event
+    async def ui_dialog(self, dialog: str, args: list):
+        """A button with ``opens=`` was pressed: the dialog's check runs on the server, then the dialog opens.
+
+        Only the dialog's id comes from the browser, with the button's values: the check and the submit are the
+        ones the page built under that id. The check is the project's ``@ui.action``, run as it runs when pressed
+        (its ``requires=``, its refusal as a toast); it refused, the dialog stays closed.
+        """
+        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        declared = dialogs.registered(dialog)
+        if declared is None:
+            return
+        values = list(args or [])
+        if declared.check is not None:
+            owner = await self.get_state(declared.check.state)
+            async for event in declared.check.fn(owner, *values):
+                yield event
+            if dict(self.ui_failed).get(runs.key_of(declared.check)):
+                return
+        self.ui_asking, self.ui_asking_args = dialog, values
+        self.ui_invalid, self.ui_refused = {}, {}
+
+    @rx.event
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
         """The open dialog was answered or dismissed."""
         if not open:

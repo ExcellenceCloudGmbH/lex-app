@@ -172,6 +172,7 @@ from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
 from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
+from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.forms import field, form, step
 from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame

@@ -1,0 +1,158 @@
+"""``ui.dialog``: a dialog declared once, with its fields, its submit and its check, opened by ``ui.button(opens=)``.
+
+lex.ui keeps which dialog is open in its own state (``ui_asking``, as a button's ``confirm=`` and ``ask=`` dialogs
+do): the project writes no open flag, no open/close handlers and no setter. The browser names only the dialog's id;
+the check and the submit it runs are the server's (:func:`registered`).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import Any
+
+import reflex as rx
+
+from lex.lex_app.reflex.ui import forms as rules
+from lex.lex_app.reflex.ui import runs
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, slug, take
+
+
+@dataclasses.dataclass(eq=False)
+class Dialog:
+    """A declared dialog: what ``ui.dialog(...)`` returns and ``ui.button(opens=)`` takes. It is no slot's part."""
+
+    title: str
+    body: tuple = ()
+    fields: tuple = ()
+    submit: Any = None
+    submit_label: Any = None
+    check: Any = None
+
+
+#: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
+_OPENED: dict[str, Dialog] = {}
+
+
+def registered(ident: str) -> Dialog | None:
+    """The dialog a page built under ``ident``; ``None`` for an id no page built."""
+    return _OPENED.get(str(ident or ""))
+
+
+def _kind(handler: Any) -> str:
+    return getattr(getattr(handler, "fn", None), "__ui_kind__", "")
+
+
+def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
+           check: Any = None) -> Dialog:
+    """A dialog with fields, declared once and opened by a button: no open flag, no open or close handler.
+
+    ::
+
+        EDIT = ui.dialog("Change the deadline", ui.note("The customer is told by mail."),
+                         fields=[ui.field("deadline", kind="date", value=OrderState.deadline)],
+                         submit=OrderState.set_deadline, submit_label="Save", check=OrderState.can_edit)
+
+        ui.button("Change deadline", opens=EDIT)                          # in a section or a page's actions
+        ui.button("Change deadline", row["id"], opens=EDIT)               # on every row: the row's values
+
+    ``body`` is what a section holds -- ``ui.note``, ``ui.text``, ``ui.fact``, ``ui.message``, a table,
+    ``ui.custom_block`` -- above the fields; never a button (a dialog's buttons are its submit and Cancel).
+    ``fields=`` are ``ui.field``\\ s, checked on the server as a form's; ``submit=`` an ``@ui.action`` or
+    ``@ui.job`` that receives the button's values, then ``values``: ``def set_deadline(self, key, values)``. A
+    ``ui.Refuse`` from it is shown inside the dialog, which stays open; an action's dialog closes when it succeeds,
+    a job's when the job starts. ``submit_label`` is the submit button's words (the handler's name otherwise).
+
+    ``check=`` is an ``@ui.action`` that runs on the server, with the button's values, before the dialog opens: it
+    may refuse (``ui.Refuse``, a toast; the dialog stays closed) or fill the state values the fields start from
+    (``value=OrderState.deadline``), which each field shows when the dialog opens. Without ``fields=`` it is an
+    information dialog with one Close.
+
+    Use it for a change that needs a few values; a whole page of input is a ``ui.form``, a question before a
+    handler runs is ``ui.button(confirm=...)``. Cancel, Esc and the focus going back come from RFDS. A dialog
+    drawn otherwise is ``rfds.dialog(...)`` in a ``ui.custom_block``, opened by a ``@ui.custom`` handler.
+    """
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError(f"ui.dialog() takes its title first, a sentence: ui.dialog(\"Change the deadline\", ...); "
+                         f"got {title!r}")
+    given = tuple(fields) if isinstance(fields, (list, tuple)) else (fields,)
+    if given and submit is None:
+        raise TypeError(f"ui.dialog({title!r}) has fields and no submit=: name the handler that receives what was "
+                        f"entered: submit=OrderState.set_deadline.")
+    if submit is not None and not given:
+        raise TypeError(f"ui.dialog({title!r}) has submit= and no fields: a dialog without fields is information "
+                        f"with one Close. To ask before a handler runs, write ui.button(..., confirm=\"...?\").")
+    if submit is not None and _kind(submit) not in ("action", "job"):
+        raise TypeError(f"ui.dialog({title!r}, submit=) is an @ui.action or @ui.job; got {called(submit)}")
+    if check is not None and _kind(check) != "action":
+        raise TypeError(f"ui.dialog({title!r}, check=) is a @ui.action, run on the server before the dialog opens; "
+                        f"got {called(check)}")
+    return Dialog(title, tuple(body), given, submit, submit_label, check)
+
+
+def _body(ctx: Build, parts: tuple) -> list:
+    """The dialog's body, built as a section's content (no buttons, no sections)."""
+    from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
+
+    allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button,) and kind.__name__ != "Menu")
+    found = take(ctx, list(parts), (*allowed, tables.Table),
+                 "a dialog's body shows what a section holds -- `ui.note`, `ui.text`, `ui.fact`, `ui.message`, a "
+                 "table, `ui.custom_block(...)` -- and never a button: its buttons are its submit and Cancel.")
+    return kinds._stacked(ctx, found)
+
+
+def opened(ctx: Build, button: Any) -> list:
+    """The dialog ``button`` opens (``opens=``), built beside the page once; returns the events that open it.
+
+    One dialog per button as written, also for a button on every row of a table: the row's values are kept
+    with the open dialog (``ui_asking_args``) and passed on to the check and the submit.
+    """
+    import rfds
+    from rfds.components.inputs import form_actions, form_scope
+
+    from lex.lex_app.reflex.ui.pages import forms, kinds
+    from lex.lex_app.reflex.ui.state import State
+
+    declared: Dialog = button.opens
+    written = ("dialog", id(declared), str(button.label), tuple(str(one) for one in button.args))
+    if written in ctx.asked:
+        return ctx.asked[written]
+    at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
+    ident = f"{slug(ctx.page)}-dialog-{next(forms._DIALOGS)}"
+    is_open = State.ui_asking == ident
+    passed = [State.ui_asking_args[index] for index in range(len(button.args))]
+    body = _body(at, declared.body)
+    resets: list = []
+    cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
+    if declared.submit is not None:
+        handler = forms._receiver(at, declared.submit, also=len(passed))
+        asked = forms._fields(at.at(f"{at.slot}.fields"), list(declared.fields))
+        forms._register(at, handler, rules.Receives(
+            fields=tuple(one.expect(at, handler) for one in asked),
+            where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True))
+        with form_scope(ident):
+            controls = [one.control(at, handler, resets) for one in asked]
+        words = declared.submit_label if declared.submit_label is not None else \
+            handler.fn.__name__.replace("_", " ").capitalize()
+        runs.name_job(handler, words)
+        why_not = exclusive_reason(ctx, handler)
+        send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
+        content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,
+                            on_submit=lambda data: handler(*passed, data))
+        if resets:      # the dialog's content mounts when it opens: each field starts from its value as it is now
+            content = rx.fragment(content, on_mount=list(resets))
+    else:
+        close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
+        content = rfds.stack(*body, form_actions(close))
+    shown = kinds._rfds(at, lambda: rfds.dialog(content, open=is_open, on_open_change=State.ui_ask_close,
+                                                title=say(declared.title)))
+    ctx.overlays.append(shown)
+    _OPENED[ident] = declared
+    ctx.asked[written] = [*resets, State.ui_dialog(ident, list(button.args))]
+    return ctx.asked[written]
+
+
+def exclusive_reason(ctx: Build, handler: Any) -> dict:
+    """RFDS's ``disabled``/``disabled_reason`` while another exclusive handler runs on the page (``exclusive=True``)."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    return vocab.exclusive_why_not(ctx, handler, {})

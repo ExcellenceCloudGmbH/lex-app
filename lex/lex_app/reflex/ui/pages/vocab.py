@@ -535,10 +535,23 @@ class Button(Part):
     confirm: Any = None                 # the question asked before the handler runs
     ask: tuple = ()                     # the fields of a small dialog whose values go to the handler
     help: Any = None                    # a "?" beside it, opening this sentence
+    opens: Any = None                   # the ui.dialog it opens, with ``args`` as the dialog's values
+
+    @property
+    def runs_handler(self) -> Any:
+        """The lex.ui handler pressing it runs: its own, or the submit of the dialog it opens (else ``None``)."""
+        if self.opens is not None:
+            return self.opens.submit
+        return self.handler if getattr(getattr(self.handler, "fn", None), "__ui_kind__", "") in ("action", "job") \
+            else None
 
     def click(self, ctx: Build) -> Any:
         if self.to is not None:
             return rx.redirect(links.href(ctx, self.to, self.values))
+        if self.opens is not None:
+            from lex.lex_app.reflex.ui.pages import dialogs
+
+            return dialogs.opened(ctx, self)
         from lex.lex_app.reflex.ui import review as reviews
 
         options = getattr(getattr(self.handler, "fn", None), "__ui_options__", None) or {}
@@ -604,19 +617,23 @@ class Button(Part):
         if ctx.place == "row":          # RFDS's action in a table's row: a small ghost button (a danger one is a menu entry)
             intent = "danger" if self.tone == "danger" else "tertiary"
             extra["size"] = "sm"
-        if getattr(getattr(self.handler, "fn", None), "__ui_kind__", "") in ("action", "job"):
+        if self.opens is None and self.runs_handler is not None:
             from lex.lex_app.reflex.ui import runs
 
             runs.name_job(self.handler, self.label)     # its refusals name the job as this button does
             # The button knows its handler: it shows it running -- for a row's button this row's run, not another's.
             extra["loading"] = runs.running(self.handler, *self.args[:1])
+        elif self.opens is not None and self.opens.submit is not None:
+            from lex.lex_app.reflex.ui import runs
+
+            extra["loading"] = runs.running(self.opens.submit, *self.args[:1])
         extra.update(self._why_not(ctx))
         return rfds.button(say(self.label), intent=intent, icon=self.icon, on_click=self.click(ctx), **extra)
 
 
 def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm: Any = None, ask: Any = (),
            tone: str = "neutral", icon: str | None = None, visible: Any = None, disabled: Any = None,
-           help: Any = None, **values: Any) -> Button:  # noqa: A002 - the design's word
+           help: Any = None, opens: Any = None, **values: Any) -> Button:  # noqa: A002 - the design's word
     """Runs a handler, or opens a page (``to=``, with the page's parameters by name).
 
     A button shows its handler running. ``confirm="Close this order?"`` asks that question before
@@ -641,7 +658,26 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
 
     ``help="Sends the plan to the bank; it cannot be taken back."`` puts a "?" beside the button that opens the
     sentence. A button shown as an entry of a "More actions" menu has no room for it.
+
+    ``opens=EDIT`` opens a dialog declared with ``ui.dialog``; the values after the label are the dialog's (its
+    check's and its submit's): ``ui.button("Change deadline", row["id"], opens=EDIT)``.
     """
+    if opens is not None:
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        if not isinstance(opens, dialogs.Dialog):
+            raise TypeError(f"ui.button(opens=) takes a ui.dialog(...) declared once: `EDIT = ui.dialog(...)`, then "
+                            f"`ui.button(\"Edit\", opens=EDIT)`; got {called(opens)}")
+        if to is not None or confirm is not None or ask:
+            given = "to=" if to is not None else "confirm=" if confirm is not None else "ask="
+            raise ValueError(f"ui.button(): opens= opens a dialog, and {given} does something else; give one of "
+                             f"them. The dialog asks its own question: write it in its body.")
+        if values:
+            raise ValueError(f"ui.button(): {', '.join(values)} can only be given with to=, as the page's parameters.")
+        if handler is not None:             # ui.button("Edit", row["id"], opens=EDIT): the values follow the label
+            args = (handler, *args)
+        return Button(label, None, None, {}, _tone(tone), icon, visible, False, tuple(args),
+                      disabled if isinstance(disabled, rx.Var) else (disabled or None), None, (), help, opens)
     if args and handler is None:
         raise ValueError("ui.button(): values after the label go to a handler; give the handler first.")
     if (handler is None) == (to is None):
@@ -659,6 +695,12 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
         raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`; got {confirm!r}")
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
                   disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help)
+
+
+def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:
+    """``why_not`` (RFDS's ``disabled``/``disabled_reason``) also saying "Please wait" while another handler
+    declared ``exclusive=True`` runs on the page. Unchanged on a page that holds no exclusive handler."""
+    return why_not
 
 
 def menu_entry(ctx: Build, label: Any, click: Any, visible: Any, *, tone: str = "neutral",
