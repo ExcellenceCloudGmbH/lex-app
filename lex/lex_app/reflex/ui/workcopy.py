@@ -82,10 +82,12 @@ def restore(state: Any, snap: dict[str, Any]) -> None:
 
 
 def reset(state: Any, keep: tuple[str, ...] = ()) -> None:
-    """Set the state's own fields to their class defaults, except ``keep``.
+    """Set the state's own fields to their class defaults, except ``keep`` and the fields the browser stores.
 
     A private field declared ``keep=True`` (or listed in ``keep``) is kept while its value is; one
-    whose value is gone is reset, so the page starts clean instead of failing on it.
+    whose value is gone is reset, so the page starts clean instead of failing on it. A field kept in the
+    browser (``rx.LocalStorage``, ``rx.SessionStorage``, ``rx.Cookie``) is never reset: Reflex would write
+    its default into the browser.
     """
     from lex.lex_app.reflex.ui import private
 
@@ -93,6 +95,7 @@ def reset(state: Any, keep: tuple[str, ...] = ()) -> None:
     declared = state_cls.get_fields()
     held = private.fields(state_cls)
     own = private.fields(state_cls, inherited=False)
+    stored = getattr(state_cls, "_is_client_storage", None) or (lambda name: False)   # kept in the browser
     for name in fields_of(state_cls):
         if name in held and name not in own:
             continue                        # inherited: the parent's value, reset by the parent's load
@@ -101,7 +104,7 @@ def reset(state: Any, keep: tuple[str, ...] = ()) -> None:
             if not (kept and private.peek(raw(state), held[name]) is not private.GONE):
                 private.put(raw(state), held[name], held[name].empty())
             continue
-        if name in keep:
+        if name in keep or (name in state_cls.base_vars and stored(name)):
             continue
         if name in state_cls.backend_vars:
             default = copy.deepcopy(state_cls.backend_vars[name])

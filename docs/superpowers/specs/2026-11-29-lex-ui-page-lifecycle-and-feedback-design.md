@@ -222,6 +222,14 @@ page lists it.
 **M4 — "This page could not be opened"** in the error page's header is translated (`say`). **M6** — 1.1189's docstring
 says what it does: a second run in the same tab.
 
+**Follow-ups after the re-review (asserted inside 1.1208-1.1210, no new scenarios):**
+F1 a leave whose opened page, or the page the tab shows, is not known to lex.ui -- never learned (a page added with
+`app.add_page`, such as `/`) or a raw page that failed to build -- resets nothing; a job's delayed reset likewise.
+F2 at most 8 leaves wait for their reset (`leave.MAX_LEAVES`); an older one is dropped from the list and its
+`ui_left` resets nothing (fail safe). F3 a raw page that fails to build is logged once as a warning with its route
+and the exception's type (R2 said debug). F4 `workcopy.reset` itself never resets a field the browser stores, so a
+state's own `@ui.load` keeps them too, not only a leave.
+
 **Accepted as they are:** a state read only inside an `rx.memo` body is not learned (use `ui.keep` for it); `ui.note`
 uses RFDS's field-hint class; the tests use lex.ui's private helpers where no public entry exists; built parts are
 asserted on Reflex's rendered output.

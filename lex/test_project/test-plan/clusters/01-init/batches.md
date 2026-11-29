@@ -4554,7 +4554,9 @@ Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario r
 | Status | ✅ Complete |
 
 Spec 2026-11-29 (lex.ui family A), section 4, review rulings R1-R4 and M1. Batch 1fm's 1.1193 no longer builds the raw
-page by hand: the page is learned on its first open, as in production.
+page by hand: the page is learned on its first open, as in production. Follow-ups F1-F4 are asserted inside 1.1208
+(a load keeps browser-stored fields), 1.1209 (a warning, once; a page never learned resets nothing) and 1.1210 (ten
+leaves queued: the oldest dropped without its reset).
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |

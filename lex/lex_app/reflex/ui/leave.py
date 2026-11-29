@@ -60,6 +60,8 @@ _KEEP: set = set()
 _RAW: dict[str, Any] = {}
 #: The raw pages whose function could not be built: what they show is unknown, a leave for them resets nothing.
 _UNKNOWN: set[str] = set()
+#: The most leaves a tab keeps waiting for their reset; an older one is dropped without its reset (fail safe).
+MAX_LEAVES = 8
 
 
 def keep_state(cls: Any) -> None:
@@ -102,7 +104,7 @@ def page(route: str) -> PageStates | None:
     """What the page at ``route`` uses; ``None`` for a route never built.
 
     A raw ``lex_page`` not learned yet is learned now, from its function, once per process; one that fails is
-    logged once (debug) and stays unknown (:func:`unknown`).
+    logged once (a warning naming the route and the exception's type) and stays unknown: ``None``.
     """
     if not route:
         return None
@@ -110,17 +112,12 @@ def page(route: str) -> PageStates | None:
     if found is None and route in _RAW and route not in _UNKNOWN:
         try:
             learn_raw(route, _RAW[route]())
-        except Exception:  # noqa: BLE001 - unknown: a leave for it resets nothing
+        except Exception as exc:  # noqa: BLE001 - unknown: a leave for it resets nothing
             _UNKNOWN.add(route)
-            logger.debug("lex.ui: the raw page %s could not be built to learn the states it shows; a leave for it "
-                         "resets nothing", route, exc_info=True)
+            logger.warning("lex.ui: the raw page %s could not be built to learn the states it shows (%s); a leave "
+                           "for it resets nothing", route, type(exc).__name__)
         found = _PAGES.get(route)
     return found
-
-
-def unknown(route: str) -> bool:
-    """Whether the page at ``route`` is a raw page lex.ui could not learn (a leave for it resets nothing)."""
-    return route in _UNKNOWN
 
 
 def raw_page(route: str, page_fn: Any) -> None:
@@ -338,15 +335,17 @@ def on_open(state: Any, previous: str, page_route: str) -> list:
         return []
     number = int(state._ui_leave_seq) + 1
     state._ui_leave_seq = number
-    state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]]
+    # At most MAX_LEAVES wait: an older one is dropped, and its ui_left then resets nothing (fail safe).
+    state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]][-MAX_LEAVES:]
     return [*([left.on_leave] if left.on_leave is not None else []), State.ui_left(number)]
 
 
 async def reset_left(state: Any, number: int) -> None:
     """``ui_left(number)``: reset the states of the page left by the leave ``number``, as :func:`on_open` noted it.
 
-    What stays: the states of the page that leave opened and of the page the tab shows now. When either is a raw
-    page lex.ui could not learn, nothing is reset. A load still running for a reset state is dropped when it ends.
+    What stays: the states of the page that leave opened and of the page the tab shows now. When either is a page
+    lex.ui does not know -- a raw page it could not learn, a page added with ``app.add_page`` -- nothing is reset.
+    A load still running for a reset state is dropped when it ends.
     """
     from lex.lex_app.reflex.ui import handlers, workcopy
 
@@ -357,8 +356,8 @@ async def reset_left(state: Any, number: int) -> None:
     state._ui_leaving = [one for one in noted if one[0] != number]
     _, previous, opened = mine
     left = page(previous)
-    if left is None or left.keep or unknown(opened) or unknown(state._ui_page):
-        return
+    if left is None or left.keep or page(opened) is None or page(state._ui_page) is None:
+        return                                      # kept, or what the tab shows is not known: nothing is reset
     staying: frozenset = frozenset()
     for route in {opened, state._ui_page}:
         shown = page(route)
@@ -394,6 +393,6 @@ def after_job(state: Any, own: Any) -> None:
         return
     state._ui_leave_pending = [one for one in pending if one != name]
     now = page(state._ui_page)
-    if (now is not None and name in now.states) or unknown(state._ui_page):   # it shows it, or it may
+    if now is None or name in now.states:           # it shows it, or what it shows is not known
         return
     workcopy.reset(state, keep=_kept_fields(own))

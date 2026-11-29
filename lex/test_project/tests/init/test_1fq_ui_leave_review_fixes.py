@@ -55,6 +55,10 @@ class Prefs(ui.State):
     seen: str = rx.Cookie("no")
     note: str = ""
 
+    @ui.load
+    def open(self):
+        self.note = "loaded"
+
 
 class AView(ui.State):
     words: str = ""
@@ -120,7 +124,7 @@ def _block(*states):
 
 
 def _a():
-    return ui.record(title="A", sections=[ui.section("A", ui.text(AView.words), ui.text(Prefs.theme),
+    return ui.record(title="A", load=Prefs.open, sections=[ui.section("A", ui.text(AView.words), ui.text(Prefs.theme),
                                                      ui.text(Prefs.panel), ui.text(Prefs.seen), ui.text(Prefs.note),
                                                      ui.fact("Total", Remembered.total, kind="number"),
                                                      ui.fact("Mounted", Mounted.value),
@@ -195,20 +199,24 @@ class TestCluster01fq_LeaveReviewFixes(SimpleTestCase):
         Scenario 1.1208: local storage, session storage and cookie fields keep their values on a leave
         Given: page A shows Prefs, whose theme (local storage), panel (session storage) and seen (cookie) were changed
                and whose note was written
-        When: the tab opens page C
+        When: the tab opens page C; then page A again, whose load Prefs.open resets Prefs before it runs
         Then: theme, panel and seen keep the changed values (Reflex would write defaults into the browser); note is
-              back to ""
+              back to ""; after the load too, the stored values stay and note is "loaded"
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
                 await _open(h, "/t1fq/a")
                 await h.set_fields(Prefs, theme="light", panel="narrow", seen="yes", note="mine")
                 await _open(h, "/t1fq/c")
-                return await h.fields(Prefs)
+                left = await h.fields(Prefs)
+                await _open(h, "/t1fq/a")
+                return left, await h.fields(Prefs)
 
-        prefs = asyncio.run(scenario())
+        prefs, loaded = asyncio.run(scenario())
         self.assertEqual((prefs["theme"], prefs["panel"], prefs["seen"]), ("light", "narrow", "yes"))
         self.assertEqual(prefs["note"], "")
+        self.assertEqual((loaded["theme"], loaded["panel"], loaded["seen"], loaded["note"]),
+                         ("light", "narrow", "yes", "loaded"), "a load's reset keeps what the browser stores too")
 
     def test_02_1209_a_raw_page_that_cannot_be_learned_resets_nothing(self):
         """
@@ -216,7 +224,8 @@ class TestCluster01fq_LeaveReviewFixes(SimpleTestCase):
         Given: a raw lex_page whose function raises (it was never evaluated: no compile ran); page A's states changed
         When: the tab opens the raw page from page A
         Then: nothing of page A is reset (the safe default: what the raw page shows is unknown), A's on_leave still
-              ran, and the failure is logged once at debug level
+              ran, and the failure is logged once as a warning with the route and the exception's type; a leave to a
+              route lex.ui never learned (a page added with app.add_page) resets nothing either
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -226,11 +235,23 @@ class TestCluster01fq_LeaveReviewFixes(SimpleTestCase):
                 await _open(h, "/t1fq/broken")
                 return (await h.fields(AView))["words"], (await h._state(ProjectRaw)).count
 
-        with self.assertLogs("lex.lex_app.reflex.ui.leave", level="DEBUG") as logged:
+        with self.assertLogs("lex.lex_app.reflex.ui.leave", level="WARNING") as logged:
             words, count = asyncio.run(scenario())
+            asyncio.run(scenario())                         # the same page again: no second warning
         self.assertEqual((words, count), ("kept", 3), "an unknown next page: nothing is reset")
-        self.assertEqual(SEEN, [("A", "kept")])
-        self.assertEqual(len([one for one in logged.output if "/t1fq/broken" in one]), 1)
+        self.assertEqual(SEEN, [("A", "kept"), ("A", "kept")])
+        warned = [one for one in logged.output if "/t1fq/broken" in one]
+        self.assertEqual(len(warned), 1, "once")
+        self.assertTrue(warned[0].startswith("WARNING") and "RuntimeError" in warned[0], warned[0])
+
+        async def elsewhere():
+            async with testing.Harness(user="anna") as h:
+                await _open(h, "/t1fq/a")
+                await h.set_fields(AView, words="kept")
+                await _open(h, "/t1fq/added-by-hand")
+                return (await h.fields(AView))["words"]
+
+        self.assertEqual(asyncio.run(elsewhere()), "kept", "a page never learned: nothing is reset")
 
     def test_03_1210_two_navigations_before_the_first_reset(self):
         """
@@ -255,6 +276,19 @@ class TestCluster01fq_LeaveReviewFixes(SimpleTestCase):
         words = asyncio.run(scenario())
         self.assertEqual(SEEN, [("A", "a-words"), ("B", "b-words")])
         self.assertEqual(words, ["", "", "c-words"])
+
+        async def many():
+            async with testing.Harness(user="anna") as h:
+                await _open(h, "/t1fq/a")
+                await h.set_fields(AView, words="a-words")
+                openers = [await _open(h, route, wait=False) for route in ["/t1fq/b", "/t1fq/c"] * 5]
+                for opener in openers:
+                    await opener.wait_all()
+                return (await h.fields(AView))["words"], list((await h._state(ui.State))._ui_leaving)
+
+        kept, left_over = asyncio.run(many())
+        self.assertEqual(kept, "a-words", "ten leaves queued: the oldest is dropped without its reset (fail safe)")
+        self.assertEqual(left_over, [], "every leave kept in the list was reset")
 
     def test_04_1211_ui_keep_and_states_the_project_does_not_own(self):
         """
