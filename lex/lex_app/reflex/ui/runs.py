@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import dataclasses
 import inspect
@@ -59,8 +60,7 @@ def mark_started(s: Any, key: str, arg: str) -> None:
     busy = getattr(s, "_ui_busy", ())
     if key in busy:
         s._ui_busy = [one for one in busy if one != key]
-    if key in getattr(s, "ui_lines", {}):                # a new run: the lines the last one said go
-        s.ui_lines = {name: one for name, one in dict(s.ui_lines).items() if name != key}
+    lines_clear(s, key)                                  # a new run: the lines the last one said go
     if key in getattr(s, "ui_interrupted", {}):          # a new run: the restart notice of the last one goes
         interrupted = dict(s.ui_interrupted)
         interrupted.pop(key, None)
@@ -95,6 +95,66 @@ def mark_finished(s: Any, key: str, arg: str, error: str = "") -> None:
         boots = dict(s._ui_boots)
         boots.pop(f"{key}|{arg}", None)
         s._ui_boots = boots
+
+
+# -- the lines handlers said (ui.lines) -------------------------------------------------
+#
+# The text is data: it reaches the browser in ``ui_lines`` and is never stored with the state (``__getstate__``).
+# Which handlers have lines is stored (``_ui_lines_keys``, keys only), so a clear after the state was stored still
+# sends the browser its update; the text is kept in this process's memory, per tab, so writing one handler's lines
+# after a stored round trip keeps the others'.
+
+#: Tab -> handler key -> its lines, the newest tabs last; at most :data:`LINES_TABS` tabs are kept.
+_LINES: "collections.OrderedDict[str, dict[str, list]]" = collections.OrderedDict()
+LINES_TABS = 2000
+
+
+def _tab_of(s: Any) -> str:
+    from lex.lex_app.reflex.ui import workcopy
+
+    try:
+        return str(workcopy.raw(s).router.session.client_token or "")
+    except Exception:  # noqa: BLE001 - no router: one anonymous tab
+        return ""
+
+
+def _show_lines(s: Any, keys: list, held: dict) -> None:
+    s._ui_lines_keys = list(keys)
+    s.ui_lines = {key: [dict(one) for one in held[key]] for key in keys if key in held}
+
+
+def lines_write(s: Any, key: str, lines: list) -> None:
+    """``key``'s lines are ``lines``: the browser gets them, beside the other handlers'. Hold the tab's lock."""
+    tab = _tab_of(s)
+    with _LOCK:
+        held = _LINES.setdefault(tab, {})
+        _LINES.move_to_end(tab)
+        held[key] = [dict(one) for one in lines]
+        while len(_LINES) > LINES_TABS:
+            _LINES.popitem(last=False)
+        held = dict(held)
+    keys = [one for one in getattr(s, "_ui_lines_keys", ()) if one != key]
+    _show_lines(s, [*keys, key], held)
+
+
+def lines_clear(s: Any, key: str) -> None:
+    """``key``'s lines go (its new run). Nothing is sent when it had none. Hold the tab's lock."""
+    if key not in (getattr(s, "_ui_lines_keys", None) or ()):
+        return
+    tab = _tab_of(s)
+    with _LOCK:
+        held = _LINES.get(tab, {})
+        held.pop(key, None)
+        held = dict(held)
+    _show_lines(s, [one for one in s._ui_lines_keys if one != key], held)
+
+
+def lines_clear_all(s: Any) -> None:
+    """Every handler's lines go (a new visit). Hold the tab's lock."""
+    with _LOCK:
+        _LINES.pop(_tab_of(s), None)
+    if getattr(s, "_ui_lines_keys", None) or getattr(s, "ui_lines", None):
+        _show_lines(s, [], {})
 
 
 # -- the registry of jobs in this process ----------------------------------------------
@@ -321,9 +381,11 @@ async def sweep(s: Any, alive: Any = None) -> int:
                 s.ui_interrupted = {**dict(s.ui_interrupted), key: results.message(
                     "lex.ui.job.interrupted", "This run was interrupted when the server restarted.")}
             cleared += 1
-    held = dict(getattr(s, "_ui_exclusive", {}) or {})
-    if cleared and held and not dict(s.ui_running).get(held.get("key", "")):    # its process is gone: free the page
-        handlers._exclusive_release(s, held["key"])
+    running = dict(s.ui_running)
+    for page, held in list(dict(getattr(s, "_ui_exclusive", {}) or {}).items()):
+        key = dict(held).get("key", "")
+        if cleared and not running.get(key):        # its process is gone: its page is free again
+            handlers._exclusive_release(s, key, page)
     return cleared
 
 

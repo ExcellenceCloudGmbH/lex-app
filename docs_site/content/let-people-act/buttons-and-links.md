@@ -142,11 +142,14 @@ ui.table(
 
 - **`body=`** is what a section holds - `ui.note`, `ui.text`, `ui.fact`, `ui.message` - shown under the question.
 - **`irreversible=True`** adds "This cannot be undone." and the danger tone, on any button.
-- **`acknowledge=`** lists sentences to tick. The server counts the ticks before it runs the handler, with the
-  values the dialog was opened for; a box left out gets its message and the dialog stays open.
+- **`acknowledge=`** lists sentences to tick, enforced on the server: the ticks are counted when the dialog is
+  sent, and the handler runs, with the values the dialog was opened for, only by spending a one-time key armed
+  then. Its event sent straight to the server runs nothing ("This dialog is no longer current. Open it again."),
+  and a second press is ignored. Such a handler runs only from its confirmation.
 
-The question is the button's, shown in the browser: the handler still checks what matters, since its event can
-be sent without the dialog. A job that must never run without a review the server enforces takes
+A plain `confirm="Close this fund?"` is a question in the browser only: there the handler still checks what
+matters, since its event can be sent without the dialog. A job that must show facts the server computed before
+it runs takes
 [`confirm=ui.review(...)`](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces).
 To ask for values, see [dialogs](/let-people-act/dialogs).
 

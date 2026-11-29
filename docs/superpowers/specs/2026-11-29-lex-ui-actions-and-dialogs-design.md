@@ -178,3 +178,39 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - C21. The review's body, note and `ui.results` are documented where `ui.review` is (job-options), with pointers
   from steps-and-confirmations; dialogs have a page of their own (let-people-act/dialogs).
 - C22. Tests: batches 1fr-1fy, scenarios 1.1213-1.1240, in letter order.
+
+### Review rulings (binding; R1-R13, they replace C7, C12, C16 where they differ)
+
+- R1 (Critical 1, Important 5). A `ui.dialog` with `check=` and a `ui.confirm(acknowledge=)` are enforced on the
+  server with one-time keys from `review.py`'s store: a key is issued when the dialog opens (`ui_dialog` after the
+  check, `ui_ask` for a confirmation), and when the dialog is sent the server checks again -- `ui_dialog_submit`
+  refuses unless the dialog is the open one, uses the values it holds (`ui_asking_args`), re-runs the check;
+  `ui_confirm` counts the ticks -- then arms a key bound to the tab, the person, the handler and those values. The
+  guarded handler (registered at build: `review.guard`) spends it as it starts: none is "This dialog is no longer
+  current. Open it again." (a toast), a spent one is ignored silently. `ui_ask` refuses ids of `ui.dialog`s. A
+  plain-string `confirm=` stays browser-only, as documented. A guarded handler runs only from its dialog, on
+  every page. Every `ui.dialog` submit (also without a check) goes through `ui_dialog_submit`, with the held
+  values. Replaces C7.
+- R2 (Important 1). The exclusive refusal is checked again, atomically with the hold being taken and the run
+  marked started, in the job's last lock block before it starts; the early check stays as a fast path. An action
+  holds the tab's lock throughout: checked and taken at once.
+- R3 (Important 2). Holds are kept per page: `_ui_exclusive = {page: {key, words, working}}`, in the refusal,
+  `ui_open`, the release and the sweep. A run on page B never frees page A.
+- R4 (Important 3). `_ui_lines_keys` (stored, keys only) drives the clears and the merge, so a clear reaches the
+  browser after a stored round trip; the text is kept in the process's memory per tab (`runs._LINES`, at most
+  2000 tabs), so writing one handler's lines keeps the others'.
+- R5 (Important 4). No source inspection: every action/job button of a section, a page's actions and a form's
+  submit get an inert lines slot, registered per page at build (`vocab.slot`); when the page the tab shows has no
+  slot for a handler, its lines are toasts, one per line, tone kept. No line is lost. Replaces C16.
+- R6 (M1). `latest=True` with `exclusive=True`, `limit=1` or `claim=` is refused at decoration, saying why (each
+  keeps the newer run from starting, so it could never take over; any claim, not only a tab one, holds the second
+  start). The running exclusive job pressed again is ignored silently, as a repeat; only other handlers get
+  "Please wait".
+- R7 (M2). Docs: `exclusive=` is a page guard for the person in front of it; `claim=` is the integrity guard.
+- R8 (M3). The results dialog's restorer is drawn only while a result is shown.
+- R9 (M4). Test 1.721 asserts exactly one dialog bound to the log dialog's open flag.
+- R10 (M5). `ui.results`, `ui.lines`, `ui.line`, `ui.lines_of`, `ui.reveal` docstrings give the way out.
+- R11 (M6). The `latest=True` docs example is a runnable demo.
+- R12 (M7). Tests: the hold is released after a failing and after a stopped run.
+- R13. Tests: batch 1fz, scenarios 1.1241-1.1247; each bypass test fails on the code before the fix (checked by
+  reverting the source: 1.1241, 1.1242, 1.1243, 1.1244, 1.1245, 1.1246 fail; 1.1247, a minor, passed before).

@@ -64,8 +64,17 @@ class Reminders(ui.State):
         return []
 
 
+def _placed() -> None:
+    """The page the tests' tab shows (a part built without a route) has a place for the handlers' lines."""
+    ui.section("Reminders", ui.button("Send", Reminders.send), ui.button("Resend", Reminders.resend)).build(
+        Build(page="reminders"))
+
+
 class TestCluster01fv_Lines(SimpleTestCase):
     """Cluster 1fv: ui.lines."""
+
+    def setUp(self):
+        _placed()
 
     def test_01_1229_lines_that_are_all_success_are_one_toast(self):
         """
@@ -135,8 +144,8 @@ class TestCluster01fv_Lines(SimpleTestCase):
         Given: a section with Send reminders; one that also places ui.lines_of itself; a record page whose actions
                run send and resend
         When: they are built
-        Then: the section shows ui_lines[Reminders.send] once (not twice when placed by hand), none for a handler
-              whose body says no ui.lines; the record's header
+        Then: the section shows ui_lines[Reminders.send] once (not twice when placed by hand), an inert place for
+              every other action button; the record's header
               shows both handlers' lines; a section without buttons shows none; ui.lines_of refuses a rows handler;
               ui.line and ui.lines refuse what they cannot show
         """
@@ -153,7 +162,7 @@ class TestCluster01fv_Lines(SimpleTestCase):
         quiet = str(ui.section("Reminders", ui.text("Nothing to press.")).build(ctx))
         self.assertNotIn("ui_lines_rx_state_", quiet)
         silent = str(ui.section("Reminders", ui.button("Count", Reminders.count)).build(ctx))
-        self.assertNotIn("ui_lines_rx_state_", silent, "a handler whose body says no ui.lines adds nothing to the page")
+        self.assertIn('ui_lines_rx_state_?.["Reminders.count"]', silent, "every action or job button has its place, inert")
         page = str(ui.dashboard(lambda: ui.record(
             title="Reminders", sections=[ui.section("Details", ui.text("x"))],
             actions=[ui.button("Send", Reminders.send), ui.button("Resend", Reminders.resend)]))())

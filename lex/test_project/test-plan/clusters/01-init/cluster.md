@@ -2592,3 +2592,21 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1240 | Hidden and reveal refuse what cannot work | a record's hidden section, a state title, collapsed=, an empty reveal refused; a page's reveal sends ui_reveal |
 
 **Scenario range:** 1.1238 – 1.1240. **Test file:** `lex/test_project/tests/init/test_1fy_ui_menu_reveal.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fy](batches.md).
+
+### 1fz. Family B as reviewed: guarded dialogs and confirmations run only by a one-time key, the page hold under load and per page, lines that survive storage or become toasts ✅
+
+**What it tests:** a dialog with check= and a ui.confirm(acknowledge=) run their handler only by spending a key the server armed after checking again; the exclusive hold is checked again where it is taken and kept per page; a failing or stopped run frees it; inert latest= combinations are refused and the holder's repress is ignored; lines keep their keys stored and their text in memory, and become toasts where the page has no place for them.
+
+**Why a regression matters:** A guarded write runs from an event sent straight or after its check stopped holding, two exclusive runs start, one page frees another's hold, a page stays held after a failure, or a handler's lines are lost.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1241 | A guarded handler runs only by its dialog's key | straight submit: nothing saved, the stale sentence; through the dialog: saved once; repeat ignored; check refusing when sent: nothing, closed; ui_ask opens no ui.dialog; Purge straight nothing, confirmed once, again nothing |
+| 1.1242 | Two quick presses start one exclusive run | the job that waited for a claim past its first look is refused "Please wait: Second is running." |
+| 1.1243 | Each page keeps its own hold | /b's run starts and ends; /a still held by first() and shown on /a |
+| 1.1244 | Lines survive a stored round trip | keys stored without text; a clear after storage sends ui_lines without Say one, with Say two's |
+| 1.1245 | Lines without a place are toasts | a row action's warning and info lines are two toasts, nothing in ui_lines; a calm action has its slot |
+| 1.1246 | Inert combinations are refused and the holder is ignored | latest= with exclusive=, limit=1, claim= refused saying why; first(2) while first(1) holds: nothing |
+| 1.1247 | The hold ends however the run ends | after a failing and a stopped exclusive run: no hold, none shown |
+
+**Scenario range:** 1.1241 – 1.1247. **Test file:** `lex/test_project/tests/init/test_1fz_ui_actions_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fz](batches.md).

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1240
+max_scenario: 1247
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3144,3 +3144,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family B). These tests fail when a menu loses an entry's handler, question or reveal, a hidden section shows unrevealed or after a new visit, or a menu or hidden section is accepted where it cannot work.
+  fz:
+    title: 'Family B as reviewed: guarded dialogs and confirmations run only by a one-time key, the page hold under load and per page, lines that survive storage or become toasts'
+    scenarios: '1.1241-1.1247'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when a guarded submit or confirmation runs without its key or after a refused check, two exclusive runs start, a page's hold is lost to another page's run or kept after a failure or stop, an inert latest= combination is accepted, a clear does not reach the browser after storage, or lines without a place are not toasts.

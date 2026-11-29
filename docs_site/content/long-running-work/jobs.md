@@ -255,9 +255,16 @@ Click **Send statements**, then point at **Reset the count**: it waits, and says
 two lines appear at the top of the section.
 
 - The hold is per tab and per page: the tab's other pages, the tables, loads and links stay usable, and **Stop**
-  still stops the job.
-- A page holding no `exclusive=True` handler is built as before. `claim=` and `one_at_a_time="user"`
-  ([job options](/long-running-work/job-options#claim-one-at-a-time-and-wait)) hold a tool across tabs.
+  still stops the job. Pressing the running job's own button again is ignored, as a repeat always is.
+- A page holding no `exclusive=True` handler is built as before.
+
+```md alert warning
+`exclusive=True` guards the page, for the person in front of it: it keeps a second write from starting beside
+the first in that tab. It is not what keeps your data whole - another tab, another person or a script is not
+held by it. That is `claim=` and `one_at_a_time="user"`
+([job options](/long-running-work/job-options#claim-one-at-a-time-and-wait)), which the server holds across tabs,
+or your own checks in the handler.
+```
 
 ## Only the newest run
 
@@ -266,15 +273,54 @@ Starting it again in the tab, with any values, stops the run going at its next `
 discards everything it would still write: its fields, its toast, its lines, its recorded outcome. Only the newest
 run writes. Without it, starting a job again with the same values while it runs is ignored.
 
-```python
-@ui.job(latest=True)
-def preview(self, values):
-    for part in parts_of(values):
-        self.preview_rows = [*self.preview_rows, render(part)]
-        yield ui.progress(...)
+```python exec
+class Preview(ui.State):
+    shown: str = ""
+    lines_done: int = 0
+
+    @ui.job(latest=True)
+    def build(self, region: str):
+        self.shown = ""
+        rows = self.api.list(Commitment, ordering="signed_on")[:6]
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.4)
+            self.lines_done = done
+            yield ui.progress(done / len(rows), f"{region}: {done} of {len(rows)}")
+        self.shown = f"Preview of {region} ready: {len(rows)} commitments."
 ```
 
-A body that never yields cannot be stopped early; it runs to its end, and what it would write is discarded.
+```python
+class Preview(ui.State):
+    shown: str = ""
+    lines_done: int = 0
+
+    @ui.job(latest=True)
+    def build(self, region: str):
+        self.shown = ""
+        rows = self.api.list(Commitment, ordering="signed_on")[:6]
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.4)
+            self.lines_done = done
+            yield ui.progress(done / len(rows), f"{region}: {done} of {len(rows)}")
+        self.shown = f"Preview of {region} ready: {len(rows)} commitments."
+```
+
+```python demo
+ui.section(
+    "Preview",
+    ui.text(Preview.shown),
+    ui.text(ui.progress_of(Preview.build)["message"], visible=ui.running(Preview.build)),
+    ui.button("Preview North", Preview.build, "North"),
+    ui.button("Preview South", Preview.build, "South"),
+)
+```
+
+Click **Preview North**, then **Preview South** before it ends: the North run stops at its next step and only the
+South preview is shown.
+
+- A body that never yields cannot be stopped early; it runs to its end, and what it would write is discarded.
+- `latest=True` is refused with `exclusive=True`, `limit=1` or `claim=`: each keeps the newer run from starting
+  while the older holds its place, so it could never take over.
 
 ## Saying how it went
 
@@ -282,10 +328,10 @@ A body that never yields cannot be stopped early; it runs to its end, and what i
 or `yield` it as a step - says how a run went, a sentence each, in a tone: info, success, warning or error.
 
 - Lines that are all success are one toast.
-- Any other lines are shown in the page: at the top of the section holding the button that ran the handler, or
-  under the page's header for its `actions=` and under a form for its submit. `ui.lines_of(State.handler)` places
-  them yourself - for a table's row actions, a handler run from elsewhere, or one whose lines come from a helper
-  of yours (a page places the lines of the handlers whose body says `ui.lines(...)`, read from their code).
+- Any other lines are shown in the page: at the top of the section holding the button that ran the handler,
+  under the page's header for its `actions=`, under a form for its submit. `ui.lines_of(State.handler)` shows
+  them anywhere else. When the page the tab shows has no place for the handler - a table's row action, a handler
+  run from another page - each line is a toast in its own tone: no line is lost.
 - They replace the handler's lines before them, and leave with its next run and with a new visit. They reach the
   browser and are never stored with the state.
 

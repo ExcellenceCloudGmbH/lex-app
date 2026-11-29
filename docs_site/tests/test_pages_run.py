@@ -121,24 +121,50 @@ def test_no_page_copies_a_paging_helper():
 
 
 def test_the_dialog_example_checks_and_renames():
-    """The dialogs page's example runs as written: its check refuses a closed fund, its submit renames."""
+    """The dialogs page's example runs as written, through its dialog: the check refuses a closed fund, the submit
+    renames; rename sent straight, or for a fund closed while the dialog was open, runs nothing."""
+    import asyncio
     import sys
 
     from docs_site.sandbox.api import SandboxApi
     from docs_site.sandbox.models import Fund
     from docs_site.sandbox.store import Store
-    from lex.lex_app.reflex.ui import testing
+    from lex.lex_app.reflex.ui import review, testing
+    from lex.lex_app.reflex.ui.pages import dialogs
+    from lex.lex_app.reflex.ui.state import State
 
     render_page(content.load("let-people-act/dialogs"))
-    renaming = sys.modules["docs_site.pages.let_people_act_dialogs"].Renaming
+    page = sys.modules["docs_site.pages.let_people_act_dialogs"]
+    renaming = page.Renaming
+    ident = next(one for one, declared in dialogs._OPENED.items() if declared is page.RENAME)
     api = SandboxApi(Store().tab("dialog"))
-    editor = [("docs.Fund", "edit")]
-    closed = testing.run(renaming, "start", grants=editor, api=api, pk=1)
-    assert closed.refused == "Northbridge Growth I is closed: its name stays."
-    opened = testing.run(renaming, "start", grants=editor, api=api, pk=2)
-    assert opened.fields["name"] == api.get(Fund, 2)["name"]
-    testing.run(renaming, "rename", grants=editor, api=api, pk=2, values={"name": "Renamed fund"})
-    assert api.get(Fund, 2)["name"] == "Renamed fund"
+    review.clear()
+    before = api.get(Fund, 2)["name"]
+
+    async def scenario():
+        async with testing.Harness(grants=[("docs.Fund", "edit")], api=api) as h:
+            await h.open_tab()
+            await (await h.send(State, "ui_dialog", dialog=ident, args=[1]))       # Northbridge Growth I is closed
+            closed = (await h._state(State)).ui_asking
+            await (await h.send(renaming, "rename", pk=1, values={"name": "Forced"}))   # sent straight
+            await (await h.send(State, "ui_dialog", dialog=ident, args=[2]))
+            opened = ((await h._state(State)).ui_asking, (await h.fields(renaming))["name"])
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"name": "Renamed fund"})).wait_all()
+            await asyncio.sleep(0.05)
+            await (await h.send(State, "ui_dialog", dialog=ident, args=[2]))
+            api.update(Fund, 2, {"status": "closed"})                              # closed while the dialog is open
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"name": "Too late"})).wait_all()
+            await asyncio.sleep(0.05)
+            return closed, opened, [o.message for o in h.outcomes if o.kind == "refused"]
+
+    closed, opened, refused = asyncio.run(scenario())
+    assert closed == ""
+    assert opened == (ident, before), "the check filled the field with the fund's name"
+    assert api.get(Fund, 1)["name"] == "Northbridge Growth I", "rename sent straight ran nothing"
+    assert api.get(Fund, 2)["name"] == "Renamed fund", "the dialog renamed; the late one ran nothing"
+    assert "Northbridge Growth I is closed: its name stays." in refused
+    assert "This dialog is no longer current. Open it again." in refused
+    assert "Renamed fund is closed: its name stays." in refused
 
 
 def test_the_exclusive_example_says_how_it_went():

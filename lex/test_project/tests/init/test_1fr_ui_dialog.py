@@ -119,7 +119,7 @@ class TestCluster01fr_Dialog(SimpleTestCase):
                             ('rfdsI18n.t("Close", "Close"', "an information dialog closes"),
                             ('ui_invalid_rx_state_?.["DeadlineState.set_deadline|deadline"]', "the field's message"),
                             ('ui_refused_rx_state_?.["DeadlineState.set_deadline"]', "a refusal in the dialog"),
-                            ("deadline_state.set_deadline", "the form sends to the submit")):
+                            ('ui_dialog_submit", ({ ["dialog"] : "', "the form is sent to the server, which runs the submit")):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text, why)
         self.assertEqual(text.count('"data-slot":"rfds-dialog"'), 2, "one dialog per declared dialog")
@@ -147,7 +147,7 @@ class TestCluster01fr_Dialog(SimpleTestCase):
         text = _text(ui.embed(ui.table(DeadlineState.orders, columns=["name"], row_actions=lambda row: [
             ui.button("Change deadline", row["id"], opens=EDIT)]), name="orders"))
         ident = _ident(text)
-        self.assertIn("ui_asking_args_rx_state_?.at?.(0)", text, "the row's value is passed to the submit")
+        self.assertNotIn("ui_asking_args_rx_state_", text, "the values held for the dialog stay on the server")
 
         async def scenario():
             async with testing.Harness() as h:
@@ -185,14 +185,15 @@ class TestCluster01fr_Dialog(SimpleTestCase):
             async with testing.Harness() as h:
                 await h.open_tab()
                 await (await h.send(State, "ui_dialog", dialog=edit, args=[2]))
-                await (await h.send(DeadlineState, "set_deadline", key=2, values={"deadline": ""}))
+                await (await h.send(State, "ui_dialog_submit", dialog=edit, values={"deadline": ""})).wait_all()
                 empty = await h.fields(DeadlineState)
-                await (await h.send(DeadlineState, "set_deadline", key=2, values={"deadline": "2027-01-01"}))
+                await (await h.send(State, "ui_dialog_submit", dialog=edit, values={"deadline": "2027-01-01"})).wait_all()
                 holiday = await h.fields(DeadlineState)
-                await (await h.send(DeadlineState, "set_deadline", key=2, values={"deadline": "2026-12-20"}))
+                await (await h.send(State, "ui_dialog_submit", dialog=edit, values={"deadline": "2026-12-20"})).wait_all()
                 saved = await h.fields(DeadlineState)
                 await (await h.send(State, "ui_dialog", dialog=rebuild, args=[]))
-                await (await h.send(DeadlineState, "rebuild", values={"year": "2026"})).wait_all()
+                await (await h.send(State, "ui_dialog_submit", dialog=rebuild, values={"year": "2026"})).wait_all()
+                await asyncio.sleep(0.1)
                 job = await h.fields(DeadlineState)
                 return empty, holiday, saved, job
 

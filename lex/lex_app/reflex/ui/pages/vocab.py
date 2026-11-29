@@ -305,18 +305,20 @@ class LinesOf(Part):
     def _render(self, ctx: Build) -> rx.Component:
         from lex.lex_app.reflex.ui.state import State
 
+        slot(ctx, self.key)
         return Messages(State.ui_lines.get(self.key, []))._render(ctx)
 
 
 def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
     """The lines (``ui.lines``) the last run of ``handler`` said, one RFDS inline message each; nothing before.
 
-    ``ui.lines_of(ImportState.check)``. A section shows the lines of its own buttons' handlers at its top, and a
-    page those of its actions under its header, without it -- for a handler whose body says ``ui.lines(...)``
-    (read from its code). Write it for a handler run from elsewhere (a table's row actions, a ``ui.each``), one
-    whose lines come from a helper of yours, or to place the lines yourself. The lines leave with a new visit and the
-    handler's next run, and are never stored with the state. A notice of your own is ``ui.message``; notices a
-    handler keeps in a field of its state, ``ui.messages``.
+    ``ui.lines_of(ImportState.check)``. Without it, a section has a place for the lines of each of its buttons'
+    handlers at its top, a page for its actions' under its header, a form for its submit's under the form; on a
+    page with no place for a handler (a table's row actions, a ``ui.each``), its lines are toasts, one each. Write
+    it to show them in the page anyway, or elsewhere. The lines leave with a new visit and the handler's next run,
+    and are never stored with the state. A notice of your own is ``ui.message``; notices a handler keeps in a field
+    of its state, ``ui.messages``. Lines drawn otherwise: read ``State.ui_lines`` (handler key -> ``{"tone",
+    "text"}`` list) in a ``ui.custom_block``.
     """
     from lex.lex_app.reflex.ui import runs
 
@@ -325,31 +327,35 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
     return LinesOf(runs.key_of(handler), visible)
 
 
-def _names_lines(code: Any) -> bool:
-    """Whether ``code`` (a handler's body, its nested functions too) names ``lines``: ``ui.lines(...)``."""
-    if "lines" in code.co_names:
-        return True
-    return any(_names_lines(one) for one in code.co_consts if hasattr(one, "co_names"))
+#: Page (its route; "" for a part built without one: a dashboard, ``ui.embed``) -> the keys of the handlers whose
+#: lines it has a place for. A handler's lines go to the page only when the page the tab shows has one.
+_SLOTS: dict[str, set] = {}
 
 
-def says_lines(handler: Any) -> bool:
-    """Whether ``handler``'s body says ``ui.lines``, read from its code: a page then places its lines itself."""
-    body = getattr(getattr(handler, "fn", None), "__ui_fn__", None)
-    return body is not None and _names_lines(body.__code__)
+def slot(ctx: Build, key: str) -> None:
+    """The page ``ctx`` builds has a place for ``key``'s lines."""
+    _SLOTS.setdefault(ctx.route or "", set()).add(key)
+
+
+def has_slot(page: str, key: str) -> bool:
+    """Whether the page ``page`` (a route) shows ``key``'s lines; a page lex.ui did not build asks the parts built
+    without a route (``ui.embed`` in a raw page)."""
+    if page and page in _SLOTS:
+        return key in _SLOTS[page]
+    return key in _SLOTS.get("", ())
 
 
 def said_by(parts: Any) -> list[str]:
-    """The keys of the handlers the buttons among ``parts`` run (a menu's too) whose body says ``ui.lines``, in
-    order, each once. A handler whose lines come from a helper is placed with ``ui.lines_of``."""
+    """The keys of the handlers the buttons among ``parts`` run (a menu's too), in order, each once."""
+    from lex.lex_app.reflex.ui import runs
+
     found: list[str] = []
     for part in parts:
         handlers = [one.runs_handler for one in part.items if isinstance(one, Button)] if isinstance(part, Menu) \
             else [part.runs_handler] if isinstance(part, Button) else []
         for handler in handlers:
-            if handler is None or not says_lines(handler):
+            if handler is None:
                 continue
-            from lex.lex_app.reflex.ui import runs
-
             key = runs.key_of(handler)
             if key not in found:
                 found.append(key)
@@ -357,7 +363,7 @@ def said_by(parts: Any) -> list[str]:
 
 
 def lines_for(parts: Any, given: Any = ()) -> list:
-    """``ui.lines_of`` for each handler the buttons among ``parts`` run, except those ``given`` already shows."""
+    """A place for the lines of each handler the buttons among ``parts`` run, except those ``given`` already has."""
     shown = {one.key for one in given if isinstance(one, LinesOf)}
     return [LinesOf(key) for key in said_by(parts) if key not in shown]
 
@@ -796,14 +802,15 @@ def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknow
             acknowledge=["I told the customer"]))
 
     ``body`` is what a section holds (``ui.note``, ``ui.text``, ``ui.fact``, ``ui.message``...), never a button.
-    ``irreversible=True`` adds "This cannot be undone." and RFDS's danger tone. ``acknowledge=`` are boxes to tick:
-    the server counts them before it hands on the button's handler, with the values held for the open dialog. A
-    plain string, ``confirm="Delete this draft?"``, stays the short form.
+    ``irreversible=True`` adds "This cannot be undone." and RFDS's danger tone. ``acknowledge=`` are boxes to tick,
+    enforced on the server: the ticks are counted when the dialog is sent, a one-time key is armed for the values
+    held for the open dialog, and the handler starts only by spending it -- its event sent straight to the server
+    runs nothing ("This dialog is no longer current. Open it again."), a second press is ignored. Such a handler
+    runs only from its confirmation, on every page. A plain string, ``confirm="Delete this draft?"``, stays the
+    short form, and is a question in the browser only: there the handler checks what matters.
 
-    It is the button's question, shown in the browser: a handler sent straight to the server still runs, so the
-    handler checks what matters. A job that must not run without a review the server enforces is
-    ``@ui.job(confirm=ui.review(...))``. A confirmation drawn otherwise is ``rfds.confirm_dialog(...)`` in a
-    ``ui.custom_block``.
+    A job that must show facts the server computed before it runs is ``@ui.job(confirm=ui.review(...))``. A
+    confirmation drawn otherwise is ``rfds.confirm_dialog(...)`` in a ``ui.custom_block``.
     """
     if not isinstance(question, str) or not question.strip():
         raise TypeError(f"ui.confirm() takes the question first: ui.confirm(\"Delete this draft?\"); got {question!r}")
@@ -927,7 +934,9 @@ def reveal(title: str, *, label: Any = None, visible: Any = None) -> Reveal:
     ``ui.menu("More", [ui.button(...), ui.reveal("Corrections")])``, or on its own as a button, in a section or
     the page's ``actions=``. ``label=`` are its words when the title is not (the title by default). The section's
     Close hides it again; a new visit starts with it hidden. Which sections are shown is lex.ui's own (per visit):
-    no flag in the project's state. For a section the user opens and closes in place, ``collapsed=True``.
+    no flag in the project's state. For a section the user opens and closes in place, ``collapsed=True``. A panel
+    shown otherwise: a field of your state, a ``@ui.action`` that sets it, and ``visible=State.field`` on the
+    section (or raw Reflex's ``rx.cond`` in a ``ui.custom_block``).
     """
     if not isinstance(title, str) or not title.strip():
         raise TypeError(f"ui.reveal() takes the title of the hidden section it shows; got {title!r}")

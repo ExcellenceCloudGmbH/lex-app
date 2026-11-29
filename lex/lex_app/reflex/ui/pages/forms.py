@@ -775,5 +775,8 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
                                                         title=question))
     ctx.overlays.append(shown_dialog)
     _ACKNOWLEDGED[ident] = (handler, len(boxes))
+    from lex.lex_app.reflex.ui import review
+
+    review.guard(handler, "confirm")             # it runs only from this confirmation, its ticks counted first
     ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
     return ctx.asked[written]

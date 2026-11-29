@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 175 | 1240 | 1130 | 3 | 0 |
+| 1. Init — Project Bootstrap | 176 | 1247 | 1137 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -201,6 +201,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1fw | latest=True: a new start stops the running run and discards it; only the newest writes | 1.1233-1.1235 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family B). These tests fail when an older run writes after a newer started, toasts or records its end, a restart with the same values is ignored, or a plain job stops ignoring repeats. |
 | 1fx | ui.toast(action=ui.button(...)): a toast's button runs a handler with its values, as the button would | 1.1236-1.1237 | complete | 2 | 0 | 0 | Spec 2026-11-29 (lex.ui family B). These tests fail when the toast's action loses its handler or values, RFDS's action is not built, the press skips the handler's requirements, or a button that cannot work in a toast is accepted. |
 | 1fy | ui.menu, ui.reveal and ui.section(hidden=True): a "More" menu and panels shown on demand, per visit | 1.1238-1.1240 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family B). These tests fail when a menu loses an entry's handler, question or reveal, a hidden section shows unrevealed or after a new visit, or a menu or hidden section is accepted where it cannot work. |
+| 1fz | Family B as reviewed: guarded dialogs and confirmations run only by a one-time key, the page hold under load and per page, lines that survive storage or become toasts | 1.1241-1.1247 | complete | 7 | 0 | 0 | Spec 2026-11-29 (lex.ui family B). These tests fail when a guarded submit or confirmation runs without its key or after a refused check, two exclusive runs start, a page's hold is lost to another page's run or kept after a failure or stop, an inert latest= combination is accepted, a clear does not reach the browser after storage, or lines without a place are not toasts. |
 | 1g |  | 1.44-1.46 | complete | 10 | 0 | 0 | `_make_sync_manager()` fixture, no Keycloak/DB |
 | 1h |  | 1.47-1.50 | complete | 15 | 0 | 0 | `requests.get` patched, network-free |
 | 1i | rebase_incident_datetimes — re-anchor datetimes corrupted by the TIME_ZONE incident | 1.195-1.200 | complete | 6 | 0 | 0 | management command that surgically re-anchors user-entered datetimes mis-stored after the rc212 TIME_ZONE flip (f622c9c); dry-run by default, PER-INSTANCE window [--cutoff, --until) (--cutoff required, no global default — too-early corrupts good data; --until defaults to now), excludes app-stamped created_at/edited_at. Correction is DST-aware (AT TIME ZONE per value's own date — winter −1h vs summer −2h); the ~2 transition hours/year are flagged for review. 1.197 late-upgrader safety, 1.198 post-fix bound, 1.199 DST-aware winter shift, 1.200 transition-flag. Ships with the USE_TZ=True cutover. |

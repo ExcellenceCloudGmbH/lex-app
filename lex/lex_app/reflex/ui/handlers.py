@@ -551,14 +551,17 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
 
 
 def _lines_shown(state: Any, key: str, given: Any) -> list:
-    """``ui.lines`` a handler returned: success only is one toast (returned); else they wait in the page for
-    ``ui.lines_of`` (``ui_lines``, never stored), replacing the handler's lines before them. Hold the tab's lock."""
-    from lex.lex_app.reflex.ui.pages import jobparts
+    """``ui.lines`` a handler returned: success only is one toast (returned); else they wait in the page's slot
+    for the handler (``ui_lines``, never stored), replacing its lines before them. When the page the tab shows
+    has no slot for it (a table's row action, another page), each line is a toast in its tone: none is lost.
+    Hold the tab's lock."""
+    from lex.lex_app.reflex.ui.pages import jobparts, vocab
 
     if all(one.tone == "success" for one in given.lines):
         return [results.Toast(" ".join(one.text for one in given.lines), "success")]
-    state.ui_lines = {**dict(state.ui_lines),
-                      key: [{"tone": jobparts.inline_tone(one.tone), "text": one.text} for one in given.lines]}
+    if not vocab.has_slot(getattr(state, "_ui_page", ""), key):
+        return [results.Toast(one.text, one.tone) for one in given.lines]
+    runs.lines_write(state, key, [{"tone": jobparts.inline_tone(one.tone), "text": one.text} for one in given.lines])
     return []
 
 
@@ -636,43 +639,80 @@ def _sibling_call(key: str, name: str) -> RuntimeError:
 WORKING_AFTER_SECONDS = 1.0
 
 
-def _exclusive_words(state: Any) -> str:
-    """The words of the exclusive run on the page this tab shows ('' when none runs there): a press is refused."""
-    held = dict(getattr(state, "_ui_exclusive", {}) or {})
-    return str(held.get("words", "")) if held and held.get("page", "") == state._ui_page else ""
+def _exclusive_held(state: Any) -> dict:
+    """The exclusive run holding the page this tab shows -- ``{"key", "words", "working"}`` -- or ``{}``."""
+    holds = dict(getattr(state, "_ui_exclusive", {}) or {})
+    return dict(holds.get(state._ui_page) or {})
 
 
-def _exclusive_refusal(state: Any) -> results.Refuse | None:
-    """"Please wait: Send the plan is running." while an exclusive run holds this tab's page; else ``None``."""
-    words = _exclusive_words(state)
-    if not words:
+def _exclusive_refusal(state: Any, key: str) -> results.Refuse | None:
+    """"Please wait: Send the plan is running." while another exclusive run holds this tab's page; else ``None``.
+
+    The holder's own handler is not refused here: pressed again, it is ignored (:func:`_exclusive_own`)."""
+    held = _exclusive_held(state)
+    if not held or held.get("key") == key:
         return None
-    return results.Refuse(results.message("lex.ui.exclusive.wait", "Please wait: {words} is running.", words=words))
+    return results.Refuse(results.message("lex.ui.exclusive.wait", "Please wait: {words} is running.",
+                                          words=held.get("words", "")))
 
 
-def _exclusive_take(state: Any, key: str, fn: Callable[..., Any]) -> None:
-    """An exclusive run starts on the page this tab shows: its other buttons wait. Hold the tab's lock."""
-    words = runs.words_of(fn)
-    state._ui_exclusive = {"key": key, "words": words, "page": state._ui_page, "working": ""}
-    state.ui_exclusive = {"key": key, "words": words, "working": ""}
+def _exclusive_own(state: Any, key: str) -> bool:
+    """Whether the exclusive run holding this tab's page is ``key`` itself: pressed again, it is ignored."""
+    return _exclusive_held(state).get("key") == key
 
 
-def _exclusive_working(state: Any, key: str) -> None:
-    """The exclusive run ``key`` has gone on for a second: the page's working line appears. Hold the tab's lock."""
-    held = dict(state._ui_exclusive)
+def _exclusive_take(state: Any, key: str, fn: Callable[..., Any]) -> str:
+    """An exclusive run starts on the page this tab shows: its other buttons wait. Returns that page; hold the
+    tab's lock. Each page has its own hold: a run on another page of the tab keeps its own."""
+    page = state._ui_page
+    held = {"key": key, "words": runs.words_of(fn), "working": ""}
+    state._ui_exclusive = {**dict(state._ui_exclusive), page: held}
+    state.ui_exclusive = dict(held)
+    return page
+
+
+def _exclusive_working(state: Any, key: str, page: str) -> None:
+    """The exclusive run ``key`` on ``page`` has gone on for a second: its working line appears. Hold the lock."""
+    holds = dict(state._ui_exclusive)
+    held = dict(holds.get(page) or {})
     if held.get("key") != key:
         return
-    state._ui_exclusive = {**held, "working": "yes"}
-    if dict(state.ui_exclusive).get("key") == key:
-        state.ui_exclusive = {**dict(state.ui_exclusive), "working": "yes"}
+    held["working"] = "yes"
+    state._ui_exclusive = {**holds, page: held}
+    if state._ui_page == page:
+        state.ui_exclusive = dict(held)
 
 
-def _exclusive_release(state: Any, key: str) -> None:
-    """The exclusive run ``key`` ended: the page's buttons are free again. Hold the tab's lock."""
-    if dict(state._ui_exclusive).get("key") == key:
-        state._ui_exclusive = {}
-    if dict(state.ui_exclusive).get("key") == key:
+def _exclusive_release(state: Any, key: str, page: str) -> None:
+    """The exclusive run ``key`` on ``page`` ended: that page's buttons are free again. Hold the tab's lock."""
+    holds = dict(state._ui_exclusive)
+    if dict(holds.get(page) or {}).get("key") == key:
+        holds.pop(page, None)
+        state._ui_exclusive = holds
+    if state._ui_page == page and dict(state.ui_exclusive).get("key") == key:
         state.ui_exclusive = {}
+
+
+def _guard_stale() -> results.Refuse:
+    from lex.lex_app.reflex.ui.state import DIALOG_STALE
+
+    return results.Refuse(results.message(*DIALOG_STALE))
+
+
+def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kwargs: dict) -> str:
+    """A handler a dialog or a confirmation guards (``ui.dialog(check=)``, ``ui.confirm(acknowledge=)``) spends
+    the key armed for its values: ``"ok"``, ``"spent"`` (a second press: ignore it), ``"stale"`` (refuse); ``"ok"``
+    for a handler nothing guards."""
+    from lex.lex_app.reflex.ui import review
+
+    if not review.guarded(fn):
+        return "ok"
+    try:
+        named = inspect.signature(fn).bind_partial(None, *args, **kwargs).arguments
+    except TypeError:
+        return "stale"
+    return review.spend_bound(tab=session.tab, owner=session.user.id, job=key,
+                              call=review.bound_call(fn, dict(named)))
 
 
 def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclusive: bool = False) -> Any:
@@ -701,8 +741,15 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             receives = forms.of(fn)                  # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""
             session, failure = await _session(self, requirements)   # who is acting, what they may do
-            busy = _exclusive_refusal(self) if failure is None else None    # another runs exclusively on the page
-            failure = failure or busy
+            busy = None                              # refused about the press, not what was entered: a toast
+            if failure is None:                      # guarded by a dialog or a confirmation: its key, spent now
+                verdict = _spend_guard(fn, key, session, args, kwargs)
+                if verdict == "spent":
+                    return                           # a second press of what was confirmed once: ignored
+                if verdict == "stale":
+                    failure = busy = _guard_stale()
+            if failure is None:                      # another runs exclusively on the page (checked under the lock)
+                failure = busy = _exclusive_refusal(self, key)
             if failure is None and receives is not None:
                 try:
                     args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
@@ -720,12 +767,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc
             message = ""
-            held = False                             # exclusive=True: this run holds the page
+            held = None                              # exclusive=True: the page this run holds
             try:
                 if failure is None:
-                    if exclusive:
-                        _exclusive_take(self, key, fn)
-                        held = True
+                    if exclusive:                    # an action holds the tab's lock: checked and taken at once
+                        held = _exclusive_take(self, key, fn)
                     runs.mark_started(self, key, arg)
                     yield                            # the browser sees "running" before the body starts
                     started = time.monotonic()
@@ -735,7 +781,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                                                               else None)) as steps:
                             async for step in steps:
                                 if step is _SLOW:    # exclusive: going on a second, the page's working line shows
-                                    _exclusive_working(self, key)
+                                    _exclusive_working(self, key, held)
                                     yield
                                     continue
                                 found, report = results.split(None if getattr(step, "stopped", False) else step.value,
@@ -773,8 +819,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     for event in _tables_of(self):        # its state's tables read again
                         yield event
             finally:
-                if held:
-                    _exclusive_release(self, key)
+                if held is not None:
+                    _exclusive_release(self, key, held)
                 runs.mark_finished(self, key, arg, error=message)
 
         @functools.wraps(fn)
@@ -951,6 +997,16 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     for name, given in (("exclusive", exclusive), ("latest", latest)):
         if not isinstance(given, bool):
             raise TypeError(f"@ui.job({name}=) is True or False; got {given!r}")
+    if latest and exclusive:
+        raise TypeError("@ui.job(latest=True, exclusive=True): the page's hold ignores a new start of the running "
+                        "job, so the newer run could never take over. Choose one: exclusive=True for one run at a "
+                        "time, latest=True for the newest run winning.")
+    if latest and limit == 1:
+        raise TypeError("@ui.job(latest=True, limit=1): the one place is held by the running run, so a new start is "
+                        "refused before it could take over. Leave limit= out, or give it room for the newer run.")
+    if latest and claim is not None:
+        raise TypeError("@ui.job(latest=True, claim=...): the running run holds the claim, so a new start is refused "
+                        "(or waits) before it could take over. Leave claim= out of a job whose newest run wins.")
 
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
         raise ValueError(f"@ui.job(limit=) is how many runs of the job may go at once: a whole number, 1 or "
@@ -1010,7 +1066,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             run = runs.claim(token, key, claimed_as)
             if run is None:
                 return                                    # already running: a repeat is ignored
-            held = False                                   # exclusive=True: this run holds the page
+            held: str | None = None                        # exclusive=True: the page this run holds
             started = False
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
@@ -1032,8 +1088,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 """The one place a run is wound up; runs to its end even when the job is cancelled."""
                 try:
                     async with self:
-                        if held:
-                            _exclusive_release(self, key)
+                        if held is not None:
+                            _exclusive_release(self, key, held)
                         if started:
                             runs.mark_finished(self, key, arg, error=message)
                             from lex.lex_app.reflex.ui import leave
@@ -1062,9 +1118,17 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
                     session, failure = await _session(self, requirements)
-                    if failure is None:                   # another runs exclusively on the page: "Please wait"
+                    if failure is None:                   # guarded by a dialog or a confirmation: its key, spent now
+                        verdict = _spend_guard(fn, key, session, args, kwargs)
+                        if verdict == "spent":
+                            return                        # a second press of what was confirmed once: ignored
+                        if verdict == "stale":
+                            failure = busy = _guard_stale()
+                    if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
-                            failure = busy = _exclusive_refusal(self)
+                            if _exclusive_own(self, key):
+                                return                    # the holder pressed again: ignored, as a repeat is
+                            failure = busy = _exclusive_refusal(self, key)
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=key,
@@ -1129,16 +1193,19 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         async with self:                  # the first copy, and the "running" mark
                             own = type(workcopy.raw(self))
                             visit = self.ui_visit
+                            # The page's hold, checked again where it is taken: two quick presses cannot both start.
+                            if _exclusive_own(self, key):
+                                return                    # the holder pressed again: ignored, as a repeat is
+                            failure = busy = _exclusive_refusal(self, key)
                             try:
-                                draft = workcopy.Draft(own, workcopy.snapshot(self))
+                                draft = None if failure is not None else workcopy.Draft(own, workcopy.snapshot(self))
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
-                                failure = exc
-                            else:
+                                failure, busy = exc, None
+                            if failure is None:
                                 if latest:                # the runs before this one stop and write nothing more
                                     runs.supersede(token, key, run)
                                 if exclusive:             # the page's other buttons wait for this run
-                                    _exclusive_take(self, key, fn)
-                                    held = True
+                                    held = _exclusive_take(self, key, fn)
                                 runs.mark_started(self, key, arg)
                                 started = True
                     if failure is not None:
@@ -1156,7 +1223,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         async for step in steps:
                             if step is _SLOW:              # exclusive: going on a second, the working line shows
                                 async with self:
-                                    _exclusive_working(self, key)
+                                    _exclusive_working(self, key, held)
                                 continue
                             final = isinstance(step, _Return)
                             only_progress = isinstance(step, _Report)     # self.progress(): the other fields wait

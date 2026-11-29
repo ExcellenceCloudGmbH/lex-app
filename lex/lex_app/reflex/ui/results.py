@@ -128,7 +128,9 @@ def results(items: Any, *, title: str = "Results") -> Results:
     warning, error), what happened to it. An action or a job returns it at its end: lex.ui shows the lines in a
     dialog once the run is over (in lex-app's frame), and a ``@ui.job(workspace=)`` records them with its outcome,
     so ``ui.outcome`` lists them later. The lines reach the browser and are never stored with the state. For a
-    sentence or two about the whole run, return ``ui.toast`` or ``ui.lines``.
+    sentence or two about the whole run, return ``ui.toast`` or ``ui.lines``. A result list drawn otherwise (a
+    table, a download): keep the items in a field of your state (``ui.private`` for personal ones) and show them
+    with ``ui.table`` over a ``@ui.rows`` handler, or ``rfds.dialog(...)`` in a ``ui.custom_block``.
     """
     if not isinstance(title, str) or not title.strip():
         raise TypeError(f"ui.results(title=) is the dialog's title, a sentence; got {title!r}")
@@ -151,7 +153,10 @@ class Lines:
 
 
 def line(text: str, *, tone: str = "info") -> Line:
-    """One sentence about a run, in a tone: info, success, warning or error. Goes in ``ui.lines(...)``."""
+    """One sentence about a run, in a tone: info, success, warning or error. Goes in ``ui.lines(...)``:
+    ``ui.lines(ui.line("2 had no address.", tone="warning"))``. Use it for what the run says once; a notice that
+    stays is ``ui.message``. For a line drawn otherwise, keep it in a field of your state and draw it with RFDS's
+    ``inline_message`` in a ``ui.custom_block``."""
     if not isinstance(text, str) or not text.strip():
         raise TypeError(f"ui.line() takes the sentence first; got {text!r}")
     if tone not in TONES:
@@ -164,11 +169,13 @@ def lines(*given: Line) -> Lines:
     ui.line("2 had no address.", tone="warning"))``.
 
     An action or a job returns it, or a job yields it as a step. Lines that are all success are one toast. Any
-    other lines are shown in the page, under the section of the button that ran the handler (or under the
-    page's actions), by ``ui.lines_of(State.handler)``, which a page places for its own buttons whose handler's
-    body says ``ui.lines`` (a helper's lines need ``ui.lines_of``): they replace the
-    handler's lines before them, and leave with a new visit or the handler's next run. They reach the browser and
-    are never stored with the state. For a list of what happened to each item, return ``ui.results``.
+    other lines are shown in the page: at the top of the section holding the button that ran the handler, under
+    the page's header for its actions, under a form for its submit (``ui.lines_of`` places them anywhere else).
+    When the page the tab shows has no place for the handler (a table's row action), each line is a toast in its
+    tone: none is lost. They replace the handler's lines before them, and leave with a new visit or the handler's
+    next run. They reach the browser and are never stored with the state. For a list of what happened to each
+    item, return ``ui.results``. Lines drawn otherwise: a field of your state, shown with ``ui.messages`` or raw
+    Reflex in a ``ui.custom_block``.
     """
     if not given or not all(isinstance(one, Line) for one in given):
         raise TypeError(f"ui.lines() takes ui.line(...)s: ui.lines(ui.line(\"3 sent.\", tone=\"success\")); "

@@ -201,6 +201,11 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         from lex.lex_app.reflex.shell import lex_chrome
 
         page = str(lex_chrome(rx.text("Body")))
-        self.assertEqual(page.count("results_view.asking"), 1)
+        import re
+
+        roots = [one.split("RadixThemesDialog.Content")[0] for one in page.split("RadixThemesDialog.Root,")[1:]]
+        opened = [one for one in roots if re.search(r"open:[\w.]*results_view\.asking_rx_state_", one)]
+        self.assertEqual(len(opened), 1, "one dialog opened by ResultsView.asking")
+        self.assertGreater(page.count("results_view.asking"), 1, "its restorer is drawn only while a result shows")
         self.assertIn("results_view.title", page)
         self.assertIn('rfdsI18n.t("Close", "Close"', page)

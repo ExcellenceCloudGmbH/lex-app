@@ -64,8 +64,12 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
 
     ``check=`` is an ``@ui.action`` that runs on the server, with the button's values, before the dialog opens: it
     may refuse (``ui.Refuse``, a toast; the dialog stays closed) or fill the state values the fields start from
-    (``value=OrderState.deadline``), which each field shows when the dialog opens. Without ``fields=`` it is an
-    information dialog with one Close.
+    (``value=OrderState.deadline``), which each field shows when the dialog opens. The dialog is sent to the
+    server, which uses the values it holds for the open dialog -- never values the browser names -- and, with a
+    check, runs the check again and arms a one-time key the submit spends as it starts: the submit's event sent
+    straight runs nothing ("This dialog is no longer current. Open it again."), nor does one whose check now
+    refuses. Such a submit runs only from its dialog. Without ``fields=`` it is an information dialog with one
+    Close.
 
     Use it for a change that needs a few values; a whole page of input is a ``ui.form``, a question before a
     handler runs is ``ui.button(confirm=...)``. Cancel, Esc and the focus going back come from RFDS. A dialog
@@ -119,12 +123,11 @@ def opened(ctx: Build, button: Any) -> list:
     at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
     ident = f"{slug(ctx.page)}-dialog-{next(forms._DIALOGS)}"
     is_open = State.ui_asking == ident
-    passed = [State.ui_asking_args[index] for index in range(len(button.args))]
     body = _body(at, declared.body)
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
     if declared.submit is not None:
-        handler = forms._receiver(at, declared.submit, also=len(passed))
+        handler = forms._receiver(at, declared.submit, also=len(button.args))
         asked = forms._fields(at.at(f"{at.slot}.fields"), list(declared.fields))
         forms._register(at, handler, rules.Receives(
             fields=tuple(one.expect(at, handler) for one in asked),
@@ -134,10 +137,14 @@ def opened(ctx: Build, button: Any) -> list:
         words = declared.submit_label if declared.submit_label is not None else \
             handler.fn.__name__.replace("_", " ").capitalize()
         runs.name_job(handler, words)
+        if declared.check is not None:          # its submit runs only from this dialog, after the check again
+            from lex.lex_app.reflex.ui import review
+
+            review.guard(handler, "dialog")
         why_not = exclusive_reason(ctx, handler)
         send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
         content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,
-                            on_submit=lambda data: handler(*passed, data))
+                            on_submit=lambda data: State.ui_dialog_submit(ident, data))
         if resets:      # the dialog's content mounts when it opens: each field starts from its value as it is now
             content = rx.fragment(content, on_mount=list(resets))
     else:

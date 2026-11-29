@@ -12,6 +12,8 @@ from lex.lex_app.reflex.ui.workspace import reach as _reach_workspace
 
 #: The page a failed required load sends the browser to.
 ERROR_ROUTE = "/ui-error"
+#: What a guarded handler says when started without the key its dialog arms (``ui.dialog(check=)``, ``ui.confirm``).
+DIALOG_STALE = ("lex.ui.dialog.stale", "This dialog is no longer current. Open it again.")
 
 #: The shortest time between two decisions of the frame for one tab and user, in seconds: the frame's
 #: decision runs the project's rules and functions on the shared ``interactive`` pool, and its event can
@@ -261,6 +263,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: values that button passes to its handler.
     ui_asking: str = ""
     ui_asking_args: list = []
+    #: The open dialog's one-time key (a ``ui.dialog`` with ``check=``, a ``ui.confirm(acknowledge=)``): its guarded
+    #: handler starts only by spending a key armed when the dialog is sent and checked again.
+    _ui_asking_key: str = ""
     #: Searched field id -> the matches the user may choose from now: ``{"value", "label"}``, a page of them.
     #: Data (a label may come from a ``ui.private`` value): it reaches the browser and is never stored with
     #: the state (:meth:`__getstate__`); ``_ui_offered``, the ids only, is what a form is checked against.
@@ -321,9 +326,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: The ``exclusive=True`` handler running on the page this tab shows: ``{"key", "words", "working"}`` (``working``
     #: is "yes" once it has run a second); ``{}`` when none does. The page's other buttons say "Please wait" from it.
     ui_exclusive: dict[str, str] = {}
-    #: The exclusive run of this tab, wherever it was started: ``{"key", "words", "page", "working"}``; ``ui_open``
-    #: shows it as ``ui_exclusive`` on its own page only. The handlers refuse other presses on that page from it.
-    _ui_exclusive: dict[str, str] = {}
+    #: Page -> the exclusive run holding it in this tab, ``{"key", "words", "working"}``; each page has its own.
+    #: ``ui_open`` shows the opened page's as ``ui_exclusive``; the handlers refuse other presses on that page.
+    _ui_exclusive: dict[str, dict[str, str]] = {}
     #: The ids of the hidden sections (``ui.section(hidden=True)``) shown in this visit by ``ui.reveal``.
     ui_revealed: list[str] = []
 
@@ -331,6 +336,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: ``ui.lines_of``. Data: it reaches the browser and is never stored with the state (:meth:`__getstate__`);
     #: a new run of the handler and a new visit drop it.
     ui_lines: dict[str, list[dict[str, str]]] = {}
+    #: The keys of the handlers whose lines the browser shows: stored (keys only, no text), so a clear after the
+    #: state was stored still reaches the browser.
+    _ui_lines_keys: list[str] = []
 
     def __getstate__(self):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
@@ -398,9 +406,9 @@ class State(rx.State, metaclass=_StateMeta):
                 self.ui_failed = {**dict(self.ui_failed), key: forms.gone_message()}
         refused = {key: one for key, one in dict(self.ui_refused).items() if key in kept}
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
+        self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = "", []
-        if self.ui_lines:                           # the lines a handler said belong to the visit that pressed
-            self.ui_lines = {}
+        runs.lines_clear_all(self)                  # the lines a handler said belong to the visit that pressed
         if self.ui_revealed:                        # a hidden section is hidden again on a new visit
             self.ui_revealed = []
         if self.ui_slow:                            # an earlier page's loads are no longer shown
@@ -409,9 +417,7 @@ class State(rx.State, metaclass=_StateMeta):
 
         leaving = leave.on_open(self, self._ui_page, page)    # another page: what the left one showed is reset
         self._ui_page = page
-        running = dict(self._ui_exclusive)          # an exclusive run is shown on its own page only
-        shown = {name: running.get(name, "") for name in ("key", "words", "working")} \
-            if running and running.get("page") == page else {}
+        shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
         if shown != dict(self.ui_exclusive):
             self.ui_exclusive = shown
         self._ui_reset = []
@@ -549,10 +555,61 @@ class State(rx.State, metaclass=_StateMeta):
         runs.request_cancel(EventContext.get().token, key)
 
     @rx.event
-    def ui_ask(self, dialog: str, args: list):
-        """A button with ``confirm=`` or ``ask=`` was pressed: its dialog opens, holding the button's values."""
+    async def ui_ask(self, dialog: str, args: list):
+        """A button with ``confirm=`` or ``ask=`` was pressed: its dialog opens, holding the button's values.
+
+        A ``ui.dialog`` opens through :meth:`ui_dialog` only (its check runs first): its id is refused here. A
+        ``ui.confirm(acknowledge=)`` dialog gets the one-time key its confirmation is checked against.
+        """
+        from lex.lex_app.reflex.ui.pages import dialogs
+        from lex.lex_app.reflex.ui.pages import forms as page_forms
+
+        if dialogs.registered(dialog) is not None:
+            return
+        self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = dialog, list(args)
         self.ui_invalid, self.ui_refused = {}, {}
+        held = page_forms.acknowledged(dialog)
+        if held is not None:
+            await self._ui_issue_key(held[0])
+
+    async def _ui_issue_key(self, handler: Any) -> None:
+        """The open dialog's one-time key, for its guarded ``handler`` with the values held for it."""
+        from lex.lex_app.reflex.ui import review
+
+        session = await context.resolve(self)
+        body = handler.fn.__ui_fn__
+        self._ui_asking_key = review.issue(
+            tab=session.tab, owner=session.user.id, job=handler.fn.__ui_key__,
+            call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
+
+    async def _ui_arm_run(self, handler: Any) -> bool:
+        """The open dialog was sent and the server's checks passed: arm a key the guarded ``handler`` spends as it
+        starts. ``False`` when the dialog's own key is no longer current (cancelled, another opened, too old)."""
+        from lex.lex_app.reflex.ui import review
+
+        session = await context.resolve(self)
+        if not review.live(self._ui_asking_key, tab=session.tab, owner=session.user.id):
+            return False
+        body = handler.fn.__ui_fn__
+        review.arm_for(tab=session.tab, owner=session.user.id, job=handler.fn.__ui_key__,
+                       call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
+        return True
+
+    def _ui_drop_key(self) -> None:
+        from lex.lex_app.reflex.ui import review
+
+        if self._ui_asking_key:
+            review.cancel(self._ui_asking_key)
+            self._ui_asking_key = ""
+
+    def _ui_no_longer_current(self) -> list:
+        """The open dialog's key went: it closes, saying so."""
+        from lex.lex_app.reflex.ui import results
+
+        self._ui_drop_key()
+        self.ui_asking, self.ui_asking_args = "", []
+        return results.to_events([results.Toast(results.message(*DIALOG_STALE), "warning")])
 
     @rx.event
     async def ui_dialog(self, dialog: str, args: list):
@@ -560,7 +617,8 @@ class State(rx.State, metaclass=_StateMeta):
 
         Only the dialog's id comes from the browser, with the button's values: the check and the submit are the
         ones the page built under that id. The check is the project's ``@ui.action``, run as it runs when pressed
-        (its ``requires=``, its refusal as a toast); it refused, the dialog stays closed.
+        (its ``requires=``, its refusal as a toast); it refused, the dialog stays closed. A dialog with a check
+        gets a one-time key: its submit runs only through :meth:`ui_dialog_submit`, which checks again.
         """
         from lex.lex_app.reflex.ui import runs
         from lex.lex_app.reflex.ui.pages import dialogs
@@ -575,16 +633,49 @@ class State(rx.State, metaclass=_StateMeta):
                 yield event
             if dict(self.ui_failed).get(runs.key_of(declared.check)):
                 return
+        self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = dialog, values
         self.ui_invalid, self.ui_refused = {}, {}
+        if declared.check is not None and declared.submit is not None:
+            await self._ui_issue_key(declared.submit)
 
     @rx.event
-    def ui_confirm(self, dialog: str, values: dict | None = None):
+    async def ui_dialog_submit(self, dialog: str, values: dict | None = None):
+        """A ``ui.dialog`` was sent: only the open one, with the values held for it, after its check passed again.
+
+        The browser sends the dialog's id and what was entered; the submit, its leading values and the check are
+        the server's. With a check, the submit runs only by spending the key armed here: an event sent straight to
+        it, or one whose check now refuses, runs nothing.
+        """
+        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        declared = dialogs.registered(dialog)
+        if declared is None or declared.submit is None or self.ui_asking != dialog:
+            return
+        args = list(self.ui_asking_args)
+        if declared.check is not None:
+            owner = await self.get_state(declared.check.state)
+            async for event in declared.check.fn(owner, *args):     # what held when it opened may not hold now
+                yield event
+            if dict(self.ui_failed).get(runs.key_of(declared.check)):
+                self._ui_drop_key()
+                self.ui_asking, self.ui_asking_args = "", []
+                return
+            if not await self._ui_arm_run(declared.submit):
+                for event in self._ui_no_longer_current():
+                    yield event
+                return
+        yield declared.submit(*args, dict(values or {}) if isinstance(values, dict) else {})
+
+    @rx.event
+    async def ui_confirm(self, dialog: str, values: dict | None = None):
         """A ``ui.confirm(acknowledge=)`` dialog was confirmed: count its ticks here, then hand the handler on.
 
         Only while that dialog is the open one; the handler and the number of boxes are the server's (as the page
         was built), the values passed on those held for the open dialog. A box missing: its message, and the
-        dialog stays open.
+        dialog stays open. The handler runs only by spending the key armed here: an event sent straight to it
+        runs nothing.
         """
         from lex.lex_app.reflex.ui import forms, runs
         from lex.lex_app.reflex.ui.pages import forms as page_forms
@@ -601,8 +692,11 @@ class State(rx.State, metaclass=_StateMeta):
             words = forms._say("tick", "Tick this box to continue.")
             self.ui_invalid = {**kept, **{f"{key}|ack_{index}": words for index in missing}}
             return None
+        if not await self._ui_arm_run(handler):
+            return self._ui_no_longer_current()
         args = list(self.ui_asking_args)
         self.ui_invalid = kept
+        self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = "", []
         return handler(*args)
 
@@ -623,7 +717,9 @@ class State(rx.State, metaclass=_StateMeta):
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
         """The open dialog was answered or dismissed."""
         if not open:
+            self._ui_drop_key()
             self.ui_asking, self.ui_asking_args = "", []
+
 
     @rx.event
     def ui_search(self, field: str, text: str = ""):

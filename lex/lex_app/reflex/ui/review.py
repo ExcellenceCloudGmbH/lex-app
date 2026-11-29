@@ -8,6 +8,7 @@ the word typed (checked here, on the server). The job starts only with an armed,
 from __future__ import annotations
 
 import dataclasses
+import inspect
 import secrets
 import threading
 import time
@@ -159,6 +160,69 @@ def live(key: str, *, tab: str, owner: str) -> bool:
 def cancel(key: str) -> None:
     with _LOCK:
         _KEYS.pop(key or "", None)
+
+
+# -- handlers a dialog or a confirmation guards (ui.dialog(check=), ui.confirm(acknowledge=)) ----------------
+#
+# The same one-time keys guard them: the server issues a key when the dialog opens, and when the dialog is sent it
+# checks again (the dialog's check, the ticks), then arms a key bound to the tab, the person, the handler and the
+# values held for the dialog. The handler starts only by spending such a key: an event sent straight runs nothing.
+
+#: Handler id (module and qualified name) -> what guards it: "dialog" or "confirm".
+_GUARDED: dict[str, str] = {}
+
+
+def guard(handler: Any, by: str) -> None:
+    """``handler`` runs only from the dialog or the confirmation that guards it (``by``: "dialog" or "confirm")."""
+    fn = getattr(handler, "fn", handler)
+    body = getattr(fn, "__ui_fn__", fn)
+    _GUARDED[f"{body.__module__}.{body.__qualname__}"] = by
+
+
+def guarded(fn: Any) -> str:
+    """What guards the handler whose body is ``fn`` ('' for none)."""
+    return _GUARDED.get(f"{fn.__module__}.{fn.__qualname__}", "")
+
+
+def bound_call(fn: Any, named: dict) -> str:
+    """The values a guarded handler is called with (its ``values`` left out), as the handler will see them: each
+    converted to its type hint first, as Reflex converts an event's values."""
+    payload = {name: value for name, value in dict(named).items() if name not in ("self", "values")}
+    try:
+        from reflex_base.event.processor.base_state_processor import _transform_event_payload
+        from reflex_base.utils import types
+
+        payload = _transform_event_payload(payload, types.get_type_hints(fn))
+    except Exception:  # noqa: BLE001 - Reflex passes the values as they are when it cannot convert them
+        pass
+    return repr(sorted((name, repr(value)) for name, value in payload.items()))
+
+
+def named_args(fn: Any, args: Any) -> dict:
+    """``args`` (the values held for a dialog) by the names of ``fn``'s parameters after ``self``."""
+    names = [name for name in inspect.signature(fn).parameters][1:]
+    return dict(zip(names, list(args)))
+
+
+def arm_for(*, tab: str, owner: str, job: str, call: str) -> str:
+    """A key armed at once for ``job`` called with ``call``: the server's checks have just passed."""
+    key = issue(tab=tab, owner=owner, job=job, call=call)
+    arm(key, tab=tab, owner=owner, ticked=0, typed="")
+    return key
+
+
+def spend_bound(*, tab: str, owner: str, job: str, call: str) -> str:
+    """Spend the armed key for ``job`` called with ``call``: ``"ok"``; ``"spent"`` when only a spent one is there (a
+    second press: ignore it); ``"stale"`` without one (refuse)."""
+    with _LOCK:
+        now = _now()
+        found = [held for held in _KEYS.values() if (held.tab, held.owner, held.job, held.call) == (tab, owner, job, call)
+                 and now - held.issued <= KEY_SECONDS]
+        for held in found:
+            if held.state == "armed":
+                held.state = "spent"
+                return "ok"
+        return "spent" if any(held.state == "spent" for held in found) else "stale"
 
 
 def _verdict(key: str | None, tab: str, owner: str, job: str, call: str) -> tuple[str, _Key | None]:

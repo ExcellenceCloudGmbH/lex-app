@@ -167,7 +167,8 @@ def results_dialog() -> rx.Component:
     close = rfds.button(say("Close"), intent="primary", on_click=ResultsView.close(False))
     body = rfds.stack(result_lines(ResultsView.items), form_actions(close))
     return rx.fragment(rfds.dialog(body, open=ResultsView.asking, on_open_change=ResultsView.close,
-                                   title=ResultsView.title), restorer(ResultsView))
+                                   title=ResultsView.title),
+                       rx.cond(ResultsView.asking, restorer(ResultsView)))   # only while a result is shown
 
 
 _STALE = ("lex.ui.review.stale", "This review is no longer current. Open it again.")

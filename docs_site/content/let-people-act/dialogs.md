@@ -107,6 +107,11 @@ dialog closes with a toast.
 - **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
   `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
   the fields start from.
+- **The check is enforced.** The dialog is sent to the server, which uses the values it holds for the open
+  dialog, runs the check again, and only then arms a one-time key that the submit spends as it starts. So
+  `rename` never runs for a closed fund: not when the fund closed while the dialog was open (the check refuses
+  when it is sent), and not from `rename`'s event sent straight to the server ("This dialog is no longer
+  current. Open it again."). A submit guarded so runs only from its dialog.
 - **`fields=`** are [`ui.field`](/let-people-act/forms)s, checked on the server as a form's are: a required field
   left empty, or a value of the wrong kind, gets its message at the field and the submit does not run. Each field
   starts from its `value=` as the state holds it when the dialog opens.

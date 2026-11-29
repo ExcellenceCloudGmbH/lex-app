@@ -206,7 +206,12 @@ class TestCluster01cs_PageKinds(SimpleTestCase):
         self.assertIn('"data-rfds-tone":"danger"', three, "a dangerous action keeps its tone in the menu")
         calm = str(_record(actions=[vocab.button("Edit", KindDesk.close), vocab.button("Close fund", KindDesk.close),
                                     vocab.link("All groups", to=group_page, key="1")]).build(CTX))
-        self.assertNotIn('"data-rfds-tone":"danger"', calm, "and only a dangerous one has it")
+        # What the menu draws (each entry's own tone), not every tone the page's inert lines slot could take.
+        import re
+
+        entry = r'"data-rfds-tone":"(\w+)","data-slot":"rfds-menu-item"'
+        self.assertIn("danger", re.findall(entry, three), "the dangerous entry is drawn in the danger tone")
+        self.assertEqual(set(re.findall(entry, calm)), {"neutral"}, "and only a dangerous one has it")
         edit = vocab.button("Edit", KindDesk.close, visible=ui.edit(Group))
         gated = str(_record(actions=[edit, _CLOSE()]).build(CTX))
         self.assertIn('"data-rfds-intent":"primary"', gated, "a primary action with visible= stays primary")
