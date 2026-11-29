@@ -39,6 +39,10 @@ class DraftsState(ui.State):
         DELETED.append(key)
 
     @ui.action
+    def delete_for_good(self, key: int):
+        DELETED.append(key)
+
+    @ui.action
     def note(self, key: int, values):
         return None
 
@@ -51,9 +55,10 @@ def _text(component: rx.Component) -> str:
     return str(component) + "\n".join(component._get_all_hooks())
 
 
-def _row_page(confirm) -> str:
+def _row_page(confirm, handler=None) -> str:
     return _text(ui.embed(ui.table(DraftsState.drafts, columns=["name"], row_actions=lambda row: [
-        ui.button("Delete draft", DraftsState.delete, row["id"], tone="danger", confirm=confirm)]), name="drafts"))
+        ui.button("Delete draft", handler or DraftsState.delete, row["id"], tone="danger", confirm=confirm)]),
+        name="drafts"))
 
 
 class TestCluster01fs_Confirm(SimpleTestCase):
@@ -94,7 +99,8 @@ class TestCluster01fs_Confirm(SimpleTestCase):
         Then: one box: nothing deleted, the dialog stays open, the missing box has its message; both: row 2 deleted
               once and the dialog closed; a Confirm of a dialog not open runs nothing
         """
-        text = _row_page(ui.confirm("Delete this draft?", acknowledge=["I told the customer", "I kept a copy"]))
+        text = _row_page(ui.confirm("Delete this draft?", acknowledge=["I told the customer", "I kept a copy"]),
+                         DraftsState.delete_for_good)
         for needle in ('rfdsI18n.t("I told the customer", "I told the customer"', '"data-slot":"rfds-checkbox"',
                        "ui_confirm"):
             with self.subTest(needle=needle):
@@ -118,7 +124,7 @@ class TestCluster01fs_Confirm(SimpleTestCase):
         one, deleted_after_one, both = asyncio.run(scenario())
         self.assertEqual(deleted_after_one, [], "a box missing: the handler did not run")
         self.assertEqual(one["ui_asking"], ident, "the dialog stays open")
-        self.assertEqual(one["ui_invalid"], {"DraftsState.delete|ack_1": "Tick this box to continue."})
+        self.assertEqual(one["ui_invalid"], {"DraftsState.delete_for_good|ack_1": "Tick this box to continue."})
         self.assertEqual(DELETED, [2], "both ticked: run once, with the row held for the dialog")
         self.assertEqual((both["ui_asking"], both["ui_invalid"]), ("", {}), "closed")
 

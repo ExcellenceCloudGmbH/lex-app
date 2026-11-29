@@ -168,20 +168,61 @@ def cancel(key: str) -> None:
 # checks again (the dialog's check, the ticks), then arms a key bound to the tab, the person, the handler and the
 # values held for the dialog. The handler starts only by spending such a key: an event sent straight runs nothing.
 
-#: Handler id (module and qualified name) -> what guards it: "dialog" or "confirm".
-_GUARDED: dict[str, str] = {}
+#: Handler id (module and qualified name) -> what guards it: ("dialog", the check's id) or ("confirm", "").
+_GUARDED: dict[str, tuple] = {}
+#: Handler id -> where it is used plainly (a button, a form's submit, ask=, a toast's action): it is not guarded.
+_PLAIN: dict[str, str] = {}
 
 
-def guard(handler: Any, by: str) -> None:
-    """``handler`` runs only from the dialog or the confirmation that guards it (``by``: "dialog" or "confirm")."""
+def _ident(handler: Any) -> tuple[str, str]:
+    """A handler's id and its name as written (``State.handler``)."""
     fn = getattr(handler, "fn", handler)
     body = getattr(fn, "__ui_fn__", fn)
-    _GUARDED[f"{body.__module__}.{body.__qualname__}"] = by
+    return f"{body.__module__}.{body.__qualname__}", ".".join(body.__qualname__.split(".")[-2:])
+
+
+def guard(handler: Any, by: str, check: Any = None) -> None:
+    """``handler`` runs only from the dialog (``by="dialog"``, with its ``check``) or the confirmation
+    (``by="confirm"``) that guards it. Called when the dialog or the button is declared; refused when the handler is
+    already used plainly, or guarded by a dialog with another check."""
+    ident, name = _ident(handler)
+    wanted = (by, _ident(check)[0] if check is not None else "")
+    own = f"self._{name.split('.')[-1]}(...)"
+    if ident in _PLAIN:
+        what = "this dialog's check=" if by == "dialog" else "this button's ui.confirm(acknowledge=...)"
+        same = "dialog there: ui.button(..., opens=...)" if by == "dialog" else \
+            "confirmation there: the same ui.button(..., confirm=ui.confirm(...))"
+        raise TypeError(f"{name} already runs from {_PLAIN[ident]}, and {what} would make it run only from here: a "
+                        f"guarded handler is never shared. Give this one a handler of its own (both may call a "
+                        f"method of the state, {own}), or open the same {same}.")
+    known = _GUARDED.get(ident)
+    if known is not None and known != wanted:
+        before = "a dialog with another check=" if known[0] == "dialog" else "a ui.confirm(acknowledge=...)"
+        raise TypeError(f"{name} is already guarded by {before}: a guarded handler is guarded one way. Give each "
+                        f"its own handler (both may call {own}), or open the same dialog from both places: "
+                        f"ui.button(..., opens=...).")
+    _GUARDED[ident] = wanted
+
+
+def plain(handler: Any, where: str) -> None:
+    """``handler`` is used plainly (``where``: "a ui.button", "a ui.form's submit=", ...); refused when a dialog's
+    check or a confirmation's ticks guard it."""
+    ident, name = _ident(handler)
+    known = _GUARDED.get(ident)
+    if known is not None:
+        dialog = known[0] == "dialog"
+        guarded_by = "its dialog (ui.dialog(check=...))" if dialog else "its confirmation (ui.confirm(acknowledge=...))"
+        same = "dialog: ui.button(..., opens=...)" if dialog else \
+            "confirmation: the same ui.button(..., confirm=ui.confirm(...))"
+        raise TypeError(f"{name} runs only from {guarded_by}, and {where} would run it without that check. Open the "
+                        f"same {same}, or give {where} a handler of its own (both may call a method of the state, "
+                        f"self._{name.split('.')[-1]}(...)).")
+    _PLAIN.setdefault(ident, where)
 
 
 def guarded(fn: Any) -> str:
-    """What guards the handler whose body is ``fn`` ('' for none)."""
-    return _GUARDED.get(f"{fn.__module__}.{fn.__qualname__}", "")
+    """What guards the handler whose body is ``fn`` ('' for none): "dialog" or "confirm"."""
+    return (_GUARDED.get(f"{fn.__module__}.{fn.__qualname__}") or ("",))[0]
 
 
 def bound_call(fn: Any, named: dict) -> str:

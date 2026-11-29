@@ -171,9 +171,11 @@ def lines(*given: Line) -> Lines:
     An action or a job returns it, or a job yields it as a step. Lines that are all success are one toast. Any
     other lines are shown in the page: at the top of the section holding the button that ran the handler, under
     the page's header for its actions, under a form for its submit (``ui.lines_of`` places them anywhere else).
-    When the page the tab shows has no place for the handler (a table's row action), each line is a toast in its
-    tone: none is lost. They replace the handler's lines before them, and leave with a new visit or the handler's
-    next run. They reach the browser and are never stored with the state. For a list of what happened to each
+    When the page the tab shows has no place for the handler (a table's row action, a part in a raw page or a
+    ``@ui.dashboard``, whose page lex.ui does not know), each line is a toast in its tone: none is lost. They
+    replace the handler's lines before them, and leave with a new visit or the handler's next run. They reach the
+    browser and are never stored with the state: the text is held in the backend process's memory, so a
+    reconnect to another process can drop older lines (a clear always arrives). For a list of what happened to each
     item, return ``ui.results``. Lines drawn otherwise: a field of your state, shown with ``ui.messages`` or raw
     Reflex in a ``ui.custom_block``.
     """
@@ -227,6 +229,9 @@ def _toast_action(button: Any) -> tuple:
                          "disabled= out.")
     if not isinstance(button.label, str) or not button.label.strip():
         raise TypeError(f"ui.toast(action=): the button's words are a sentence; got {button.label!r}")
+    from lex.lex_app.reflex.ui import review
+
+    review.plain(button.handler, "a toast's action=")
     return (button.label, button.handler, tuple(button.args))
 
 

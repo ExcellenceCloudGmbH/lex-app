@@ -488,6 +488,7 @@ class Kind:
 
     def build(self, ctx: Build) -> rx.Component:
         """The page, and beside it the dialogs its buttons open."""
+        vocab.page_built(ctx)                       # a page lex.ui knows: lines without a place there are toasts
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
         return with_overlays(ctx, self._page(ctx))

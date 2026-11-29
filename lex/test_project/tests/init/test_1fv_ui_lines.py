@@ -65,9 +65,9 @@ class Reminders(ui.State):
 
 
 def _placed() -> None:
-    """The page the tests' tab shows (a part built without a route) has a place for the handlers' lines."""
+    """The page the tests' tab opens, /reminders, has a place for the handlers' lines."""
     ui.section("Reminders", ui.button("Send", Reminders.send), ui.button("Resend", Reminders.resend)).build(
-        Build(page="reminders"))
+        Build(page="reminders", route="/reminders"))
 
 
 class TestCluster01fv_Lines(SimpleTestCase):
@@ -97,7 +97,8 @@ class TestCluster01fv_Lines(SimpleTestCase):
         """
         async def scenario():
             async with testing.Harness() as h:
-                await h.open_tab()
+                await h.open_tab("/reminders")
+                await (await h.send(State, "ui_open", page="/reminders"))
                 await (await h.send(Reminders, "send"))
                 state = await h._state(State)
                 first = (dict(state.ui_lines), state.__getstate__().get("ui_lines"), list(h.results))
@@ -129,7 +130,8 @@ class TestCluster01fv_Lines(SimpleTestCase):
         """
         async def scenario():
             async with testing.Harness() as h:
-                await h.open_tab()
+                await h.open_tab("/reminders")
+                await (await h.send(State, "ui_open", page="/reminders"))
                 await (await h.send(Reminders, "resend")).wait_all()
                 return dict((await h._state(State)).ui_lines)
 

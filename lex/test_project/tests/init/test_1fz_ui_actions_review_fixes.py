@@ -292,11 +292,12 @@ class TestCluster01fz_ReviewFixes(SimpleTestCase):
               still with Say two's
         """
         ui.section("Ledger", ui.button("Say one", Ledger.say_one), ui.button("Say two", Ledger.say_two)).build(
-            Build(page="ledger"))
+            Build(page="ledger", route="/ledger"))
 
         async def scenario():
             async with testing.Harness() as h:
-                await h.open_tab()
+                await h.open_tab("/ledger")
+                await (await h.send(State, "ui_open", page="/ledger"))
                 await (await h.send(Ledger, "say_one"))
                 await (await h.send(Ledger, "say_two"))
                 live = await h._state(State)
@@ -330,8 +331,8 @@ class TestCluster01fz_ReviewFixes(SimpleTestCase):
                          [("Row 4 has no date.", "warning"), ("Fixed later.", "info")])
         self.assertEqual(dict(result.fields.get("ui_lines") or {}), {})
         page = str(ui.dashboard(lambda: ui.record(title="Ledger", sections=[ui.section("Details", ui.text("x"))],
-                                                  actions=[ui.button("Purge all", Ledger.purge, 1)]))())
-        self.assertIn('ui_lines_rx_state_?.["Ledger.purge"]', page)
+                                                  actions=[ui.button("Say two", Ledger.say_two)]))())
+        self.assertIn('ui_lines_rx_state_?.["Ledger.say_two"]', page)
 
     def test_06_1246_inert_combinations_are_refused_and_the_holder_is_ignored(self):
         """

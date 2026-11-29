@@ -314,8 +314,9 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
 
     ``ui.lines_of(ImportState.check)``. Without it, a section has a place for the lines of each of its buttons'
     handlers at its top, a page for its actions' under its header, a form for its submit's under the form; on a
-    page with no place for a handler (a table's row actions, a ``ui.each``), its lines are toasts, one each. Write
-    it to show them in the page anyway, or elsewhere. The lines leave with a new visit and the handler's next run,
+    page with no place for a handler (a table's row actions, a ``ui.each``), its lines are toasts, one each, as
+    they are in a part in a raw page or a ``@ui.dashboard``, whose page lex.ui does not know. Write it to show them
+    in a ``@ui.page`` anyway, or elsewhere on it. The lines leave with a new visit and the handler's next run,
     and are never stored with the state. A notice of your own is ``ui.message``; notices a handler keeps in a field
     of its state, ``ui.messages``. Lines drawn otherwise: read ``State.ui_lines`` (handler key -> ``{"tone",
     "text"}`` list) in a ``ui.custom_block``.
@@ -327,22 +328,28 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
     return LinesOf(runs.key_of(handler), visible)
 
 
-#: Page (its route; "" for a part built without one: a dashboard, ``ui.embed``) -> the keys of the handlers whose
-#: lines it has a place for. A handler's lines go to the page only when the page the tab shows has one.
+#: Page route -> the keys of the handlers whose lines it has a place for. Every page lex.ui builds is registered
+#: (with no key when it has no place); a part built without a route (``ui.embed`` in a raw page, a ``@ui.dashboard``)
+#: registers nowhere: lex.ui does not know the page that holds it, so there its handlers' lines are toasts.
 _SLOTS: dict[str, set] = {}
 
 
+def page_built(ctx: Build) -> None:
+    """The page ``ctx`` builds is one lex.ui knows: a handler without a place on it says its lines as toasts."""
+    if ctx.route:
+        _SLOTS.setdefault(ctx.route, set())
+
+
 def slot(ctx: Build, key: str) -> None:
-    """The page ``ctx`` builds has a place for ``key``'s lines."""
-    _SLOTS.setdefault(ctx.route or "", set()).add(key)
+    """The page ``ctx`` builds has a place for ``key``'s lines (nothing for a part built without a route)."""
+    if ctx.route:
+        _SLOTS.setdefault(ctx.route, set()).add(key)
 
 
 def has_slot(page: str, key: str) -> bool:
-    """Whether the page ``page`` (a route) shows ``key``'s lines; a page lex.ui did not build asks the parts built
-    without a route (``ui.embed`` in a raw page)."""
-    if page and page in _SLOTS:
-        return key in _SLOTS[page]
-    return key in _SLOTS.get("", ())
+    """Whether the page ``page`` (the route the tab shows) has a place for ``key``'s lines: a page lex.ui built that
+    holds one. Anything else -- another page, a raw page, no page -- is ``False``: the lines are toasts."""
+    return bool(page) and key in _SLOTS.get(page, ())
 
 
 def said_by(parts: Any) -> list[str]:
@@ -769,6 +776,13 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
             isinstance(confirm, (str, rx.Var)) and (isinstance(confirm, rx.Var) or confirm.strip())):
         raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`, or "
                         f"`ui.confirm(...)`; got {confirm!r}")
+    if getattr(getattr(handler, "fn", None), "__ui_kind__", "") in ("action", "job"):
+        from lex.lex_app.reflex.ui import review
+
+        if isinstance(confirm, Confirm) and confirm.acknowledge:     # it runs only from this confirmation
+            review.guard(handler, "confirm")
+        else:
+            review.plain(handler, "a ui.button" + (" with ask=" if asked else ""))
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
                   disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help)
 

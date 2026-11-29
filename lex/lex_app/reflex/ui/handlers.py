@@ -656,6 +656,20 @@ def _exclusive_refusal(state: Any, key: str) -> results.Refuse | None:
                                           words=held.get("words", "")))
 
 
+def _late_refusal(state: Any, key: str, fn: Callable[..., Any]) -> results.Refuse | None:
+    """The hold, checked again as a reviewed job starts after its review's key was spent: refused or a repeat of
+    the holder, the review is used up, so the person is told to open it again (a repeat is not ignored silently)."""
+    held = _exclusive_held(state)
+    if not held:
+        return None
+    if held.get("key") == key:
+        return results.Refuse(results.message("lex.ui.exclusive.again", "{words} is running. Open the review again.",
+                                              words=runs.words_of(fn)))
+    return results.Refuse(results.message("lex.ui.exclusive.wait.review",
+                                          "Please wait: {words} is running. Open the review again.",
+                                          words=held.get("words", "")))
+
+
 def _exclusive_own(state: Any, key: str) -> bool:
     """Whether the exclusive run holding this tab's page is ``key`` itself: pressed again, it is ignored."""
     return _exclusive_held(state).get("key") == key
@@ -1080,6 +1094,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             pinned = False
             claimed = False
             review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
+            review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
             message = ""
             session: context.Session | None = None
@@ -1177,6 +1192,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
                                                 call=call)
                         review_pending = verdict == "stale"   # spent: nothing left to end; stale: its snapshot
+                        review_spent = verdict == "ok"        # this review is used up: a late refusal says so
                         if verdict == "spent":
                             return                        # another press spent it meanwhile: ignored
                         if verdict == "stale":
@@ -1194,9 +1210,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             own = type(workcopy.raw(self))
                             visit = self.ui_visit
                             # The page's hold, checked again where it is taken: two quick presses cannot both start.
-                            if _exclusive_own(self, key):
+                            if _exclusive_own(self, key) and not review_spent:
                                 return                    # the holder pressed again: ignored, as a repeat is
-                            failure = busy = _exclusive_refusal(self, key)
+                            failure = busy = _late_refusal(self, key, fn) if review_spent else \
+                                _exclusive_refusal(self, key)
                             try:
                                 draft = None if failure is not None else workcopy.Draft(own, workcopy.snapshot(self))
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block

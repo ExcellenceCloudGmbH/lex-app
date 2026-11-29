@@ -102,16 +102,20 @@ dialog closes with a toast.
 ## How it works
 
 - **The values after the label** are the dialog's: `ui.button("Rename", row["id"], opens=RENAME)` passes the
-  row's key to the check and then to the submit, before `values`. They come back from the browser, so both
-  handlers check them, as `start` and `rename` do above.
+  row's key to the check and then to the submit, before `values`. The server holds them from the moment the
+  dialog opens and passes those same values to the check and the submit; the browser names them only once, when
+  the button is pressed, so the handlers still check them, as `start` and `rename` do above.
 - **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
   `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
-  the fields start from.
+  the fields start from. It runs again when the dialog is sent, so it must be safe to repeat: it reads and
+  refuses, or fills those values, and changes nothing else.
 - **The check is enforced.** The dialog is sent to the server, which uses the values it holds for the open
   dialog, runs the check again, and only then arms a one-time key that the submit spends as it starts. So
   `rename` never runs for a closed fund: not when the fund closed while the dialog was open (the check refuses
   when it is sent), and not from `rename`'s event sent straight to the server ("This dialog is no longer
-  current. Open it again."). A submit guarded so runs only from its dialog.
+  current. Open it again."). A submit guarded so runs only from its dialog: giving it to a plain button, a form
+  or a dialog with another check is refused when the page module loads, saying to give that place a handler of
+  its own or to open the same dialog there.
 - **`fields=`** are [`ui.field`](/let-people-act/forms)s, checked on the server as a form's are: a required field
   left empty, or a value of the wrong kind, gets its message at the field and the submit does not run. Each field
   starts from its `value=` as the state holds it when the dialog opens.

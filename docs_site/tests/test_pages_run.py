@@ -168,7 +168,7 @@ def test_the_dialog_example_checks_and_renames():
 
 
 def test_the_exclusive_example_says_how_it_went():
-    """The jobs page's exclusive job holds its page while it runs and ends with its two lines in the page."""
+    """The jobs page's exclusive job holds its page while it runs and ends with its two lines (toasts here)."""
     import asyncio
     import sys
 
@@ -192,5 +192,8 @@ def test_the_exclusive_example_says_how_it_went():
 
     held, lines, toasts = asyncio.run(scenario())
     assert held["words"] == "Send statements"
-    assert toasts == ["Please wait: Send statements is running."]
-    assert [one["tone"] for one in lines["Statements.send_all"]] == ["success", "warning"]
+    assert toasts[0] == "Please wait: Send statements is running."
+    # This site's pages are raw Reflex pages (ui.embed): lex.ui does not know them, so the lines are toasts.
+    assert toasts[1:] == ["6 statements sent.", "One investor has no address on file."]
+    assert lines == {}
+

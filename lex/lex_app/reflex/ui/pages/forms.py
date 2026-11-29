@@ -669,6 +669,10 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
                         "one at a time.")
     if not isinstance(keep, bool):
         raise TypeError(f"ui.form(keep=) is True or False; got {keep!r}")
+    if getattr(getattr(submit, "fn", None), "__ui_kind__", "") in ("action", "job"):
+        from lex.lex_app.reflex.ui import review
+
+        review.plain(submit, "a ui.form's submit=")
     return Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result), kinds._many(actions),
                 tabs, keep)
 
@@ -775,8 +779,5 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
                                                         title=question))
     ctx.overlays.append(shown_dialog)
     _ACKNOWLEDGED[ident] = (handler, len(boxes))
-    from lex.lex_app.reflex.ui import review
-
-    review.guard(handler, "confirm")             # it runs only from this confirmation, its ticks counted first
     ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
     return ctx.asked[written]

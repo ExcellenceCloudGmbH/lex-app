@@ -214,3 +214,27 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - R12 (M7). Tests: the hold is released after a failing and after a stopped run.
 - R13. Tests: batch 1fz, scenarios 1.1241-1.1247; each bypass test fails on the code before the fix (checked by
   reverting the source: 1.1241, 1.1242, 1.1243, 1.1244, 1.1245, 1.1246 fail; 1.1247, a minor, passed before).
+
+### Re-review rulings (binding; S1-S6, they replace R5's shared "" bucket and R1's build-time guard)
+
+- S1 (new Important 1). No shared bucket for parts without a route. Every page lex.ui builds registers in
+  `_SLOTS` (an empty set too: `vocab.page_built`, from `Kind.build`); parts without a route (`ui.embed` in a raw
+  page, `@ui.dashboard`) register nowhere, since lex.ui does not know the page holding them. `_lines_shown`
+  toasts each line whenever the tab's page is unregistered or has no slot for the handler.
+- S2 (new Important 2). Guards are registered at declaration: `ui.dialog(..., check=)` guards its submit (with
+  its check), `ui.button(confirm=ui.confirm(acknowledge=...))` guards its handler. Plain uses are registered too:
+  a `ui.button` (also with `ask=`), a `ui.form`'s `submit=`, a dialog without `check=`, a toast's `action=`.
+  Whichever comes second is refused, saying to give it a handler of its own or open the same dialog /
+  confirmation; two dialogs with different checks on one submit are refused; the same check or confirmation
+  declared again is allowed. A guarded handler is never shared, whatever the build order.
+- S3 (minor). Line text lives in the backend process's memory: documented in jobs.md and the `ui.lines` /
+  `ui.lines_of` docstrings (a reconnect to another process can drop older lines; a clear always arrives).
+- S4 (minor). Late hold re-check after a spent review key: chosen "tell in words" (the spend stays where it is).
+  When the job's last check refuses or meets the holder itself after its review key was spent, the person is
+  told "Please wait: {words} is running. Open the review again." (or "{words} is running. Open the review
+  again."), instead of a silent ignore.
+- S5 (minor). `ui.dialog`'s docstring and dialogs.md say the check runs on open and again on submit, so it must
+  be safe to repeat; dialogs.md says the server holds the dialog's values.
+- S6. Tests: batch 1ga, scenarios 1.1248-1.1250, each failing on the code before this fix. The docs' confirm demo
+  drops its ticks (its handler is the plain demo's too) and shows the ticked form on a handler of its own; on
+  this docs site (raw pages) a demo's lines are toasts.

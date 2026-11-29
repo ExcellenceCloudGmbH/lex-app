@@ -4762,3 +4762,24 @@ Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario r
 | 1.1245 | Lines without a place are toasts | a row action's warning and info lines are two toasts, nothing in ui_lines; a calm action has its slot |
 | 1.1246 | Inert combinations are refused and the holder is ignored | latest= with exclusive=, limit=1, claim= refused saying why; first(2) while first(1) holds: nothing |
 | 1.1247 | The hold ends however the run ends | after a failing and a stopped exclusive run: no hold, none shown |
+
+### Batch 1ga — Family B as re-reviewed: lines only where the page has a place for them, guarded handlers never shared, a used review refused late says to open it again ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1248 – 1.1250 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (`page_built`, `slot`, `has_slot`, `button` guard/plain), `lex/lex_app/reflex/ui/pages/kinds.py` (`Kind.build`), `lex/lex_app/reflex/ui/review.py` (`guard`, `plain`), `lex/lex_app/reflex/ui/pages/dialogs.py` (`dialog`), `lex/lex_app/reflex/ui/pages/forms.py` (`form`), `lex/lex_app/reflex/ui/results.py` (toast `action=`), `lex/lex_app/reflex/ui/handlers.py` (`_lines_shown`, `_late_refusal`) |
+| Test file | `lex/test_project/tests/init/test_1ga_ui_actions_second_review.py` |
+| Test classes | `TestCluster01ga_SecondReview` (1.1248–1.1250) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (pages built with routes, a raw page never built, a claim held by another job), declarations in order |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1248 | Lines go only to a page that has a place for them | on a row-action page and on a raw page: two toasts, ui_lines empty; on the page with the section: in ui_lines under the handler's key |
+| 1.1249 | A guarded handler is never shared, whatever comes first | plain then dialog, dialog then button/form/ask=/toast action, two checks, ticks then plain, plain then ticks: each refused saying what to write; the same check or confirmation twice allowed |
+| 1.1250 | A used review refused at the last check says to open it again | send never starts; "Please wait: Rebuild is running. Open the review again." |

@@ -252,7 +252,8 @@ ui.section(
 ```
 
 Click **Send statements**, then point at **Reset the count**: it waits, and says for what. When the job ends, its
-two lines appear at the top of the section.
+two lines are said: this site's pages are raw Reflex pages holding the example with `ui.embed`, which lex.ui cannot
+place lines on, so they come as two toasts. On a `@ui.page`, they appear at the top of the section.
 
 - The hold is per tab and per page: the tab's other pages, the tables, loads and links stay usable, and **Stop**
   still stops the job. Pressing the running job's own button again is ignored, as a repeat always is.
@@ -330,10 +331,13 @@ or `yield` it as a step - says how a run went, a sentence each, in a tone: info,
 - Lines that are all success are one toast.
 - Any other lines are shown in the page: at the top of the section holding the button that ran the handler,
   under the page's header for its `actions=`, under a form for its submit. `ui.lines_of(State.handler)` shows
-  them anywhere else. When the page the tab shows has no place for the handler - a table's row action, a handler
-  run from another page - each line is a toast in its own tone: no line is lost.
+  them anywhere else on a `@ui.page`. When the page the tab shows has no place for the handler - a table's row
+  action, a handler run from another page, a part in a raw Reflex page (`ui.embed`) or a `@ui.dashboard`, whose
+  page lex.ui does not know - each line is a toast in its own tone: no line is lost.
 - They replace the handler's lines before them, and leave with its next run and with a new visit. They reach the
-  browser and are never stored with the state.
+  browser and are never stored with the state: their text is held in the memory of the backend process that ran
+  the handler, and only which handlers have lines is stored. A reconnect to another backend process can drop older
+  lines from the page; a clear always arrives.
 
 For what happened to each item of a run, one line each in a dialog, return
 [`ui.results`](/long-running-work/job-options#what-happened-to-each-item-ui-results).

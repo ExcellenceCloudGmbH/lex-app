@@ -68,8 +68,10 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
     server, which uses the values it holds for the open dialog -- never values the browser names -- and, with a
     check, runs the check again and arms a one-time key the submit spends as it starts: the submit's event sent
     straight runs nothing ("This dialog is no longer current. Open it again."), nor does one whose check now
-    refuses. Such a submit runs only from its dialog. Without ``fields=`` it is an information dialog with one
-    Close.
+    refuses. Such a submit runs only from its dialog: used anywhere else too (a plain button, a form, another
+    dialog's check) it is refused when declared. The check runs when the dialog opens and again when it is sent,
+    so it must be safe to repeat: it reads and refuses, or fills the fields' values, and changes nothing else.
+    Without ``fields=`` it is an information dialog with one Close.
 
     Use it for a change that needs a few values; a whole page of input is a ``ui.form``, a question before a
     handler runs is ``ui.button(confirm=...)``. Cancel, Esc and the focus going back come from RFDS. A dialog
@@ -90,6 +92,12 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
     if check is not None and _kind(check) != "action":
         raise TypeError(f"ui.dialog({title!r}, check=) is a @ui.action, run on the server before the dialog opens; "
                         f"got {called(check)}")
+    from lex.lex_app.reflex.ui import review
+
+    if submit is not None and check is not None:     # its submit runs only from this dialog, after the check again
+        review.guard(submit, "dialog", check)
+    elif submit is not None:
+        review.plain(submit, f"the dialog `{title}` (without check=)")
     return Dialog(title, tuple(body), given, submit, submit_label, check)
 
 
@@ -137,10 +145,6 @@ def opened(ctx: Build, button: Any) -> list:
         words = declared.submit_label if declared.submit_label is not None else \
             handler.fn.__name__.replace("_", " ").capitalize()
         runs.name_job(handler, words)
-        if declared.check is not None:          # its submit runs only from this dialog, after the check again
-            from lex.lex_app.reflex.ui import review
-
-            review.guard(handler, "dialog")
         why_not = exclusive_reason(ctx, handler)
         send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
         content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,

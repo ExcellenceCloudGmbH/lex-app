@@ -2610,3 +2610,17 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1247 | The hold ends however the run ends | after a failing and a stopped exclusive run: no hold, none shown |
 
 **Scenario range:** 1.1241 – 1.1247. **Test file:** `lex/test_project/tests/init/test_1fz_ui_actions_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fz](batches.md).
+
+### 1ga. Family B as re-reviewed: lines only where the page has a place for them, guarded handlers never shared, a used review refused late says to open it again ✅
+
+**What it tests:** every page lex.ui builds is registered, parts without a route nowhere: lines go to the page only where it has a place for the handler, toasts anywhere else; a handler guarded by a dialog's check or a confirmation's ticks is refused for any other use when declared, whatever comes first; a reviewed job refused at its last check after its review was spent says to open the review again.
+
+**Why a regression matters:** Lines land where nothing shows them, a plain button runs a guarded write, or a person is left with a used review and no word.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1248 | Lines go only to a page that has a place for them | on a row-action page and on a raw page: two toasts, ui_lines empty; on the page with the section: in ui_lines under the handler's key |
+| 1.1249 | A guarded handler is never shared, whatever comes first | plain then dialog, dialog then button/form/ask=/toast action, two checks, ticks then plain, plain then ticks: each refused saying what to write; the same check or confirmation twice allowed |
+| 1.1250 | A used review refused at the last check says to open it again | send never starts; "Please wait: Rebuild is running. Open the review again." |
+
+**Scenario range:** 1.1248 – 1.1250. **Test file:** `lex/test_project/tests/init/test_1ga_ui_actions_second_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1ga](batches.md).

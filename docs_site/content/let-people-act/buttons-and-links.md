@@ -134,7 +134,6 @@ ui.table(
             "Close this fund?",
             body=[ui.note("Its commitments stay as they are; no new ones can be signed.")],
             irreversible=True,
-            acknowledge=["I told the investors"],
         )),
     ],
 )
@@ -145,7 +144,15 @@ ui.table(
 - **`acknowledge=`** lists sentences to tick, enforced on the server: the ticks are counted when the dialog is
   sent, and the handler runs, with the values the dialog was opened for, only by spending a one-time key armed
   then. Its event sent straight to the server runs nothing ("This dialog is no longer current. Open it again."),
-  and a second press is ignored. Such a handler runs only from its confirmation.
+  and a second press is ignored. Such a handler runs only from its confirmation: a plain button, a form or a
+  dialog on the same handler is refused when it is declared, so give the guarded write a handler of its own:
+
+```python
+ui.button("Close for good", Closing.close_for_good, row["id"], confirm=ui.confirm(
+    "Close this fund for good?", irreversible=True, acknowledge=["I told the investors"]))
+```
+
+The demo above has no ticks because its `close` is also the first demo's plain button.
 
 A plain `confirm="Close this fund?"` is a question in the browser only: there the handler still checks what
 matters, since its event can be sent without the dialog. A job that must show facts the server computed before

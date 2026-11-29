@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1247
+max_scenario: 1250
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3154,3 +3154,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family B). These tests fail when a guarded submit or confirmation runs without its key or after a refused check, two exclusive runs start, a page's hold is lost to another page's run or kept after a failure or stop, an inert latest= combination is accepted, a clear does not reach the browser after storage, or lines without a place are not toasts.
+  ga:
+    title: 'Family B as re-reviewed: lines only where the page has a place for them, guarded handlers never shared, a used review refused late says to open it again'
+    scenarios: '1.1248-1.1250'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family B). These tests fail when lines are kept for a page with no place for them, a guarded handler is accepted on a plain button, form, ask=, toast action or a dialog with another check, or a late refusal of a reviewed job does not say to open the review again.
