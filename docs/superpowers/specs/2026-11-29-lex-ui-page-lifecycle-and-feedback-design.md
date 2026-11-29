@@ -190,3 +190,38 @@ or a job it is a warning toast. A 404 from lex-app's API stays a refusal until t
 `show-your-data/say-what-happens` is new for the feedback parts; the workspace and job-option drafts are
 `long-running-work/workspace` and `long-running-work/job-options`. The reference groups every export (the docs
 site's own test failed on the workspace names before this branch).
+
+### Review rulings (2026-11-29, binding; tests 1fq, 1.1208-1.1212)
+
+**R1 — A leave never touches fields the browser stores.** `rx.LocalStorage`, `rx.SessionStorage` and `rx.Cookie`
+fields keep their values: a reset would make Reflex write the defaults into the browser (`leave._kept_fields`).
+
+**R2 — Raw `lex_page`s are learned on their first open (B2 corrected).** A production server never compiles the pages
+(REFLEX_SKIP_COMPILE, stateful pages), so learning only at compile left raw pages unknown and their shared states
+reset. `lex_page` registers its function (`leave.raw_page`); `leave.page()` builds it the first time a tab opens it in
+the process and caches what it learned. A raw page whose function cannot be built is unknown: a leave towards it (or
+while the tab shows it) resets nothing, and the failure is logged once at debug level. 1.1193 no longer builds the page
+by hand.
+
+**R3 — Leaves are queued and numbered (B3 corrected).** `_ui_leaving` is an ordered list of `[number, page left, page
+opened]`; `ui_open` returns `[on_leave, ui_left(number)]`, and each `ui_left` resets exactly its own leave, after its
+own `on_leave`. A -> B -> C opened before B's events ran resets A and B once each. What stays is what the page that
+leave opened and the page the tab shows now use.
+
+**R4 — Raw states the project does not own are never reset; `ui.keep` (B2 corrected).** (a) A raw `rx.State` is reset
+only when the project defines it: its module is the app's, or a file under `PROJECT_ROOT` (else the working directory)
+that is not in site-packages or dist-packages; a library's state is never reset. (b) `ui.keep(SomeState)`, also a class
+decorator, keeps any state, raw or `ui.State`; exported, documented on the on-open page, tested.
+
+**M1 — A load still running for a reset state is dropped.** The reset removes the run tokens of the state's loads
+(`_ui_load_runs`), so a load started on mount that ends after the reset is stale and writes nothing.
+
+**M2 — Tests see `ui.NotFound`.** `ui.testing.Result.not_found` and `Harness.not_found` give its sentence; the testing
+page lists it.
+
+**M4 — "This page could not be opened"** in the error page's header is translated (`say`). **M6** — 1.1189's docstring
+says what it does: a second run in the same tab.
+
+**Accepted as they are:** a state read only inside an `rx.memo` body is not learned (use `ui.keep` for it); `ui.note`
+uses RFDS's field-hint class; the tests use lex.ui's private helpers where no public entry exists; built parts are
+asserted on Reflex's rendered output.

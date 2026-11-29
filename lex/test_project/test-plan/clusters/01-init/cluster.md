@@ -2455,3 +2455,24 @@ does not remove user launch configurations.
 | 1.1207 | The error page draws lex-app's not-found page | "Page not found", the not-found notice and Overview, the stored message, and "Try again" for errors |
 
 **Scenario range:** 1.1205 – 1.1207. **Test file:** `lex/test_project/tests/init/test_1fp_ui_not_found.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fp](batches.md).
+
+### 1fq. The leave reset, as reviewed: browser-stored fields and states the project does not own stay, raw pages are learned on first open, leaves reset in order, a late load is dropped ✅
+
+**What it tests:** the review's rulings on the leave reset: fields the browser stores are never reset; a raw state is
+reset only when the project defines it and never when given to `ui.keep`; a raw `lex_page` is learned from its function
+the first time a tab opens it, and a page that cannot be learned makes its leave reset nothing; each leave is numbered
+and reset by its own `ui_left`, after its own `on_leave`, also when two pages open before the first reset; a load
+still running for a reset state is dropped when it ends.
+
+**Why a regression matters:** A user's stored preference is overwritten, a library's state is wiped, what the next
+page shows is reset, a left page keeps its data in the stored state, or a late load brings it back.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1208 | A leave never touches what the browser stores | Prefs.theme (local storage), panel (session storage) and seen (cookie) keep light, narrow, yes; note is reset |
+| 1.1209 | A raw page that cannot be learned resets nothing | a lex_page whose function raises, never compiled: opening it from page A resets nothing of A, A's on_leave ran once, the failure is logged once at debug |
+| 1.1210 | Two navigations before the first reset | B and C opened back to back: A's on_leave saw a-words and B's saw b-words, once each, before their resets; AView and BView reset, CView kept |
+| 1.1211 | ui.keep and states the project does not own | @ui.keep Pinned, ui.keep(Remembered) and a site-packages LibCounter keep 4; the project's ProjectRaw is reset; ui.keep of a string, an object or a number is refused |
+| 1.1212 | A load still running does not write after the reset | Mounted.open started on mount, the tab opens C, the load then ends with "late": Mounted.value stays "" |
+
+**Scenario range:** 1.1208 – 1.1212. **Test file:** `lex/test_project/tests/init/test_1fq_ui_leave_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fq](batches.md).

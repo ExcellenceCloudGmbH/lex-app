@@ -292,8 +292,10 @@ class State(rx.State, metaclass=_StateMeta):
     #: the same visit runs its loads again but does not open the page again.
     _ui_opened: int = 0
     _ui_reset: list[str] = []
-    #: The route of the page the tab just left, until ``ui_left`` has reset what it showed (``leave``).
-    _ui_leaving: str = ""
+    #: The leaves not reset yet, in order: ``[number, the page left, the page opened]``; ``ui_left(number)``
+    #: resets each (``leave``). ``_ui_leave_seq`` numbers them.
+    _ui_leaving: list[list] = []
+    _ui_leave_seq: int = 0
     #: The full names of the states of a left page whose reset waits for a running job of theirs.
     _ui_leave_pending: list[str] = []
     #: The ids of the loads the opener started that have not begun yet: a load not listed here
@@ -453,15 +455,15 @@ class State(rx.State, metaclass=_StateMeta):
         return found[0]
 
     @rx.event
-    async def ui_left(self):
+    async def ui_left(self, number: int = 0):
         """The tab left a lex.ui page for another: what the left page showed goes back to its defaults.
 
-        Sent by ``ui_open`` after the left page's ``on_leave``; the page is the one the server noted, never one
-        named by the browser (see :mod:`lex.lex_app.reflex.ui.leave`).
+        Sent by ``ui_open`` after the left page's ``on_leave``, with the number the server gave that leave; the
+        page is the one the server noted, never one named by the browser (see :mod:`lex.lex_app.reflex.ui.leave`).
         """
         from lex.lex_app.reflex.ui import leave
 
-        await leave.reset_left(self)
+        await leave.reset_left(self, int(number or 0))
 
     @rx.event(background=True)
     async def ui_frame_open(self):
@@ -571,7 +573,7 @@ def error_page() -> rx.Component:
     message = State.ui_error.get("message", "Try again.")
     kind = State.ui_error.get("kind", "error")
     return lex_chrome(rfds.page(
-        rfds.page_header(title=rx.cond(kind == "missing", say("Page not found"), "This page could not be opened"),
+        rfds.page_header(title=rx.cond(kind == "missing", say("Page not found"), say("This page could not be opened")),
                          path=ERROR_ROUTE),
         rx.cond(
             kind == "missing",                      # ui.NotFound in the page's load: lex-app's not-found page

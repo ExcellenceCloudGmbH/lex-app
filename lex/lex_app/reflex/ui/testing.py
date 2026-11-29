@@ -279,6 +279,11 @@ class Harness:
     def update_times(self) -> list[float]:
         return self._sink.times
 
+    @property
+    def not_found(self) -> str:
+        """The sentence of the first ``ui.NotFound`` a handler raised in this harness, else ``""``."""
+        return next((o.message for o in self.outcomes if o.kind == "missing"), "")
+
     async def __aenter__(self) -> "Harness":
         from reflex_base.event.processor import BaseStateEventProcessor
         from reflex_base.registry import RegistrationContext
@@ -476,6 +481,11 @@ class Result:
     @property
     def denied(self) -> bool:
         return any(o.kind == "denied" for o in self.outcomes)
+
+    @property
+    def not_found(self) -> str:
+        """The sentence of a ``ui.NotFound`` the handler raised, else ``""``."""
+        return next((o.message for o in self.outcomes if o.kind == "missing"), "")
 
     @property
     def error(self) -> str:

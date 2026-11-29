@@ -101,6 +101,7 @@ progress_of/cancel``        event of a Cancel button
                             Left for another page, what it showed goes back to its defaults
                             (``keep=True`` keeps it; ``on_leave=`` an action run first); a load or
                             table still reading after 30 s (``slow_after=``) says so, with Try again
+``ui.keep``                 a state a leave never resets: ``ui.keep(Filters)``, or ``@ui.keep`` above it
 ``ui.frame``                lex-app's frame for this project, set once in the dashboard module.
                             Navigation: ``nav={"Orders": [], "Help": [ui.link(...)],
                             "Favourites": favourites}`` the areas in order -- ``[]`` its pages,
@@ -168,6 +169,7 @@ from lex.lex_app.reflex.data import LexApiError as ApiError
 from lex.lex_app.reflex.ui import testing
 from lex.lex_app.reflex.ui.guard import create, delete, edit, permission, read, rule, signed_in
 from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
+from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.forms import field, form, step
@@ -192,7 +194,8 @@ from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
     "calculation", "cancel", "column", "create", "custom", "custom_block", "dashboard", "delete", "download", "each",
-    "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message",
+    "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "keep", "link", "load", "loaded",
+    "message",
     "messages", "note", "outcome", "page", "permission", "private", "progress", "progress_of", "read", "record",
     "reflex_page", "refresh", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat",
     "stats", "status", "step", "summary", "switch", "table", "testing", "text", "toast", "workspace",

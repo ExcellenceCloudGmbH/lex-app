@@ -210,12 +210,7 @@ class TestCluster01fm_Leave(SimpleTestCase):
             fn.__name__ = route.rsplit("/", 1)[1]
             declare.page(route, **options)(fn)
         _finalize_only(ROUTES)
-        shell.lex_page(RAW, title="Raw")(_raw_page)
-        from reflex_base.registry import RegistrationContext
-
-        for page_fn, kwargs in RegistrationContext.ensure_context().decorated_pages:
-            if kwargs.get("route") == RAW:
-                page_fn()                   # what Reflex does when it compiles the page
+        shell.lex_page(RAW, title="Raw")(_raw_page)     # not compiled: learned when the tab first opens it
 
     @classmethod
     def tearDownClass(cls):
@@ -314,10 +309,10 @@ class TestCluster01fm_Leave(SimpleTestCase):
         """
         Scenario 1.1189: a state with a running job is reset when the job ends, if the tab is still elsewhere
         Given: the send page opened and Sender.send running (it has written sent=1)
-        When: the tab opens the calm page; then the job ends; and, in a second tab, the tab comes back to the
-              send page before the job ends
-        Then: while the job runs Sender keeps sent=1; once it ended Sender is reset (sent=0); in the second
-              tab, which came back, the job's end leaves sent=2
+        When: the tab opens the calm page; then the job ends; and, a second time in the same tab, the tab comes
+              back to the send page before the job ends
+        Then: while the job runs Sender keeps sent=1; once it ended Sender is reset (sent=0); the second time,
+              when the tab came back, the job's end leaves sent=2
         """
         async def scenario(come_back):
             GATE.clear()
@@ -403,7 +398,8 @@ class TestCluster01fm_Leave(SimpleTestCase):
         """
         Scenario 1.1193: a raw lex_page is a page open; a workspace area is not the page's state
         Given: the funds page opened; its action put a plan into the tool's workspace area; the raw page (a
-               lex_page) shows FundsView.name and RawOnly.note
+               lex_page, never compiled: lex-app learns it when the tab first opens it) shows FundsView.name and
+               RawOnly.note
         When: the tab opens the raw page, then the calm page
         Then: opening the raw page is a leave of the funds page (its raw counter is reset) but FundsView, which the
               raw page shows, stays; leaving the raw page resets nothing (RawOnly keeps its note); the workspace

@@ -4539,3 +4539,27 @@ Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario r
 | 1.1205 | A page load that finds nothing shows the not-found page | ui_error is kind missing, the sentence, path /t1fp/reports/7; the browser goes to /ui-error; the outcome is missing with no reference |
 | 1.1206 | Elsewhere it is said in place or as a toast | ui.NotFound() says "This does not exist, or no longer does."; an optional load's sentence is its failure in place and nothing redirects; an action's is a warning toast; ui.NotFound is a ui.Refuse |
 | 1.1207 | The error page draws lex-app's not-found page | "Page not found", the not-found notice and Overview, the stored message, and "Try again" for errors |
+
+### Batch 1fq — The leave reset, as reviewed: browser-stored fields and states the project does not own stay, raw pages are learned on first open, leaves reset in order, a late load is dropped ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1208 – 1.1212 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/leave.py` (`_kept_fields`, `_in_project`, `keep`, `page`/`raw_page`/`unknown`, `on_open`, `reset_left(number)`), `lex/lex_app/reflex/ui/state.py` (`ui_left(number)`, `_ui_leaving`), `lex/lex_app/reflex/shell.py` (`lex_page` registers its function) |
+| Test file | `lex/test_project/tests/init/test_1fq_ui_leave_review_fixes.py` |
+| Test classes | `TestCluster01fq_LeaveReviewFixes` (1.1208–1.1212) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (openers sent back to back for 1.1210), pages declared with `@ui.page` and registered by `declare.finalize`, a raw `lex_page` never compiled, a raw state in a module registered as installed in site-packages |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family A), section 4, review rulings R1-R4 and M1. Batch 1fm's 1.1193 no longer builds the raw
+page by hand: the page is learned on its first open, as in production.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1208 | A leave never touches what the browser stores | Prefs.theme (local storage), panel (session storage) and seen (cookie) keep light, narrow, yes; note is reset |
+| 1.1209 | A raw page that cannot be learned resets nothing | a lex_page whose function raises, never compiled: opening it from page A resets nothing of A, A's on_leave ran once, the failure is logged once at debug |
+| 1.1210 | Two navigations before the first reset | B and C opened back to back: A's on_leave saw a-words and B's saw b-words, once each, before their resets; AView and BView reset, CView kept |
+| 1.1211 | ui.keep and states the project does not own | @ui.keep Pinned, ui.keep(Remembered) and a site-packages LibCounter keep 4; the project's ProjectRaw is reset; ui.keep of a string, an object or a number is refused |
+| 1.1212 | A load still running does not write after the reset | Mounted.open started on mount, the tab opens C, the load then ends with "late": Mounted.value stays "" |

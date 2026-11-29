@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 166 | 1207 | 1097 | 3 | 0 |
+| 1. Init — Project Bootstrap | 167 | 1212 | 1102 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -192,6 +192,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1fn | A load or table still reading after slow_after says so, with Try again; a failure in place has Try again | 1.1194-1.1198 | complete | 5 | 0 | 0 | Spec 2026-11-29 (lex.ui family A). These tests fail when the slow mark comes early, stays after the end, or never comes; when Try again restarts other loads, lets the older run win or starts another page's load; when a failure in place has no Try again; or when slow_after= takes a value that is not seconds above 0. |
 | 1fo | Feedback parts: status and message tones from state, ui.messages, ui.note, ui.help and help=, ui.stat(s) | 1.1199-1.1204 | complete | 6 | 0 | 0 | Spec 2026-11-29 (lex.ui family A). These tests fail when a status or message from state takes the wrong tone, the table and ui.status differ, a notice list loses or reorders lines, a part takes a styling argument, or a stat row passes RFDS's limit of six. |
 | 1fp | ui.NotFound in a load: lex-app's not-found page for that address; in place or a toast elsewhere | 1.1205-1.1207 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family A). These tests fail when ui.NotFound is classified as an error, loses its sentence or the address, leaves a section's place for another page, or the error page does not draw the not-found notice. |
+| 1fq | The leave reset, as reviewed: browser-stored fields and states the project does not own stay, raw pages are learned on first open, leaves reset in order, a late load is dropped | 1.1208-1.1212 | complete | 5 | 0 | 0 | Spec 2026-11-29 (lex.ui family A), review rulings R1-R4 and M1. These tests fail when a leave writes a local-storage, session-storage or cookie field back to its default, resets a library's raw state or one given to ui.keep, resets anything when the next page is a raw page that could not be learned, skips or misorders a leave when two pages open before the first reset, or lets a load still running write after the reset. |
 | 1g |  | 1.44-1.46 | complete | 10 | 0 | 0 | `_make_sync_manager()` fixture, no Keycloak/DB |
 | 1h |  | 1.47-1.50 | complete | 15 | 0 | 0 | `requests.get` patched, network-free |
 | 1i | rebase_incident_datetimes — re-anchor datetimes corrupted by the TIME_ZONE incident | 1.195-1.200 | complete | 6 | 0 | 0 | management command that surgically re-anchors user-entered datetimes mis-stored after the rc212 TIME_ZONE flip (f622c9c); dry-run by default, PER-INSTANCE window [--cutoff, --until) (--cutoff required, no global default — too-early corrupts good data; --until defaults to now), excludes app-stamped created_at/edited_at. Correction is DST-aware (AT TIME ZONE per value's own date — winter −1h vs summer −2h); the ~2 transition hours/year are flagged for review. 1.197 late-upgrader safety, 1.198 post-fix bound, 1.199 DST-aware winter shift, 1.200 transition-flag. Ships with the USE_TZ=True cutover. |

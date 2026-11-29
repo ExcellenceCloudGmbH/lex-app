@@ -11,18 +11,32 @@ defaults, except:
 - a field a load of the state keeps (``@ui.load(keep=(...))``) and a ``ui.private(keep=True)`` value;
 - a state with a running job: its reset waits for the job's end, and happens then if the tab is still elsewhere.
 
-A workspace area is not a state: it keeps its own rules. lex-app's, RFDS's and Reflex's own states are never reset,
+A workspace area is not a state: it keeps its own rules. A field the browser stores (``rx.LocalStorage``,
+``rx.SessionStorage``, ``rx.Cookie``) is never reset: Reflex would write the default into the browser. A raw
+``rx.State`` is reset only when the project defines it (a module under ``PROJECT_ROOT``, never one installed in
+site-packages); ``ui.keep(SomeState)`` keeps any state. lex-app's, RFDS's and Reflex's own states are never reset,
 nor the tables' states: a table forgets its rows on every new visit already. ``@ui.page(on_leave=Handler)`` runs that
 action once on the leave, before the reset. A reload or a reconnect of the same page, and the same route opened
 again, is no leave. Only a page declared with ``@ui.page`` drops what it showed; a raw page (``lex_page``) is
-learned only so that a state it shares with a lex.ui page is kept.
+learned only so that a state it shares with a lex.ui page is kept: from its function, the first time a tab opens it
+in this process (a production server does not compile the pages). A raw page that cannot be built so is unknown, and
+a leave for it resets nothing.
+
+Each leave is noted with a number of the tab's (``_ui_leaving``) and reset by the ``ui_left`` carrying that number,
+after the left page's own ``on_leave``: a second page opened before the first leave's events ran is a leave of its
+own, reset in its turn.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import logging
+import os
 import re
+import sys
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 #: ``useContext(StateContexts.<name>)``: how a built component's hooks name each state it reads.
 _CONTEXT = re.compile(r"StateContexts\.(\w+)")
@@ -40,13 +54,41 @@ class PageStates:
 
 #: Route -> what its page uses, learned when the page is built.
 _PAGES: dict[str, PageStates] = {}
-#: The state classes declared ``keep=True`` (and so their subclasses).
+#: The state classes declared ``keep=True`` or given to ``ui.keep`` (and so their subclasses).
 _KEEP: set = set()
+#: Route -> the function of a raw ``lex_page``, learned the first time a tab opens it (:func:`page`).
+_RAW: dict[str, Any] = {}
+#: The raw pages whose function could not be built: what they show is unknown, a leave for them resets nothing.
+_UNKNOWN: set[str] = set()
 
 
 def keep_state(cls: Any) -> None:
     """``class S(ui.State, keep=True)``: a leave never resets ``cls`` or a subclass."""
     _KEEP.add(cls)
+
+
+def keep(state_cls: Any) -> Any:
+    """Keep a state as it is when the user leaves a page that shows it: ``ui.keep(Filters)``, or above the class.
+
+    When the tab opens another page, lex.ui puts the states the left page used back to their defaults (see
+    ``@ui.page``). Use this for a state that is meant to outlive its page -- a choice the user made that every page
+    reads, a raw Reflex state of your own (``rx.State``), a library's state you show::
+
+        @ui.keep
+        class Filters(rx.State):
+            region: str = ""
+
+    A ``ui.State`` of your own says the same with ``class Filters(ui.State, keep=True)``. Not for a state that only
+    one page shows: that page's data should go when the user moves on; ``@ui.page(keep=True)`` keeps a whole page.
+    Returns the class, so it works as a decorator.
+    """
+    import reflex as rx
+
+    if not (isinstance(state_cls, type) and issubclass(state_cls, rx.State)):
+        raise TypeError(f"ui.keep() takes a state class, such as ui.keep(Filters) or @ui.keep above it; "
+                        f"got {state_cls!r}")
+    keep_state(state_cls)
+    return state_cls
 
 
 def kept(cls: Any) -> bool:
@@ -57,8 +99,35 @@ def kept(cls: Any) -> bool:
 
 
 def page(route: str) -> PageStates | None:
-    """What the page at ``route`` uses; ``None`` for a route never built."""
-    return _PAGES.get(route) if route else None
+    """What the page at ``route`` uses; ``None`` for a route never built.
+
+    A raw ``lex_page`` not learned yet is learned now, from its function, once per process; one that fails is
+    logged once (debug) and stays unknown (:func:`unknown`).
+    """
+    if not route:
+        return None
+    found = _PAGES.get(route)
+    if found is None and route in _RAW and route not in _UNKNOWN:
+        try:
+            learn_raw(route, _RAW[route]())
+        except Exception:  # noqa: BLE001 - unknown: a leave for it resets nothing
+            _UNKNOWN.add(route)
+            logger.debug("lex.ui: the raw page %s could not be built to learn the states it shows; a leave for it "
+                         "resets nothing", route, exc_info=True)
+        found = _PAGES.get(route)
+    return found
+
+
+def unknown(route: str) -> bool:
+    """Whether the page at ``route`` is a raw page lex.ui could not learn (a leave for it resets nothing)."""
+    return route in _UNKNOWN
+
+
+def raw_page(route: str, page_fn: Any) -> None:
+    """``lex_page`` registers a raw page's function: :func:`page` learns it when a tab first opens it."""
+    known = _PAGES.get(route)
+    if known is None or not known.drops:
+        _RAW[route] = page_fn
 
 
 def learn(route: str, component: Any, kind: Any = None, *, keep: bool = False, on_leave: Any = None) -> None:
@@ -90,15 +159,41 @@ def _classes() -> dict[str, Any]:
 
 
 def _resettable(cls: Any) -> bool:
-    """Whether a leave may reset ``cls``: a page's own state -- a ``ui.State`` subclass, or a raw state of the
-    project's (in a custom block) -- never lex-app's base state, nor a state lex-app, RFDS or Reflex made."""
-    from lex.lex_app.reflex.ui.state import State, _maker
+    """Whether a leave may reset ``cls``: a page's own state -- a ``ui.State`` subclass, or a raw state the project
+    defines (in a custom block) -- never lex-app's base state, nor a state lex-app, RFDS, Reflex or a library made."""
+    from lex.lex_app.reflex.ui.state import State
 
     if cls is State or getattr(cls, "_mixin", False):
         return False
     if issubclass(cls, State):
         return True
-    return not _maker(cls.__module__)
+    return _in_project(cls)
+
+
+def _in_project(cls: Any) -> bool:
+    """Whether the project defines ``cls``: its module is the app's, or a file under ``PROJECT_ROOT`` (the working
+    directory without it) that is not an installed package."""
+    from lex.lex_app.reflex.ui.state import _maker
+
+    module = cls.__module__
+    if _maker(module):
+        return False
+    try:
+        from reflex.config import get_config
+
+        app = str(get_config().app_name or "")
+        if app and (module == app or module.startswith(app + ".")):
+            return True
+    except Exception:  # noqa: BLE001 - no app configured: decided by the file
+        pass
+    path = getattr(sys.modules.get(module), "__file__", None)
+    if not path:
+        return False
+    path = os.path.realpath(path)
+    if {"site-packages", "dist-packages"} & set(path.split(os.sep)):
+        return False
+    root = os.path.realpath(os.environ.get("PROJECT_ROOT") or os.getcwd())
+    return path.startswith(root.rstrip(os.sep) + os.sep)
 
 
 def states_in(component: Any, *parts: Any) -> frozenset:
@@ -209,14 +304,20 @@ def _job_running(state: Any, cls: Any) -> bool:
     return False
 
 
-def _load_keeps(cls: Any) -> tuple:
-    """The fields the loads of ``cls`` keep (``@ui.load(keep=(...))``): a leave keeps them too."""
-    kept_names: list[str] = []
-    for handler in getattr(cls, "event_handlers", {}).values():
-        fn = getattr(handler, "fn", None)
-        if getattr(fn, "__ui_kind__", "") == "load":
-            kept_names.extend(fn.__ui_options__.get("keep", ()))
-    return tuple(kept_names)
+def _loads_of(cls: Any) -> list:
+    """The ``@ui.load`` handlers of ``cls``."""
+    return [handler for handler in getattr(cls, "event_handlers", {}).values()
+            if getattr(getattr(handler, "fn", None), "__ui_kind__", "") == "load"]
+
+
+def _kept_fields(cls: Any) -> tuple:
+    """What a leave keeps of ``cls``: the fields its loads keep (``@ui.load(keep=(...))``), and every field the
+    browser stores (local storage, session storage, a cookie), whose default Reflex would write into the browser."""
+    names: list[str] = []
+    for handler in _loads_of(cls):
+        names.extend(handler.fn.__ui_options__.get("keep", ()))
+    names.extend(name for name in getattr(cls, "base_vars", {}) if cls._is_client_storage(name))
+    return tuple(names)
 
 
 def on_open(state: Any, previous: str, page_route: str) -> list:
@@ -235,22 +336,36 @@ def on_open(state: Any, previous: str, page_route: str) -> list:
     left = page(previous)
     if left is None or not left.drops:
         return []
-    state._ui_leaving = previous
-    return [*([left.on_leave] if left.on_leave is not None else []), State.ui_left]
+    number = int(state._ui_leave_seq) + 1
+    state._ui_leave_seq = number
+    state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]]
+    return [*([left.on_leave] if left.on_leave is not None else []), State.ui_left(number)]
 
 
-async def reset_left(state: Any) -> None:
-    """``ui_left``: reset the states of the page the tab left, as :func:`on_open` noted it."""
-    from lex.lex_app.reflex.ui import workcopy
+async def reset_left(state: Any, number: int) -> None:
+    """``ui_left(number)``: reset the states of the page left by the leave ``number``, as :func:`on_open` noted it.
 
-    previous, state._ui_leaving = state._ui_leaving, ""
-    left = page(previous)
-    if left is None or left.keep:
+    What stays: the states of the page that leave opened and of the page the tab shows now. When either is a raw
+    page lex.ui could not learn, nothing is reset. A load still running for a reset state is dropped when it ends.
+    """
+    from lex.lex_app.reflex.ui import handlers, workcopy
+
+    noted = [list(one) for one in state._ui_leaving]
+    mine = next((one for one in noted if one[0] == number), None)
+    if mine is None:                                # not a leave this tab noted, or already reset
         return
-    now = page(state._ui_page)
-    staying = now.states if now is not None else frozenset()
+    state._ui_leaving = [one for one in noted if one[0] != number]
+    _, previous, opened = mine
+    left = page(previous)
+    if left is None or left.keep or unknown(opened) or unknown(state._ui_page):
+        return
+    staying: frozenset = frozenset()
+    for route in {opened, state._ui_page}:
+        shown = page(route)
+        staying |= shown.states if shown is not None else frozenset()
     classes = _classes()
     pending = list(state._ui_leave_pending)
+    dropped: set[str] = set()
     for name in sorted(left.states - staying):
         cls = classes.get(name)
         if cls is None or kept(cls):
@@ -259,9 +374,13 @@ async def reset_left(state: Any) -> None:
             if name not in pending:
                 pending.append(name)
             continue
-        workcopy.reset(await state.get_state(cls), keep=_load_keeps(cls))
+        workcopy.reset(await state.get_state(cls), keep=_kept_fields(cls))
+        dropped |= {handlers.load_id(one) for one in _loads_of(cls)}
     if pending != list(state._ui_leave_pending):
         state._ui_leave_pending = pending
+    runs = dict(state._ui_load_runs)
+    if dropped & set(runs):                         # a load still running for them: its result is stale
+        state._ui_load_runs = {ident: token for ident, token in runs.items() if ident not in dropped}
 
 
 def after_job(state: Any, own: Any) -> None:
@@ -275,6 +394,6 @@ def after_job(state: Any, own: Any) -> None:
         return
     state._ui_leave_pending = [one for one in pending if one != name]
     now = page(state._ui_page)
-    if now is not None and name in now.states:      # the tab came back to a page that shows it
+    if (now is not None and name in now.states) or unknown(state._ui_page):   # it shows it, or it may
         return
-    workcopy.reset(state, keep=_load_keeps(own))
+    workcopy.reset(state, keep=_kept_fields(own))

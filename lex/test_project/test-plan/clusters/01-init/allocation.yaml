@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1207
+max_scenario: 1212
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3054,3 +3054,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family A). These tests fail when ui.NotFound is classified as an error, loses its sentence or the address, leaves a section's place for another page, or the error page does not draw the not-found notice.
+  fq:
+    title: 'The leave reset, as reviewed: browser-stored fields and states the project does not own stay, raw pages are learned on first open, leaves reset in order, a late load is dropped'
+    scenarios: '1.1208-1.1212'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family A), review rulings R1-R4 and M1. These tests fail when a leave writes a local-storage, session-storage or cookie field back to its default, resets a library's raw state or one given to ui.keep, resets anything when the next page is a raw page that could not be learned, skips or misorders a leave when two pages open before the first reset, or lets a load still running write after the reset.

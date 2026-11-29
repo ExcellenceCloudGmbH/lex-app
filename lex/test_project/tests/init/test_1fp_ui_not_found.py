@@ -69,12 +69,14 @@ class TestCluster01fp_NotFound(SimpleTestCase):
         async def scenario():
             async with testing.Harness(user="anna") as h:
                 fields = await _open(h, "/t1fp/reports/7", "/t1fp/reports/[key]")
-                return fields["ui_error"], [r for r in h.results if isinstance(r, results.Goto)], list(h.outcomes)
+                return (fields["ui_error"], [r for r in h.results if isinstance(r, results.Goto)], list(h.outcomes),
+                        h.not_found)
 
-        error, gone, outcomes = asyncio.run(scenario())
+        error, gone, outcomes, not_found = asyncio.run(scenario())
         self.assertEqual(error, {"kind": "missing", "title": "", "message": "This report no longer exists.",
                                  "path": "/t1fp/reports/7"})
         self.assertEqual([one.path for one in gone], [ui_state.ERROR_ROUTE])
+        self.assertEqual(not_found, "This report no longer exists.", "the harness sees it as not_found")
         self.assertEqual([(one.kind, one.reference) for one in outcomes], [("missing", "")], "no incident")
 
     def test_02_1206_elsewhere_it_is_said_in_place_or_as_a_toast(self):
@@ -104,6 +106,8 @@ class TestCluster01fp_NotFound(SimpleTestCase):
         self.assertTrue(stayed)
         action = testing.run(Report, "archive", user="anna")
         self.assertEqual([(t.message, t.tone) for t in action.toasts], [("This report was already archived.", "warning")])
+        self.assertEqual(action.not_found, "This report was already archived.", "a test sees it as not_found")
+        self.assertEqual(action.refused, "", "not as a refusal")
         self.assertIsInstance(ui.NotFound(), ui.Refuse)
 
     def test_03_1207_the_error_page_draws_lex_apps_not_found_page(self):
@@ -117,6 +121,7 @@ class TestCluster01fp_NotFound(SimpleTestCase):
         """
         page = str(ui_state.error_page())
         for needle in ('rfdsI18n.t("Page not found", "Page not found"', '"missing"',
+                       'rfdsI18n.t("This page could not be opened", "This page could not be opened"',
                        'rfdsI18n.t("This page does not exist", "This page does not exist"',
                        'rfdsI18n.t("Overview", "Overview"', 'ui_error_rx_state_?.["message"]', "Try again"):
             with self.subTest(needle=needle):

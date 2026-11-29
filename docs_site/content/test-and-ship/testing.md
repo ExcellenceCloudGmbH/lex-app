@@ -148,6 +148,7 @@ handler's own arguments are passed as keywords: `pk=1` above.
 | `downloads` | the files handed to the user, each with `.filename` and `.data` (or `.url`) |
 | `refused` | the message shown for an expected refusal - a `ui.Refuse`, or lex-app's API turning a request down as invalid - else `""` |
 | `denied` | whether the user was told they are not permitted to do this |
+| `not_found` | the sentence of a `ui.NotFound` the handler raised (lex-app's own when it gave none), else `""`; a `testing.Harness` has it too |
 | `error` | the "Something went wrong" message of an unexpected error, with its reference, else `""` |
 | `running`, `failed` | what `ui.running` and `ui.failed` read after the run |
 | `updates` | each change the browser was sent, in order, as a dict of field values |

@@ -4,6 +4,7 @@ description: "A handler that fills a page when it opens."
 api:
   - "@ui.load"
   - "ui.NotFound"
+  - "ui.keep"
 ---
 
 `@ui.load` marks the handler that fills a page's fields when the page opens: it reads the record
@@ -227,12 +228,31 @@ write nothing for it. Some things stay:
 | Stays | Because |
 | --- | --- |
 | a state the next page shows too | a tool's pages may share one state: it is still on screen |
-| a state declared `class Draft(ui.State, keep=True)` | it is meant to outlive the page |
+| a state declared `class Draft(ui.State, keep=True)`, or given to `ui.keep` | it is meant to outlive the page |
+| a raw Reflex state that is not your project's - a library's, installed in site-packages | it is not the page's to drop |
+| a field the browser stores: `rx.LocalStorage`, `rx.SessionStorage`, `rx.Cookie` | it is the user's, kept in their browser |
 | everything of a page declared `@ui.page(..., keep=True)` | the page shows the last visit's data on return |
 | a field a load keeps, `@ui.load(keep=("filter_text",))`, and a `ui.private(keep=True)` value | they say so |
 | the result of a [kept form](/long-running-work/private-results#a-result-that-waits-for-the-user) | it waits for the user |
 | a state whose `@ui.job` is still running | it is reset when the job ends, if the tab is still elsewhere |
 | a [workspace](/long-running-work/workspace) | it has its own rules |
+
+`ui.keep` works on any state, a raw Reflex one too, as a call or above the class:
+
+```python
+import reflex as rx
+
+from lex import ui
+
+
+@ui.keep
+class Filters(rx.State):            # the region every page of the tool reads
+    region: str = ""
+```
+
+A raw page in lex-app's frame (`lex_page`) drops nothing itself; the first time a tab opens it, lex-app builds its
+function once to learn what it shows, so a state it shares with the page left stays. If that function cannot be built
+on its own, a leave for that page resets nothing.
 
 A page that needs to do something itself when it is left - drop a draft held in a workspace, clear
 a store of your own - names an action of its state:

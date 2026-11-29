@@ -789,6 +789,9 @@ def lex_page(
         # A page refused as missing: its tab says what a missing page's does until the opener has granted.
         shown_title = rx.cond(_granted(route) == "yes", title, not_found_title()) if _conceals(needed, _rules) else title
         rx.page(route=route, title=shown_title, on_load=loads, **page_kwargs)(page)
+        from lex.lex_app.reflex.ui import leave
+
+        leave.raw_page(route, page_fn)     # a raw page is learned when a tab first opens it (no compile in production)
         return page_fn
 
     return decorator

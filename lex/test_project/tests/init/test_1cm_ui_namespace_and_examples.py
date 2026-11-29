@@ -172,7 +172,8 @@ class TestCluster01cm_Namespace(TestCase):
                  "Stopped",                                                                  # and batch 1fh this
                  "outcome",                                                                  # and batch 1fj this
                  "review", "summary",                                                        # and batch 1fk this
-                 "NotFound", "messages", "note", "stat", "stats"}                            # and 1fo, 1fp these
+                 "NotFound", "messages", "note", "stat", "stats",                            # and 1fo, 1fp these
+                 "keep"}                                                                     # and batch 1fq this
         self.assertEqual(sorted(set(ui.__all__) - pages), sorted(expected),
                          "nothing else is public beside the page names")
 
