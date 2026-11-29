@@ -1,0 +1,82 @@
+# lex.ui component roadmap — what to wrap next, and why
+
+**Date:** 2026-11-29
+**Status:** Agreed in conversation: the goal, the five families, the order (A first, then B). Each family gets its
+own spec, plan and build; this file is the record that ties them together. Decisions are added as they are made.
+
+---
+
+## 1. The goal
+
+lex.ui is lex-app's layer over Reflex and RFDS. Its components are predefined and general, each with its own layout
+and behaviour, so that a project writes as little UI code as possible. The rules every component follows:
+
+- **One purpose,** stated in one sentence in its docstring and its docs page.
+- **A standard layout:** one fixed RFDS layout, professional, clean and minimal. No styling arguments.
+- **Documented in full:** what it is for, when to use it and when not, a runnable example, how to drop to raw Reflex
+  for the part it does not cover, and a picture from the headless docs pipeline.
+- **As powerful as raw Reflex when needed.** lex.ui never hides Reflex. A project can drop to raw Reflex for one part
+  without leaving lex.ui for the page:
+  - `ui.custom_block` puts raw Reflex in any slot;
+  - `@ui.custom` makes a raw handler on a `ui.State`;
+  - `ui.reflex_page` is a raw page inside the frame;
+  - `ui.embed` puts a lex.ui part inside a raw page.
+  Every new component keeps these ways out.
+
+## 2. Where the reviewed project stands (measured 2026-11-29)
+
+The reviewed project's Reflex UI package, at the head of its lex.ui refactor PR, holds 73,616 code lines (blank lines,
+comments and docstrings not counted):
+
+| Part | Code lines | Share |
+| --- | --- | --- |
+| Domain logic without Reflex (stays) | about 26,000 | 35% |
+| Raw Reflex: hand-written `rx.State` classes, component functions, mixed code | about 35,000 | 47% |
+| lex.ui | about 10,500 | 14% |
+| Module level (imports, constants) | about 8,400 | 11% (overlaps) |
+
+In the raw part: about 500 `@rx.event` handlers (about 260 of them setters and small state changes, about 130
+background jobs with locks), 1,201 `rx.cond` (351 of them `rx.cond(x, part, rx.fragment())`, which is `visible=`),
+about 700 raw HTML elements, about 140 hand-made toasts.
+
+lex.ui parts the tool pages do not use yet: `ui.review`, `ui.step`, `ui.workspace`, `ui.outcome`, `ui.switch`,
+`visible=`. Every `ui.custom_block` and `@ui.custom` states its reason; those reasons name the gaps below.
+
+## 3. The five families, by estimated lines removed
+
+The line figures are estimates from reading the code, not measurements. Each family is measured for real after its
+adoption pass.
+
+| Family | What it adds | Est. lines |
+| --- | --- | --- |
+| **B. Actions and dialogs** | `ui.dialog` with fields (no open/close handlers); a richer `ui.review` (body slots, ticks, notes, a result list per item); a page-wide "one operation at a time" scope with the reason on every greyed-out button; result lines; "latest run wins" | about 5,000 |
+| **D. Forms and steps** | a file field on `ui.workspace` (progress, remove, limits, check, preview); repeating rows; fields that show or change on another's value; a field searched on the server; date; help; "choice or new"; an unsaved-changes guard; steps that are reached, done or locked, a sticky next-action bar, the step kept in the address | about 4,000 |
+| **C. Tables** | selection (one or many) with toolbar actions that need a selection; grouped rows with group actions; expandable rows; filter chips and switches remembered per browser; card lists with a toggle | about 3,000 |
+| **A. Page lifecycle and feedback** | drop-on-leave; a standard load lifecycle (skeleton, "taking longer… Try again", failed with reference and Try again); `ui.messages`; status and badge tones from state outside tables; `ui.note`, `ui.help`, `ui.stat` | about 3,000 |
+| **E. Long work** | a queue that runs rows one by one with per-row status and Retry; a live section that refreshes and can pause; a "prepare then download" card | about 1,500 |
+
+Together about 16,000 of the 35,000 raw lines.
+
+**Stays in the project:** the rich-text mail editor, the interactive structure chart, search ranking, the process-wide
+cache, business wording and domain logic.
+
+## 4. Order
+
+1. **A — page lifecycle and feedback.** Small; every other family reuses its pieces; removes the most
+   `custom_block`s fastest.
+2. **B — actions and dialogs.** The biggest reduction; the rich `ui.review` is half built.
+3. D, C, E — order decided after B is measured.
+
+After each family: an adoption pass in the reviewed project, measured in code lines against the line before it.
+
+## 5. Decision log
+
+| # | Date | Family | Decision |
+| --- | --- | --- | --- |
+| 1 | 2026-11-29 | all | Goal and rules as in section 1. |
+| 2 | 2026-11-29 | all | Five families as in section 3; order A, then B. |
+| 3 | 2026-11-29 | A | On a real leave, every lex.ui page drops what it showed by default; `keep=` opts out; `on_leave=` adds work. |
+| 4 | 2026-11-29 | A | Every load shows "taking longer… Try again" after 30 s and Try again beside a failure; `slow_after=` changes the wait. |
+| 5 | 2026-11-29 | A | A leave is detected on the server at the next page open (`ui_open`, `ui_frame_open`), not by a browser unmount. |
+
+The family specs hold each decision's reasons and costs.
