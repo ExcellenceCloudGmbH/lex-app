@@ -138,6 +138,7 @@ class TestCluster01gq_Cards(SimpleTestCase):
     def test_03_1307_misdeclared_cards_are_refused(self):
         """
         Scenario 1.1307: what does not fit
+        Given: RuleState's rules and handlers, one (wrong) taking `rule` instead of `key, on`
         When: no title field; seven facts; a status that is not a status column; a toggle whose handler does not take
               key and on; a toggle that is not ui.toggle; cards over a model
         Then: each is refused with what to write

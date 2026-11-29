@@ -622,8 +622,12 @@ def search(handler: Any, key: str, text: str, *, user: str = "tester", grants: A
 
 
 def rows(handler: Any, *, user: str = "tester", grants: Any = (), params: dict | None = None, api: Any = None,
-         fields: dict | None = None, search: str = "", filters: dict | None = None, table: Any = None) -> list[dict]:
+         fields: dict | None = None, search: str = "", filters: dict | None = None, table: Any = None,
+         view: dict | None = None, key: Any = None) -> list[dict]:
     """The rows a table over the ``@ui.rows`` ``handler`` would get, after its search and filters.
+
+    ``view={"scope": "mine"}`` is what a handler taking ``view`` is given (a table's chips and switches);
+    ``key="7"`` is the row's key a details handler taking ``key`` is given (``ui.table(expand=)``).
 
     Run as ``user`` with ``grants`` and the page's ``params``; ``fields`` seeds the state. A
     broken handler raises here (a list that is not of dicts, a write to the state, a missing
@@ -643,7 +647,7 @@ def rows(handler: Any, *, user: str = "tester", grants: Any = (), params: dict |
                 await harness.set_fields(handler.state, **fields)
             owner = await harness._state(handler.state)
             try:
-                got = await rows_mod.read(handler, owner, search=search)
+                got = await rows_mod.read(handler, owner, search=search, view=view, key=key)
             except handlers._NotPermitted:
                 raise PermissionError(f"{handler.fn.__ui_key__} requires a permission the user does not have") from None
             for outcome in harness.outcomes:

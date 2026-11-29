@@ -68,6 +68,7 @@ class TestCluster01go_TableExpand(SimpleTestCase):
     def test_01_1299_parts_over_the_row_in_rfds_disclosure(self):
         """
         Scenario 1.1299: expand=lambda row: [ui.fact(...)]
+        Given: orders with an owner and a field nothing reads (secret)
         When: the table is built
         Then: RFDS's disclosure (opened in the browser) with the fact under the row; the field the parts read
               (owner) reaches the browser with each row, a field nothing reads (secret) does not; a part that is not
@@ -152,6 +153,7 @@ class TestCluster01go_TableExpand(SimpleTestCase):
     def test_03_1301_misdeclared_details_are_refused(self):
         """
         Scenario 1.1301: what does not fit
+        Given: OrderState's rows handlers: lines (takes key), not_keyed (takes nothing)
         When: expand= a rows handler not taking key; with no expand_columns=; expand_columns= without expand=; expand=
               a number; a rows handler taking key and search
         Then: each is refused with what to write

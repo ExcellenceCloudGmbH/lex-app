@@ -164,6 +164,10 @@ def placed(ctx: Any, handler: Any) -> None:
 
     if handler is None or getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
         return
+    if not ctx.table_held:                    # a handler a table holds is used nowhere else (table_actions)
+        from lex.lex_app.reflex.ui import table_actions
+
+        table_actions.placed(ctx, handler)
     ident = handlers.load_id(handler)
     where = ("step", *ctx.step) if ctx.step else ("page", ctx.route or f"part:{ctx.page}")
     places = _PLACED.setdefault(ident, set())

@@ -5128,3 +5128,30 @@ Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario r
 | 1.1305 | Cards over a server-paged state | RFDS card per row, facts, status tone, Edit, switch with token|key; not pickled; a list page takes cards |
 | 1.1306 | The switch gets a held key | set_enabled("2", True), cards read again; made-up key and straight call refused |
 | 1.1307 | Misdeclared cards refused | no title, seven facts, wrong status, toggle handler, not ui.toggle, a model |
+
+### Batch 1gr — Family C as reviewed: a failed read is a classified failure, a table's handler lives only in its table and is forgotten on a rebuild, kept filters named by the declaration and bound to the person ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1308 – 1.1316 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py`, `lex/lex_app/reflex/ui/table_actions.py` (`hold`, `placed`, `forget`, `given`), `lex/lex_app/reflex/ui/pages/steps.py` (`placed`), `lex/lex_app/reflex/ui/pages/declare.py`, `lex/lex_app/reflex/ui/pages/rows_table.py` (`remembered_name`, `RememberRows`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`data_table`, `unasked`), `lex/lex_app/reflex/ui/pages/forms.py`, `lex/lex_app/reflex/ui/testing.py` (`rows`) |
+| Test file | `lex/test_project/tests/init/test_1gr_ui_tables_review_fixes.py` |
+| Test classes | `TestCluster01gr_TablesReviewFixes` (1.1308–1.1316) |
+| Fixtures | `FrameCase` (`SimpleTestCase`), `testing.Harness`, page builds, a second Python process |
+| Tests landed | **9 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C, review rulings R1-R10). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1308 | A failed read of the table's rows | act and act_later: error outcomes with references; nothing ran |
+| 1.1309 | A rebuilt page forgets what its tables held | second compile not refused; the moved handler runs plainly |
+| 1.1310 | A table's handler is used nowhere else | toolbar, group and card handlers placed elsewhere: refused, both orders |
+| 1.1311 | The kept filters' name in every process | same name in a second process; no path, no class counter |
+| 1.1312 | Kept filters bound to the person | bob's table opens unfiltered; anna's with kind a |
+| 1.1313 | confirm= and ask= on a needs= button | keys, then values checked in place; the job's spinner keyed by its token |
+| 1.1314 | view and key only where given | table, cards, searched field refused; ui.testing.rows(view=, key=) |
+| 1.1315 | Another table's token | both refused; nothing ran |
+| 1.1316 | RFDS's builder swapped only as read | a data_table without _Builder stops the build; put back; locked |

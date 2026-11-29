@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1307
+max_scenario: 1316
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3324,3 +3324,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family C). These tests fail when cards store their rows, the toggle trusts its key, or a misdeclared card is accepted.
+  gr:
+    title: 'Family C as reviewed: a failed read is a classified failure, a table''s handler lives only in its table and is forgotten on a rebuild, kept filters named by the declaration and bound to the person'
+    scenarios: '1.1308-1.1316'
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C, review rulings R1-R10). These tests fail when a failed read escapes an action, a table's handler is also used elsewhere or outlives its page's build, kept filters follow another person or are named by code, or RFDS's builder is swapped unchecked.

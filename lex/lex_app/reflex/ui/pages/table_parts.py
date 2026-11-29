@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import threading
 from typing import Any, Callable
 
 import reflex as rx
@@ -58,8 +59,9 @@ def chips(name: str, options: dict, *, counts: Any = None, label: Any = None) ->
     changes. ``counts=State.scope_counts`` (a state value ``{"mine": 3, "all": 12}``) shows a count on each chip.
     ``label=`` names the group of chips for screen readers.
 
-    Use chips for two to six choices a person switches between often; a column's values are a dropdown
-    (``filters=["status"]``). The way out: ``rfds.chip`` in a ``ui.custom_block``.
+    Use chips for two to eight choices a person switches between often, which only the handler can answer
+    ("For me"); a column's values are a dropdown (``filters=["status"]``). The way out: ``rfds.chip`` in a
+    ``ui.custom_block`` with an ``@ui.custom`` handler.
     """
     where = "ui.chips("
     name = _name(where, name)
@@ -106,7 +108,13 @@ def toggle(field: str, handler: Any, *, label: Any = None) -> Toggle:
 
     The switch shows the row's ``field`` (true or false). Turning it runs the handler with ``key`` (the card's row
     key, as text, checked on the server against the rows the cards hold) and ``on`` (the new value); the cards read
-    their rows again after it, as a table does after a handler of its state.
+    their rows again after it, as a table does after a handler of its state. The handler runs only from its cards:
+    used elsewhere too (a button, a form, another table's action) the page is refused when built -- give the other
+    use a handler of its own.
+
+    Use it for one on/off setting per item that applies at once (a rule enabled, a subscription paused); a setting
+    that needs a reason or a confirmation is a button with ``ask=`` or ``confirm=``. The way out: ``rx.switch`` in a
+    ``ui.custom_block`` with an ``@ui.custom`` handler (checking the key itself).
     """
     if not (isinstance(field, str) and field.isidentifier()):
         raise ValueError(f"ui.toggle() takes the row's field first, true or false, such as \"enabled\"; got {field!r}")
@@ -177,10 +185,25 @@ def model_refusals(ctx: Build, table: Any) -> None:
         used.append("ui.chips / ui.switch_filter")
     if used:
         model = table.source
-        raise ctx.fail(f"a model table has `{used[0]}`, which needs every row the table shows.",
+        raise ctx.fail(f"`{used[0]}` works on a table over a `@ui.rows` handler; this table reads the model "
+                       f"{model.__name__} through the API, one page at a time.",
                        f"Read the rows in a `@ui.rows` handler and table that: `@ui.rows def "
                        f"{model._meta.model_name}s(self): return self.api.all({model.__name__})`, then "
                        f"`ui.table(State.{model._meta.model_name}s, ...)`.")
+
+
+def unasked(ctx: Build, handler: Any, *, views: bool) -> None:
+    """Refuse a table's rows handler that takes what the table never gives: ``key`` (a row's details handler), or
+    ``view`` on a table without chips or switches."""
+    from lex.lex_app.reflex.ui import rows as rows_mod
+
+    if rows_mod.takes_key(handler):
+        raise ctx.fail(f"the rows come from {handler.fn.__ui_key__}, which takes `key`: a row's details.",
+                       "Give it to the table over the rows: `expand=State.lines, expand_columns=[...]`; the rows "
+                       "come from a `@ui.rows` handler taking no `key`.")
+    if rows_mod.takes_view(handler) and not views:
+        raise ctx.fail(f"{handler.fn.__ui_key__} takes `view`, and the table has no chips or switches to give it.",
+                       "Add them to `filters=[ui.chips(...), ui.switch_filter(...)]`, or leave `view` out.")
 
 
 def rows_options(ctx: Build, table: Any, cols: list) -> dict:
@@ -191,6 +214,7 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
 
     handler = table.source
     owner = handler.state
+    unasked(ctx, handler, views=bool(table.views))
     fields: set[str] = set()
     out: dict[str, Any] = {}
     needing = [one for one in table.actions if isinstance(one, vocab.Button) and one.needs]
@@ -294,6 +318,7 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
     from lex.lex_app.reflex.ui.pages import vocab
 
     at = ctx.at("actions", "toolbar")
+    held = dataclasses.replace(at, table_held=True)
     out: list = []
     if table.select:
         count = state.selection_count
@@ -305,12 +330,13 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
     for one in table.actions:
         if isinstance(one, vocab.Button) and one.needs:
             many = one.needs == "many"
-            token = table_actions.hold(one.handler, state, "keys" if many else "key")
+            token = table_actions.hold(ctx, one.handler, state, "keys" if many else "key")
             if many:
                 reason = rx.cond(state.selection_count == 0, say("Choose a row in the table first."), "")
             else:
                 reason = rx.cond(state.selection_count != 1, say("Choose one row."), "")
-            one = dataclasses.replace(one, args=(token,), disabled=reason.to(str))
+            out.append(dataclasses.replace(one, args=(token,), disabled=reason.to(str)).build(held))
+            continue
         out.append(one.build(at))
     return out
 
@@ -337,8 +363,8 @@ def views_bar(ctx: Build, state: Any, views: tuple) -> rx.Component:
         else:
             shown.append(rfds.switch(checked=state.view_switches.get(one.name, False).to(bool),
                                      on_change=lambda on, name=one.name: state.set_switch(name, on),
-                                     name=f"switch_{one.name}", label=say(one.label), label_position="side",
-                                     width="sm"))
+                                     name=f"{state.__name__}-{one.name}", label=say(one.label),
+                                     label_position="side", width="sm"))     # unique on a page of tables
     return rfds.cluster(*shown, gap="3")
 
 
@@ -362,16 +388,28 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     if not (table.select_if or table.group_by or served):
         return rfds.data_table(state=state, **props)
     base = getattr(module, "_Builder", None)
-    for name in ("select_cell", "disclosure_cell", "row", "body_cells", "row_id", "identity_text"):
-        if base is None or not callable(getattr(base, name, None)):
-            raise RuntimeError("lex.ui: RFDS's data table is not built as lex.ui reads it (its builder has no "
-                               f"`{name}`), so a table's groups, details or greyed ticks cannot be drawn. lex.ui must "
-                               "be updated for this version of RFDS.")
-    module._Builder = _builder(base, ctx, table, state, served)
-    try:
-        return module.data_table(state=state, **props)
-    finally:
-        module._Builder = base
+    missing = [name for name in ("select_cell", "disclosure_cell", "row", "body_cells", "row_id", "identity_text")
+               if base is None or not callable(getattr(base, name, None))]
+    code = getattr(getattr(module, "data_table", None), "__code__", None)
+    if base is None or code is None or "_Builder" not in code.co_names:
+        missing.insert(0, "a `_Builder` that `data_table` uses")
+    if missing:
+        raise _unread(missing[0])
+    with _SWAP:                                 # one builder swapped in at a time, put back whatever happens
+        module._Builder = _builder(base, ctx, table, state, served)
+        try:
+            return module.data_table(state=state, **props)
+        finally:
+            module._Builder = base
+
+
+#: RFDS's data-table builder is swapped for one call at a time (a compile in one thread is the usual case).
+_SWAP = threading.Lock()
+
+
+def _unread(what: str) -> RuntimeError:
+    return RuntimeError(f"lex.ui: RFDS's data table is not built as lex.ui reads it (no {what}), so a table's groups, "
+                        "details or greyed ticks cannot be drawn. lex.ui must be updated for this version of RFDS.")
 
 
 def _parts(ctx: Build, table: Any) -> Callable[[Any], rx.Component]:
@@ -442,8 +480,8 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
     from lex.lex_app.reflex.ui import table_actions
 
     select_if = table.select_if
-    tokens = [table_actions.hold(one.handler, state, "group") for one in table.group_actions]
-    at = ctx.at("group_actions", "row")
+    tokens = [table_actions.hold(ctx, one.handler, state, "group") for one in table.group_actions]
+    at = dataclasses.replace(ctx.at("group_actions", "row"), table_held=True)
 
     def group_row(b: Any, row: Any) -> rx.Component:
         value = row["_group"].to(str)
@@ -505,7 +543,11 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
         def _served(self, row: Any) -> rx.Component:
             """RFDS's row and its detail row, open while the server holds the row open (not a browser toggle)."""
             rid = self.row_id(row)
-            main = super().row(row).children[0]
+            drawn = super().row(row)
+            children = getattr(drawn, "children", None) or []
+            if len(children) != 2:              # RFDS's row: its main row, then its detail row
+                raise _unread("row followed by its detail row")
+            main = children[0]
             detail = tr(td(self.expandable(row), col_span=self.span, class_name="rfds-cell rfds-detail-cell"),
                         id=concat(f"{self.id}-detail-", rid), hidden=js("(!({0}))", state.opened.contains(rid),
                                                                        var_type=bool),

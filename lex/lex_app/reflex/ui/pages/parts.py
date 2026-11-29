@@ -51,6 +51,8 @@ class Build:
     exclusive: bool = False
     #: Built inside a page step's body (``ui.steps``): (the page's route, the step's index); ``()`` elsewhere.
     step: tuple = ()
+    #: A table's own button (a toolbar action with ``needs=``, a group action): the table holds its handler.
+    table_held: bool = False
 
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)

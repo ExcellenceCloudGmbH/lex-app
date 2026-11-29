@@ -286,9 +286,11 @@ def finalize() -> None:
 def _build_page(kind: Any, declared: Declared, route: str) -> Any:
     """The page at ``route`` built from ``kind``: what an earlier build of it recorded (its steps, the places of the
     handlers it held) is forgotten first, so a page compiled again in the same process records only what it holds."""
+    from lex.lex_app.reflex.ui import table_actions
     from lex.lex_app.reflex.ui.pages import steps
 
     steps.forget(route)
+    table_actions.forget(route)
     return kind.build(_built(declared, route))
 
 

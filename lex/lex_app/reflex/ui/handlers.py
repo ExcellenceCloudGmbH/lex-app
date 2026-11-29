@@ -782,15 +782,21 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
-            if failure is None and table_actions.holds(fn):   # a table's rows: taken from the table, checked now
+            held = table_actions.holds(fn)          # a table's rows: taken from the table, checked now
+            pressed = runs.arg_key(args, kwargs)     # what the button sent (its table's token): its spinner's key
+            if failure is None and held:
                 try:
                     args, kwargs = await table_actions.given(self, fn, args, kwargs)
                 except results.Refuse as exc:
                     failure = busy = exc
+                except Exception as exc:  # noqa: BLE001 - reading the table's rows failed: reported like the body
+                    failure = exc
             if failure is None and receives is not None:
                 try:
                     args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
                     kwargs = {}
+                    if held:
+                        arg = pressed
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc
                 else:
@@ -1096,6 +1102,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 kwargs.pop("note", None)                   # the note is the one confirmed with the key, never sent
             receives = forms.of(fn)                        # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
+            pressed = runs.arg_key(args, kwargs)           # a table's button: the token it sent, its spinner's key
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
             token = EventContext.get().token
             # latest=True: no run is a repeat of another; the newest supersedes the others as it starts.
@@ -1170,12 +1177,17 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if _exclusive_own(self, key):
                                 return                    # the holder pressed again: ignored, as a repeat is
                             failure = busy = _exclusive_refusal(self, key)
-                    if failure is None and table_actions.holds(fn):   # a table's rows: from the table, checked now
+                    held_by_table = table_actions.holds(fn)
+                    if failure is None and held_by_table:
+                        # A table's rows in place of the token its button sent, checked now under the state's lock;
+                        # a refusal is a toast about the press, a failed read is reported like the body's failure.
                         async with self:
                             try:
                                 args, kwargs = await table_actions.given(self, fn, args, kwargs)
                             except results.Refuse as exc:
                                 failure = busy = exc
+                            except Exception as exc:  # noqa: BLE001 - reported below, classified with a reference
+                                failure = exc
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
@@ -1215,6 +1227,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             try:
                                 args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job")
                                 kwargs = {}
+                                if held_by_table:   # its button's spinner is keyed by the token it sent
+                                    arg = pressed
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
                                 failure, go = exc, True
                         if not go:

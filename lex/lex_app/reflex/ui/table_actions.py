@@ -10,7 +10,6 @@ from its table, is refused before the handler runs.
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Any
 
 #: What a table's click sends as the handler's first value: this, then the table state's full name.
@@ -20,14 +19,11 @@ TOKEN = "lex.ui.table:"
 KINDS = ("keys", "key", "group", "toggle")
 
 
-@dataclasses.dataclass(frozen=True)
-class Held:
-    kind: str                       # "keys" (needs="many"), "key" (needs="one"), "group", "toggle"
-    table: str                      # the table state's full name
-
-
-#: A handler's module-qualified id -> table state full name -> how that table holds it.
-_HELD: dict[str, dict[str, Held]] = {}
+#: A handler's module-qualified id -> {(route, table state full name): kind} -- where tables hold it. A page built
+#: again forgets its route's entries first (:func:`forget`).
+_HELD: dict[str, dict[tuple[str, str], str]] = {}
+#: A handler's module-qualified id -> the routes where it is placed outside a table (a button, a form, a dialog).
+_PLAIN: dict[str, set[str]] = {}
 #: Table state full name -> its class.
 _TABLES: dict[str, type] = {}
 
@@ -38,17 +34,57 @@ def ident(handler: Any) -> str:
     return f"{body.__module__}.{body.__qualname__}"
 
 
-def hold(handler: Any, table: type, kind: str) -> str:
-    """``table`` (a rows table state) holds ``handler`` as ``kind``; returns the token its click sends."""
-    name = table.get_full_name()
+def where(ctx: Any) -> str:
+    """The route a part is built for; a part without one (a dashboard, ``ui.embed``) by its name."""
+    return str(ctx.route or f"part:{ctx.page}")
+
+
+def _clash(ctx: Any, handler: Any, held_on: str, plain_on: str) -> Exception:
+    return ctx.fail(f"`{handler.fn.__ui_key__}` is a table's action on {held_on} (given its rows by the table) and is "
+                    f"also used outside a table on {plain_on}.",
+                    "A handler a table holds runs only from that table: give the other use a handler of its own "
+                    "(a method of a few lines calling the shared one).")
+
+
+def hold(ctx: Any, handler: Any, table: type, kind: str) -> str:
+    """``table`` (a rows table state) holds ``handler`` as ``kind`` on the page ``ctx`` builds; returns the token its
+    click sends. Refused when the handler is also placed outside a table (:func:`placed`), in either order."""
+    name, route, key = table.get_full_name(), where(ctx), ident(handler)
+    plain = sorted(_PLAIN.get(key, ()))
+    if plain:
+        raise _clash(ctx, handler, route, plain[0])
     _TABLES[name] = table
-    _HELD.setdefault(ident(handler), {})[name] = Held(kind, name)
+    _HELD.setdefault(key, {})[(route, name)] = kind
     return TOKEN + name
+
+
+def placed(ctx: Any, handler: Any) -> None:
+    """A page being built places ``handler`` outside a table (a button, a form's submit, a dialog). Refused when a
+    table holds it, in either order."""
+    key = ident(handler)
+    route = where(ctx)
+    held = sorted(_HELD.get(key, ()))
+    if held:
+        raise _clash(ctx, handler, held[0][0], route)
+    _PLAIN.setdefault(key, set()).add(route)
+
+
+def forget(route: str) -> None:
+    """The page at ``route`` is about to be built (again): what its last build recorded goes."""
+    route = str(route or "")
+    for key in list(_HELD):
+        _HELD[key] = {place: kind for place, kind in _HELD[key].items() if place[0] != route}
+        if not _HELD[key]:
+            _HELD.pop(key)
+    for key in list(_PLAIN):
+        _PLAIN[key].discard(route)
+        if not _PLAIN[key]:
+            _PLAIN.pop(key)
 
 
 def holds(fn: Any) -> bool:
     """Whether a table holds the handler whose body is ``fn``."""
-    return f"{fn.__module__}.{fn.__qualname__}" in _HELD
+    return bool(_HELD.get(f"{fn.__module__}.{fn.__qualname__}"))
 
 
 def refuse(key: str, sentence: str) -> Exception:
@@ -80,15 +116,15 @@ async def given(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple, 
     token = bound.get(first)
     sent = token[len(TOKEN):] if isinstance(token, str) and token.startswith(TOKEN) else ""
     name, _, rest = sent.partition("|")
-    how = held.get(name)
+    how = next((kind for (_, table), kind in held.items() if table == name), None)
     if how is None or name not in _TABLES:
         raise refuse("elsewhere", "This action works on the rows of its table: use it from there.")
     from lex.lex_app.reflex.ui import workcopy
 
     table = workcopy.raw(await state.get_state(_TABLES[name]))     # a job's state is behind its proxy
-    if how.kind in ("keys", "key"):
-        value: Any = await table.chosen_keys(one=how.kind == "key")
-    elif how.kind == "group":
+    if how in ("keys", "key"):
+        value: Any = await table.chosen_keys(one=how == "key")
+    elif how == "group":
         value = await table.group_value(rest)
     else:
         value = await table.row_key(rest)

@@ -77,6 +77,9 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
     from lex.lex_app.reflex.ui import table_actions
     from lex.lex_app.reflex.ui.pages import kinds, rows_table
 
+    from lex.lex_app.reflex.ui.pages.table_parts import unasked
+
+    unasked(ctx, cards.source, views=False)
     cols = _columns(cards)
     cards._check(ctx, cols)
     specs = validate_columns(cards._specs(ctx, cols, {}))
@@ -98,7 +101,7 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
     rows_table.shown_on(ctx.route, state)
     by_field = {spec["field"]: spec for spec in specs}
     status = _status_column(cards.status)
-    token = table_actions.hold(cards.toggle.handler, state, "toggle") if cards.toggle is not None else ""
+    token = table_actions.hold(ctx, cards.toggle.handler, state, "toggle") if cards.toggle is not None else ""
     actions = cards._row_actions(ctx)
     caption, _ = tables._caption(ctx, say(tables._handler_words(cards.source)))
 
@@ -110,7 +113,9 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
             switch = cards.toggle
             head.append(rx.el.label(
                 rx.switch(checked=row[switch.field].to(bool), size="2", variant="surface", class_name="rfds-switch",
-                          custom_attrs={"data-slot": "rfds-switch", "data-lex-toggle": switch.field},
+                          custom_attrs={"data-slot": "rfds-switch", "data-lex-toggle": switch.field,
+                                        "aria-label": say("{label}: {row}", label=say(switch.label if switch.label is not None else "On"),
+                                                          row=_text(by_field[cards.title], row))},
                           on_change=lambda on: switch.handler(rx.Var.create(f"{token}|") + row["id"].to(str), on)),
                 rx.el.span(say(switch.label) if switch.label is not None else say("On")),
                 class_name="rfds-check-row",

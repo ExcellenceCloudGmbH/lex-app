@@ -110,6 +110,7 @@ class TestCluster01gm_TableSelect(SimpleTestCase):
     def test_01_1291_a_tick_column_and_a_toolbar_whose_actions_say_why_they_wait(self):
         """
         Scenario 1.1291: the built table
+        Given: InviteState's people (Alan may not be ticked) and remind/open_one/export actions
         When: a table with select="many", select_if= and three needs= actions is built
         Then: RFDS's tick column and page tick bound to the table's own state; each row's tick greyed where
               can_send is false; the toolbar holds the actions, greyed with "Choose a row in the table first." /
@@ -228,6 +229,7 @@ class TestCluster01gm_TableSelect(SimpleTestCase):
     def test_05_1295_misdeclarations_are_refused_when_built(self):
         """
         Scenario 1.1295: what does not fit
+        Given: InviteState's handlers, one (wrong) taking `rows` instead of `keys`
         When: needs= with no select=; select_if= with no select=; a handler not taking keys; needs= outside a
               table's toolbar; select= on a model table; needs="all"; needs= with values after the handler
         Then: each is refused with what to write
@@ -240,7 +242,7 @@ class TestCluster01gm_TableSelect(SimpleTestCase):
                               actions=[ui.button("Wrong", InviteState.wrong, needs="many")]), TypeError, "takes keys"),
             (lambda: ui.section("People", ui.button("Remind", InviteState.remind, needs="many")), PageError,
              "outside a table's toolbar"),
-            (lambda: ui.table(Group, columns=["name"], select="many"), PageError, "model table"),
+            (lambda: ui.table(Group, columns=["name"], select="many"), PageError, "reads the model Group"),
             (lambda: ui.button("Remind", InviteState.remind, needs="all"), ValueError, "\"one\" or \"many\""),
             (lambda: ui.button("Remind", InviteState.remind, 1, needs="many"), ValueError, "values after"),
         )

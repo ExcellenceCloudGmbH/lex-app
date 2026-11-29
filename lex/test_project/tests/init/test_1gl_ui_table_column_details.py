@@ -133,7 +133,8 @@ class TestCluster01gl_ColumnDetails(SimpleTestCase):
                                               total_row=RatesState.total, totals={"amount": "sum"}), "two total rows"),
                             (lambda: ui.table(RatesState.rates, columns=["name"], total_row=RatesState.year_label),
                              "`total_row=`"),
-                            (lambda: ui.table(Group, columns=["name"], total_row=RatesState.total), "model table")):
+                            (lambda: ui.table(Group, columns=["name"], total_row=RatesState.total),
+                             "reads the model Group")):
             with self.subTest(words=words), self.assertRaises(PageError) as caught:
                 made().build(Build(page="rates", route="/rates-wrong", caption="Rates"))
             self.assertIn(words, str(caught.exception))

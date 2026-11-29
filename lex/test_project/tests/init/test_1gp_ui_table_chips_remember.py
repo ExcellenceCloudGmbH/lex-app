@@ -75,6 +75,7 @@ class TestCluster01gp_ChipsRemember(SimpleTestCase):
     def test_01_1302_chips_with_counts_and_a_switch_above_the_table(self):
         """
         Scenario 1.1302: the built toolbar
+        Given: TaskState.tasks taking `view`, TaskState.counts, and TaskState.plain taking nothing
         When: a table with a column filter, chips with counts and a switch is built
         Then: RFDS's chips (each pressed from the state's choice, its count from TaskState.counts, a click sending
               set_chip with the value), RFDS's switch sending set_switch, the column's dropdown as before; chips on a
@@ -168,8 +169,9 @@ class TestCluster01gp_ChipsRemember(SimpleTestCase):
                 return kept, dict(back.chosen), dict(back.filters), dict(back.view_chips), dict(back.view_switches)
 
         kept, chosen, filters, chips, switches = asyncio.run(scenario())
-        self.assertEqual(json.loads(kept), {"chosen": {"kind": "mail"}, "dates": {}, "chips": {"scope": "mine"},
-                                            "switches": {}})
+        kept = json.loads(kept)
+        self.assertEqual(len(kept.pop("who")), 12, "bound to the person, by a short digest")
+        self.assertEqual(kept, {"chosen": {"kind": "mail"}, "dates": {}, "chips": {"scope": "mine"}, "switches": {}})
         self.assertEqual(chosen, {"kind": "mail"})
         self.assertEqual(filters, {"kind": {"op": "eq", "value": "mail"}})
         self.assertEqual((chips, switches), ({"scope": "mine"}, {}))

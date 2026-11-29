@@ -79,6 +79,7 @@ class TestCluster01gn_TableGroups(SimpleTestCase):
     def test_01_1296_group_rows_drawn_by_the_table_with_their_actions(self):
         """
         Scenario 1.1296: the built table
+        Given: documents in folders (Contracts, Invoices, none) and an approve handler taking `group`
         When: a table grouped by folder with an "Approve all" group action is built
         Then: a group row (its toggle sends toggle_group with the value, its count, aria-expanded), a "Show N more"
               row sending show_all, the group action's click naming the table and the group value (token|value);

@@ -111,3 +111,32 @@ list page.
 - **T14 Rows handlers** may take `view` (with `search`, `values`) or `key` alone; lex.ui passes them by name.
 - **T15 Docs:** show-your-data/tables.md (rows people tick, groups, details, chips and switches, keep the filters,
   column details), list.md (items as cards); reference groups list `cards`, `toggle`, `chips`, `switch_filter`.
+
+Review rulings (batch 1gr, 1.1308-1.1316):
+
+- **R1 (I-1) A failed read of a table's rows is the action's failure.** `table_actions.given` raising anything but a
+  refusal (the rows handler failing while the keys are checked) is caught in `@ui.action` as `forms.receive`'s
+  failures are, and in `@ui.job` under its lock: a classified toast with a reference; nothing runs.
+- **R2 (I-2a) Held handlers keyed by route.** `table_actions._HELD` is `{handler: {(route, table): kind}}`;
+  `_build_page` calls `table_actions.forget(route)` beside `steps.forget`, so a page compiled again holds only what
+  it holds now. A part without a route counts as `part:<name>`.
+- **R3 (I-2b) A handler a table holds lives only in its table.** Every placement outside a table (`steps.placed`: a
+  button, a form's submit, a dialog's check and submit) is recorded per route (`table_actions._PLAIN`); a table's
+  own buttons are built with `Build.table_held`. A handler both held by a table (toolbar action, group action, card
+  switch) and placed elsewhere refuses the second build, in either order: "give the other use a handler of its
+  own". Documented in `ui.toggle`, `ui.table`'s docstring and tables.md / list.md.
+- **R4 (M3)** The kept filters' name digests only what the table declares (its columns' fields and kinds, its
+  dropdown and date filters, its chips and switches), never code objects or paths: the same in every process.
+- **R5 (M4)** The kept entry carries a 12-character digest of the signed-in person's id; an entry of another person
+  is ignored (a sign-out clears nothing in the browser, but the entry no longer applies).
+- **R6 (M5)** The builder swap checks that RFDS's `data_table` uses `_Builder` and that a row is its main row and its
+  detail row, and is serialised by a lock.
+- **R7 (M6)** `confirm=` and `ask=` on a `needs=` button: tested; a form handler's spinner was keyed by the keys after
+  the swap -- it is now keyed by the token its button sent (action and job).
+- **R8 (M7)** A rows handler taking `key` as a table's or cards' rows, one taking `view` on a table without chips or
+  switches, and a searched field's options taking either are refused when built; `ui.testing.rows(view=, key=)`.
+- **R9 (M8)** `ui.chips` says two to eight; `ui.toggle`'s docstring says when not and the way out; a card's switch is
+  named by its label and the card's title; a table's switches are named per table; the model-table refusal names
+  the model and why.
+- **R10 (M9)** Given lines on 1.1291, 1.1295, 1.1296, 1.1299, 1.1301, 1.1302, 1.1307; a token of a table that does
+  not hold the handler is refused (1.1315).

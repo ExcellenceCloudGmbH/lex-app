@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 193 | 1307 | 1197 | 3 | 0 |
+| 1. Init — Project Bootstrap | 194 | 1316 | 1206 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -220,6 +220,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1go | ui.table(expand=): parts over the row, or details read on the server for a checked key and never stored | 1.1299-1.1301 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family C). These tests fail when a detail key is trusted, details are pickled, or a restore shows nothing. |
 | 1gp | ui.chips, ui.switch_filter, ui.table(remember="browser"): the rows handler's view, kept in the browser per table | 1.1302-1.1304 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family C). These tests fail when view is wrong, a value the table does not offer is used, or remembered entries are not checked. |
 | 1gq | ui.cards, ui.toggle: RFDS cards over a server-paged state, a switch whose key is checked | 1.1305-1.1307 | complete | 3 | 0 | 0 | Spec 2026-11-29 (lex.ui family C). These tests fail when cards store their rows, the toggle trusts its key, or a misdeclared card is accepted. |
+| 1gr | Family C as reviewed: a failed read is a classified failure, a table's handler lives only in its table and is forgotten on a rebuild, kept filters named by the declaration and bound to the person | 1.1308-1.1316 | complete | 9 | 0 | 0 | Spec 2026-11-29 (lex.ui family C, review rulings R1-R10). These tests fail when a failed read escapes an action, a table's handler is also used elsewhere or outlives its page's build, kept filters follow another person or are named by code, or RFDS's builder is swapped unchecked. |
 | 1h |  | 1.47-1.50 | complete | 15 | 0 | 0 | `requests.get` patched, network-free |
 | 1i | rebase_incident_datetimes — re-anchor datetimes corrupted by the TIME_ZONE incident | 1.195-1.200 | complete | 6 | 0 | 0 | management command that surgically re-anchors user-entered datetimes mis-stored after the rc212 TIME_ZONE flip (f622c9c); dry-run by default, PER-INSTANCE window [--cutoff, --until) (--cutoff required, no global default — too-early corrupts good data; --until defaults to now), excludes app-stamped created_at/edited_at. Correction is DST-aware (AT TIME ZONE per value's own date — winter −1h vs summer −2h); the ~2 transition hours/year are flagged for review. 1.197 late-upgrader safety, 1.198 post-fix bound, 1.199 DST-aware winter shift, 1.200 transition-flag. Ships with the USE_TZ=True cutover. |
 | 1j |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |

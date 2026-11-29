@@ -825,7 +825,9 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       checked on the server against the rows the table holds now. The ticks belong to the visit.
       ``group_by="folder"`` a group row per value, with its count, opened and closed;
       ``group_actions=[ui.button("Approve all", State.approve)]`` on each group row, the handler
-      taking ``group`` (the value, checked likewise); ``more_after=5`` the first rows of a group and
+      taking ``group`` (the value, checked likewise; a handler a table holds -- a toolbar or group action, a
+      card's switch -- runs only from that table: used elsewhere too, the page is refused when built);
+      ``more_after=5`` the first rows of a group and
       "Show N more". ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
       ``expand=State.lines`` (a ``@ui.rows`` taking ``key``) with ``expand_columns=[...]``: read on
       the server when the row opens. ``filters=`` may also hold ``ui.chips`` and

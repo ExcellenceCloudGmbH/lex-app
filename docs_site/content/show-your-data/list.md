@@ -149,7 +149,8 @@ are.
   `ui.column(...)`s, formatted by their kind; **`status=`** a field, or a status column with tones.
 - **`actions=`** is a function of the row, as a table's `row_actions=`.
 - **`toggle=ui.toggle(field, handler, label=)`** shows the row's true-or-false `field` as a switch;
-  the handler takes `key` and `on`.
+  the handler takes `key` and `on`, and runs only from its cards: the same handler used elsewhere
+  too stops the page when it is built.
 - `search=True`, `empty=`, `page_size=` (24 by default) and `key=` work as on a table. The rows are
   never stored with the state.
 

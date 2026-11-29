@@ -782,12 +782,20 @@ class RememberRows(rx.State, mixin=True):
     storage, one entry per table), and checked like any value from the browser when the table opens again."""
 
     def _keep_in_browser(self) -> None:
-        kept: dict[str, Any] = {"chosen": dict(self.chosen), "dates": dict(self.dates)}
+        kept: dict[str, Any] = {"chosen": dict(self.chosen), "dates": dict(self.dates), "who": self._who()}
         if type(self).view_spec:
             kept.update(chips=dict(self.view_chips), switches=dict(self.view_switches))
         text = json.dumps(kept, sort_keys=True)
         if self.remembered != text:
             self.remembered = text
+
+    def _who(self) -> str:
+        """A short digest of the signed-in person: kept filters apply only to whom they were kept for."""
+        import hashlib
+
+        from lex.lex_app.reflex.ui import context
+
+        return hashlib.sha256(str(context.user_id_of(self)).encode()).hexdigest()[:12]
 
     def _recall(self) -> None:
         cls = type(self)
@@ -795,8 +803,9 @@ class RememberRows(rx.State, mixin=True):
             kept = json.loads(str(self.remembered or "") or "{}")
         except ValueError:
             return
-        if not isinstance(kept, dict) or not kept:
-            return
+        if not isinstance(kept, dict) or not kept or kept.get("who") != self._who():
+            return                              # nothing kept, or kept for another person: it does not apply
+
 
         def part(name: str) -> dict:
             got = kept.get(name)
@@ -881,7 +890,7 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     fields: dict[str, Any] = {}
     if classvars.get("remember"):
         mixins.append(RememberRows)
-        fields["remembered"] = rx.LocalStorage("", name=remembered_name(handler, key), sync=False)
+        fields["remembered"] = rx.LocalStorage("", name=remembered_name(handler, columns, classvars), sync=False)
     if stored_not:
         classvars["_NOT_STORED"] = {**RowsNotStored._NOT_STORED, **stored_not}
     annotations = {k: ClassVar[Any] for k in classvars}
@@ -897,11 +906,16 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     return cls
 
 
-def remembered_name(handler: Any, key: tuple) -> str:
-    """The browser's name for a table's kept filters: the same for the same table in every process and start."""
+def remembered_name(handler: Any, columns: Sequence[Mapping[str, Any]], config: Mapping[str, Any]) -> str:
+    """The browser's name for a table's kept filters: the rows handler and a digest of what the table declares --
+    its columns' fields and kinds, its filters, its chips and switches -- never code objects or paths, so the same
+    table has the same name in every process and start."""
     import hashlib
 
-    digest = hashlib.sha1(repr(key).encode()).hexdigest()[:10]
+    declared = (tuple((str(c.get("field")), str(c.get("kind"))) for c in columns),
+                tuple(config.get("choice_fields", ())), tuple(config.get("date_fields", ())),
+                tuple(config.get("view_spec", ())))
+    digest = hashlib.sha1(repr(declared).encode()).hexdigest()[:10]
     return f"lex.ui.table.{handler_key(handler)}.{digest}"
 
 

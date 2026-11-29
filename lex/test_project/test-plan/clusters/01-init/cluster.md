@@ -2857,3 +2857,23 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1307 | Misdeclared cards refused | no title, seven facts, wrong status, toggle handler, not ui.toggle, a model |
 
 **Scenario range:** 1.1305 – 1.1307. **Test file:** `lex/test_project/tests/init/test_1gq_ui_cards.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gq](batches.md).
+
+### 1gr. Family C as reviewed: a failed read is a classified failure, a table's handler lives only in its table and is forgotten on a rebuild, kept filters named by the declaration and bound to the person ✅
+
+**What it tests:** a failed read of a table's rows during its action; held handlers per route, forgotten on a rebuild, refused elsewhere at build; the kept filters' name and owner; confirm=/ask= on needs= buttons; view/key handlers only where given; another table's token; the guarded builder swap.
+
+**Why a regression matters:** An exception escapes an action, a handler is refused at run time where it was placed, a person sees another's kept filters, or an RFDS upgrade draws tables wrongly unnoticed.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1308 | A failed read of the table's rows | act and act_later: error outcomes with references; nothing ran |
+| 1.1309 | A rebuilt page forgets what its tables held | second compile not refused; the moved handler runs plainly |
+| 1.1310 | A table's handler is used nowhere else | toolbar, group and card handlers placed elsewhere: refused, both orders |
+| 1.1311 | The kept filters' name in every process | same name in a second process; no path, no class counter |
+| 1.1312 | Kept filters bound to the person | bob's table opens unfiltered; anna's with kind a |
+| 1.1313 | confirm= and ask= on a needs= button | keys, then values checked in place; the job's spinner keyed by its token |
+| 1.1314 | view and key only where given | table, cards, searched field refused; ui.testing.rows(view=, key=) |
+| 1.1315 | Another table's token | both refused; nothing ran |
+| 1.1316 | RFDS's builder swapped only as read | a data_table without _Builder stops the build; put back; locked |
+
+**Scenario range:** 1.1308 – 1.1316. **Test file:** `lex/test_project/tests/init/test_1gr_ui_tables_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gr](batches.md).

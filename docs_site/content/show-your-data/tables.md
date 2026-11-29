@@ -404,8 +404,12 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   "Choose one row."), and says so when pointed at.
 - **The ticks belong to the visit.** A new visit, or the table leaving the screen, ticks nothing;
   a tick on a row the search, a filter or a new read leaves out is dropped.
-- `confirm=` and `ask=` work on such a button as on any other. Give the table its own handler:
-  a handler used by a table's toolbar runs only from that table.
+- `confirm=` and `ask=` work on such a button as on any other; with `ask=` the handler takes
+  `keys` and then `values`.
+- **A handler a table holds runs only from that table.** A toolbar action with `needs=`, a group
+  action and a card's switch get their rows from the table; the same handler used anywhere else as
+  well (a plain button, a form, a dialog) stops the page when it is built, whichever comes first.
+  Give the other use a handler of its own, a method of a few lines calling the shared one.
 - A button without `needs=` in `actions=` is a plain toolbar button.
 
 ## Rows in groups
@@ -459,7 +463,8 @@ ui.table(
 
 - **The groups come in the order of their rows**: sort a column and they follow.
 - **`group_actions=`** are buttons on every group row; the handler takes `group`, the group's
-  value, which lex-app checks against the groups the table holds before the handler runs.
+  value, which lex-app checks against the groups the table holds before the handler runs. Like a
+  toolbar action, it runs only from its table.
 - Which groups are closed and shown in full belongs to the visit. The toolbar counts the rows,
   not the group rows; paging goes over the lines as shown.
 
@@ -571,6 +576,11 @@ above, choose "Dollar" and reload the page.
 
 - What comes back from the browser is checked like anything else from it: a filter on a field the
   table does not filter, a value a chip does not offer, a switch that is not on or off is dropped.
+- The entry applies only to the person it was kept for: it carries a short digest of who was
+  signed in, and another person in the same browser starts afresh. Signing out clears nothing in the
+  browser, but the entry no longer applies.
+- A handler that takes `view` belongs to a table with chips or switches, and one that takes `key`
+  to `expand=`: given anywhere else, the page is refused when built.
 - The search is not kept, and nothing is kept on the server: another browser starts afresh.
 
 ## Column details

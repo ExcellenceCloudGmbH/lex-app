@@ -105,6 +105,12 @@ class Field(Part):
             raise ctx.fail(f"field `{self.key}` got `{'.'.join(body.__qualname__.split('.')[-2:])}`, an "
                            f"`@ui.{kind_of}`, as its options.", "Options searched on the server come from a "
                            "`@ui.rows` handler: `options=OrdersState.customers`.")
+        if self.searches and (rows.takes_view(self.options) or rows.takes_key(self.options)):
+            given = "view" if rows.takes_view(self.options) else "key"
+            raise ctx.fail(f"field `{self.key}` searches `{self.options.fn.__ui_key__}`, which takes `{given}`: a "
+                           "search gives no " + ("chips or switches" if given == "view" else "row's key") + ".",
+                           "Options searched on the server come from a `@ui.rows` handler taking `search` (and "
+                           "`values`): `def customers(self, search): ...`.")
         if self.searches and kind == "choices":
             raise ctx.fail(f"field `{self.key}` chooses several from `{self.options.fn.__ui_key__}`, a search.",
                            "A search offers one choice: leave `kind=` out. Several are chosen from `options=` a "
