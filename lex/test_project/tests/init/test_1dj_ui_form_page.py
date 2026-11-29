@@ -296,10 +296,10 @@ class TestCluster01dj_FormPage(SimpleTestCase):
                       "The handler finds each value under its field's key: give each field its own."),
             "kind": (dict(fields=[ui.field("colour", kind="colour")]),
                      "Page `new_invoice`, slot `fields`: field `colour` has the kind `colour`.\n`kind=` is one of text, "
-                     "number, money, percent, date, datetime, year, bool, choice, choices."),
+                     "number, money, percent, date, datetime, year, bool, choice, choices, file."),
             "file": (dict(fields=[ui.field("scan", kind="file")]),
-                     "Page `new_invoice`, slot `fields`: field `scan` is a file.\nA file field is not built yet: an "
-                     "upload is a `ui.custom_block(..., reason=\"...\")`."),
+                     "Page `new_invoice`, slot `fields`: field `scan` is a file and does not say which.\nName the "
+                     "endings it takes: `accept=[\".pdf\"]`, or `accept=[\".csv\", \".xlsx\"]`."),   # family D: 1gb
             "options": (dict(fields=[ui.field("amount", kind="money", options=["1", "2"])]),
                         "Page `new_invoice`, slot `fields`: field `amount` has `options=` and the kind `money`.\n"
                         "Only a choice has options: leave `kind=` out for one of them, or write "

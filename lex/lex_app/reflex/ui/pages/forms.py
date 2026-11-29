@@ -27,6 +27,14 @@ _CHOICES = ("choice", "choices")
 
 _FIELD = "`ui.field(key, label=, kind=, options=, required=, help=, value=, currency=, lines=)`"
 _DIALOGS = itertools.count(1)
+#: The kinds whose value the browser holds while the user edits (RFDS's controlled inputs): another field may show
+#: by it (``visible_when=``), and a searched choice may narrow by it.
+_HELD_KINDS = ("choice", "choices", "bool")
+#: A ``ui.repeat`` without ``max=`` draws this many rows; ``max=`` may draw up to :data:`REPEAT_MOST`.
+REPEAT_ROWS = 20
+REPEAT_MOST = 50
+#: Most files one file field takes at once (``max_files=``).
+MOST_FILES = 20
 
 
 @dataclasses.dataclass(eq=False)
@@ -42,6 +50,12 @@ class Field(Part):
     value: Any = None
     currency: Any = None
     lines: int | None = None
+    accept: tuple = ()                  # a file field: the endings it takes
+    max_mb: Any = None                  # a file field: the largest file, in MB
+    max_files: int = 1                  # a file field: how many files
+    file_check: Any = None              # a file field: check(name, head) -> a sentence to refuse, or None
+    visible_when: tuple | None = None   # (another field's key, the value or values that show this one)
+    allow_new: bool = False             # a choice that keeps what the user typed when it is not an option
 
     @property
     def searches(self) -> bool:
@@ -50,6 +64,10 @@ class Field(Part):
 
     def searched_id(self, handler: Any) -> str:
         """The field's id among searched fields: the handler that receives it, and its key."""
+        return f"{rules.ident(handler)}|{self.key}"
+
+    def file_id(self, handler: Any) -> str:
+        """The field's id among file fields: the handler that receives it, and its key."""
         return f"{rules.ident(handler)}|{self.key}"
 
     @property
@@ -65,8 +83,15 @@ class Field(Part):
         """Refuse a field that is declared wrongly, naming the page and the slot."""
         kind = self.is_a
         if kind == "file":
-            raise ctx.fail(f"field `{self.key}` is a file.",
-                           "A file field is not built yet: an upload is a `ui.custom_block(..., reason=\"...\")`.")
+            self._check_file(ctx)
+        elif self.accept or self.max_mb is not None or self.max_files != 1 or self.file_check is not None:
+            raise ctx.fail(f"field `{self.key}` has `accept=`, `max_mb=`, `max_files=` or `check=` and the kind "
+                           f"`{kind}`.", "They go with a file field: `ui.field(\"statement\", kind=\"file\", "
+                                         "accept=[\".pdf\"])`.")
+        if self.allow_new and (kind != "choice" or self.options is None):
+            raise ctx.fail(f"field `{self.key}` has `allow_new=True` and is not a choice with options.",
+                           "`allow_new=True` lets the user keep what they typed in a choice: give it `options=`, and "
+                           "leave `kind=` out.")
         if kind not in rules.KINDS:
             raise ctx.fail(f"field `{self.key}` has the kind `{kind}`.",
                            f"`kind=` is one of {', '.join(rules.KINDS)}.")
@@ -106,8 +131,20 @@ class Field(Part):
             raise ctx.fail(f"field `{self.key}` chooses several and starts as {called(self.value)}.",
                            "`value=` is a list of options, such as `value=[\"north\"]`, or a state value.")
 
+    def _check_file(self, ctx: Build) -> None:
+        """Refuse a file field declared wrongly."""
+        if not self.accept:
+            raise ctx.fail(f"field `{self.key}` is a file and does not say which.",
+                           "Name the endings it takes: `accept=[\".pdf\"]`, or `accept=[\".csv\", \".xlsx\"]`.")
+        for name, given in (("options=", self.options), ("value=", self.value), ("currency=", self.currency),
+                            ("lines=", self.lines), ("allow_new=", self.allow_new or None)):
+            if given is not None:
+                raise ctx.fail(f"field `{self.key}` is a file and has `{name}`.",
+                               f"A file field is chosen by the user, as it is: leave `{name}` out.")
+
     def choices(self, ctx: Build, handler: Any) -> tuple[Any, tuple | None, str]:
-        """A choice's options as (RFDS takes them, the fixed values the server accepts, the state field holding them)."""
+        """A choice's options as (RFDS takes them, the fixed values the server accepts, the state field
+        holding them)."""
         given = self.options
         if isinstance(given, rx.Var):
             data = given._get_all_var_data()
@@ -130,18 +167,43 @@ class Field(Part):
         return ([{"value": str(value), "label": str(value) if label is None else say(label)} for value, label in pairs],
                 tuple(values), "")
 
-    def expect(self, ctx: Build, handler: Any) -> rules.Expect:
-        """The field as the server checks it."""
+    def when(self) -> tuple:
+        """``visible_when=`` as the server compares it: (the other key, the values that show this field, as
+        text)."""
+        if self.visible_when is None:
+            return ()
+        other, wanted = self.visible_when
+        listed = wanted if isinstance(wanted, (list, tuple, set, frozenset)) else [wanted]
+        return (other, tuple(("true" if one else "false") if isinstance(one, bool) else str(one) for one in listed))
+
+    def expect(self, ctx: Build, handler: Any, space: str = "") -> rules.Expect:
+        """The field as the server checks it. ``space``: the workspace a file field's files go to (the
+        form's)."""
+        if self.is_a == "file":
+            from lex.lex_app.reflex.ui import uploads
+
+            mb = float(self.max_mb if self.max_mb is not None else uploads.DEFAULT_MB)
+            found = uploads.FileField(
+                ident=self.file_id(handler), invalid=f"{runs.key_of(handler)}|{self.key}", accept=tuple(self.accept),
+                max_bytes=int(mb * 1_000_000), max_files=int(self.max_files), check=self.file_check,
+                space=space or uploads.forms_space(mb * int(self.max_files)).name)
+            if uploads.declare(found):
+                raise ctx.fail(f"file field `{self.key}` of `{runs.key_of(handler)}` takes other files elsewhere.",
+                               "A handler receives one set of fields: give this form or button a handler of its own.")
+            return rules.Expect(self.key, "file", bool(self.required), files=found.ident, many=self.max_files > 1,
+                                when=self.when())
         if self.searches:
             ident = self.searched_id(handler)
-            other = rules.searched(ident, self.options, f"{runs.key_of(handler)}|{self.key}")
+            other = rules.searched(ident, self.options, f"{runs.key_of(handler)}|{self.key}", rules.ident(handler))
             if other:
                 raise ctx.fail(f"field `{self.key}` of `{runs.key_of(handler)}` searches "
                                f"`{self.options.fn.__ui_key__}`; elsewhere it searches `{other}`.",
                                "A handler receives one set of fields: give this form or button a handler of its own.")
-            return rules.Expect(self.key, "choice", bool(self.required), search=ident)
+            return rules.Expect(self.key, "choice", bool(self.required), search=ident, when=self.when(),
+                                new=self.allow_new)
         fixed, field = self.choices(ctx, handler)[1:] if self.is_a in _CHOICES else (None, "")
-        return rules.Expect(self.key, self.is_a, bool(self.required), fixed, field)
+        return rules.Expect(self.key, self.is_a, bool(self.required), fixed, field, when=self.when(),
+                            new=self.allow_new)
 
     def _start(self) -> Any:
         """The value the field starts with, as its input takes it."""
@@ -160,10 +222,12 @@ class Field(Part):
             return value.isoformat()
         return str(value)
 
-    def control(self, ctx: Build, handler: Any, resets: list | None = None) -> rx.Component:
+    def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None) -> rx.Component:
         """RFDS's input for the field's kind, with its label, its help and the server's message.
 
         ``resets`` collects the events that put the field back to its start value (a dialog opening again).
+        ``held`` collects, by key, the value the browser holds while the user edits (a choice's, a box's): the
+        fields after it read it (``visible_when=``, a search narrowed by the form's values).
         """
         import rfds
         from rfds.components.inputs._shared import client_state
@@ -188,11 +252,18 @@ class Field(Part):
         if kind == "datetime":
             # RFDS 1.0.0 has no input for a day with a time: the browser's own, in RFDS's field frame.
             return rfds.field(rx.input(type="datetime-local", name=self.key, default_value=start), **common)
+        if kind == "file":
+            return self._file(handler, common, resets)
+        if self.searches:
+            return self._searched(handler, common, resets, held)
         # The other inputs are RFDS's controlled ones. Their value is kept in the browser (a client
         # state) until the form is sent: nothing reaches the server while the user types.
+        value_of = held
         held = client_state("lexField", start)
         if resets is not None:
             resets.append(held.set_value(start))
+        if value_of is not None and kind in _HELD_KINDS:
+            value_of[self.key] = held.value
         if kind == "money":
             from lex.lex_app.reflex.design import format_settings
 
@@ -204,9 +275,10 @@ class Field(Part):
             return rfds.date_input(value=held.value, on_change=held.set_value, width="sm", **common)
         if kind == "bool":
             return rfds.checkbox(checked=held.value, on_change=held.set_value, **common)
-        if self.searches:
-            return self._searched(handler, common, resets)
         options = self.choices(ctx, handler)[0]
+        if self.allow_new:          # RFDS's combobox offers what was typed ("Use ...") beside the options
+            return rfds.combobox(options=options, value=held.value, on_change=held.set_value, allow_custom=True,
+                                 **common)
         short = isinstance(options, list) and len(options) <= DROPDOWN_OPTIONS
         if kind == "choices":
             # RFDS: a checkbox group for several of a short list, its multi-select above 12 options.
@@ -221,12 +293,16 @@ class Field(Part):
             return rfds.select(options=options, value=held.value, on_change=held.set_value, **common)
         return rfds.combobox(options=options, value=held.value, on_change=held.set_value, **common)
 
-    def _searched(self, handler: Any, common: dict, resets: list | None) -> rx.Component:
+    def _searched(self, handler: Any, common: dict, resets: list | None, held: dict | None = None) -> rx.Component:
         """RFDS's combobox in its server-search mode, over the matches the server keeps for this field.
 
         The combobox shows and sends what it holds as its value. Here it holds the chosen match's
         label, under a name the server ignores; the id is held beside it and sent under the
         field's key. The first page of matches is asked for when the field appears.
+
+        A rows handler that takes ``values`` gets the values the browser holds for the fields before this one
+        (``held``): each search sends them, and when one of them changes the field empties and searches again.
+        With ``allow_new=True`` what the user typed may be kept: ``<key>__new`` says it is the user's own.
         """
         import rfds
         from rfds.components.inputs._shared import client_state
@@ -236,19 +312,79 @@ class Field(Part):
         ident = self.searched_id(handler)
         matches = State.ui_matches.get(ident, [])
         chosen, words = client_state("lexField", ""), client_state("lexWords", "")
+        fresh = client_state("lexNew", False) if self.allow_new else None
         if resets is not None:
             resets.extend([chosen.set_value(""), words.set_value("")])
+            if fresh is not None:
+                resets.append(fresh.set_value(False))
+        if held is not None:
+            held[self.key] = chosen.value
+        narrowed = rows.takes_values(self.options)
+        values = rx.Var.create(dict(held or {})) if narrowed else None
+
+        def ask(text: Any) -> Any:
+            return State.ui_search(ident, text, values) if narrowed else State.ui_search(ident, text)
 
         def pick(value: rx.Var) -> list:
-            label = rx.Var(_js_expr=f"((({matches}) || []).find((one) => one.value === {value})?.label ?? {value})",
-                           _var_type=str, _var_data=rx.vars.VarData.merge(matches._get_all_var_data(),
-                                                                          value._get_all_var_data()))
-            return [chosen.set_value(value), words.set_value(label)]
+            found = f"(({matches}) || []).find((one) => one.value === {value})"
+            data = rx.vars.VarData.merge(matches._get_all_var_data(), value._get_all_var_data())
+            label = rx.Var(_js_expr=f"({found}?.label ?? {value})", _var_type=str, _var_data=data)
+            picked = [chosen.set_value(value), words.set_value(label)]
+            if fresh is not None:
+                picked.append(fresh.set_value(rx.Var(_js_expr=f"({found} === undefined)", _var_type=bool,
+                                                     _var_data=data)))
+            return picked
 
-        box = rfds.combobox(options=matches, on_search=lambda text: State.ui_search(ident, text), value=words.value,
-                            on_change=pick, **{**common, "name": f"{self.key}__shown"})
-        return rx.fragment(box, rx.el.input(type="hidden", name=self.key, value=chosen.value),
-                           on_mount=State.ui_search(ident, ""))
+        box = rfds.combobox(options=matches, on_search=ask, value=words.value, on_change=pick,
+                            allow_custom=self.allow_new, **{**common, "name": f"{self.key}__shown"})
+        parts: list = [box, rx.el.input(type="hidden", name=self.key, value=chosen.value)]
+        if fresh is not None:
+            parts.append(rx.el.input(type="hidden", name=f"{self.key}__new",
+                                     value=rx.cond(fresh.value, "true", "")))
+        if narrowed:
+            # Keyed by the values it narrows by: a change mounts it anew, which empties the field and searches.
+            again = [chosen.set_value(""), words.set_value(""), ask("")]
+            key = rx.Var(_js_expr=f"JSON.stringify({values})", _var_type=str, _var_data=values._get_all_var_data())
+            parts.append(rx.el.span(key=key, on_mount=again, hidden=True))
+            return rx.fragment(*parts)
+        return rx.fragment(*parts, on_mount=ask(""))
+
+    def _file(self, handler: Any, common: dict, resets: list | None) -> rx.Component:
+        """RFDS's drop zone, sending what is dropped to the server in chunks (Reflex's chunked upload), with a
+        progress bar while it goes and the files the field holds, each with Remove.
+
+        The browser names only the field's id and the visit; the server stages the files in the field's area.
+        """
+        import rfds
+        from rfds.components.inputs._shared import client_state
+
+        from lex.lex_app.reflex.ui import uploads
+        from lex.lex_app.reflex.ui.state import State
+
+        ident = self.file_id(handler)
+        field = uploads._FIELDS[ident]
+        upload_id = f"lex-upload-{slug(ident)}"
+        progress = client_state("lexUpload", -1)
+        if resets is not None:
+            resets.append(progress.set_value(-1))
+        sending = rx.upload_files_chunk(upload_id=upload_id,
+                                        on_upload_progress=lambda moved: progress.set_value(moved["progress"]))
+        drop = State.ui_upload(sending, ident, State.ui_visit)
+        zone = rfds.file_upload(upload_id=upload_id, accept=uploads.accept_map(field.accept),
+                                max_size=field.max_bytes, max_files=field.max_files, on_drop=drop,
+                                show_progress=False, **common)
+        fraction = progress.value.to(float)
+        percent = rx.Var(_js_expr=f"Math.round(Number({progress.value}) * 100)", _var_type=int,
+                         _var_data=progress.value._get_all_var_data())
+        bar = rx.cond((fraction >= 0) & (fraction < 1), rfds.progress_bar(percent, label=say("Uploading")))
+        files = State.ui_uploads.get(ident, []).to(list[dict[str, str]])
+        listed = rx.el.ul(rx.foreach(files, lambda one: rx.el.li(rfds.cluster(
+            rx.text(one["name"]), rx.text(one["size"], class_name="rfds-field-hint"),
+            rfds.button(say("Remove"), intent="tertiary", size="sm",
+                        on_click=State.ui_upload_remove(ident, one["id"]),
+                        custom_attrs={"data-lex-remove": one["id"]})))),
+            custom_attrs={"data-lex-files": ident, "aria-label": say("Files")})
+        return rx.fragment(zone, bar, listed)
 
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"field `{self.key}` stands outside a form.",
@@ -257,7 +393,8 @@ class Field(Part):
 
 def field(key: str, *, label: Any = None, kind: str | None = None, options: Any = None, required: bool = False,
           help: Any = None, value: Any = None, currency: Any = None,  # noqa: A002 - the design's word
-          lines: int | None = None) -> Field:
+          lines: int | None = None, accept: Any = None, max_mb: Any = None, max_files: int = 1, check: Any = None,
+          visible_when: Any = None, allow_new: bool = False) -> Field:
     """One input of a form. The handler finds what was entered under ``key``: ``values["name"]``.
 
     ``kind`` says what the value is, and with it what the handler receives:
@@ -309,6 +446,26 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     ``lines=6`` makes a text field several lines high, for notes, a comment or a pasted list:
     ``ui.field("notes", lines=6)``. The handler still gets a ``str``, with its line breaks, trimmed
     at the ends (``values["codes"].splitlines()`` for a list). It goes with text only.
+
+    ``kind="file"`` takes files: ``ui.field("statement", kind="file", accept=[".pdf"], max_mb=20,
+    check=is_pdf)``. RFDS's drop zone sends the file to the server in chunks as soon as it is
+    dropped, with a progress bar; lex-app keeps it in a ``ui.workspace`` area of the tab and the
+    person (the form's ``workspace=``, else lex-app's own area for forms), never in Reflex's public
+    upload folder, and lists it under the field with Remove. ``accept=`` (the endings it takes) is
+    required; ``max_mb=`` (10 by default) and ``max_files=`` (1; up to 20) are its limits;
+    ``check(name, head)`` receives the file's name and its first 8 KB and returns a sentence to
+    refuse it, or ``None``. The handler receives a ``ui.StagedFile`` (``None`` when none), a list
+    with ``max_files=`` above 1. A new visit drops what the field holds; a successful submit
+    empties it. ``ui.preview(State.file)`` shows a staged PDF or image in the page.
+
+    ``visible_when=("reason", "other")`` shows the field only while the field ``reason`` (an earlier
+    choice or box) has that value -- or one of a list of values; hidden, its value arrives empty and
+    ``required=`` is not asked. A searched choice's ``@ui.rows`` handler may take ``values``: what
+    the earlier choices and boxes hold now, so one choice narrows another.
+
+    ``allow_new=True`` on a choice lets the user keep what they typed when it is not an option: the
+    handler receives ``{"value": ..., "new": True}`` for it, ``{"value": option, "new": False}``
+    for an option.
     """
     if not isinstance(key, str) or not key.isidentifier() or key.startswith("_"):
         raise TypeError(f"ui.field() takes the key first, the name the handler finds the value under: "
@@ -318,33 +475,281 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     if lines is not None and (not isinstance(lines, int) or isinstance(lines, bool) or lines < 2):
         raise TypeError(f"ui.field({key!r}, lines=) is how many lines the field shows, 2 or more; got {lines!r}. "
                         "A field of one line is the default: leave `lines=` out.")
-    return Field(key, label, kind, options, required, help, value, currency, lines)
+    endings: tuple = ()
+    if accept is not None:
+        given = [accept] if isinstance(accept, str) else accept
+        if not isinstance(given, (list, tuple)) or not given or not all(
+                isinstance(one, str) and one.strip(".").strip() and "/" not in one for one in given):
+            raise TypeError(f"ui.field({key!r}, accept=) is the endings the file field takes: accept=[\".pdf\"]; "
+                            f"got {accept!r}")
+        endings = tuple(dict.fromkeys("." + one.strip().lower().lstrip(".") for one in given))
+    if max_mb is not None and (isinstance(max_mb, bool) or not isinstance(max_mb, (int, float)) or max_mb <= 0):
+        raise TypeError(f"ui.field({key!r}, max_mb=) is the largest file in MB, a number above 0; got {max_mb!r}")
+    if isinstance(max_files, bool) or not isinstance(max_files, int) or not 1 <= max_files <= MOST_FILES:
+        raise TypeError(f"ui.field({key!r}, max_files=) is how many files the field takes, 1 to {MOST_FILES}; "
+                        f"got {max_files!r}")
+    if check is not None and (not callable(check) or not _takes_two(check)):
+        raise TypeError(f"ui.field({key!r}, check=) is a function check(name, head) that returns a sentence to "
+                        f"refuse the file, or None; got {check!r}")
+    if visible_when is not None and not (isinstance(visible_when, tuple) and len(visible_when) == 2
+                                         and isinstance(visible_when[0], str) and visible_when[0] != key):
+        raise TypeError(f"ui.field({key!r}, visible_when=) is (another field's key, its value), such as "
+                        f"visible_when=(\"reason\", \"other\"), or a list of values; got {visible_when!r}")
+    if not isinstance(allow_new, bool):
+        raise TypeError(f"ui.field({key!r}, allow_new=) is True or False; got {allow_new!r}")
+    return Field(key, label, kind, options, required, help, value, currency, lines, endings, max_mb, max_files, check,
+                 visible_when, allow_new)
+
+
+def _takes_two(fn: Any) -> bool:
+    try:
+        inspect.signature(fn).bind("name", b"head")
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+@dataclasses.dataclass(eq=False)
+class Repeat(Part):
+    """Rows of the same fields: ``ui.repeat("holders", [ui.field("name"), ...])``."""
+
+    nests: ClassVar[bool] = False
+
+    key: str
+    fields: tuple = ()
+    min: int = 1
+    max: int | None = None
+    add_label: Any = None
+    grow: bool = False
+    label: Any = None
+    help: Any = None
+    visible_when: tuple | None = None
+    is_a: ClassVar[str] = "repeat"
+    allow_new: ClassVar[bool] = False
+
+    @property
+    def required(self) -> bool:
+        return self.min > 0 or any(one.required for one in self.fields)
+
+    @property
+    def most(self) -> int:
+        """How many rows it draws, and takes at most."""
+        return self.max if self.max is not None else REPEAT_ROWS
+
+    def words(self) -> Any:
+        return say(self.label if self.label is not None else self.key.replace("_", " ").capitalize())
+
+    def check(self, ctx: Build) -> None:
+        """Refuse rows declared wrongly."""
+        found = take(ctx, list(self.fields), (Field,), f"`ui.repeat({self.key!r}, fields)` holds {_FIELD}s.")
+        if not found:
+            raise ctx.fail(f"`ui.repeat({self.key!r})` has no fields.", "Give it the fields of a row: "
+                                                                        "`ui.repeat(\"holders\", [ui.field(\"name\")])`.")
+        seen: dict = {}
+        for one in found:
+            one.check(ctx)
+            if one.is_a == "file" or one.searches:
+                raise ctx.fail(f"`ui.repeat({self.key!r})` holds the field `{one.key}`, "
+                               f"{'a file' if one.is_a == 'file' else 'a choice searched on the server'}.",
+                               "A row holds fields the browser keeps: text, numbers, dates, boxes and choices from "
+                               "fixed options. Put the file or the searched choice beside the rows.")
+            if one.key in seen:
+                raise ctx.fail(f"two fields of `ui.repeat({self.key!r})` have the key `{one.key}`.",
+                               "Each field of a row has its own key.")
+            _check_when(ctx, one, seen)
+            seen[one.key] = one
+
+    def expect(self, ctx: Build, handler: Any, space: str = "") -> rules.Expect:
+        rows = tuple(one.expect(ctx, handler) for one in self.fields)
+        when = Field.when(self) if self.visible_when is not None else ()
+        return rules.Expect(self.key, "repeat", False, rows=rows, low=self.min, high=self.most, when=when)
+
+    def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None) -> rx.Component:
+        """Every row drawn, the ones not in the list the browser holds hidden and left out of what is sent.
+
+        The rows are numbered as they are added; Remove takes a row out of the list, Add puts the next number
+        in. Each row's field is sent as ``<key>.<number>.<field>``, and its message comes back under that
+        name.
+        """
+        import rfds
+        from rfds.components.inputs._shared import client_state, js_handler
+
+        from lex.lex_app.reflex.ui.state import State
+
+        start = max(self.min, 1)
+        shown = client_state("lexRows", list(range(start)))
+        after = client_state("lexNext", start)
+        if resets is not None:
+            resets.extend([shown.set_value(list(range(start))), after.set_value(start)])
+        rows: list = []
+        for number in range(self.most):
+            row_held: dict = {}
+            controls = []
+            for one in self.fields:
+                named = dataclasses.replace(one, key=f"{self.key}.{number}.{one.key}", label=one.label if one.label
+                                            is not None else one.key.replace("_", " ").capitalize(),
+                                            visible_when=None if one.visible_when is None else
+                                            (f"{self.key}.{number}.{one.visible_when[0]}", one.visible_when[1]))
+                controls.append(_when(named, named.control(ctx, handler, resets, row_held), row_held))
+            present = rx.Var(_js_expr=f"(({shown.value}) || []).includes({number})", _var_type=bool,
+                             _var_data=shown.value._get_all_var_data())
+            many = rx.Var(_js_expr=f"(({shown.value}) || []).length > {self.min}", _var_type=bool,
+                          _var_data=shown.value._get_all_var_data())
+            take_out = rx.Var(_js_expr=f"(({shown.value}) || []).filter((one) => one !== {number})",
+                              _var_type=list[int], _var_data=shown.value._get_all_var_data())
+            remove = rx.cond(many, rfds.button(say("Remove"), intent="tertiary", size="sm",
+                                               on_click=shown.set_value(take_out),
+                                               custom_attrs={"data-lex-remove-row": str(number)}))
+            attrs: dict = {"data-lex-row": str(number)}
+            if self.grow:       # typing into the last row adds an empty one under it
+                attrs["onInput"] = js_handler(
+                    f"(() => {{ const rows = ({shown.value}) || []; const next = {after.value}; "
+                    f"if (rows[rows.length - 1] === {number} && next < {self.most}) "
+                    f"{{ ({shown.set})([...rows, next]); ({after.set})(next + 1); }} }})",
+                    shown.value, after.value, shown.set, after.set)
+            row = rx.el.div(rfds.cluster(*controls, remove, gap="3", align="end"), custom_attrs=attrs)
+            rows.append(_fieldset(row, present))
+        add = rx.Var(_js_expr=f"[...(({shown.value}) || []), {after.value}]", _var_type=list[int],
+                     _var_data=rx.vars.VarData.merge(shown.value._get_all_var_data(), after.value._get_all_var_data()))
+        count = rx.Var(_js_expr=f"({after.value}) + 1", _var_type=int, _var_data=after.value._get_all_var_data())
+        full = rx.Var(_js_expr=f"(({after.value}) >= {self.most})", _var_type=bool,
+                      _var_data=after.value._get_all_var_data())
+        adding = rfds.button(say(self.add_label) if self.add_label is not None else say("Add a row"), intent="secondary",
+                             size="sm", icon="plus", on_click=[shown.set_value(add), after.set_value(count)],
+                             disabled=full, custom_attrs={"data-lex-add-row": self.key})
+        problem = State.ui_invalid.get(f"{runs.key_of(handler)}|{self.key}", "").to(str)
+        heading = [rx.el.legend(self.words(), class_name="rfds-field-label")]
+        if self.help is not None:
+            heading.append(rx.el.p(say(self.help), class_name="rfds-field-hint"))
+        return rx.el.fieldset(*heading, rfds.stack(*rows, gap="2"), rx.cond(problem != "", rfds.inline_message(
+            problem, tone="danger")), adding, custom_attrs={"data-lex-repeat": self.key},
+            class_name="rfds-form-section")
+
+    def _render(self, ctx: Build) -> rx.Component:
+        raise ctx.fail(f"`ui.repeat({self.key!r})` stands outside a form.",
+                       "Rows go in `ui.form(fields=[...])`, a `ui.step(..., fields=[...])` or a dialog's `fields=`.")
+
+
+def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # noqa: A002 - the design's words
+           add_label: Any = None, grow: bool = False, label: Any = None, help: Any = None,  # noqa: A002
+           visible_when: Any = None) -> Repeat:
+    """Rows of the same fields that the user adds and removes: ``ui.repeat("holders", [ui.field("name"),
+    ui.field("share", kind="percent")], min=1, add_label="Add a holder")``.
+
+    Use it for a list the user enters in one go -- the holders of an account, the lines of an order -- where
+    each row is a few fields. The handler receives ``values["holders"]`` as a list of dicts, one per row, in
+    order; each row's fields are checked like any field, and a row left empty is skipped. ``min=`` rows are
+    drawn at the start (at least one), and fewer filled in is refused at the rows; ``max=`` is the most (20
+    without it, at most 50). ``grow=True`` adds an empty row as the user types into the last one. A row holds
+    text, numbers, dates, boxes and fixed choices; ``visible_when=`` inside a row reads that row. For rows the
+    server keeps (records already saved), show a ``ui.table`` and ``row_actions=`` instead. The way out: a
+    ``ui.custom_block`` with RFDS's inputs and an ``@ui.custom`` handler.
+    """
+    if not isinstance(key, str) or not key.isidentifier() or key.startswith("_"):
+        raise TypeError(f"ui.repeat() takes the key first, the name the handler finds the rows under: "
+                        f"`ui.repeat(\"holders\", [...])`; got {key!r}")
+    for name, given in (("min", min), ("max", max)):
+        if given is not None and (isinstance(given, bool) or not isinstance(given, int) or given < 0):
+            raise TypeError(f"ui.repeat({key!r}, {name}=) is a number of rows, 0 or more; got {given!r}")
+    if max is not None and not 1 <= max <= REPEAT_MOST:
+        raise TypeError(f"ui.repeat({key!r}, max=) is 1 to {REPEAT_MOST} rows; got {max!r}")
+    if max is not None and min > max:
+        raise TypeError(f"ui.repeat({key!r}): min={min} is more than max={max}")
+    if not isinstance(grow, bool):
+        raise TypeError(f"ui.repeat({key!r}, grow=) is True or False; got {grow!r}")
+    if visible_when is not None and not (isinstance(visible_when, tuple) and len(visible_when) == 2
+                                         and isinstance(visible_when[0], str)):
+        raise TypeError(f"ui.repeat({key!r}, visible_when=) is (another field's key, its value); got {visible_when!r}")
+    return Repeat(key, kinds._many(fields), min, max, add_label, grow, label, help, visible_when)
+
+
+def _fieldset(component: rx.Component, shown: Any) -> rx.Component:
+    """``component`` while ``shown`` holds; otherwise hidden, and what it holds left out of what the form
+    sends."""
+    hidden = rx.Var(_js_expr=f"!({shown})", _var_type=bool, _var_data=shown._get_all_var_data())
+    return rx.el.fieldset(component, disabled=hidden,
+                          style={"display": rx.cond(shown, "contents", "none"), "border": "0", "margin": "0",
+                                 "padding": "0", "minWidth": "0"})
+
+
+def _when(one: Any, control: rx.Component, held: dict) -> rx.Component:
+    """The field's control, shown only while the field it depends on holds one of its values
+    (``visible_when=``)."""
+    if one.visible_when is None:
+        return control
+    other, allowed = Field.when(one)
+    value = held[other]
+    listed = rx.Var.create(list(allowed))
+    data = rx.vars.VarData.merge(value._get_all_var_data(), listed._get_all_var_data())
+    shown = rx.Var(_js_expr=f"((value, allowed) => Array.isArray(value) ? value.some((one) => allowed.includes(String(one)))"
+                            f" : typeof value === 'boolean' ? allowed.includes(value ? 'true' : 'false')"
+                            f" : allowed.includes(String(value ?? '')))({value}, {listed})", _var_type=bool, _var_data=data)
+    return _fieldset(control, shown)
+
+
+def _check_when(ctx: Build, one: Any, seen: dict) -> None:
+    """Refuse a ``visible_when=`` that names no earlier field the browser holds a value of."""
+    if one.visible_when is None:
+        return
+    other = one.visible_when[0]
+    found = seen.get(other)
+    if found is None:
+        raise ctx.fail(f"field `{one.key}` is shown by `{other}`, which is not a field before it.",
+                       f"`visible_when=(\"{other}\", ...)` names a choice or a box written before `{one.key}`.")
+    if found.is_a not in _HELD_KINDS:
+        raise ctx.fail(f"field `{one.key}` is shown by `{other}`, a field of the kind `{found.is_a}`.",
+                       "`visible_when=` reads a choice, several choices or a box: its value is known while the user "
+                       "edits. Show by another field, or check the value in the handler.")
+
+
+def _controls(ctx: Build, handler: Any, fields: list, resets: list | None = None, held: dict | None = None) -> list:
+    """The controls of ``fields``, in order; a field with ``visible_when=`` shown by the one it names."""
+    held = {} if held is None else held
+    return [_when(one, one.control(ctx, handler, resets, held), held) for one in fields]
 
 
 @dataclasses.dataclass(eq=False)
 class Step:
-    """One step of a wizard: a title and its fields."""
+    """One step: of a wizard (a title and its fields), or of a page (``ui.steps``: a title, its body, its
+    marks)."""
 
     title: Any
     fields: tuple = ()
+    body: tuple = ()
+    done: Any = None
+    locked: Any = None
 
 
-def step(title: str, *, fields: Any) -> Step:
-    """One step of a wizard: ``ui.form(steps=[ui.step("Details", fields=[...]), ...])``."""
+def step(title: str, *, fields: Any = None, body: Any = None, done: Any = None, locked: Any = None) -> Step:
+    """One step: ``fields=`` makes it a wizard's step, ``body=`` a page's step.
+
+    A wizard's: ``ui.form(steps=[ui.step("Details", fields=[...]), ...])`` -- one form shown a step at a time.
+    A page's: ``ui.steps([ui.step("Review", body=[...], done=State.reviewed,
+    locked=State.why_review_waits)])`` -- ``done=`` a state value true once the step is done, ``locked=`` a
+    state value holding why it cannot be opened yet (``""`` when it can). A step has one or the other: both
+    are refused.
+    """
     if not isinstance(title, str) or not title:
         raise TypeError(f"ui.step() takes its title first, a sentence; got {title!r}")
-    return Step(title, kinds._many(fields))
+    if (fields is None) == (body is None):
+        raise TypeError(f"ui.step({title!r}) takes `fields=` (a wizard's step) or `body=` (a step of ui.steps), one "
+                        "of them.")
+    if fields is not None and (done is not None or locked is not None):
+        raise TypeError(f"ui.step({title!r}, fields=...) is a wizard's step: `done=` and `locked=` go with `body=`, "
+                        "a step of ui.steps.")
+    return Step(title, kinds._many(fields), kinds._many(body), done, locked)
 
 
 def _fields(ctx: Build, given: Any, seen: dict | None = None) -> list:
     """The fields of one slot, each checked; a key may be used once in a form."""
-    found = take(ctx, given, (Field,), f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}.")
+    found = take(ctx, given, (Field, Repeat), f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}.")
     seen = {} if seen is None else seen
     for one in found:
         one.check(ctx)
         if one.key in seen:
             raise ctx.fail(f"two fields have the key `{one.key}`.",
                            "The handler finds each value under its field's key: give each field its own.")
+        _check_when(ctx, one, seen)
         seen[one.key] = one
     return found
 
@@ -416,6 +821,8 @@ class Form(kinds.Kind):
     actions: tuple = ()
     tabs: bool = False
     keep: bool = False
+    workspace: Any = None
+    guard: bool = False
 
     def loads(self) -> tuple[list, list]:
         parts = [part for part in self.result if isinstance(part, kinds.Section)]
@@ -431,6 +838,11 @@ class Form(kinds.Kind):
         if self.fields:
             return [(None, _fields(ctx.at("fields"), list(self.fields)))]
         given = take(ctx.at("steps"), list(self.steps), (Step,), "`steps=` holds `ui.step(title, fields=[...])`.")
+        for index, one in enumerate(given):
+            if one.body:
+                raise ctx.at(f"steps[{index}]").fail(f"the step `{one.title}` has `body=`, a page's step, in a form.",
+                                                     "A wizard's step holds fields: `ui.step(title, fields=[...])`; "
+                                                     "steps with a body go in `ui.steps([...])`.")
         if len(given) < 2:
             raise ctx.at("steps").fail("a wizard with one step.", "One step is a form: write `fields=[...]`.")
         seen: dict = {}
@@ -523,8 +935,9 @@ class Form(kinds.Kind):
         title, actions, steps = self._title(ctx), self._buttons(ctx, lead=False), self._steps(ctx)
         every = [one for _, fields in steps for one in fields]
         wizard = len(steps) > 1
+        space = self.workspace.name if self.workspace is not None else ""
         _register(ctx.at("submit"), handler, rules.Receives(
-            fields=tuple(one.expect(ctx.at("fields"), handler) for one in every),
+            fields=tuple(one.expect(ctx.at("fields"), handler, space) for one in every),
             steps=tuple(tuple(one.key for one in fields) for _, fields in steps) if wizard else (),
             where=f"page `{ctx.page}`"))
         if self.tabs and not self.result:
@@ -540,8 +953,9 @@ class Form(kinds.Kind):
         body: list = []
         if any(one.required for one in every):
             body.append(required_legend())
+        held: dict = {}             # what the browser holds of each field, read by the fields after it
         with form_scope(form_id):
-            groups = [[one.control(ctx.at("fields"), handler) for one in fields] for _, fields in steps]
+            groups = [_controls(ctx.at("fields"), handler, fields, held=held) for _, fields in steps]
         if wizard:
             # Every step's fields stay in the one form, the other steps hidden: it is sent whole, once.
             body.insert(0, kinds._rfds(ctx.at("steps"), lambda: stepper(
@@ -557,6 +971,8 @@ class Form(kinds.Kind):
         if wizard:
             buttons.append(rx.cond(at > 0, rfds.button(say("Back"), intent="tertiary", on_click=State.ui_step_back(key))))
         form = rfds.form(*body, _refusal(handler), form_actions(*buttons), id=form_id, on_submit=handler)
+        if self.guard:
+            form = rx.fragment(form, _guard(form_id, handler))
         # An exclusive run's working line above the form; what the submit and the actions said (ui.lines) under it.
         entry: list = [*kinds.working_line(ctx), form, *self._notices(ctx, also=[handler], working=False)]
         if handler.fn.__ui_kind__ == "job":
@@ -619,8 +1035,27 @@ class Form(kinds.Kind):
         return states
 
 
+def _guard(form_id: str, handler: Any) -> rx.Component:
+    """RFDS's unsaved-changes guard on the form ``form_id``: reloading, closing the tab and in-app navigation
+    (a link, a step of the page, Back) ask first while what is in the form differs from what it held when it
+    opened or was last sent. The snapshot is taken again when the handler starts and ends, and on a new
+    visit."""
+    from rfds.patterns.forms.guard import _guard_class
+
+    from lex.lex_app.reflex.ui.state import State
+
+    running = runs.running(handler)
+    data = rx.vars.VarData.merge(running._get_all_var_data(), State.ui_visit._get_all_var_data())
+    sent = rx.Var(_js_expr=f"((({running}) ? 1 : 0) + 2 * ({State.ui_visit}))", _var_type=int, _var_data=data)
+    return _guard_class().create(
+        when=rx.Var.create(False), form_id=form_id, snapshot_key=sent, title=say("Leave without sending?"),
+        description=say("What you entered has not been sent. If you leave now, it is lost."),
+        stay_label=say("Keep editing"), leave_label=say("Leave"))
+
+
 def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), submit: Any = None,
-         result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False) -> Form:
+         result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False, workspace: Any = None,
+         guard: bool = False) -> Form:
     """Entering something, at once or in steps. A tool is a form with a ``result=``.
 
     ``fields=`` is a list of ``ui.field``; ``steps=[ui.step("Details", fields=[...]), ...]`` makes
@@ -663,18 +1098,31 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
         def build(self, values):
             self.customer = values["customer"]          # ui.field("customer", value=ReportState.customer)
             self._lines = invoices_of(self.user.id, values["customer"])
+
+    ``workspace=`` is the ``ui.workspace`` a file field's files go to (``self.workspace(WS)`` in the handler
+    finds them there; they stay until the area goes or the handler removes them); without it they go to
+    lex-app's own area for forms and are deleted once the handler has finished with them. ``guard=True`` asks
+    "Leave without sending?" before the page is left -- a reload, the tab closed, a link, another step --
+    while the form holds what was not sent.
     """
     if not isinstance(tabs, bool):
         raise TypeError(f"ui.form(tabs=) takes True or False; got {tabs!r}. `tabs=True` shows the result's sections "
                         "one at a time.")
     if not isinstance(keep, bool):
         raise TypeError(f"ui.form(keep=) is True or False; got {keep!r}")
+    if not isinstance(guard, bool):
+        raise TypeError(f"ui.form(guard=) is True or False; got {guard!r}")
+    if workspace is not None:
+        from lex.lex_app.reflex.ui.workspace import Workspace
+
+        if not isinstance(workspace, Workspace):
+            raise TypeError(f"ui.form(workspace=) is a ui.workspace declared at module level; got {workspace!r}")
     if getattr(getattr(submit, "fn", None), "__ui_kind__", "") in ("action", "job"):
         from lex.lex_app.reflex.ui import review
 
         review.plain(submit, "a ui.form's submit=")
     return Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result), kinds._many(actions),
-                tabs, keep)
+                tabs, keep, workspace, guard)
 
 
 def dialog(ctx: Build, button: Any) -> Any:
@@ -727,7 +1175,7 @@ def dialog(ctx: Build, button: Any) -> Any:
         _register(ctx, handler, rules.Receives(fields=tuple(one.expect(ctx, handler) for one in asked),
                                                where=f"the button `{button.label}` on page `{ctx.page}`", dialog=True))
         with form_scope(ident):
-            controls = [one.control(ctx, handler, opening) for one in asked]
+            controls = _controls(ctx, handler, asked, opening)
         send = rfds.button(say(button.label), type="submit", loading=runs.running(handler),
                            intent="danger" if danger else "primary", **vocab.exclusive_why_not(ctx, handler, {}))
         body = rfds.form(*explained, *controls, _refusal(handler),
@@ -752,14 +1200,16 @@ _ACKNOWLEDGED: dict[str, tuple] = {}
 
 
 def acknowledged(ident: str) -> tuple | None:
-    """(the handler, the number of boxes) of the ``ui.confirm(acknowledge=)`` dialog ``ident``; ``None`` if none."""
+    """(the handler, the number of boxes) of the ``ui.confirm(acknowledge=)`` dialog ``ident``; ``None`` if
+    none."""
     return _ACKNOWLEDGED.get(str(ident or ""))
 
 
 def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any, question: Any, explained: list,
                   danger: bool, written: tuple) -> list:
-    """The dialog of a ``ui.confirm(acknowledge=)``: its boxes are a form sent to ``State.ui_confirm``, which counts
-    them on the server and only then hands on the button's handler with the values held for the dialog."""
+    """The dialog of a ``ui.confirm(acknowledge=)``: its boxes are a form sent to ``State.ui_confirm``, which
+    counts them on the server and only then hands on the button's handler with the values held for the
+    dialog."""
     import rfds
     from rfds.components.inputs import form_actions, form_scope
 

@@ -1,0 +1,277 @@
+"""Steps on a page: ``ui.steps``, a page step (``ui.step(title, body=[...])``) and ``ui.next_bar``.
+
+A page that walks the person through a process shows the steps with their marks (done, locked with its reason, the
+open one), the open step's body only, and at the page's bottom a bar with what to do next. The open step is the
+server's (``State.ui_steps``) and is kept in the address (``?step=<the step's title as an id>``), so a reload or a
+link opens it; a locked step is refused on the server, whichever way it is asked for -- a click on the list, a link,
+``ui.goto("?step=review")``, Back.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import Any, ClassVar
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+import reflex as rx
+
+from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, slug, take
+
+#: RFDS's stepper draws 2 to 25 steps.
+MOST_STEPS = 25
+
+
+@dataclasses.dataclass(frozen=True)
+class Spec:
+    """The steps of one page as the server knows them."""
+
+    route: str
+    query: str
+    ids: tuple                      # each step's id (its title, slugged), in order
+    titles: tuple
+    locked: tuple                   # per step: (state full name, field) of its reason, or None
+
+
+#: Page route -> its steps. Filled when a page is built; the browser names only a step's index or id.
+_STEPS: dict[str, Spec] = {}
+
+
+def of(route: str) -> Spec | None:
+    return _STEPS.get(str(route or ""))
+
+
+def _source(var: Any) -> tuple[str, str] | None:
+    data = var._get_all_var_data() if isinstance(var, rx.Var) else None
+    if data is None or not data.state or not data.field_name:
+        return None
+    return data.state, data.field_name.removesuffix("_rx_state_")
+
+
+async def why_locked(state: Any, spec: Spec, index: int) -> str:
+    """The reason the step ``index`` is locked for this tab now; ``""`` when it may be opened."""
+    source = spec.locked[index]
+    if source is None:
+        return ""
+    name, field = source
+    cls = rx.State.get_class_substate(name)
+    owner = await state.get_state(cls)
+    return str(getattr(owner, field, "") or "")
+
+
+def _asked(spec: Spec, location: str) -> str | None:
+    """The step the address asks for (``None`` when it names none)."""
+    found = dict(parse_qsl(urlsplit(location).query)).get(spec.query)
+    return None if found is None else str(found)
+
+
+def _without(location: str, name: str) -> str:
+    parts = urlsplit(location)
+    rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key != name]
+    return parts.path + (f"?{urlencode(rest)}" if rest else "")
+
+
+def only_moved(route: str, before: str, now: str) -> bool:
+    """Whether the address went from ``before`` to ``now`` by its step alone (the same page, another step)."""
+    spec = of(route)
+    return spec is not None and before != now and _without(before, spec.query) == _without(now, spec.query)
+
+
+def address(location: str, name: str, step: str) -> str:
+    """``location`` with its step parameter ``name`` set to ``step``."""
+    parts = urlsplit(location)
+    rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key != name]
+    return parts.path + "?" + urlencode([*rest, (name, step)])
+
+
+async def follow(state: Any, route: str, location: str, *, moved: bool) -> list:
+    """The page ``route`` opened (``moved``: only its step changed): open the step the address asks for.
+
+    A step that does not exist or is locked is refused: the step open before stays (on a new visit, the
+    first), the address is put back to it, and a locked step's reason is a toast. Call holding the tab's lock.
+    """
+    from lex.lex_app.reflex.ui import results
+
+    spec = of(route)
+    if spec is None:
+        return []
+    shown = dict(state.ui_steps)
+    current = shown.get(route) if moved else None
+    asked = _asked(spec, location)
+    events: list = []
+    if asked is not None:
+        if asked in spec.ids:
+            reason = await why_locked(state, spec, spec.ids.index(asked))
+            if not reason:
+                current = asked
+            else:
+                events.extend(results.to_events([results.Toast(reason, "warning")]))
+        if current != asked:                    # the address goes back to the step that stays open
+            back = address(location, spec.query, current or spec.ids[0])
+            state._ui_location = back
+            events.append(rx.redirect(back, replace=True))
+    current = current or spec.ids[0]
+    if shown.get(route) != current:
+        state.ui_steps = {**shown, route: current}
+    return events
+
+
+async def open_step(state: Any, index: int) -> list:
+    """A click on a step of the page this tab shows: opened unless locked; the address follows."""
+    from lex.lex_app.reflex.ui import handlers, results
+
+    spec = of(state._ui_page)
+    if spec is None or not 0 <= int(index) < len(spec.ids):
+        return []
+    reason = await why_locked(state, spec, int(index))
+    if reason:
+        return results.to_events([results.Toast(reason, "warning")])
+    step = spec.ids[int(index)]
+    state.ui_steps = {**dict(state.ui_steps), spec.route: step}
+    return [rx.redirect(address(handlers._location(state), spec.query, step))]
+
+
+@dataclasses.dataclass(eq=False)
+class NextBar(Part):
+    ui_name: ClassVar[str] = "next_bar"
+
+    sentence: Any
+    button: Any
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from rfds.components.inputs import form_actions
+
+        if not isinstance(self.button, vocab.Button):
+            raise ctx.fail(f"`ui.next_bar` got {called(self.button)} as its button.",
+                           "Give it one `ui.button(\"Continue\", State.handler)`: the step's next action.")
+        if self.button.tone == "danger":
+            raise ctx.fail("`ui.next_bar`'s button has the tone danger.",
+                           "The bar's button is the step's next action, never a destructive one: put that in the body, "
+                           "with `confirm=`.")
+        button = dataclasses.replace(self.button, primary=True).build(ctx)
+        return form_actions(rx.text(say(self.sentence), custom_attrs={"data-lex-next": "sentence"}), button,
+                            sticky=True, custom_attrs={"data-lex-next-bar": "true"})
+
+
+def next_bar(sentence: Any, button: Any, *, visible: Any = None) -> NextBar:
+    """The bar at the page's bottom that says what to do next, with its one button:
+    ``ui.next_bar(State.next_words, ui.button("Send the plan", State.send))``.
+
+    RFDS's sticky action bar: it stays in view while the page scrolls. ``sentence`` is a sentence or a state
+    value (what the step is waiting for, "3 of 5 reviewed"); the button is the step's next action, drawn as
+    the page's primary button -- its handler may move on with ``return ui.goto("?step=review")``. Use it under
+    ``ui.steps(bar=)``; for several actions, put them in the step's body. The way out:
+    ``rfds.form_actions(..., sticky=True)`` in a ``ui.custom_block``.
+    """
+    return NextBar(sentence, button, visible)
+
+
+@dataclasses.dataclass(eq=False)
+class Steps(Part):
+    nests: ClassVar[bool] = True
+
+    steps: tuple
+    query: str = "step"
+    bar: Any = None
+    label: Any = None
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+        from rfds.components.navigation import StepSpec, stepper
+
+        from lex.lex_app.reflex.ui.pages.forms import Step
+        from lex.lex_app.reflex.ui.state import State
+
+        if not ctx.route:
+            raise ctx.fail("`ui.steps` stands where there is no address (a dashboard, an embedded part).",
+                           "Steps keep the open one in the address: put them on a `@ui.page`.")
+        given = take(ctx, list(self.steps), (Step,), "`ui.steps([...])` holds `ui.step(title, body=[...])`s.")
+        if not 2 <= len(given) <= MOST_STEPS:
+            raise ctx.fail(f"`ui.steps` has {len(given)} step(s).",
+                           f"Give it 2 to {MOST_STEPS} `ui.step(title, body=[...])`s; one step is a section.")
+        for one in given:
+            if one.fields:
+                raise ctx.fail(f"the step `{one.title}` has `fields=`, a wizard's step, in `ui.steps`.",
+                               "A page step shows a body: `ui.step(title, body=[...])`; a wizard is "
+                               "`ui.form(steps=[ui.step(title, fields=[...])])`.")
+        ids = [slug(one.title) for one in given]
+        twice = sorted({ident for ident in ids if ids.count(ident) > 1})
+        if twice:
+            raise ctx.fail(f"two steps are both called `{twice[0]}`.", "Give each step its own title.")
+        known = of(ctx.route)
+        spec = Spec(ctx.route, self.query, tuple(ids), tuple(one.title for one in given),
+                    tuple(_source(one.locked) for one in given))
+        if known is not None and known != spec:
+            raise ctx.fail("the page has a second `ui.steps`.", "A page walks through one set of steps: put the other "
+                                                                "process on a page of its own.")
+        for one in given:
+            for name, value in (("done", one.done), ("locked", one.locked)):
+                if value is not None and _source(value) is None:
+                    raise ctx.fail(f"the step `{one.title}` has `{name}=` {called(value)}.",
+                                   f"`{name}=` is a field of a state, set by its handlers: "
+                                   f"`{name}=PlanState.{'plan_chosen' if name == 'done' else 'why_review_waits'}`.")
+        _STEPS[ctx.route] = spec
+        open_id = State.ui_steps.get(ctx.route, ids[0]).to(str)
+        listed = rx.Var.create(ids)
+        index = rx.Var(_js_expr=f"Math.max(0, ({listed}).indexOf({open_id}))", _var_type=int,
+                       _var_data=rx.vars.VarData.merge(open_id._get_all_var_data(), listed._get_all_var_data()))
+        marks: list = []
+        for number, one in enumerate(given):
+            locked = one.locked.to(str) if one.locked is not None else rx.Var.create("")
+            done = one.done.to(bool) if one.done is not None else rx.Var.create(False)
+            data = rx.vars.VarData.merge(locked._get_all_var_data(), done._get_all_var_data(), index._get_all_var_data())
+            marks.append(rx.Var(_js_expr=f"(({index}) === {number} ? 'current' : (({locked}) ? 'locked' : "
+                                         f"(({done}) ? 'complete' : 'upcoming')))", _var_type=str, _var_data=data))
+        statuses = rx.Var(_js_expr="[" + ", ".join(str(one) for one in marks) + "]", _var_type=list[str],
+                          _var_data=rx.vars.VarData.merge(*[one._get_all_var_data() for one in marks]))
+        listing = kinds._rfds(ctx, lambda: stepper(
+            [StepSpec(id=f"step-{ident}", label_id=one.title, label_default=one.title)
+             for ident, one in zip(ids, given)], current=index, statuses=statuses,
+            on_step_click=State.ui_step_open, label=say(self.label) if self.label is not None else say("Steps")))
+        reasons: list = []
+        for number, one in enumerate(given):
+            if one.locked is not None:
+                reasons.append(rx.cond(one.locked.to(str) != "", rx.el.p(
+                    say("{step}: {why}", step=one.title, why=one.locked.to(str)), class_name="rfds-field-hint",
+                    custom_attrs={"data-lex-step-locked": ids[number]})))
+        bodies: list = []
+        for number, one in enumerate(given):
+            at = ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot else f"steps[{number}].body")
+            parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table),
+                         "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`...")
+            shown = rfds.stack(*kinds._stacked(at, parts), custom_attrs={"data-lex-step": ids[number]})
+            if one.locked is not None:      # opened before it locked (or from an old address): its reason instead
+                shown = rx.cond(one.locked.to(str) != "", rfds.inline_message(one.locked.to(str), tone="info"), shown)
+            bodies.append(rx.cond(open_id == ids[number], shown))
+        whole: list = [listing, *reasons, *bodies]
+        if self.bar is not None:
+            if not isinstance(self.bar, NextBar):
+                raise ctx.fail(f"`ui.steps(bar=)` got {called(self.bar)}.",
+                               "Give it `ui.next_bar(sentence, ui.button(...))`.")
+            whole.append(self.bar.build(ctx.at(f"{ctx.slot}.bar" if ctx.slot else "bar")))
+        return rfds.stack(*whole, custom_attrs={"data-lex-steps": self.query})
+
+
+def steps(items: Any, *, query: str = "step", bar: Any = None, label: Any = None, visible: Any = None) -> Steps:
+    """A process walked through on one page, a step at a time: ``ui.steps([ui.step("Choose the plan",
+    body=[...], done=PlanState.chosen), ui.step("Review", body=[...], locked=PlanState.why_review_waits)],
+    bar=ui.next_bar(PlanState.next_words, ui.button("Continue", PlanState.go_on)))``.
+
+    The step list (RFDS's stepper) marks each step done (``done=`` a state value that is true), locked
+    (``locked=`` a state value holding the reason, ``""`` when open; the reason shows under the list) or open.
+    Only the open step's body is shown. The open step is in the address -- ``?step=review`` (``query=`` names
+    the parameter; the step's id is its title in lower case, joined by dashes) -- so a reload or a link opens
+    it, and the server refuses a locked one however it is asked for, with its reason. A person opens a step by
+    clicking a done or the open one in the list; a handler moves on with ``return ui.goto("?step=review")``.
+    ``bar=`` is RFDS's sticky bar at the page's bottom: one sentence and one button. One ``ui.steps`` per
+    page, on a ``@ui.page``.
+
+    Use it for a tool whose work comes in stages the person returns to. For input entered once in steps, use a
+    wizard (``ui.form(steps=[ui.step(title, fields=[...])])``). The way out: ``rfds.stepper`` in a
+    ``ui.custom_block`` with an ``@ui.custom`` handler.
+    """
+    if not isinstance(query, str) or not query.isidentifier():
+        raise TypeError(f"ui.steps(query=) is the address's parameter name, such as \"step\"; got {query!r}")
+    return Steps(kinds._many(items), query, bar, label, visible)

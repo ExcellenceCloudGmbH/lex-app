@@ -79,8 +79,9 @@
                             at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
                             area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
                             ``ui.private`` rules, never while a claim holds it or a job pins it
-``ui.StagedFile``           what ``area.stage_file(name, data)`` returns: ``.name``, ``.size``,
-                            ``.staged``, ``.area``
+``ui.StagedFile``           what ``area.stage_file(name, data)`` returns, and what a file field
+                            hands the handler: ``.name``, ``.size``, ``.staged``, ``.area``,
+                            ``.open()``, ``.read()``
 ``ui.Refuse``               an expected refusal, shown in its own words (``title=`` heads it): in
                             a form above its submit button, elsewhere as a toast
 ``ui.ApiError``             lex-app's API refused a call (``.status``, ``.denied``,
@@ -134,7 +135,18 @@ progress_of/cancel``        event of a Cancel button
                             ``requires=`` guards its handlers too
 ``ui.field/step``           a form's inputs, and a wizard's steps; the handler gets ``values``.
                             ``options=`` a ``@ui.rows`` handler searches on the server as the user
-                            types. ``ui.button(confirm=, ask=)`` asks before its handler runs
+                            types (taking ``values``, narrowed by the form's choices).
+                            ``ui.button(confirm=, ask=)`` asks before its handler runs.
+                            ``kind="file"`` (``accept=``, ``max_mb=``, ``max_files=``, ``check=``):
+                            sent in chunks into a workspace area, the handler gets ``ui.StagedFile``;
+                            ``visible_when=("reason", "other")``; ``allow_new=True`` keeps what was
+                            typed. ``ui.form(guard=True)`` asks before unsent input is left;
+                            ``ui.form(workspace=)`` is where its files go
+``ui.repeat``               rows of the same fields, added and removed: a list of dicts
+``ui.preview``              a staged PDF or image in the page, to its owner only
+``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
+                            locked=)``, the open one in the address (``?step=``), a locked one
+                            refused on the server; a sticky bar with the next action
 ``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
@@ -190,17 +202,18 @@ from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
-from lex.lex_app.reflex.ui.pages.forms import field, form, step
+from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
 from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
 from lex.lex_app.reflex.ui.pages.links import address, reflex_page
 from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.list is the page kind
 from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
+from lex.lex_app.reflex.ui.pages.steps import next_bar, steps
 from lex.lex_app.reflex.ui.pages.tables import column, table
 from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.help is the part
 from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, lines_of, link, menu, message,
-                                               messages, note, reveal, stat, stats, status, switch, text)
+                                               messages, note, preview, reveal, stat, stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
 from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, goto, line, lines, progress, refresh, results,
                                           scroll_to, toast)
@@ -214,8 +227,8 @@ __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
     "calculation", "cancel", "column", "confirm", "create", "custom", "custom_block", "dashboard", "delete", "dialog",
     "download", "each", "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "keep", "line",
-    "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "note", "outcome", "page",
-    "permission", "private", "progress", "progress_of", "read", "record", "reflex_page", "refresh", "results",
-    "reveal", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status",
-    "step", "summary", "switch", "table", "testing", "text", "toast", "workspace",
+    "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "outcome",
+    "page", "permission", "preview", "private", "progress", "progress_of", "read", "record", "reflex_page", "refresh",
+    "repeat", "results", "reveal", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat",
+    "stats", "status", "step", "steps", "summary", "switch", "table", "testing", "text", "toast", "workspace",
 ]

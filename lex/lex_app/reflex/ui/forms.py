@@ -25,7 +25,7 @@ from typing import Any
 from lex.lex_app.reflex.ui import results, runs
 
 #: What a field can be: the words ``ui.fact`` takes for showing a value.
-KINDS = ("text", "number", "money", "percent", "date", "datetime", "year", "bool", "choice", "choices")
+KINDS = ("text", "number", "money", "percent", "date", "datetime", "year", "bool", "choice", "choices", "file")
 
 #: The name of the handler argument that receives a form's values.
 VALUES = "values"
@@ -55,6 +55,13 @@ class Expect:
     options: tuple | None = None        # a fixed choice's values (one or several)
     options_field: str = ""             # options from the state: the field of the handler's state holding them
     search: str = ""                    # searched on the server: the field's id, under which the offered values are kept
+    files: str = ""                     # a file field: its id; the files are the server's (``uploads``), never sent
+    many: bool = False                  # a file field taking several files: the handler gets a list
+    rows: tuple = ()                    # ``ui.repeat``: the Expect of each field of a row
+    low: int = 0                        # ``ui.repeat``: the fewest rows (``min=``)
+    high: int = 0                       # ``ui.repeat``: the most rows (``max=``, else the rows it draws)
+    when: tuple = ()                    # ``visible_when=``: (the other field's key, the values that show it, as text)
+    new: bool = False                   # ``allow_new=True``: a value not among the options is the user's own
 
 
 @dataclasses.dataclass(frozen=True)
@@ -95,6 +102,7 @@ class Search:
 
     source: Any
     invalid: str
+    receives: str = ""                  # the id of the handler whose form holds it: its values are checked as that form
 
 
 #: Searched field id (``module.State.handler|key``) -> its search. Filled when a page is built; the
@@ -102,7 +110,7 @@ class Search:
 _SEARCHES: dict[str, Search] = {}
 
 
-def searched(field: str, source: Any, invalid: str) -> str:
+def searched(field: str, source: Any, invalid: str, receives: str = "") -> str:
     """Record that the field ``field`` is searched by the rows handler ``source``.
 
     Returns ``""``, or the rows handler the field already searches when it is another one.
@@ -110,7 +118,7 @@ def searched(field: str, source: Any, invalid: str) -> str:
     known = _SEARCHES.get(field)
     if known is not None and known.source.fn.__ui_key__ != source.fn.__ui_key__:
         return known.source.fn.__ui_key__
-    _SEARCHES[field] = Search(source, invalid)
+    _SEARCHES[field] = Search(source, invalid, receives)
     return ""
 
 
@@ -160,8 +168,11 @@ def forget_offers(state: Any, *, visit: bool = False) -> None:
         state.ui_matches = {}
 
 
-def ask(state: Any, field: str, text: Any) -> Any:
+def ask(state: Any, field: str, text: Any, values: Any = None) -> Any:
     """The user typed ``text`` into the searched field ``field`` (``""`` when it opens).
+
+    ``values``: what the browser holds for the form's earlier choices and boxes, for a rows handler that takes
+    ``values``; kept with the search, checked as the form checks them when it runs.
 
     Runs in order with the tab's other events, and at once: it records what was typed as the
     field's latest search and returns the event that runs it without holding the tab
@@ -173,8 +184,22 @@ def ask(state: Any, field: str, text: Any) -> Any:
     text = " ".join(str(text or "").split())[:200]
     held = dict(state._ui_searching)
     number = int((held.get(field) or [0])[0]) + 1
-    state._ui_searching = {**held, field: [number, text]}
+    given = {str(name): one for name, one in dict(values).items()} if isinstance(values, dict) else {}
+    state._ui_searching = {**held, field: [number, text, given]}
     return type(state).ui_search_run(field, number)
+
+
+def _given(state: Any, found: Search, field: str) -> dict:
+    """The form's values sent with the latest search of ``field``, as its form checks them; a value that does not
+    pass is left out. Call holding the tab's lock."""
+    held = dict(state._ui_searching).get(field) or []
+    raw = dict(held[2]) if len(held) > 2 and isinstance(held[2], dict) else {}
+    receives = _RECEIVES.get(found.receives)
+    if not raw or receives is None:
+        return {}
+    expects = tuple(one for one in receives.fields if one.key in raw and one.kind not in ("file", "repeat"))
+    values, problems = check(Receives(fields=expects), raw, state)
+    return {name: value for name, value in values.items() if name not in problems}
 
 
 def _latest(state: Any, field: str, number: int) -> str | None:
@@ -236,6 +261,7 @@ async def _search_once(state: Any, field: str, number: int) -> None:
         text = _latest(state, field, number)
         if text is None:
             return
+        given = _given(state, found, field)
         owner = await state.get_state(source.state)
         try:
             draft = rows.copy_of(owner)
@@ -246,7 +272,7 @@ async def _search_once(state: Any, field: str, number: int) -> None:
     offered: dict = {}
     if failure is None:
         try:
-            raw = await rows.read(source, owner, search=text, draft=draft)
+            raw = await rows.read(source, owner, search=text, draft=draft, values=given)
             offered = _offer(key, raw, "" if rows.takes_search(source) else text)
         except Exception as exc:  # noqa: BLE001 - as a table: logged with a reference, never the exception's text
             failure = exc
@@ -304,8 +330,8 @@ def of(fn: Any) -> Receives | None:
     return _RECEIVES.get(f"{fn.__module__}.{fn.__qualname__}")
 
 
-def _say(key: str, default: str) -> str:
-    return results.message(f"lex.ui.field.{key}", default)
+def _say(key: str, default: str, **params: Any) -> str:
+    return results.message(f"lex.ui.field.{key}", default, **params)
 
 
 def _number(raw: Any) -> Decimal | None:
@@ -383,10 +409,14 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
         if expect.search:                       # only what the server offered to this tab
             allowed = options or {}
         if allowed is None:
-            return value, ""
+            return ({"value": " ".join(value.split()), "new": False} if expect.new else value), ""
         own = dict(allowed) if expect.search else {str(one): one for one in allowed}
         if value not in own:
+            if expect.new:                      # allow_new=True: what the user typed, as typed
+                return {"value": " ".join(value.split()), "new": True}, ""
             return None, _say("option", "Choose one of the options.")
+        if expect.new:
+            return {"value": own[value], "new": False}, ""
         return own[value], ""                   # the option's own value: an int stays an int
     if kind in ("number", "money", "percent"):
         number = _number(raw)
@@ -416,22 +446,114 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
     raise ValueError(f"unknown field kind {kind!r}")
 
 
+def _empty(expect: Expect) -> Any:
+    """What a field arrives as when nothing was entered (or it was hidden)."""
+    if expect.kind == "text":
+        return ""
+    if expect.kind == "bool":
+        return False
+    if expect.kind in ("choices", "repeat") or (expect.kind == "file" and expect.many):
+        return []
+    return None
+
+
+def _shows(expect: Expect, values: dict, hidden: set) -> bool:
+    """Whether ``expect`` is shown, given the values of the fields before it (``visible_when=``)."""
+    if not expect.when:
+        return True
+    other, allowed = expect.when
+    if other in hidden:
+        return False
+    value = values.get(other)
+    if isinstance(value, dict) and "new" in value:          # allow_new: what was chosen or typed
+        value = value.get("value")
+    if isinstance(value, bool):
+        return ("true" if value else "false") in allowed
+    if isinstance(value, (list, tuple)):
+        return any(str(one) in allowed for one in value)
+    return value is not None and str(value) in allowed
+
+
+def _blank(value: Any) -> bool:
+    return value is None or value is False or value == [] or (isinstance(value, str) and not value.strip())
+
+
+def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
+    """A ``ui.repeat``'s rows read from ``given`` (``key.<row>.<field>``): (the rows' values, the problems by name).
+
+    A row whose fields are all left empty is skipped (the empty row ``grow=True`` adds); every other row's fields
+    are checked like any field, the problem kept under ``key.<row>.<field>``.
+    """
+    prefix = f"{expect.key}."
+    numbers = sorted({int(name[len(prefix):].split(".", 1)[0]) for name in given
+                      if name.startswith(prefix) and name[len(prefix):].split(".", 1)[0].isdigit()})
+    most = max(expect.high, 1)
+    rows: list = []
+    problems: dict[str, str] = {}
+    for number in numbers:
+        part = {one.key: given.get(f"{prefix}{number}.{one.key}") for one in expect.rows}
+        if all(_blank(value) for value in part.values()):
+            continue
+        values, wrong = check(Receives(fields=expect.rows), part, state)
+        rows.append(values)
+        problems.update({f"{prefix}{number}.{name}": text for name, text in wrong.items()})
+    if len(rows) > most:
+        problems[expect.key] = _say("rows_most", "At most {count} rows.", count=most)
+    elif len(rows) < expect.low:
+        problems[expect.key] = (_say("rows_fewest", "Fill in at least {count} rows.", count=expect.low)
+                                if expect.low > 1 else _say("rows_one", "Fill in at least one row."))
+    return rows, problems
+
+
 def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
-    """Every field of ``receives`` read from ``raw``: (the values by key, the problems by key)."""
+    """Every field of ``receives`` read from ``raw``: (the values by key, the problems by key).
+
+    A field hidden by ``visible_when=`` arrives empty, whatever was sent, and has no problem. A file field's files
+    are the ones the server holds for it, never what the browser sent.
+    """
     given = raw if isinstance(raw, dict) else {}
     values: dict[str, Any] = {}
     problems: dict[str, str] = {}
+    hidden: set = set()
     for expect in receives.fields:
+        if not _shows(expect, values, hidden):
+            hidden.add(expect.key)
+            values[expect.key] = _empty(expect)
+            continue
+        if expect.kind == "repeat":
+            values[expect.key], wrong = _rows(expect, given, state)
+            problems.update(wrong)
+            continue
+        if expect.kind == "file":
+            from lex.lex_app.reflex.ui import uploads
+
+            files = uploads.taken(state, expect.files)
+            values[expect.key] = list(files) if expect.many else (files[0] if files else None)
+            if expect.required and not files:
+                problems[expect.key] = _say("file", "Choose a file.")
+            continue
         options = getattr(state, expect.options_field, None) if expect.options_field and state is not None else None
         if expect.search:
             if state is not None:
                 forget_offers(state)                # offered to another user of the tab: not this one's
             held = getattr(state, "_ui_offered", None) if state is not None else None
             options = dict(dict(held or {}).get(expect.search) or {})
+            if expect.new and str(given.get(f"{expect.key}__new") or "") in ("true", "1"):
+                options = {}                        # the user's own text, though it reads like an offered id
         values[expect.key], problem = clean(expect, given.get(expect.key), options)
         if problem:
             problems[expect.key] = problem
     return values, problems
+
+
+def files_in(receives: Receives, values: dict) -> list:
+    """The staged files ``values`` holds for the file fields of ``receives``."""
+    found: list = []
+    for expect in receives.fields:
+        if expect.kind == "file":
+            value = values.get(expect.key)
+            found.extend(value if isinstance(value, list) else [value] if value is not None else [])
+    return found
 
 
 def _set_invalid(state: Any, key: str, problems: dict) -> None:
@@ -458,10 +580,11 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     if receives.steps:
         last = len(receives.steps) - 1
         step = min(max(int(dict(state.ui_step).get(key, 0)), 0), last)
-        wrong = [index for index, keys in enumerate(receives.steps) if any(name in problems for name in keys)]
+        wrong = [index for index, keys in enumerate(receives.steps)
+                 if any(name.split(".", 1)[0] in keys for name in problems)]
         if wrong and wrong[0] <= step:
             reached = {name for keys in receives.steps[:step + 1] for name in keys}
-            problems = {name: text for name, text in problems.items() if name in reached}
+            problems = {name: text for name, text in problems.items() if name.split(".", 1)[0] in reached}
             step, go = wrong[0], False
         elif step < last:                   # this step is fine: the next one, whose fields are not judged yet
             problems, step, go = {}, step + 1, False
@@ -471,6 +594,12 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     state.ui_refused = {name: one for name, one in dict(state.ui_refused).items() if name != key}
     if go and kind == "job" and state.ui_asking:                # the dialog that asked closes
         state.ui_asking, state.ui_asking_args = "", []
+    if go:
+        sent = files_in(receives, values)
+        if sent:                                    # a success empties their fields (``done``)
+            from lex.lex_app.reflex.ui import uploads
+
+            uploads.sending(state, key, sent)
     return (*others, values), arg, go
 
 
@@ -487,3 +616,6 @@ def done(state: Any, key: str, *, close: bool = False) -> None:
     state.ui_done = {**dict(state.ui_done), key: True}
     if close and state.ui_asking:
         state.ui_asking, state.ui_asking_args = "", []
+    from lex.lex_app.reflex.ui import uploads
+
+    uploads.sent(state, key)                        # the files the form sent leave their fields

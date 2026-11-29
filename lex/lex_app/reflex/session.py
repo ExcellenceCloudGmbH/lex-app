@@ -747,6 +747,10 @@ def transformer(app: Any) -> Any:
             response = await workspace.serve(scope)
             await response(scope, receive, send)
             return
+        if kind == "http" and path.startswith(workspace.PREVIEW_PREFIX) and scope.get("method") in ("GET", "HEAD"):
+            response = await workspace.serve_preview(scope)
+            await response(scope, receive, send)
+            return
         if path == event_path or path.startswith(event_path.rstrip("/") + "/"):
             scope = _guarded(scope)
         await app(scope, receive, send)

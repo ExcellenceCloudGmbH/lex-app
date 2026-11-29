@@ -105,7 +105,7 @@ def _body(ctx: Build, parts: tuple) -> list:
     """The dialog's body, built as a section's content (no buttons, no sections)."""
     from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
 
-    allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button, vocab.Menu, vocab.Reveal))
+    allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button, vocab.Menu, vocab.Reveal, vocab.Steps))
     found = take(ctx, list(parts), (*allowed, tables.Table),
                  "a dialog's body shows what a section holds -- `ui.note`, `ui.text`, `ui.fact`, `ui.message`, a "
                  "table, `ui.custom_block(...)` -- and never a button: its buttons are its submit and Cancel.")
@@ -141,7 +141,7 @@ def opened(ctx: Build, button: Any) -> list:
             fields=tuple(one.expect(at, handler) for one in asked),
             where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True))
         with form_scope(ident):
-            controls = [one.control(at, handler, resets) for one in asked]
+            controls = forms._controls(at, handler, asked, resets)
         words = declared.submit_label if declared.submit_label is not None else \
             handler.fn.__name__.replace("_", " ").capitalize()
         runs.name_job(handler, words)

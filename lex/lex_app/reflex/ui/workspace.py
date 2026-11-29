@@ -141,12 +141,38 @@ def _process_dir() -> pathlib.Path:
 
 @dataclasses.dataclass(frozen=True)
 class StagedFile:
-    """A file staged in an area: its name, size in bytes, when it was staged (UTC), and its area's id."""
+    """A file staged in an area: its name, size in bytes, when it was staged (UTC), and its area's id.
+
+    ``stored``: the file's own name in the area when it is not ``name`` -- a form's upload (``ui.field(kind="file")``)
+    is kept under a name of lex.ui's, so it never takes, nor replaces, a file the project staged under that name.
+    """
 
     name: str
     size: int
     staged: datetime.datetime
     area: str
+    stored: str = ""
+
+    @property
+    def key(self) -> str:
+        """The file's name in its area."""
+        return self.stored or self.name
+
+    def open(self):
+        """Open the file for reading (binary): ``with values["statement"].open() as data: ...``; close it when done.
+
+        Raises ``private.Gone`` once its area or the file has gone.
+        """
+        with _LOCK:
+            area = next((one for one in _AREAS.values() if one.ident == self.area and not one.dropped), None)
+        if area is None:
+            raise private.Gone()
+        return area.file(self)
+
+    def read(self) -> bytes:
+        """The file's bytes, read whole: for a small file (a large one is read in parts from :meth:`open`)."""
+        with self.open() as data:
+            return data.read()
 
 
 def _check_name(name: Any) -> str:
@@ -214,47 +240,40 @@ class Area:
         The bytes are written outside the lock, to a part file in the area's 0700 directory, and moved into
         place under it; a file over ``max_mb`` or staged into an area dropped meanwhile leaves nothing behind.
         """
-        from lex.lex_app.reflex.ui import results
-
         _check_name(name)
+        writing = self.begin(name)
+        try:
+            for part in _chunks(data):
+                writing.write(part)
+            return writing.commit()
+        finally:
+            writing.abort()
 
-        def full() -> Exception:
-            return results.Refuse(results.message(
-                "lex.ui.workspace.full", "This file would take the working area over its limit of {mb} MB.",
-                mb=f"{self.ws.max_mb:g}"))
-
-        limit = int(self.ws.max_mb * 1024 * 1024)
+    def begin(self, name: str, stored: str = "") -> "Staging":
+        """Start staging ``name`` (under ``stored`` in the area when given): the bytes come in parts (lex.ui's use:
+        a form's upload arrives in chunks)."""
+        _check_name(name)
+        if stored:
+            _check_name(stored)
+        key = stored or name
         with _LOCK:
             self._live()
             if self._folder is None:
                 self._folder = _private_dir(_process_dir() / self.ident)
             folder = self._folder
-            room = limit - sum(f.size for n, f in self._files.items() if n != name)
-        partial = folder / f".{uuid.uuid4().hex}.part"
-        written = 0
-        try:
-            try:
-                with os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
-                    for part in _chunks(data):
-                        written += len(part)
-                        if written > room:
-                            raise full()
-                        out.write(part)
-            except FileNotFoundError:
-                with _LOCK:
-                    self._live()    # the directory went with a dropped area: refuse as gone
-                raise
-            with _LOCK:
-                self._live()
-                if written + sum(f.size for n, f in self._files.items() if n != name) > limit:
-                    raise full()    # another write took the room meanwhile
-                os.replace(partial, folder / name)
-                handle = StagedFile(name, written, datetime.datetime.now(datetime.timezone.utc), self.ident)
-                self._files[name] = handle
-                return handle
-        finally:
-            with contextlib.suppress(OSError):
-                partial.unlink()
+        return Staging(self, name, key, folder)
+
+    def _full(self) -> Exception:
+        from lex.lex_app.reflex.ui import results
+
+        return results.Refuse(results.message(
+            "lex.ui.workspace.full", "This file would take the working area over its limit of {mb} MB.",
+            mb=f"{self.ws.max_mb:g}"))
+
+    def _room(self, key: str) -> int:
+        """Bytes left for the file ``key`` (it replaces one of that name). Call under _LOCK."""
+        limit = int(self.ws.max_mb * 1024 * 1024)
+        return limit - sum(f.size for n, f in self._files.items() if n != key)
 
     @property
     def files(self) -> list[StagedFile]:
@@ -267,7 +286,7 @@ class Area:
         if isinstance(handle_or_name, StagedFile):
             if handle_or_name.area != self.ident:
                 raise private.Gone()
-            name = handle_or_name.name
+            name = handle_or_name.key
         else:
             name = _check_name(handle_or_name)
         if name not in self._files:
@@ -377,6 +396,52 @@ class Area:
             yield self
         finally:
             release(self, name, holder, scope)
+
+
+class Staging:
+    """One file being staged in parts: :meth:`write` each part, then :meth:`commit`; :meth:`abort` leaves nothing.
+
+    The bytes go to a part file in the area's directory outside the lock; past the area's room the write is
+    refused (``ui.Refuse``) and the part file removed. Committed, the file takes its place under the lock.
+    """
+
+    def __init__(self, area: Area, name: str, key: str, folder: pathlib.Path):
+        self.area, self.name, self.key, self.folder = area, name, key, folder
+        self.partial = folder / f".{uuid.uuid4().hex}.part"
+        self.written = 0
+        with _LOCK:
+            self.room = area._room(key)
+        try:
+            self._out = os.fdopen(os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
+        except FileNotFoundError:
+            with _LOCK:
+                area._live()            # the directory went with a dropped area: refuse as gone
+            raise
+
+    def write(self, part: bytes) -> None:
+        self.written += len(part)
+        if self.written > self.room:
+            raise self.area._full()
+        self._out.write(part)
+
+    def commit(self) -> StagedFile:
+        self._out.close()
+        with _LOCK:
+            self.area._live()
+            if self.written > self.area._room(self.key):
+                raise self.area._full()    # another write took the room meanwhile
+            os.replace(self.partial, self.folder / self.key)
+            handle = StagedFile(self.name, self.written, datetime.datetime.now(datetime.timezone.utc),
+                                self.area.ident, "" if self.key == self.name else self.key)
+            self.area._files[self.key] = handle
+            return handle
+
+    def abort(self) -> None:
+        """Close and remove the part file (nothing once committed)."""
+        with contextlib.suppress(Exception):
+            self._out.close()
+        with contextlib.suppress(OSError):
+            self.partial.unlink()
 
 
 _AREAS: "collections.OrderedDict[tuple[str, str, str], Area]" = collections.OrderedDict()
@@ -737,8 +802,9 @@ LINK_SECONDS = 15 * 60
 @dataclasses.dataclass(frozen=True)
 class _Link:
     area: Area
-    name: str
+    name: str               # the file's name in the area
     expires: float
+    shown: str = ""         # the name the person gets, when it is not ``name``
 
 
 _LINKS: dict[str, _Link] = {}
@@ -750,14 +816,14 @@ def issue_link(handle: StagedFile) -> str:
 
     with _LOCK:
         area = next((one for one in _AREAS.values() if one.ident == handle.area and not one.dropped), None)
-        if area is None or handle.name not in area._files:
+        if area is None or handle.key not in area._files:
             raise private.Gone()
         now = _now()
         for ident, link in list(_LINKS.items()):
             if link.expires < now or link.area.dropped:
                 del _LINKS[ident]
         ident = secrets.token_urlsafe(32)
-        _LINKS[ident] = _Link(area, handle.name, now + LINK_SECONDS)
+        _LINKS[ident] = _Link(area, handle.key, now + LINK_SECONDS, handle.name)
         return FILES_PREFIX + ident
 
 
@@ -791,7 +857,7 @@ async def serve(scope: Any, principal: Any = None) -> Any:
         link = _LINKS.get(ident)
         if link is None or link.expires < _now() or link.area.dropped:
             return missing()
-        area, name = link.area, link.name
+        area, name, shown = link.area, link.name, link.shown or link.name
     try:
         who = await (principal or session._request_principal)(Request(scope))
     except Exception:  # noqa: BLE001 - nobody known
@@ -804,5 +870,59 @@ async def serve(scope: Any, principal: Any = None) -> Any:
             return missing()
     except (private.Gone, OSError):
         return missing()
-    return FileResponse(path, filename=name, content_disposition_type="attachment",
+    return FileResponse(path, filename=shown, content_disposition_type="attachment",
                         headers={"Cache-Control": "no-store"})
+
+
+# -- previews: a staged PDF or image shown inline, to its area's person only --------------------------
+
+PREVIEW_PREFIX = "/_lex/ui/preview/"
+#: What a preview shows inline, by the file's ending: a PDF and images a browser draws without running anything.
+#: Anything else (an SVG, HTML, a spreadsheet) is never shown inline: the preview route answers 404.
+PREVIEWED = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+             ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def previewed(name: str) -> str:
+    """The media type a preview of ``name`` is shown as; ``""`` when it is not shown inline."""
+    return PREVIEWED.get(pathlib.PurePath(str(name)).suffix.lower(), "")
+
+
+async def serve_preview(scope: Any, principal: Any = None) -> Any:
+    """``GET /_lex/ui/preview/<area>/<file>``: a staged PDF or image, inline, to its area's person only.
+
+    The address names the area's id and the file's name in it (both lex.ui's, never guessed): ``ui.preview`` draws
+    it from the staged file's handle. Everything else -- an unknown or dropped area, another person, nobody signed
+    in, a removed file, a kind not shown inline -- is the same 404 with an empty body.
+    """
+    import hmac
+
+    from starlette.requests import Request
+    from starlette.responses import FileResponse, Response
+
+    from lex.lex_app.reflex import session
+
+    def missing() -> Any:
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+
+    ident, _, key = str(scope.get("path") or "")[len(PREVIEW_PREFIX):].partition("/")
+    with _LOCK:
+        area = next((one for one in _AREAS.values() if one.ident == ident and not one.dropped), None)
+        handle = area._files.get(key) if area is not None and key else None
+    if handle is None or not previewed(handle.name):
+        return missing()
+    try:
+        who = await (principal or session._request_principal)(Request(scope))
+    except Exception:  # noqa: BLE001 - nobody known
+        return missing()
+    if not who or not hmac.compare_digest(str(who).encode(), str(area.owner).encode()):
+        return missing()
+    try:
+        path = area.path_of(handle)
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return missing()
+    except (private.Gone, OSError):
+        return missing()
+    return FileResponse(path, filename=handle.name, media_type=previewed(handle.name),
+                        content_disposition_type="inline",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

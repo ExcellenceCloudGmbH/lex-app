@@ -1078,10 +1078,64 @@ def _fits(ctx: Build, part: Part, where: str) -> None:
                        "Give the page each section itself, in `sections=[...]`.")
 
 
+@dataclasses.dataclass(eq=False)
+class Preview(Part):
+    file: Any
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from reflex_base.constants import Dirs
+        from reflex_base.utils.imports import ImportVar
+
+        from lex.lex_app.reflex.ui import workspace
+
+        given = self.file
+        if not isinstance(given, rx.Var) or given._get_all_var_data() is None:
+            raise ctx.fail(f"`ui.preview` got {called(given)}.",
+                           "Give it a state value holding a staged file: `ui.preview(StatementState.statement)`, "
+                           "set in a handler with `self.statement = values[\"statement\"]`.")
+        handle = given.to(dict)
+        data = rx.vars.VarData.merge(handle._get_all_var_data(), rx.vars.VarData(imports={
+            f"$/{Dirs.STATE_PATH}": "getBackendURL", "$/env.json": ImportVar(tag="env", is_default=True)}))
+        name = rx.Var(_js_expr=f"String(({handle})?.name ?? '')", _var_type=str, _var_data=data)
+        source = rx.Var(
+            _js_expr=f"(getBackendURL(env.PING).origin + {workspace.PREVIEW_PREFIX!r} + "
+                     f"encodeURIComponent(String(({handle})?.area ?? '')) + '/' + "
+                     f"encodeURIComponent(String(({handle})?.stored || ({handle})?.name || '')))",
+            _var_type=str, _var_data=data)
+        ending = rx.Var(_js_expr=f"({name}).toLowerCase().split('.').pop()", _var_type=str, _var_data=data)
+        pdf = ending == "pdf"
+        image = rx.Var(_js_expr=f"['png', 'jpg', 'jpeg', 'gif', 'webp'].includes({ending})", _var_type=bool,
+                       _var_data=data)
+        page = rx.el.iframe(src=source, title=name, custom_attrs={"data-lex-preview": "pdf"},
+                            style={"width": "100%", "height": "70vh", "border": "0"})
+        picture = rx.el.img(src=source, alt=name, custom_attrs={"data-lex-preview": "image"},
+                            style={"maxWidth": "100%", "height": "auto"})
+        other = rx.el.p(say("{name} cannot be shown here.", name=name), class_name="rfds-field-hint")
+        return rx.cond(name != "", rx.cond(pdf, page, rx.cond(image, picture, other)))
+
+
+def preview(file: Any, *, visible: Any = None) -> Preview:
+    """A staged PDF or image shown in the page: ``ui.preview(StatementState.statement)``.
+
+    ``file`` is a state field holding a ``ui.StagedFile`` -- what a file field handed the handler, or what
+    ``area.stage_file`` returned -- set in a handler (``self.statement = values["statement"]``); nothing shows while
+    it is ``None``. lex-app serves it inline, from the server's memory of the area, to the person whose area it is
+    only (anyone else, and an area or file that has gone, get "not found"). A PDF opens in the browser's viewer, an
+    image (PNG, JPEG, GIF, WebP) as a picture; another kind says it cannot be shown -- offer it with
+    ``ui.download(file=)`` instead. Keep the file in a ``ui.workspace`` the page knows (``ui.form(workspace=)``):
+    lex-app's own area for forms deletes a sent file once its handler has finished. The way out: an ``rx.el.iframe``
+    in a ``ui.custom_block`` over a link of your own.
+    """
+    return Preview(file, visible)
+
+
 from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's outcome sits where its text would
 
+from lex.lex_app.reflex.ui.pages.steps import Steps  # noqa: E402 - a page's steps sit where a section's content would
+
 CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
-           Outcome, LinesOf, Menu, Reveal)
+           Outcome, LinesOf, Menu, Reveal, Preview, Steps)
 
 
 def build_all(ctx: Build, parts: list) -> list:

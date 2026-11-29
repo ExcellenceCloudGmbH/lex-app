@@ -39,7 +39,9 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
     visible page; a page turn or a sort does not call the handler again.
 
     It takes no arguments, or one: ``search``. A rows handler with ``search`` receives the table's
-    search text and does the search itself (a ranked search, a search in another system).
+    search text and does the search itself (a ranked search, a search in another system). The options of
+    a searched choice (``ui.field(options=State.rows)``) may also take ``values``: what the form's earlier
+    choices and boxes hold now, so one choice narrows another (``{}`` in a table).
 
     It reads only: setting a field fails the read. The database is reached through ``self.api``,
     or directly when ``requires=`` says what the handler needs, as for every handler. What it reads
@@ -58,9 +60,10 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
             raise TypeError(f"@ui.rows {fn.__qualname__} returns its rows; it does not yield. "
                             "Return a list of dicts.")
         names = [name for name in inspect.signature(fn).parameters][1:]
-        if names not in ([], ["search"]):
+        if names not in ([], ["search"], ["values"], ["search", "values"]):
             raise TypeError(f"@ui.rows {fn.__qualname__} takes no arguments, or `search` alone; got "
-                            f"{', '.join(names)}. Read the page's values from `self.params`.")
+                            f"{', '.join(names)}. Read the page's values from `self.params`; the options of a "
+                            f"searched choice may also take `values`, the form's earlier choices.")
         key = fn.__qualname__
         requirements = guard.normalise(requires)
 
@@ -72,7 +75,8 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
             raise RuntimeError(f"{key} is a @ui.rows handler: a table reads it (`ui.table({key}, ...)`); "
                                "it is not an event to send.")
 
-        handlers._mark(wrapper, fn, "rows", requires=requirements, search=bool(names))
+        handlers._mark(wrapper, fn, "rows", requires=requirements, search="search" in names,
+                       values="values" in names)
         wrapper.__ui_again__ = functools.partial(rows, requires=requires)
         return rx.event(wrapper)
 
@@ -88,6 +92,11 @@ def takes_search(handler: Any) -> bool:
     return bool(handler.fn.__ui_options__.get("search"))
 
 
+def takes_values(handler: Any) -> bool:
+    """Whether a rows handler takes ``values``: a searched choice narrowed by the form's values."""
+    return is_rows(handler) and bool(handler.fn.__ui_options__.get("values"))
+
+
 def owner_of(handler: Any) -> type:
     """The state class a rows handler belongs to."""
     return handler.state
@@ -99,7 +108,8 @@ def copy_of(owner: Any) -> ReadOnly:
     return ReadOnly(type(live), workcopy.snapshot(live))
 
 
-async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | None = None) -> list:
+async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | None = None,
+               values: dict | None = None) -> list:
     """Run the rows handler of ``owner`` (the live state) as the user and return what it returned.
 
     ``draft``: the copy to read, taken earlier under the user's lock (a read that runs without it).
@@ -121,7 +131,7 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
     inv = context.Invocation(handler=key, kind="rows", session=session, loop=asyncio.get_running_loop(),
                              live=owner, orm=requirements is not None)
     inv.drafts[type(live)] = draft
-    args = (search,) if options.get("search") else ()
+    args = ((search,) if options.get("search") else ()) + ((dict(values or {}),) if options.get("values") else ())
     value: Any = None
     async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, args, {})) as steps:
         async for step in steps:

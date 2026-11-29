@@ -184,6 +184,8 @@ def _answers_for(state: Any) -> str:
     if state._ui_for and str(state._ui_for) != user:     # '' until a page first opened: nobody's answers yet
         state.ui_frame_shown, state.ui_frame_counts, state.ui_frame_links, state.ui_frame_values = [], {}, {}, {}
         state.ui_access, state.ui_done, state.ui_refused, state.ui_failed = {}, {}, {}, {}
+        if state.ui_uploads or state._ui_upload_fields:     # the last user's files: in their own areas, not shown
+            state.ui_uploads, state._ui_upload_fields = {}, []
     state._ui_for = user
     return user
 
@@ -339,12 +341,19 @@ class State(rx.State, metaclass=_StateMeta):
     #: The keys of the handlers whose lines the browser shows: stored (keys only, no text), so a clear after the
     #: state was stored still reaches the browser.
     _ui_lines_keys: list[str] = []
+    #: File field id -> the files it holds, ``{"id", "name", "size"}`` (``ui.field(kind="file")``). Data: it reaches
+    #: the browser and is never stored with the state; the files themselves are in a workspace area (``uploads``).
+    ui_uploads: dict[str, list[dict[str, str]]] = {}
+    #: The ids of the file fields holding files in this tab: stored (ids only), so a new visit empties them.
+    _ui_upload_fields: list[str] = []
+    #: Page route -> the id of the step of its ``ui.steps`` that is open (the address's ``?step=``, checked here).
+    ui_steps: dict[str, str] = {}
 
     def __getstate__(self):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
         handler said."""
         stored = super().__getstate__()
-        for name in ("ui_matches", "ui_lines"):
+        for name in ("ui_matches", "ui_lines", "ui_uploads"):
             if stored.get(name):
                 stored[name] = {}
         return stored
@@ -380,17 +389,27 @@ class State(rx.State, metaclass=_StateMeta):
         _answers_for(self)                          # another user on this tab: nothing decided for the last one
         await runs.sweep(self)                      # runs of a process that is gone: also after a reconnect
         location = handlers._location(self)
+        from lex.lex_app.reflex.ui.pages import steps
+
+        if page == self._ui_page and steps.only_moved(page, self._ui_location, location):
+            self._ui_location = location            # another step of the same page: not a new visit
+            return await steps.follow(self, page, location, moved=True)
         connection = str(self.router.session.session_id or "")
         again = bool(connection) and connection != self._ui_connection and (page, location) == (
             self._ui_page, self._ui_location)
         self._ui_connection, self._ui_location = connection, location
         if again:
-            return await self._ui_start(page, again=True)
+            started = await self._ui_start(page, again=True)
+            moved = await steps.follow(self, page, location, moved=True)
+            return [*(started or []), *moved] if moved else started
         self.ui_visit += 1
         if self._ui_busy:                           # a press refused for limit= was about that moment
             self.ui_failed = {key: one for key, one in dict(self.ui_failed).items() if key not in self._ui_busy}
             self._ui_busy = []
         forms.forget_offers(self, visit=True)       # the matches shown leave; another user's offers too
+        from lex.lex_app.reflex.ui import uploads
+
+        uploads.forget_visit(self)                  # the files a form's fields hold were for the last visit
         private.leave(str(self.router.session.client_token or ""))   # private values not kept across visits
         from lex.lex_app.reflex.ui.pages import rows_table
 
@@ -422,7 +441,10 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_exclusive = shown
         self._ui_reset = []
         started = await self._ui_start(page)
-        return [*leaving, *(started or [])] if leaving else started
+        opened = await steps.follow(self, page, location, moved=False)     # the step the address asks for
+        if not leaving and not opened:
+            return started
+        return [*leaving, *(started or []), *opened]
 
     async def _ui_start(self, page: str, again: bool = False) -> Any:
         """The loads of ``page`` to start, and its tables' reads; ``again``: the same visit reconnected."""
@@ -722,7 +744,7 @@ class State(rx.State, metaclass=_StateMeta):
 
 
     @rx.event
-    def ui_search(self, field: str, text: str = ""):
+    def ui_search(self, field: str, text: str = "", values: dict | None = None):
         """A searched choice opened (``text`` is ``""``), or the user typed into it: offer the matches.
 
         Only the field's id comes from the browser: the rows handler that searches is looked up in
@@ -731,7 +753,7 @@ class State(rx.State, metaclass=_StateMeta):
         """
         from lex.lex_app.reflex.ui import forms
 
-        return forms.ask(self, field, text)
+        return forms.ask(self, field, text, values)
 
     @rx.event(background=True)
     async def ui_search_run(self, field: str, number: int):
@@ -739,6 +761,29 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import forms
 
         await forms.search(self, field, number)
+
+    @rx.event(background=True)
+    async def ui_upload(self, chunks: rx.UploadChunkIterator, field: str = "", visit: int = 0):
+        """A file field's drop: the files arrive in chunks (Reflex's chunked upload) and are staged in the field's
+        workspace area, never in Reflex's upload folder. Only the field's id and the visit come from the browser;
+        what the field takes is the server's (``uploads``)."""
+        from lex.lex_app.reflex.ui import uploads
+
+        await uploads.receive(self, chunks, str(field or ""), int(visit or 0))
+
+    @rx.event
+    def ui_upload_remove(self, field: str, file: str):
+        """A file field's Remove: the file goes now."""
+        from lex.lex_app.reflex.ui import uploads
+
+        uploads.remove(self, str(field or ""), str(file or ""))
+
+    @rx.event
+    async def ui_step_open(self, step: int):
+        """A click on a step of the page's ``ui.steps``: opened unless it is locked (its reason is a toast)."""
+        from lex.lex_app.reflex.ui.pages import steps
+
+        return await steps.open_step(self, int(step or 0))
 
     @rx.event
     def ui_step_back(self, key: str):

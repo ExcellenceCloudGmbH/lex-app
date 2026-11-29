@@ -95,7 +95,7 @@ class Guards(ui.State):
         return None
 
 
-class Sender(ui.State):
+class ReviewedSender(ui.State):
     """A reviewed send that waits for its claim, and an exclusive rebuild."""
 
     def _summary(self):
@@ -220,7 +220,7 @@ class TestCluster01ga_SecondReview(SimpleTestCase):
     def test_03_1250_a_used_review_refused_at_the_last_check_says_to_open_it_again(self):
         """
         Scenario 1.1250: the late hold check refuses a reviewed job whose review is spent, in words
-        Given: a job holding the area's claim; the review of Sender.send confirmed, so send waits for the claim
+        Given: a job holding the area's claim; the review of ReviewedSender.send confirmed, so send waits for the claim
         When: Rebuild (exclusive) starts meanwhile, then the claim is freed: send spends its review and is checked
               again as it starts
         Then: send never starts; the person is told "Please wait: Rebuild is running. Open the review again."
@@ -229,16 +229,16 @@ class TestCluster01ga_SecondReview(SimpleTestCase):
             async with testing.Harness(user="anna") as h:
                 await h.open_tab("/send-1ga")
                 await (await h.send(State, "ui_open", page="/send-1ga"))
-                holder = await h.send(Sender, "holder")
+                holder = await h.send(ReviewedSender, "holder")
                 for _ in range(200):
                     if STARTS:
                         break
                     await asyncio.sleep(0.01)
-                await (await h.send(jobparts.ReviewView, "open", dialog="send-review", job="Sender.send",
+                await (await h.send(jobparts.ReviewView, "open", dialog="send-review", job="ReviewedSender.send",
                                     args=[])).wait_all()
                 await (await h.send(jobparts.ReviewView, "confirm"))
                 await asyncio.sleep(0.3)                        # send waits for the claim
-                rebuild = await h.send(Sender, "rebuild")
+                rebuild = await h.send(ReviewedSender, "rebuild")
                 for _ in range(200):
                     if "rebuild" in STARTS:
                         break

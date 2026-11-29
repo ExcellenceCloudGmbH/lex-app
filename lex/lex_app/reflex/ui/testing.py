@@ -450,6 +450,69 @@ class Harness:
         await (await self.send(State, "ui_search", field=field, text=text)).wait_all()
         return [dict(one) for one in dict((await self._state(State)).ui_matches).get(field, [])]
 
+    async def upload(self, handler: Any, key: str, files: Any, *, visit: int | None = None,
+                     chunk: int = 65536) -> int:
+        """The user drops ``files`` on the file field ``key`` of the form ``handler`` receives.
+
+        ``files`` is ``{"name.pdf": b"..."}`` or a list of ``(name, bytes)``. They travel as the browser sends them:
+        a multipart request to Reflex's own upload route, read in parts of ``chunk`` bytes, which hands the chunks to
+        ``State.ui_upload``. Returns the route's status code once the server has finished with them (202: taken; 400:
+        refused part way -- the field says why). ``visit`` is the visit the page was on (the tab's current one by
+        default). The form's page must be built first, as when lex-app starts.
+        """
+        import json
+        import uuid
+        from types import SimpleNamespace
+
+        from reflex.utils.format import format_event_handler
+        from starlette.requests import Request
+
+        from lex.lex_app.reflex.ui import forms, uploads
+        from lex.lex_app.reflex.ui.state import State
+
+        try:
+            from reflex._upload import upload as route
+        except ImportError:  # an older Reflex keeps it in the app module
+            from reflex.app import upload as route
+
+        field = f"{forms.ident(handler)}|{key}"
+        if field not in uploads._FIELDS:
+            raise ValueError(f"{forms.ident(handler)} has no file field {key!r}: a file field is ui.field({key!r}, "
+                             "kind=\"file\", accept=[...]) in the form whose submit= is that handler, and the form's "
+                             "page is built first")
+        if not self._opened:
+            await self.open_tab()
+        if visit is None:
+            visit = int((await self._state(State)).ui_visit)
+        pairs = list(files.items()) if isinstance(files, dict) else list(files)
+        boundary = uuid.uuid4().hex
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"__reflex_event_args\"\r\n\r\n"
+                f"{json.dumps({'field': field, 'visit': visit})}\r\n").encode()
+        for name, data in pairs:
+            body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\n"
+                     f"Content-Type: application/octet-stream\r\n\r\n").encode() + bytes(data) + b"\r\n"
+        body += f"--{boundary}--\r\n".encode()
+        parts = [body[start:start + chunk] for start in range(0, len(body), chunk)] or [b""]
+        started: list = []
+
+        async def enqueue(token: str, event: Any) -> Any:
+            future = await self._processor.enqueue(token, event)
+            started.append(future)
+            return future
+
+        async def receive() -> dict:
+            part = parts.pop(0) if parts else b""
+            return {"type": "http.request", "body": part, "more_body": bool(parts)}
+
+        name = format_event_handler(State.ui_upload)
+        request = Request({"type": "http", "method": "POST", "path": "/_upload", "query_string": b"", "headers": [
+            (b"content-type", f"multipart/form-data; boundary={boundary}".encode()),
+            (b"reflex-client-token", self.token.encode()), (b"reflex-event-handler", name.encode())]}, receive)
+        response = await route(SimpleNamespace(event_processor=SimpleNamespace(enqueue=enqueue)))(request)
+        for future in started:
+            await _Watched(future, self._processor, name)
+        return int(response.status_code)
+
 
 @dataclasses.dataclass
 class Result:
