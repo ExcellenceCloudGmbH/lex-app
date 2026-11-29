@@ -564,7 +564,6 @@ def error_page() -> rx.Component:
 
     from lex.lex_app.reflex.shell import denied_notice, lex_chrome, not_found_notice
     from lex.lex_app.reflex.ui.pages import frame
-
     from lex.lex_app.reflex.ui.pages.parts import say
 
     retry = rfds.link("Try again", href=State.ui_error.get("path", "/"))

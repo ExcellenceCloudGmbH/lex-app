@@ -230,7 +230,8 @@ def message(sentence: Any, *, tone: Any = "info", visible: Any = None, **values:
     """A notice in place. ``{name}`` in the sentence is filled from ``values`` (not ``tone`` or ``visible``).
 
     ``tone`` is one of the tones, or a state value holding one (``tone=ImportState.outcome_tone``); a value that
-    is no tone shows neutral. For several notices a handler writes, use ``ui.messages``.
+    is no tone shows neutral. For several notices a handler writes, use ``ui.messages``; for one with a title or
+    buttons of its own, ``rfds.inline_message(...)`` in a ``ui.custom_block``.
     """
     return Message(sentence, values, tone if isinstance(tone, rx.Var) else _tone(tone), visible)
 
@@ -269,7 +270,8 @@ def messages(lines: Any, *, visible: Any = None) -> Messages:
         ui.messages(ImportState.lines)
 
     For one notice use ``ui.message``; for a notice that goes away by itself, a handler returns ``ui.toast``.
-    A fixed list of such dicts is written in English and translated.
+    A fixed list of such dicts is written in English and translated. Notices drawn otherwise (a title, buttons)
+    are ``rfds.inline_message(...)`` in a ``ui.custom_block``.
     """
     if isinstance(lines, rx.Var):
         return Messages(lines, visible)
@@ -296,9 +298,10 @@ class Note(Part):
 def note(sentence: Any, *, visible: Any = None, **values: Any) -> Note:
     """A small muted line under a heading or a control: what the reader should know in passing.
 
-    "Figures in thousands of euros.", "Updated every night." -- RFDS's hint text, the line a form field has
-    under its label. ``{name}`` is filled from ``values``; a state value is shown as it is. For a notice that
-    matters, use ``ui.message``; for an explanation the reader opens, ``ui.help``.
+    ``ui.note("Figures in thousands of euros.")`` -- RFDS's hint text, the line a form field has under its
+    label. ``{name}`` is filled from ``values``; a state value is shown as it is. For a notice that matters, use
+    ``ui.message``; for an explanation the reader opens, ``ui.help``; for text set otherwise, RFDS's or Reflex's
+    component in a ``ui.custom_block``.
     """
     return Note(sentence, values, visible)
 
@@ -320,7 +323,8 @@ def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
 
     ``ui.help("Net of fees, before carried interest.")`` sits where it is placed. Beside a fact, a button or a
     section's heading, give that part ``help="..."`` instead: the "?" then names what it explains for screen
-    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``.
+    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``; for
+    a "?" with a title or links, ``rfds.toggletip(...)`` in a ``ui.custom_block``.
     """
     return Help(sentence, values, visible)
 
@@ -358,8 +362,12 @@ def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, 
     For the few numbers a page is about ("Net asset value", "Open orders"); several in a row -- in a section,
     or ``ui.stats([...])`` -- are one RFDS metrics bar. ``kind`` is number (the default; a whole number without
     decimals, a large one shortened: "1.2K"), money (in ``currency=``), percent (a ratio: 0.6 shows 60%), date,
-    datetime, year or text. A detail among others is a ``ui.fact``; a tile RFDS draws otherwise (a trend line,
-    a target) is ``rfds.kpi_tile(...)`` in a ``ui.custom_block``.
+    datetime, year or text::
+
+        ui.stat("Net asset value", FundState.nav, kind="money", currency="EUR", help="After fees.")
+
+    A detail among others is a ``ui.fact``; a tile RFDS draws otherwise (a trend line, a target) is
+    ``rfds.kpi_tile(...)`` in a ``ui.custom_block``.
     """
     if kind not in _STAT_KINDS:
         raise ValueError(f"ui.stat(kind=) is one of {', '.join(_STAT_KINDS)}; got {kind!r}")
@@ -394,7 +402,8 @@ def stats(items: Any, *, label: Any = "Key figures", visible: Any = None) -> Sta
 
     ``ui.stats([ui.stat("Funds", S.funds), ui.stat("Net asset value", S.nav, kind="money")],
     label="Fund figures")``. Stats that follow one another in a section are put in one bar without it;
-    ``ui.stats`` gives the group its name.
+    ``ui.stats`` gives the group its name. A bar RFDS draws otherwise is ``rfds.metrics_bar(...)`` in a
+    ``ui.custom_block``.
     """
     given = list(items) if isinstance(items, (list, tuple)) else None
     if not given or not all(isinstance(one, Stat) for one in given):
