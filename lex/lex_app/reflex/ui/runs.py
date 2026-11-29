@@ -103,6 +103,8 @@ def mark_finished(s: Any, key: str, arg: str, error: str = "") -> None:
 @dataclasses.dataclass
 class Run:
     cancel: bool = False
+    #: A newer run of the same ``latest=True`` job started in the tab: this one writes nothing more.
+    superseded: bool = False
 
 
 _ACTIVE: dict[tuple[str, str, str], Run] = {}
@@ -160,6 +162,16 @@ def give_place(key: str) -> None:
             _PLACES[key] = left
         else:
             _PLACES.pop(key, None)
+
+
+def supersede(token: str, key: str, newer: Run) -> int:
+    """A newer run of ``key`` starts in one tab (``latest=True``): every other run of it stops and is discarded."""
+    with _LOCK:
+        found = [run for (tab, name, _), run in _ACTIVE.items() if tab == token and name == key and run is not newer]
+    for run in found:
+        run.superseded = True
+        run.cancel = True
+    return len(found)
 
 
 def request_cancel(token: str, key: str) -> int:
@@ -309,6 +321,9 @@ async def sweep(s: Any, alive: Any = None) -> int:
                 s.ui_interrupted = {**dict(s.ui_interrupted), key: results.message(
                     "lex.ui.job.interrupted", "This run was interrupted when the server restarted.")}
             cleared += 1
+    held = dict(getattr(s, "_ui_exclusive", {}) or {})
+    if cleared and held and not dict(s.ui_running).get(held.get("key", "")):    # its process is gone: free the page
+        handlers._exclusive_release(s, held["key"])
     return cleared
 
 

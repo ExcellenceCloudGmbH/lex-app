@@ -656,10 +656,11 @@ class Button(Part):
                                "Give the reason as text: a field holding the sentence, and \"\" when the "
                                "button can be pressed.")
             reason = self.disabled.to(str)
-            return {"disabled": reason != "", "disabled_reason": rx.cond(reason != "", reason, None)}
+            return exclusive_why_not(ctx, self.runs_handler,
+                                     {"disabled": reason != "", "disabled_reason": rx.cond(reason != "", reason, None)})
         if self.disabled:
             return {"disabled": True, "disabled_reason": say(self.disabled)}
-        return {}
+        return exclusive_why_not(ctx, self.runs_handler, {})
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -810,7 +811,48 @@ def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknow
 def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:
     """``why_not`` (RFDS's ``disabled``/``disabled_reason``) also saying "Please wait" while another handler
     declared ``exclusive=True`` runs on the page. Unchanged on a page that holds no exclusive handler."""
-    return why_not
+    if not ctx.exclusive or handler is None:
+        return why_not
+    from lex.lex_app.reflex.ui import runs
+    from lex.lex_app.reflex.ui.state import State
+
+    words = State.ui_exclusive.get("words", "").to(str)
+    other = (words != "") & (State.ui_exclusive.get("key", "").to(str) != runs.key_of(handler))
+    wait = say("Please wait: {words} is running.", words=words)
+    if "disabled" not in why_not:
+        return {"disabled": other, "disabled_reason": rx.cond(other, wait, None)}
+    return {"disabled": other | why_not["disabled"], "disabled_reason": rx.cond(other, wait, why_not["disabled_reason"])}
+
+
+def holds_exclusive(part: Any) -> bool:
+    """Whether ``part`` (a page kind, a section...) has a button whose handler is declared ``exclusive=True``: its
+    buttons then say "Please wait" while such a run goes. A table's ``row_actions`` are asked for one row."""
+    from reflex.event import EventHandler, EventSpec
+
+    seen: set[int] = set()
+
+    def walk(one: Any) -> bool:
+        if isinstance(one, (list, tuple)):
+            return any(walk(item) for item in one)
+        if isinstance(one, EventSpec):
+            one = one.handler
+        if isinstance(one, EventHandler):
+            return bool(getattr(one.fn, "__ui_options__", {}).get("exclusive"))
+        if not dataclasses.is_dataclass(one) or isinstance(one, (type, rx.Var, rx.Component)) or id(one) in seen:
+            return False
+        seen.add(id(one))
+        for field in dataclasses.fields(one):
+            value = getattr(one, field.name)
+            if field.name == "row_actions" and callable(value):
+                try:
+                    value = value(rx.Var("lexRow", _var_type=dict))
+                except Exception:  # noqa: BLE001 - not a row it can answer here: its server still refuses
+                    continue
+            if walk(value):
+                return True
+        return False
+
+    return walk(part)
 
 
 def menu_entry(ctx: Build, label: Any, click: Any, visible: Any, *, tone: str = "neutral",

@@ -383,7 +383,9 @@ def embed(part: Any, *, name: str = "embedded") -> Any:
     caption = "" if name == "embedded" else str(name)       # a table's caption: the name it is given
     from lex.lex_app.reflex.ui.pages.parts import with_overlays
 
-    ctx = Build(page=str(name), mounts=True, caption=caption)
+    from lex.lex_app.reflex.ui.pages.vocab import holds_exclusive
+
+    ctx = Build(page=str(name), mounts=True, caption=caption, exclusive=holds_exclusive(part))
     return with_overlays(ctx, part.build(ctx))
 
 

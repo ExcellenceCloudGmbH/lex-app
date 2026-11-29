@@ -57,6 +57,7 @@ class Toast:
     tone: str = "info"
     description: str = ""
     link: tuple = ()                    # (its words, the address, whether it leaves the dashboards)
+    action: tuple = ()                  # (its words, the handler, the values passed to it): ``action=ui.button``
 
 
 @dataclasses.dataclass(frozen=True)
@@ -174,17 +175,51 @@ def lines(*given: Line) -> Lines:
     return Lines(tuple(given))
 
 
-def toast(message: str, *, tone: str = "info", description: str = "", link: Any = None) -> Toast:
+def toast(message: str, *, tone: str = "info", description: str = "", link: Any = None,
+          action: Any = None) -> Toast:
     """Show a short message; ``tone`` is one of info, success, warning, error.
 
     ``link=`` puts one button in the toast, written as every link is: ``link=ui.link("Open",
     to=history_page, key=report_id)`` -- a page, a ``ui.reflex_page``, ``record=(Model, pk)`` or
     ``href=`` an outside address. RFDS keeps a success or info toast with a button open for 10
     seconds; what the button opens must also be reachable on the page, as RFDS asks.
+
+    ``action=`` puts a button in the toast that runs a handler, written as a button is:
+    ``ui.toast("Moved to the archive.", action=ui.button("Undo", ArchiveState.restore, row_id))``. It runs as its
+    button would -- its ``requires=`` and its refusals; the values come back from the browser, so the handler
+    checks them. An Undo is the opposite of what just happened, so it asks nothing first: ``confirm=``, ``ask=``
+    and ``opens=`` are refused here. One of ``link=`` and ``action=``.
     """
     if tone not in TONES:
         raise ValueError(f"ui.toast() tone must be one of {', '.join(TONES)}; got {tone!r}")
-    return Toast(str(message), tone, str(description), _toast_link(link) if link is not None else ())
+    if link is not None and action is not None:
+        raise ValueError("ui.toast() takes link= or action=, one button: a toast has room for one.")
+    return Toast(str(message), tone, str(description), _toast_link(link) if link is not None else (),
+                 _toast_action(action) if action is not None else ())
+
+
+def _toast_action(button: Any) -> tuple:
+    """A ``ui.button`` as (its words, its handler, its values), checked now: a handler it runs, asking nothing."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    if not isinstance(button, vocab.Button):
+        got = f"a ui.{type(button).__name__.lower()}" if isinstance(button, vocab.Part) else repr(button)
+        raise TypeError(f"ui.toast(action=) takes a ui.button: `action=ui.button(\"Undo\", State.undo, key)`; got "
+                        f"{got}. To open a page, write link=ui.link(...).")
+    if button.handler is None or button.opens is not None:
+        raise ValueError("ui.toast(action=): the button runs a handler there; to open a page write link=ui.link(...), "
+                         "and a dialog opens from the page.")
+    if button.confirm is not None or button.ask:
+        raise ValueError("ui.toast(action=): a toast's button runs at once, so it asks nothing first: leave confirm= "
+                         "and ask= out. A step that needs a question belongs on the page.")
+    if getattr(getattr(button.handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
+        raise TypeError("ui.toast(action=): the button runs an @ui.action or @ui.job.")
+    if button.visible is not None or button.disabled is not None:
+        raise ValueError("ui.toast(action=): a toast's button is always shown and can be pressed; leave visible= and "
+                         "disabled= out.")
+    if not isinstance(button.label, str) or not button.label.strip():
+        raise TypeError(f"ui.toast(action=): the button's words are a sentence; got {button.label!r}")
+    return (button.label, button.handler, tuple(button.args))
 
 
 def _toast_link(link: Any) -> tuple:
@@ -363,6 +398,11 @@ def to_events(items: list) -> list:
 
                 label, where, outside = item.link
                 extra["action"] = ToastAction(label, rx.redirect(where, is_external=outside))
+            elif item.action:                   # a handler, with the button's values, as its button would send it
+                from rfds.components.feedback import ToastAction
+
+                label, handler, values = item.action
+                extra["action"] = ToastAction(label, handler(*values) if values else handler)
             events.append(getattr(rfds.toast, item.tone)(item.message, **extra))
         elif isinstance(item, ScrollTo):
             events.append(rx.scroll_to(item.target))

@@ -632,7 +632,50 @@ def _sibling_call(key: str, name: str) -> RuntimeError:
     )
 
 
-def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
+#: How long an ``exclusive=True`` run goes before the page's working line appears, in seconds.
+WORKING_AFTER_SECONDS = 1.0
+
+
+def _exclusive_words(state: Any) -> str:
+    """The words of the exclusive run on the page this tab shows ('' when none runs there): a press is refused."""
+    held = dict(getattr(state, "_ui_exclusive", {}) or {})
+    return str(held.get("words", "")) if held and held.get("page", "") == state._ui_page else ""
+
+
+def _exclusive_refusal(state: Any) -> results.Refuse | None:
+    """"Please wait: Send the plan is running." while an exclusive run holds this tab's page; else ``None``."""
+    words = _exclusive_words(state)
+    if not words:
+        return None
+    return results.Refuse(results.message("lex.ui.exclusive.wait", "Please wait: {words} is running.", words=words))
+
+
+def _exclusive_take(state: Any, key: str, fn: Callable[..., Any]) -> None:
+    """An exclusive run starts on the page this tab shows: its other buttons wait. Hold the tab's lock."""
+    words = runs.words_of(fn)
+    state._ui_exclusive = {"key": key, "words": words, "page": state._ui_page, "working": ""}
+    state.ui_exclusive = {"key": key, "words": words, "working": ""}
+
+
+def _exclusive_working(state: Any, key: str) -> None:
+    """The exclusive run ``key`` has gone on for a second: the page's working line appears. Hold the tab's lock."""
+    held = dict(state._ui_exclusive)
+    if held.get("key") != key:
+        return
+    state._ui_exclusive = {**held, "working": "yes"}
+    if dict(state.ui_exclusive).get("key") == key:
+        state.ui_exclusive = {**dict(state.ui_exclusive), "working": "yes"}
+
+
+def _exclusive_release(state: Any, key: str) -> None:
+    """The exclusive run ``key`` ended: the page's buttons are free again. Hold the tab's lock."""
+    if dict(state._ui_exclusive).get("key") == key:
+        state._ui_exclusive = {}
+    if dict(state.ui_exclusive).get("key") == key:
+        state.ui_exclusive = {}
+
+
+def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclusive: bool = False) -> Any:
     """A short handler (under about a second), written as a plain function.
 
     Its body runs off the event loop on the live state while Reflex holds the user's lock, so
@@ -643,7 +686,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
     fails this one with an error that says so; calling a load or a job does nothing at all, and
     only ``lex reflex check`` reports it. Move the shared work into a method whose name starts
     with ``_`` (``self._reload()``) and call it from both handlers.
+
+    ``exclusive=True``: while it runs, the page's other buttons wait, as for ``@ui.job(exclusive=True)``.
     """
+    if not isinstance(exclusive, bool):
+        raise TypeError(f"@ui.action(exclusive=) is True or False; got {exclusive!r}")
 
     def decorate(fn: Callable[..., Any]) -> Any:
         _check_plain(fn, "action")
@@ -654,6 +701,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
             receives = forms.of(fn)                  # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""
             session, failure = await _session(self, requirements)   # who is acting, what they may do
+            busy = _exclusive_refusal(self) if failure is None else None    # another runs exclusively on the page
+            failure = failure or busy
             if failure is None and receives is not None:
                 try:
                     args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
@@ -671,14 +720,24 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc
             message = ""
+            held = False                             # exclusive=True: this run holds the page
             try:
                 if failure is None:
+                    if exclusive:
+                        _exclusive_take(self, key, fn)
+                        held = True
                     runs.mark_started(self, key, arg)
                     yield                            # the browser sees "running" before the body starts
                     started = time.monotonic()
                     try:
-                        async with contextlib.aclosing(_drive(inv, "interactive", fn, self, args, kwargs)) as steps:
+                        async with contextlib.aclosing(_drive(inv, "interactive", fn, self, args, kwargs,
+                                                              slow_after=WORKING_AFTER_SECONDS if exclusive
+                                                              else None)) as steps:
                             async for step in steps:
+                                if step is _SLOW:    # exclusive: going on a second, the page's working line shows
+                                    _exclusive_working(self, key)
+                                    yield
+                                    continue
                                 found, report = results.split(None if getattr(step, "stopped", False) else step.value,
                                                               handler=key, state=self.get_full_name())
                                 if report is not None:
@@ -703,7 +762,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                 if failure is not None:
                     outcome = _classify(key, failure, user=_user_id(session))
                     message = outcome.message
-                    if _in_place(outcome, receives, "action"):
+                    if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
                         for event in results.to_events([_toast(outcome)]):
@@ -714,6 +773,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                     for event in _tables_of(self):        # its state's tables read again
                         yield event
             finally:
+                if held:
+                    _exclusive_release(self, key)
                 runs.mark_finished(self, key, arg, error=message)
 
         @functools.wraps(fn)
@@ -724,8 +785,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                 raise _sibling_call(key, fn.__name__)
             return run(self, *args, **kwargs)
 
-        _mark(wrapper, fn, "action", requires=requirements)
-        wrapper.__ui_again__ = functools.partial(action, requires=requires)
+        _mark(wrapper, fn, "action", requires=requirements, exclusive=exclusive)
+        wrapper.__ui_again__ = functools.partial(action, requires=requires, exclusive=exclusive)
         return rx.event(wrapper)
 
     return decorate(fn) if fn is not None else decorate
@@ -807,7 +868,8 @@ def _stale_review() -> str:
 
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
         limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
-        wait: float = 0, confirm: Any = None, on_end: Any = None) -> Any:
+        wait: float = 0, confirm: Any = None, on_end: Any = None, exclusive: bool = False,
+        latest: bool = False) -> Any:
     """Long work, written as a plain function; the user keeps working while it runs.
 
     The body works on a copy of the state. Only what it changed is written back, at each
@@ -873,8 +935,22 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     gone, a form's problem) ends the review: its key and snapshot are dropped. With ``snapshot=True``
     (and ``workspace=``) the summary returns ``ui.summary(*facts, value=...)``, and the body receives
     that value as ``reviewed=``.
+
+    ``exclusive=True`` makes it one operation at a time on its page, in the tab: while it runs, every other
+    lex.ui button and menu entry of that page that runs an action or a job is greyed with "Please wait: Send
+    the plan is running." (its button's words), and such a press sent anyway is refused on the server in those
+    words, a toast. After a second a line under the page's header says so too. Tables, loads and links stay
+    usable; another page of the tab is not held. ``claim=``/``one_at_a_time=`` stay the tool across tabs.
+
+    ``latest=True``: starting the job again in the tab, with any arguments, stops the run going (at its next
+    yield, as Stop does) and discards what it would still write -- its fields, toasts, lines and outcome --
+    so only the newest run writes. Without it a repeat with the same arguments is ignored.
     """
     from lex.lex_app.reflex.ui import workspace as workspaces
+
+    for name, given in (("exclusive", exclusive), ("latest", latest)):
+        if not isinstance(given, bool):
+            raise TypeError(f"@ui.job({name}=) is True or False; got {given!r}")
 
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
         raise ValueError(f"@ui.job(limit=) is how many runs of the job may go at once: a whole number, 1 or "
@@ -929,9 +1005,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
             token = EventContext.get().token
-            run = runs.claim(token, key, call)
+            # latest=True: no run is a repeat of another; the newest supersedes the others as it starts.
+            claimed_as = f"{call}|{uuid.uuid4().hex}" if latest else call
+            run = runs.claim(token, key, claimed_as)
             if run is None:
                 return                                    # already running: a repeat is ignored
+            held = False                                   # exclusive=True: this run holds the page
             started = False
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
@@ -953,6 +1032,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 """The one place a run is wound up; runs to its end even when the job is cancelled."""
                 try:
                     async with self:
+                        if held:
+                            _exclusive_release(self, key)
                         if started:
                             runs.mark_finished(self, key, arg, error=message)
                             from lex.lex_app.reflex.ui import leave
@@ -975,12 +1056,15 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     finally:
                         if placed:
                             runs.give_place(place)
-                        runs.release(token, key, call)
+                        runs.release(token, key, claimed_as)
 
             try:
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
                     session, failure = await _session(self, requirements)
+                    if failure is None:                   # another runs exclusively on the page: "Please wait"
+                        async with self:
+                            failure = busy = _exclusive_refusal(self)
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=key,
@@ -1050,6 +1134,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
                                 failure = exc
                             else:
+                                if latest:                # the runs before this one stop and write nothing more
+                                    runs.supersede(token, key, run)
+                                if exclusive:             # the page's other buttons wait for this run
+                                    _exclusive_take(self, key, fn)
+                                    held = True
                                 runs.mark_started(self, key, arg)
                                 started = True
                     if failure is not None:
@@ -1061,8 +1150,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         inv.areas[job_workspace.name] = area      # self.workspace(WS) in the body: this area
                     inv.drafts[own] = draft
                     async with contextlib.aclosing(_drive(inv, "jobs", fn, draft, args, kwargs, reports=True,
-                                                          cancelled=lambda: run.cancel)) as steps:
+                                                          cancelled=lambda: run.cancel,
+                                                          slow_after=WORKING_AFTER_SECONDS if exclusive
+                                                          else None)) as steps:
                         async for step in steps:
+                            if step is _SLOW:              # exclusive: going on a second, the working line shows
+                                async with self:
+                                    _exclusive_working(self, key)
+                                continue
                             final = isinstance(step, _Return)
                             only_progress = isinstance(step, _Report)     # self.progress(): the other fields wait
                             if final:
@@ -1077,7 +1172,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             async with self:
                                 left = self.ui_visit != visit
                                 # Once stopped, what the body changed since its last merge is discarded for good.
-                                discard = stopped or (run.cancel and not final) or (stop_on_leave and left)
+                                # A superseded run (latest=True) writes nothing more, its end included.
+                                discard = stopped or run.superseded or (run.cancel and not final) or \
+                                    (stop_on_leave and left)
                                 if discard:
                                     if not final:
                                         step.stop = True
@@ -1093,6 +1190,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if not discard:
                                 for event in results.to_events(found):
                                     yield event
+                    if run.superseded:                    # a newer run took over: it says what happened
+                        return
                     if stopped and stopped_with and job_workspace is None:   # the stopped body's own sentence
                         for event in results.to_events([results.toast(stopped_with)]):
                             yield event
@@ -1102,7 +1201,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     for event in _tables_of(self):            # its state's tables read again
                         yield event
                 except Exception as exc:  # noqa: BLE001 - the body has finished here; reported to the user
-                    outcome = _classify(key, exc, user=_user_id(session))
+                    outcome = _classify(key, exc, user=_user_id(session))   # logged, also for a superseded run
+                    if run.superseded:
+                        return
                     message = outcome.message
                     ended_outcome = outcome
                     if _in_place(outcome, receives, "job") and exc is not busy:
@@ -1148,10 +1249,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             wrapper.__signature__ = signature.replace(parameters=params)
         _mark(wrapper, fn, "job", requires=requirements, stop_on_leave=stop_on_leave, limit=limit,
               workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time, wait=wait, confirm=confirm,
-              on_end=on_end)
+              on_end=on_end, exclusive=exclusive, latest=latest)
         wrapper.__ui_again__ = functools.partial(job, requires=requires, stop_on_leave=stop_on_leave, limit=limit,
                                                  workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time,
-                                                 wait=wait, confirm=confirm, on_end=on_end)
+                                                 wait=wait, confirm=confirm, on_end=on_end, exclusive=exclusive,
+                                                 latest=latest)
         return rx.event(wrapper, background=True)
 
     return decorate(fn) if fn is not None else decorate

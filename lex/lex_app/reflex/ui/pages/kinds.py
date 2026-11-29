@@ -488,6 +488,8 @@ class Kind:
 
     def build(self, ctx: Build) -> rx.Component:
         """The page, and beside it the dialogs its buttons open."""
+        if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
+            ctx = dataclasses.replace(ctx, exclusive=True)
         return with_overlays(ctx, self._page(ctx))
 
     def _page(self, ctx: Build) -> rx.Component:
