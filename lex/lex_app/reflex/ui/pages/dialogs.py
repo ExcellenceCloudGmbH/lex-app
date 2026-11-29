@@ -125,6 +125,10 @@ def opened(ctx: Build, button: Any) -> list:
     from lex.lex_app.reflex.ui.state import State
 
     declared: Dialog = button.opens
+    from lex.lex_app.reflex.ui.pages import steps
+
+    for one in (declared.submit, declared.check):  # a locked step's handlers sit nowhere else
+        steps.placed(ctx, one)
     written = ("dialog", id(declared), str(button.label), tuple(str(one) for one in button.args))
     if written in ctx.asked:
         return ctx.asked[written]

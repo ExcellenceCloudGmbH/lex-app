@@ -49,6 +49,8 @@ class Build:
     #: The page holds a handler declared ``exclusive=True``: its action and job buttons say "Please wait" while
     #: another runs, and its header has the working line. ``False``: built as without it.
     exclusive: bool = False
+    #: Built inside a page step's body (``ui.steps``): (the page's route, the step's index); ``()`` elsewhere.
+    step: tuple = ()
 
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)

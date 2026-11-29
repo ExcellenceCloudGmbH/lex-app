@@ -162,3 +162,18 @@ Binding rulings of the review; batch 1gi (1.1275-1.1281) was written first and f
 - **R12 (M-7)** The preview route answers with `Content-Security-Policy: sandbox`.
 - **R13 (M-8)** Scenario 1.1272 does a real reload (a new socket on `?step=send`) with a load counter: the step is
   kept, the loads run again once, the visit is the same.
+
+Re-review rulings (batch 1gj, 1.1282-1.1285, written first and failing before each fix):
+
+- **R14 (N-1) Every holding step counts; a lockable step's handler lives in its steps.** Building `ui.steps`
+  records each step that holds a handler (not only locked ones) and the gate passes while any of them is open. The
+  gate stays global. Every placement of a lex.ui handler is recorded at build (`steps.placed`: a button, a form's
+  submit, a dialog's check and submit; `Build.step` marks a step's body); a handler held by a step with `locked=`
+  that is also placed on another page or outside the steps (the bar, a section) is refused when the second is built,
+  in either order: "give the step its own handler".
+- **R15 (N-2)** The preview sandboxes images only; a PDF keeps inline, the server's type, `nosniff`, `no-store`.
+- **R16 (N-3)** `uploads.ended` deletes, in lex.ui's own forms area, what a run was handed and no field holds any more
+  (the page opened again while it ran), however the run ended.
+- **R17 (N-4, docs; c)** Docs name the gate's exceptions (the `bar=` button, raw handlers in a `ui.custom_block`) and
+  say a routeless file field is checked by `requires=` only. A job a form starts that leaving does not stop
+  (`stop_on_leave=False`) counts as sent when accepted (`forms.accepted` bumps `ui_sent`): the guard stops asking.

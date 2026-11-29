@@ -893,8 +893,9 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
 
     The address names the area's id and the file's name in it (both lex.ui's, never guessed): ``ui.preview`` draws
     it from the staged file's handle. Everything else -- an unknown or dropped area, another person, nobody signed
-    in, a removed file, a kind not shown inline -- is the same 404 with an empty body. What is served is sandboxed
-    (``Content-Security-Policy: sandbox``): nothing in it runs with the backend's origin.
+    in, a removed file, a kind not shown inline -- is the same 404 with an empty body. An image is sandboxed
+    (``Content-Security-Policy: sandbox``); a PDF is not (the browser's viewer does not open in a sandbox): its type
+    is the server's and ``nosniff`` keeps the browser from taking it for anything else.
     """
     import hmac
 
@@ -924,7 +925,8 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
             return missing()
     except (private.Gone, OSError):
         return missing()
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    if previewed(handle.name).startswith("image/"):      # a PDF's viewer does not run sandboxed; an image does
+        headers["Content-Security-Policy"] = "sandbox"
     return FileResponse(path, filename=handle.name, media_type=previewed(handle.name),
-                        content_disposition_type="inline",
-                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                                 "Content-Security-Policy": "sandbox"})
+                        content_disposition_type="inline", headers=headers)

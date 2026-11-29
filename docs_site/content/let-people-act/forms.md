@@ -229,10 +229,14 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
   abandons part way, leaves nothing behind.
 - **Who may drop:** a file is taken only while the tab shows the page that holds the field, and
   only for a person the receiving handler's `requires=` (and the page's permission and rules) lets
-  in -- asked before a byte is read; otherwise the field says why.
+  in -- asked before a byte is read; otherwise the field says why. A file field in a part without an
+  address of its own (`ui.embed` in a raw page, a dashboard) is checked by `requires=` only: lex-app
+  does not know which raw page holds it.
 - **`ui.preview(State.file)`** shows a staged PDF in the browser's viewer, or an image, in the
-  page. lex-app serves it to the person whose area it is only; anyone else gets "not found". Other
-  kinds are not shown inline: offer them with `ui.download(file=...)`.
+  page. lex-app serves it to the person whose area it is only; anyone else gets "not found". An
+  image is served sandboxed; a PDF is not (the browser's viewer does not open in a sandbox), with
+  its type fixed by the server. Other kinds are not shown inline: offer them with
+  `ui.download(file=...)`.
 
 ## Rows the user adds
 
@@ -405,7 +409,9 @@ app's time zone. A value that is not a date is "Enter a date." at the field.
 what was not sent: a reload, closing the tab, a link, the navigation, Back, another step of the
 page. It compares what the form holds -- the files a file field holds included -- with what it held
 when it opened or was last sent with success, so a form the user has not touched, or has just sent,
-never asks; one whose handler refused (`ui.Refuse`) still holds what was not taken, and asks. The
+never asks; one whose handler refused (`ui.Refuse`) still holds what was not taken, and asks. A
+form whose `@ui.job` was started counts as sent from then on, unless the job is
+`stop_on_leave=True` (leaving would stop it, so the guard still asks while it runs). The
 account form above is guarded: type a name and click a link in the navigation. What a page step
 holds starts over when its step closes (see [Steps on a page](/let-people-act/steps-and-confirmations#steps-on-a-page)):
 the guard is what keeps it from being lost by a step change.

@@ -936,6 +936,9 @@ class Form(kinds.Kind):
                                         "Name the handler itself: `submit=OrdersState.create`. The button is "
                                         "called after it (\"Create\").")
         handler = _receiver(ctx.at("submit"), self.submit)
+        from lex.lex_app.reflex.ui.pages import steps as page_steps
+
+        page_steps.placed(ctx.at("submit"), handler)    # a locked step's handler sits nowhere else
         key = runs.key_of(handler)
         title, actions, steps = self._title(ctx), self._buttons(ctx, lead=False), self._steps(ctx)
         every = [one for _, fields in steps for one in fields]

@@ -2743,3 +2743,18 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1281 | The minors | guard props, check compared by name, rows past max not read, options None is new, preview sandboxed |
 
 **Scenario range:** 1.1275 – 1.1281. **Test file:** `lex/test_project/tests/init/test_1gi_ui_forms_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gi](batches.md).
+
+### 1gj. Family D as re-reviewed: every holding step counts for the gate and a lockable step's handler lives in its steps, PDFs unsandboxed, handed-over files cleaned up, a job form sent when accepted ✅
+
+**What it tests:** a handler in an open and a locked step runs; shared placements refused at build in either order; preview headers per kind; a handed-over file no field holds goes at the run's end; a job form counts as sent when accepted.
+
+**Why a regression matters:** An open step's handler is refused, a locked step's handler is reached from elsewhere, the PDF preview breaks, a handed-over file leaks, or the guard asks once a job runs.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1282 | Any open holding step lets the handler run; no sharing | note_it runs, locked_only refused with the reason; another page, the bar, a page first: refused |
+| 1.1283 | Preview headers per kind | both inline, typed, nosniff, no-store; PNG sandboxed, PDF not |
+| 1.1284 | A handed-over file not held any more goes | a refusal keeps it; after a new visit during the run, deleted at its end |
+| 1.1285 | A job form sent when accepted | ui_sent 1 while go_on_job runs; 0 for stop_on_leave |
+
+**Scenario range:** 1.1282 – 1.1285. **Test file:** `lex/test_project/tests/init/test_1gj_ui_forms_second_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gj](batches.md).

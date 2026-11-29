@@ -4958,3 +4958,25 @@ Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario r
 | 1.1279 | Reviewed jobs told apart by module | each confirm starts its own job; the twin's key never starts this one |
 | 1.1280 | A drop dirties the guard; a running job keeps its file | hidden ids, ui_sent snapshot, zone disabled while running; the file survives a new visit and goes after the job |
 | 1.1281 | The minors | guard props, check compared by name, rows past max not read, options None is new, preview sandboxed |
+
+### Batch 1gj — Family D as re-reviewed: every holding step counts for the gate and a lockable step's handler lives in its steps, PDFs unsandboxed, handed-over files cleaned up, a job form sent when accepted ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1282 – 1.1285 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/steps.py` (`placed`, `gate`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Button.click`), `lex/lex_app/reflex/ui/pages/forms.py`, `lex/lex_app/reflex/ui/pages/dialogs.py`, `lex/lex_app/reflex/ui/workspace.py` (`serve_preview`), `lex/lex_app/reflex/ui/uploads.py` (`ended`), `lex/lex_app/reflex/ui/handlers.py`, `lex/lex_app/reflex/ui/forms.py` (`accepted`) |
+| Test file | `lex/test_project/tests/init/test_1gj_ui_forms_second_review.py` |
+| Test classes | `TestCluster01gj_SecondReview` (1.1282–1.1285) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (pages with steps, job forms with files), Starlette's `TestClient` |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1282 | Any open holding step lets the handler run; no sharing | note_it runs, locked_only refused with the reason; another page, the bar, a page first: refused |
+| 1.1283 | Preview headers per kind | both inline, typed, nosniff, no-store; PNG sandboxed, PDF not |
+| 1.1284 | A handed-over file not held any more goes | a refusal keeps it; after a new visit during the run, deleted at its end |
+| 1.1285 | A job form sent when accepted | ui_sent 1 while go_on_job runs; 0 for stop_on_leave |

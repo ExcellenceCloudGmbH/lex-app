@@ -1204,6 +1204,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             try:
                                 args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job")
                                 kwargs = {}
+                                if go and not stop_on_leave:    # leaving will not stop it: the input is taken
+                                    forms.accepted(self, key)
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
                                 failure, go = exc, True
                         if not go:

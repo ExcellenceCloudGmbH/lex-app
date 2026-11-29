@@ -333,7 +333,8 @@ class TestCluster01gi_FormsReviewFixes(SimpleTestCase):
     def test_07_1281_the_minors(self):
         """
         Scenario 1.1281 (M-1, M-4, M-5, M-6, M-7): RFDS's guard props; a check compared by name; rows past max not
-        read; a choice whose options are None keeps a typed value as new; the preview is sandboxed
+        read; a choice whose options are None keeps a typed value as new; an image preview
+        is sandboxed (a PDF is not: 1.1283)
         Then: RFDS's guard takes the props lex.ui sets; a file field declared again with another function object of
               the same name is the same field; 60 rows say "At most 3 rows." and nothing past the fourth is checked;
               tag "Nordic" with no options is {"value": "Nordic", "new": True}; the preview answers with
@@ -366,7 +367,7 @@ class TestCluster01gi_FormsReviewFixes(SimpleTestCase):
         self.assertEqual(RAN[-1], ("tag", {"value": "Nordic", "new": True}))
 
         area = workspace.reach_for(uploads.forms_space(1), tab="t1", owner="anna")
-        handle = area.stage_file("plan.pdf", b"%PDF-1.7")
+        handle = area.stage_file("photo.png", b"\x89PNG")
 
         async def anna(request):
             return "anna"

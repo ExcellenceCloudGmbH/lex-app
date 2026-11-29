@@ -429,13 +429,19 @@ def forget_visit(state: Any) -> None:
 
 def ended(state: Any, handler_key: str) -> None:
     """The last run of ``handler_key`` in this tab ended (done, refused, failed, stopped): the files it was handed
-    are no longer in use. A success has already emptied their fields (:func:`sent`); otherwise they stay in them."""
+    are no longer in use. A success has already emptied their fields (:func:`sent`); otherwise they stay in them --
+    and one no field holds any more (the page was opened again while it ran) is deleted, in lex.ui's own area."""
     if not _SENT:
         return
     tab, owner = _where(state)
     with workspace._LOCK:
-        for area in [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]:
-            _SENT.pop((area.ident, handler_key), None)
+        mine = [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]
+    for area in mine:
+        with workspace._LOCK:
+            files = _SENT.pop((area.ident, handler_key), [])
+            held = {one for (area_id, _), kept in _HELD.items() if area_id == area.ident for one in kept}
+        if area.ws.name == FORMS:               # handed over, no field holds it any more: nobody will use it again
+            _remove(area, [one for one in files if one not in held and not _in_use(area, one)])
 
 
 def clear() -> None:

@@ -134,6 +134,41 @@ async def open_step(state: Any, index: int) -> list:
 
 #: A handler's module-qualified id -> the (route, step index) of the page steps whose bodies hold it.
 _GATED: dict[str, set] = {}
+#: A handler's module-qualified id -> where pages hold it: ``("step", route, index)``, or ``("page", route)`` (a part
+#: without a route: ``("page", "part:<name>")``).
+_PLACED: dict[str, set] = {}
+
+
+def placed(ctx: Any, handler: Any) -> None:
+    """A page being built holds ``handler`` (a button's, a form's, a dialog's) where ``ctx`` is.
+
+    A handler a step that can lock (``locked=``) holds is gated by it everywhere: so it may sit only in the steps of
+    that page. Placed anywhere else too -- another page, outside the steps (the bar) -- the page is refused, in
+    whichever order the two are built.
+    """
+    from lex.lex_app.reflex.ui import handlers
+
+    if handler is None or getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
+        return
+    ident = handlers.load_id(handler)
+    where = ("step", *ctx.step) if ctx.step else ("page", ctx.route or f"part:{ctx.page}")
+    places = _PLACED.setdefault(ident, set())
+    places.add(where)
+    if ctx.step:
+        _GATED.setdefault(ident, set()).add(tuple(ctx.step))
+    lockable = sorted((place[1], place[2]) for place in places if place[0] == "step" and of(place[1]) is not None
+                      and place[2] < len(of(place[1]).locked) and of(place[1]).locked[place[2]] is not None)
+    if not lockable:
+        return
+    routes = {route for route, _ in lockable}
+    elsewhere = sorted(str(place[1]) for place in places if not (place[0] == "step" and place[1] in routes))
+    if elsewhere:
+        route, index = lockable[0]
+        places.discard(where)
+        raise ctx.fail(f"`{handler.fn.__ui_key__}` is held by the step `{of(route).titles[index]}` of `{route}`, "
+                       f"which can be locked, and also by {elsewhere[0]}.",
+                       "A locked step's handlers are refused on the server wherever they are used: give the step "
+                       "its own handler (a method of a few lines calling the shared one).")
 
 
 def handlers_in(part: Any) -> list:
@@ -271,12 +306,9 @@ class Steps(Part):
                                    f"`{name}=` is a field of a state, set by its handlers: "
                                    f"`{name}=PlanState.{'plan_chosen' if name == 'done' else 'why_review_waits'}`.")
         _STEPS[ctx.route] = spec
-        for number, one in enumerate(given):       # a locked step's handlers are refused on the server (gate)
-            if one.locked is not None:
-                from lex.lex_app.reflex.ui import handlers as ui_handlers
-
-                for handler in handlers_in(list(one.body)):
-                    _GATED.setdefault(ui_handlers.load_id(handler), set()).add((ctx.route, number))
+        for number, one in enumerate(given):       # every step holding a handler counts for its gate
+            for handler in handlers_in(list(one.body)):
+                placed(dataclasses.replace(ctx, step=(ctx.route, number)), handler)
         open_id = State.ui_steps.get(ctx.route, ids[0]).to(str)
         listed = rx.Var.create(ids)
         index = rx.Var(_js_expr=f"Math.max(0, ({listed}).indexOf({open_id}))", _var_type=int,
@@ -285,7 +317,8 @@ class Steps(Part):
         for number, one in enumerate(given):
             locked = one.locked.to(str) if one.locked is not None else rx.Var.create("")
             done = one.done.to(bool) if one.done is not None else rx.Var.create(False)
-            data = rx.vars.VarData.merge(locked._get_all_var_data(), done._get_all_var_data(), index._get_all_var_data())
+            data = rx.vars.VarData.merge(locked._get_all_var_data(), done._get_all_var_data(),
+                                         index._get_all_var_data())
             marks.append(rx.Var(_js_expr=f"(({index}) === {number} ? 'current' : (({locked}) ? 'locked' : "
                                          f"(({done}) ? 'complete' : 'upcoming')))", _var_type=str, _var_data=data))
         statuses = rx.Var(_js_expr="[" + ", ".join(str(one) for one in marks) + "]", _var_type=list[str],
@@ -302,7 +335,8 @@ class Steps(Part):
                     custom_attrs={"data-lex-step-locked": ids[number]})))
         bodies: list = []
         for number, one in enumerate(given):
-            at = ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot else f"steps[{number}].body")
+            at = dataclasses.replace(ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot
+                                            else f"steps[{number}].body"), step=(ctx.route, number))
             parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table),
                          "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`...")
             shown = rfds.stack(*kinds._stacked(at, parts), custom_attrs={"data-lex-step": ids[number]})

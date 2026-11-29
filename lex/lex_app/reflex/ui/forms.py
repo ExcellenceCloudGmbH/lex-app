@@ -605,6 +605,12 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     return (*others, values), arg, go
 
 
+def accepted(state: Any, key: str) -> None:
+    """A job the form started that leaving does not stop: what was entered is taken, as after a success -- a guarded
+    form (``ui.form(guard=True)``) is clean again (``ui_sent``)."""
+    state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
+
+
 def refused(state: Any, key: str, title: str, message: str) -> None:
     """The handler refused what its form sent: kept for the form, shown above its submit button."""
     state.ui_refused = {**dict(state.ui_refused), key: {"title": str(title or ""), "message": str(message)}}

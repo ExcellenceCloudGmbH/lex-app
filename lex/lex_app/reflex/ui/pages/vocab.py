@@ -628,6 +628,9 @@ class Button(Part):
     def click(self, ctx: Build) -> Any:
         if self.to is not None:
             return rx.redirect(links.href(ctx, self.to, self.values))
+        from lex.lex_app.reflex.ui.pages import steps
+
+        steps.placed(ctx, self.handler)           # a locked step's handler sits nowhere else
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
 

@@ -142,9 +142,13 @@ refuses it, keeps the review open, puts the address back and says why in a toast
   button's `ask=` fields -- starts over when its step closes, and a guarded form
   (`ui.form(guard=True)`) asks before a step change while it holds what was not sent.
 - **A locked step's handlers are refused on the server.** Every action and job a step's body holds
-  -- its buttons, the dialogs they open, a table's row actions -- runs only while that step is not
-  locked; sent any other way, it is refused with the step's reason. So `approve` and `send` above
-  need no check of their own that a plan was chosen or reviewed.
+  -- its buttons, the dialogs they open, a table's row actions -- runs only while a step holding it is
+  not locked; sent any other way, it is refused with the step's reason. So `approve` and `send`
+  above need no check of their own that a plan was chosen or reviewed. Such a handler belongs to its
+  steps: placed on another page, or outside the steps on this one, the page is refused when it is
+  built -- give the step its own handler. Not gated: the `bar=` button (it is outside the steps, so
+  give it a handler no locked step holds, as `go_on` above) and raw Reflex handlers in a
+  `ui.custom_block` (an `@ui.custom` handler checks for itself).
 - **The person moves** by clicking a done step or the open one in the list -- the click asks for
   the step's address, and the server opens it when the address arrives; a handler moves on with
   `return ui.goto("?step=...")`.
