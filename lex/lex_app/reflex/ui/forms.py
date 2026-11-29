@@ -408,8 +408,8 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
         allowed = expect.options if expect.options is not None else options
         if expect.search:                       # only what the server offered to this tab
             allowed = options or {}
-        if allowed is None:
-            return ({"value": " ".join(value.split()), "new": False} if expect.new else value), ""
+        if allowed is None:                     # no options at all: what was typed is the user's own
+            return ({"value": " ".join(value.split()), "new": True} if expect.new else value), ""
         own = dict(allowed) if expect.search else {str(one): one for one in allowed}
         if value not in own:
             if expect.new:                      # allow_new=True: what the user typed, as typed
@@ -494,11 +494,13 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
         part = {one.key: given.get(f"{prefix}{number}.{one.key}") for one in expect.rows}
         if all(_blank(value) for value in part.values()):
             continue
+        if len(rows) > most:                    # past max= + 1: refused below, the rest is not read
+            break
         values, wrong = check(Receives(fields=expect.rows), part, state)
         rows.append(values)
         problems.update({f"{prefix}{number}.{name}": text for name, text in wrong.items()})
     if len(rows) > most:
-        problems[expect.key] = _say("rows_most", "At most {count} rows.", count=most)
+        problems = {expect.key: _say("rows_most", "At most {count} rows.", count=most)}
     elif len(rows) < expect.low:
         problems[expect.key] = (_say("rows_fewest", "Fill in at least {count} rows.", count=expect.low)
                                 if expect.low > 1 else _say("rows_one", "Fill in at least one row."))
@@ -614,6 +616,7 @@ def done(state: Any, key: str, *, close: bool = False) -> None:
     ``close``: the handler is an action whose dialog asked; it closes now that the action succeeded.
     """
     state.ui_done = {**dict(state.ui_done), key: True}
+    state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
     if close and state.ui_asking:
         state.ui_asking, state.ui_asking_args = "", []
     from lex.lex_app.reflex.ui import uploads

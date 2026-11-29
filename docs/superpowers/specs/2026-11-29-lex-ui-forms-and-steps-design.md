@@ -125,3 +125,40 @@ Recorded as the build met the code; the roadmap's decision log line 15 points he
 - **E17 Docs.** forms.md (file, rows, depends, allow_new, dates, guard), steps-and-confirmations.md (page steps),
   workspace.md (a form's files), dialogs.md (B's two notes); the steps example is code, not a live demo (the docs'
   demos are dashboards without an address).
+
+## 5. Review rulings R1-R13 (2026-11-29)
+
+Binding rulings of the review; batch 1gi (1.1275-1.1281) was written first and failed on the code before each fix.
+
+- **R1 (I-1) A drop is all or nothing.** `uploads.receive` tracks the drop's staged files and, in a `finally` that
+  also runs on cancellation, removes every one of them unless the drop reached the field (`_HELD`). A browser that
+  goes away part way (Reflex cancels the handler) leaves nothing in the area or on disk.
+- **R2 (I-2) A drop belongs to its page and its person.** A file field records the routes of the pages built with it
+  (`""` for a part without a route); a drop is read only while the tab shows one of them (a routeless field: while
+  the tab shows a page lex.ui did not build). Before any chunk is read the receiving handler's `requires=` and the
+  page's permission and rules are asked, as at the submit; a refusal is the field's message.
+- **R3 (I-3) One way into a step.** `ui_step_open` checks the lock (a toast when locked) and returns only the
+  redirect; the step opens when the address arrives (`ui_open` -> `follow`), which checks again. Docs: what a step
+  holds starts over when its step closes; a guarded form asks before a step change.
+- **R4 (I-4) A locked step's handlers are refused on the server.** Building `ui.steps` records the actions and jobs
+  each locked-capable step's body holds (buttons, their dialogs' check and submit, menus, row actions) in
+  `steps._GATED`; `@ui.action` and `@ui.job` refuse such a handler while every step holding it is locked, with the
+  step's reason. A handler also used elsewhere is gated there too (it is the same handler).
+- **R5 (I-5, family B) A reviewed job is named by its module-qualified id** (`handlers.load_id`): the review
+  button's `job=`, `job_handler`, and `job=` in `review.check/spend/spend_bound/issue/arm_for` (also the dialog and
+  confirmation guards). `_JOB_MODULE` now refuses only two modules' same-named jobs with `workspace=` (their outcome
+  is still found by `Class.handler`); a review's snapshot area is found from the job's own `workspace=`. The 1ga
+  rename (E16) is reverted.
+- **R6 (M-1)** RFDS's private `_guard_class` is pinned by a props test.
+- **R7 (M-2)** A file field puts the ids of the files it holds in a hidden input (`<key>__files`), so a drop makes a
+  guarded form unsent; the guard's snapshot is taken again after a success only (`State.ui_sent`, counted in
+  `forms.done`) and on a new visit: a refused submit stays unsent.
+- **R8 (M-3)** While the receiving handler runs, the drop zone is disabled (`mode=`) and Remove too; a file handed to
+  a running handler is never deleted (a new visit, Remove, a replacing drop); `runs.mark_finished` ends the hand-over
+  (`uploads.ended`) when no run of the handler is left.
+- **R9 (M-4)** `FileField` compares its check by module-qualified name, not identity.
+- **R10 (M-5)** `ui.repeat` reads at most `max=` + 1 filled rows; past that the one problem is "At most N rows."
+- **R11 (M-6)** `allow_new=True` whose options are `None` (a state field not filled): what was typed is `new: True`.
+- **R12 (M-7)** The preview route answers with `Content-Security-Policy: sandbox`.
+- **R13 (M-8)** Scenario 1.1272 does a real reload (a new socket on `?step=send`) with a load counter: the step is
+  kept, the loads run again once, the visit is the same.

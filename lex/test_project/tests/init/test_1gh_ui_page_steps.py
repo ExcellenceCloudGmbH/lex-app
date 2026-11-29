@@ -22,7 +22,7 @@ import reflex as rx
 from django.test import SimpleTestCase
 
 from lex import ui
-from lex.lex_app.reflex.ui import testing
+from lex.lex_app.reflex.ui import handlers, testing
 from lex.lex_app.reflex.ui.pages import steps as page_steps
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
 from lex.lex_app.reflex.ui.state import State
@@ -35,6 +35,11 @@ class PlanState(ui.State):
 
     plan: str = ""
     next_words: str = "Choose a plan to go on."
+    opened: int = 0
+
+    @ui.load(keep=("plan", "opened"))
+    def open_plan(self):
+        self.opened += 1
 
     @rx.var
     def why_review_waits(self) -> str:
@@ -59,7 +64,7 @@ class PlanState(ui.State):
 
 
 def plan_page():
-    return ui.record(title="Plan", sections=[ui.section("Plan", ui.steps([
+    return ui.record(title="Plan", load=PlanState.open_plan, sections=[ui.section("Plan", ui.steps([
         ui.step("Choose the plan", body=[ui.button("Take the north plan", PlanState.choose, "north")],
                 done=PlanState.chosen),
         ui.step("Review", body=[ui.text("The plan reads well.")], locked=PlanState.why_review_waits),
@@ -80,10 +85,13 @@ def _session(steps):
     return asyncio.run(scenario())
 
 
-async def _open(harness, url: str) -> list:
-    await harness.navigate(url)
+async def _open(harness, url: str, *, connection: str = "c1") -> list:
+    """The browser is on ``url`` over the socket ``connection`` (another one: the page was reloaded) and opens it."""
+    data = {"pathname": "/plan", "asPath": url, "query": {}, "sid": connection}
+    await (await harness.send(rx.State, "hydrate", _router_data=data))
     before = len(harness.results)
-    await (await harness.send(State, "ui_open", page="/plan"))
+    await (await harness.send(State, "ui_open", page="/plan", _router_data=data))
+    await asyncio.sleep(0.1)                    # the loads the opener started
     return harness.results[before:]
 
 
@@ -93,6 +101,7 @@ class TestCluster01gh_PageSteps(SimpleTestCase):
     def setUp(self):
         page_steps._STEPS.pop("/plan", None)
         self.text = _text(plan_page().build(Build(page="plan", route="/plan")))
+        handlers.register_page("/plan", [PlanState.open_plan], [], "")
 
     def test_01_1271_the_steps_list_marks_and_one_body_and_the_bar(self):
         """
@@ -148,7 +157,14 @@ class TestCluster01gh_PageSteps(SimpleTestCase):
             await _open(h, "/plan?step=nonsense")
             out["unknown"] = dict((await h._state(State)).ui_steps)["/plan"]
             await (await h.send(State, "ui_step_open", step=2))
+            out["clicked"] = dict((await h._state(State)).ui_steps)["/plan"]
+            await _open(h, "/plan?step=send")
             out["click"] = dict((await h._state(State)).ui_steps)["/plan"]
+            loads = (await h.fields(PlanState))["opened"]
+            await _open(h, "/plan?step=send", connection="c2")      # reloaded: a new socket, the same address
+            state = await h._state(State)
+            out["reload"] = (dict(state.ui_steps)["/plan"], int(state.ui_visit), loads,
+                             (await h.fields(PlanState))["opened"])
             out["visit"] = visit
             return out
 
@@ -162,7 +178,10 @@ class TestCluster01gh_PageSteps(SimpleTestCase):
         self.assertIn("?step=review", out["goto"])
         self.assertEqual(out["open"], ("review", out["visit"]), "opened once chosen, still the same visit")
         self.assertEqual(out["unknown"], "review")
-        self.assertEqual(out["click"], "send")
+        self.assertEqual(out["clicked"], "review", "a click only asks for the address")
+        self.assertEqual(out["click"], "send", "the address opens it")
+        self.assertEqual(out["reload"], ("send", out["visit"], 1, 2),
+                         "the reload keeps the step the address names; its loads run again, once; the same visit")
 
     def test_03_1273_the_address_helpers_keep_everything_else(self):
         """

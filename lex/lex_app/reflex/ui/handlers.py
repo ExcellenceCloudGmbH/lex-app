@@ -713,6 +713,22 @@ def _guard_stale() -> results.Refuse:
     return results.Refuse(results.message(*DIALOG_STALE))
 
 
+def _gated() -> dict:
+    from lex.lex_app.reflex.ui.pages import steps
+
+    return steps._GATED
+
+
+async def _step_refusal(state: Any, fn: Callable[..., Any]) -> results.Refuse | None:
+    """The refusal of a handler held by a page step that is locked now (``ui.step(locked=)``); ``None`` otherwise."""
+    from lex.lex_app.reflex.ui.pages import steps
+
+    if f"{fn.__module__}.{fn.__qualname__}" not in steps._GATED:
+        return None
+    reason = await steps.gate(state, fn)
+    return results.Refuse(reason) if reason else None
+
+
 def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kwargs: dict) -> str:
     """A handler a dialog or a confirmation guards (``ui.dialog(check=)``, ``ui.confirm(acknowledge=)``) spends
     the key armed for its values: ``"ok"``, ``"spent"`` (a second press: ignore it), ``"stale"`` (refuse); ``"ok"``
@@ -725,7 +741,7 @@ def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kw
         named = inspect.signature(fn).bind_partial(None, *args, **kwargs).arguments
     except TypeError:
         return "stale"
-    return review.spend_bound(tab=session.tab, owner=session.user.id, job=key,
+    return review.spend_bound(tab=session.tab, owner=session.user.id, job=f"{fn.__module__}.{fn.__qualname__}",
                               call=review.bound_call(fn, dict(named)))
 
 
@@ -762,6 +778,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     return                           # a second press of what was confirmed once: ignored
                 if verdict == "stale":
                     failure = busy = _guard_stale()
+            if failure is None:                      # held by a page step that is locked (``ui.steps``)
+                failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
             if failure is None and receives is not None:
@@ -871,8 +889,8 @@ def _limit_message(fn: Callable[..., Any], limit: int) -> str:
 
 #: Job key (its qualified name) -> the name of its ``workspace=``, for the jobs that have one.
 _JOB_WORKSPACE: dict[str, str] = {}
-#: Job key -> the module that declared it, for the jobs with ``workspace=`` or ``confirm=``: both are found
-#: again by that key alone (the area's name, the review's job), so two modules may not share one.
+#: Job key -> the module that declared it, for the jobs with ``workspace=``: its outcome is found again by that key
+#: alone (the area's name), so two modules may not share one. A review finds its job by the module-qualified id.
 _JOB_MODULE: dict[str, str] = {}
 
 
@@ -1053,11 +1071,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         key = fn.__qualname__
         place = f"{fn.__module__}.{fn.__qualname__}"       # limit=: two modules may both have Exports.run
         requirements = guard.normalise(requires)
-        if job_workspace is not None or confirm is not None:
+        if job_workspace is not None:
             first = _JOB_MODULE.setdefault(key, fn.__module__)
             if first != fn.__module__:              # the same module again is a reload: allowed
                 raise ValueError(f"@ui.job {key} is declared in {first} and in {fn.__module__}: a job with "
-                                 f"workspace= or confirm= is found by its class and name, so two modules may not "
+                                 f"workspace= is found by its class and name, so two modules may not "
                                  f"both have it. Rename the state class in one of them.")
         if job_workspace is not None:
             _JOB_WORKSPACE[key] = job_workspace.name
@@ -1119,7 +1137,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         if review_pending:              # refused after Confirm, before the start: the review ends
                             from lex.lex_app.reflex.ui.pages import jobparts
 
-                            jobparts._drop_key(session, review_key, key)
+                            jobparts._drop_key(session, review_key, place)
                         if claimed:
                             workspaces.release(area, claim, op, one_at_a_time)
                         if pinned:
@@ -1139,6 +1157,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             return                        # a second press of what was confirmed once: ignored
                         if verdict == "stale":
                             failure = busy = _guard_stale()
+                    if failure is None and f"{fn.__module__}.{fn.__qualname__}" in _gated():
+                        async with self:                  # held by a page step that is locked (``ui.steps``)
+                            failure = busy = await _step_refusal(self, fn)
                     if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
                             if _exclusive_own(self, key):
@@ -1146,7 +1167,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             failure = busy = _exclusive_refusal(self, key)
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
-                        verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=key,
+                        verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
                                                 call=call)
                         if verdict == "spent":
                             return                        # a second press of a confirmed review: ignored
@@ -1189,7 +1210,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             return                        # a field has a problem, or a wizard has steps left
                     if failure is None and confirm is not None:
                         # Spent once the run has its place and claim; a start refused before this ends the review.
-                        verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=key,
+                        verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=place,
                                                 call=call)
                         review_pending = verdict == "stale"   # spent: nothing left to end; stale: its snapshot
                         review_spent = verdict == "ok"        # this review is used up: a late refusal says so
@@ -1344,7 +1365,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
 
 
 def job_handler(key: str) -> tuple[Any, Any]:
-    """The state class and Reflex's handler of the lex.ui job ``key`` (``State.handler``); ``LookupError`` if none.
+    """The state class and Reflex's handler of the lex.ui job ``key`` -- its module-qualified id (:func:`load_id`),
+    so two modules' states of one name each find their own; ``LookupError`` if none.
 
     Found among the states, not kept from the decorator: the decorator sees the function before its class exists.
     """
@@ -1359,7 +1381,7 @@ def job_handler(key: str) -> tuple[Any, Any]:
         stack.extend(cls.get_substates())
         for handler in getattr(cls, "event_handlers", {}).values():
             fn = getattr(handler, "fn", None)
-            if getattr(fn, "__ui_kind__", "") == "job" and getattr(fn, "__ui_key__", "") == key:
+            if getattr(fn, "__ui_kind__", "") == "job" and load_id(handler) == key:
                 return cls, handler
     raise LookupError(f"no @ui.job {key}")
 

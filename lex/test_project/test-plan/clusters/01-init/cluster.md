@@ -2725,3 +2725,21 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1274 | Steps declared wrongly are refused | fields and body, neither, a wizard step with done=, one step, two titles, a wizard step in ui.steps, done= not a state value, no address, a second ui.steps, a page step in a form |
 
 **Scenario range:** 1.1271 – 1.1274. **Test file:** `lex/test_project/tests/init/test_1gh_ui_page_steps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gh](batches.md).
+
+### 1gi. Family D as reviewed: a drop all or nothing on its own page for whom its handler lets in, a step opened by its address and its handlers gated, reviewed jobs told apart by module ✅
+
+**What it tests:** a cut drop leaves nothing; a drop only on its page and for whom its handler lets in; a click asks for the address only; a locked step's handler refused on the server; two modules' reviewed jobs apart; the minors.
+
+**Why a regression matters:** A half upload is kept, a file is taken for a page the person is not on or a handler they may not run, a locked step opens or its handler runs, or one module's review starts another module's job.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1275 | A drop the browser abandons leaves nothing | two files, cut while the second arrives: nothing listed, no file in the area, nothing on disk |
+| 1.1276 | A drop only on its page, for whom its handler lets in | another page's field: nothing; bob refused with the rule's sentence; anna taken |
+| 1.1277 | A click on a step asks for the address only | the step stays until the address arrives, then opens |
+| 1.1278 | A locked step's handler is refused on the server | approve refused with the reason, runs once the plan is chosen |
+| 1.1279 | Reviewed jobs told apart by module | each confirm starts its own job; the twin's key never starts this one |
+| 1.1280 | A drop dirties the guard; a running job keeps its file | hidden ids, ui_sent snapshot, zone disabled while running; the file survives a new visit and goes after the job |
+| 1.1281 | The minors | guard props, check compared by name, rows past max not read, options None is new, preview sandboxed |
+
+**Scenario range:** 1.1275 – 1.1281. **Test file:** `lex/test_project/tests/init/test_1gi_ui_forms_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gi](batches.md).

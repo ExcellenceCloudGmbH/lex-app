@@ -4933,3 +4933,28 @@ Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario r
 | 1.1272 | The address opens a step on the server | locked link and click refused with the reason and the address put back; opened once chosen; unknown kept; the same visit |
 | 1.1273 | Only the step parameter moves | only_moved and address keep other parameters |
 | 1.1274 | Steps declared wrongly are refused | fields and body, neither, a wizard step with done=, one step, two titles, a wizard step in ui.steps, done= not a state value, no address, a second ui.steps, a page step in a form |
+
+### Batch 1gi — Family D as reviewed: a drop all or nothing on its own page for whom its handler lets in, a step opened by its address and its handlers gated, reviewed jobs told apart by module ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1275 – 1.1281 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/uploads.py` (`receive`, `FileField`, `declare`, `_on_page`, `_refusal`, `ended`), `lex/lex_app/reflex/ui/pages/steps.py` (`open_step`, `handlers_in`, `gate`), `lex/lex_app/reflex/ui/handlers.py` (`job_handler`, `_step_refusal`), `lex/lex_app/reflex/ui/pages/jobparts.py`, `lex/lex_app/reflex/ui/forms.py` (`_rows`, `clean`, `done`), `lex/lex_app/reflex/ui/pages/forms.py` (`_file`, `_guard`), `lex/lex_app/reflex/ui/workspace.py` (`serve_preview`), `lex/lex_app/reflex/ui/testing.py` (`Harness.upload(cut=)`) |
+| Test file | `lex/test_project/tests/init/test_1gi_ui_forms_review_fixes.py` |
+| Test classes | `TestCluster01gi_FormsReviewFixes` (1.1275–1.1281) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (Reflex's upload route cut part way, pages with routes, a load counter), a twin module with a same-named reviewed job, Starlette's `TestClient` |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1275 | A drop the browser abandons leaves nothing | two files, cut while the second arrives: nothing listed, no file in the area, nothing on disk |
+| 1.1276 | A drop only on its page, for whom its handler lets in | another page's field: nothing; bob refused with the rule's sentence; anna taken |
+| 1.1277 | A click on a step asks for the address only | the step stays until the address arrives, then opens |
+| 1.1278 | A locked step's handler is refused on the server | approve refused with the reason, runs once the plan is chosen |
+| 1.1279 | Reviewed jobs told apart by module | each confirm starts its own job; the twin's key never starts this one |
+| 1.1280 | A drop dirties the guard; a running job keeps its file | hidden ids, ui_sent snapshot, zone disabled while running; the file survives a new visit and goes after the job |
+| 1.1281 | The minors | guard props, check compared by name, rows past max not read, options None is new, preview sandboxed |

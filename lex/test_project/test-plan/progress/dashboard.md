@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 184 | 1274 | 1164 | 3 | 0 |
+| 1. Init — Project Bootstrap | 185 | 1281 | 1171 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -211,6 +211,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1gf | allow_new=True: a choice that keeps what the user typed, with its mark | 1.1267-1.1268 | complete | 2 | 0 | 0 | Spec 2026-11-29 (lex.ui family D). These tests fail when a typed name is taken for an option, an option for a new value, or a new value is refused. |
 | 1gg | ui.form(guard=True) and dates: leaving unsent input asks first; a day and a time arrive typed | 1.1269-1.1270 | complete | 2 | 0 | 0 | Spec 2026-11-29 (lex.ui family D). These tests fail when a form asks on every leave, never asks, or keeps asking after it was sent; a date arrives untyped. |
 | 1gh | ui.steps, ui.step(body=), ui.next_bar: a process on one page, the open step in the address, locked steps refused | 1.1271-1.1274 | complete | 4 | 0 | 0 | Spec 2026-11-29 (lex.ui family D). These tests fail when a locked step opens from a link or a click, a reload loses the step, every step starts the page over, or a wizard's and a page's steps mix. |
+| 1gi | Family D as reviewed: a drop all or nothing on its own page for whom its handler lets in, a step opened by its address and its handlers gated, reviewed jobs told apart by module | 1.1275-1.1281 | complete | 7 | 0 | 0 | Spec 2026-11-29 (lex.ui family D). These tests fail when a half upload is kept, a file is taken for a page the person is not on or a handler they may not run, a locked step opens or its handler runs, or one module's review starts another module's job. |
 | 1h |  | 1.47-1.50 | complete | 15 | 0 | 0 | `requests.get` patched, network-free |
 | 1i | rebase_incident_datetimes — re-anchor datetimes corrupted by the TIME_ZONE incident | 1.195-1.200 | complete | 6 | 0 | 0 | management command that surgically re-anchors user-entered datetimes mis-stored after the rc212 TIME_ZONE flip (f622c9c); dry-run by default, PER-INSTANCE window [--cutoff, --until) (--cutoff required, no global default — too-early corrupts good data; --until defaults to now), excludes app-stamped created_at/edited_at. Correction is DST-aware (AT TIME ZONE per value's own date — winter −1h vs summer −2h); the ~2 transition hours/year are flagged for review. 1.197 late-upgrader safety, 1.198 post-fix bound, 1.199 DST-aware winter shift, 1.200 transition-flag. Ships with the USE_TZ=True cutover. |
 | 1j |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |

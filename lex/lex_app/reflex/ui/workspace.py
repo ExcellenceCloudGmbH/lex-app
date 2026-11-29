@@ -893,7 +893,8 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
 
     The address names the area's id and the file's name in it (both lex.ui's, never guessed): ``ui.preview`` draws
     it from the staged file's handle. Everything else -- an unknown or dropped area, another person, nobody signed
-    in, a removed file, a kind not shown inline -- is the same 404 with an empty body.
+    in, a removed file, a kind not shown inline -- is the same 404 with an empty body. What is served is sandboxed
+    (``Content-Security-Policy: sandbox``): nothing in it runs with the backend's origin.
     """
     import hmac
 
@@ -925,4 +926,5 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
         return missing()
     return FileResponse(path, filename=handle.name, media_type=previewed(handle.name),
                         content_disposition_type="inline",
-                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                 "Content-Security-Policy": "sandbox"})

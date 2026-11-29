@@ -87,6 +87,8 @@ def _refused(h) -> str:
     """The latest refusal the person was told."""
     return next((o.message for o in reversed(h.outcomes) if o.kind == "refused"), "")
 JOB = "PlanState.send"
+#: What a review names its job by: the module-qualified id (two modules may both have a PlanState).
+JOB_ID = f"{__name__}.{JOB}"
 
 
 class TestCluster01fk_Review(SimpleTestCase):
@@ -98,7 +100,7 @@ class TestCluster01fk_Review(SimpleTestCase):
         review.clear()
         SENT.clear()
 
-    async def _open(self, h, plan_id="P-7", job=JOB):
+    async def _open(self, h, plan_id="P-7", job=JOB_ID):
         await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job=job, args=[plan_id])).wait_all()
         return await h._state(jobparts.ReviewView)
 
@@ -141,7 +143,7 @@ class TestCluster01fk_Review(SimpleTestCase):
                 self.assertTrue((await h._state(jobparts.ReviewView)).ready)
 
                 with self.assertLogs("lex.lex_app.reflex.ui.handlers", level="ERROR"):
-                    view = await self._open(h, job="PlanState.send_other")
+                    view = await self._open(h, job=f"{__name__}.PlanState.send_other")
                 self.assertEqual(view.asking, "", "a failing summary leaves the dialog closed")
                 self.assertEqual(view.facts, [])
                 self.assertTrue(_toasts(h) and _toasts(h)[-1].message.startswith("Something went wrong. Reference:"),
@@ -172,7 +174,7 @@ class TestCluster01fk_Review(SimpleTestCase):
                 self.assertNotIn(("review", key), area, "spent: the snapshot is gone")
                 self.assertNotIn(JOB, (await h.fields(PlanState))["ui_failed"])
 
-                view = await self._open(h, plan_id="7", job="PlanState.send_unit")   # the browser sent text
+                view = await self._open(h, plan_id="7", job=f"{__name__}.PlanState.send_unit")   # the browser sent text
                 self.assertEqual([(f["label"], f["value"]) for f in view.facts], [("Unit", "7")])
                 await (await h.send(jobparts.ReviewView, "confirm")).wait_all()
                 self.assertEqual(SENT[1:], [("unit", 7)], "the key was bound to the call as the job receives it")
@@ -265,7 +267,7 @@ class TestCluster01fk_Review(SimpleTestCase):
                 self.assertEqual((await h.fields(PlanState))["ui_failed"].get(JOB), STALE, "stale")
 
                 call = runs.call_key(PlanState.send.fn.__ui_fn__, ("P-7",), {})
-                bobs = review.issue(tab=h.token, owner="bob", job=JOB, call=call)
+                bobs = review.issue(tab=h.token, owner="bob", job=JOB_ID, call=call)
                 self.assertTrue(review.arm(bobs, tab=h.token, owner="bob", ticked=0, typed=""))
                 await self._straight(h, bobs)
                 self.assertEqual(_refused(h), STALE)
@@ -305,7 +307,7 @@ class TestCluster01fk_Review(SimpleTestCase):
 
                 h.outcomes.clear()
                 call = runs.call_key(PlanState.send.fn.__ui_fn__, ("P-8",), {})
-                other = review.issue(tab=h.token, owner="anna", job=JOB, call=call)
+                other = review.issue(tab=h.token, owner="anna", job=JOB_ID, call=call)
                 self.assertTrue(review.arm(other, tab=h.token, owner="anna", ticked=0, typed=""))
                 await self._straight(h, other, plan_id="P-7")
                 self.assertEqual(_refused(h), STALE, "a key binds its arguments")
@@ -341,7 +343,7 @@ class TestCluster01fk_Review(SimpleTestCase):
                 await (await h.send(jobparts.ReviewView, "confirm")).wait_all()
                 self.assertEqual(SENT, [])
 
-                opening = await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job="PlanState.send_slow",
+                opening = await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job=f"{__name__}.PlanState.send_slow",
                                        args=["P-9"])
                 await asyncio.sleep(0.1)                       # its summary is running
                 await (await h.send(jobparts.ReviewView, "cancel", open=False)).wait_all()

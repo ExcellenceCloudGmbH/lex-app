@@ -117,7 +117,10 @@ async def follow(state: Any, route: str, location: str, *, moved: bool) -> list:
 
 
 async def open_step(state: Any, index: int) -> list:
-    """A click on a step of the page this tab shows: opened unless locked; the address follows."""
+    """A click on a step of the page this tab shows: a locked one says why; any other asks for its address only.
+
+    The step opens when the address arrives (``ui_open`` -> :func:`follow`), which checks the lock again: one way in.
+    """
     from lex.lex_app.reflex.ui import handlers, results
 
     spec = of(state._ui_page)
@@ -126,9 +129,64 @@ async def open_step(state: Any, index: int) -> list:
     reason = await why_locked(state, spec, int(index))
     if reason:
         return results.to_events([results.Toast(reason, "warning")])
-    step = spec.ids[int(index)]
-    state.ui_steps = {**dict(state.ui_steps), spec.route: step}
-    return [rx.redirect(address(handlers._location(state), spec.query, step))]
+    return [rx.redirect(address(handlers._location(state), spec.query, spec.ids[int(index)]))]
+
+
+#: A handler's module-qualified id -> the (route, step index) of the page steps whose bodies hold it.
+_GATED: dict[str, set] = {}
+
+
+def handlers_in(part: Any) -> list:
+    """The lex.ui actions and jobs ``part`` holds: its buttons', their dialogs' (check and submit), its menus', its
+    tables' row actions (asked for one row)."""
+    from reflex.event import EventHandler, EventSpec
+
+    found: list = []
+    seen: set[int] = set()
+
+    def walk(one: Any) -> None:
+        if isinstance(one, (list, tuple)):
+            for item in one:
+                walk(item)
+            return
+        if isinstance(one, EventSpec):
+            one = one.handler
+        if isinstance(one, EventHandler):
+            if getattr(one.fn, "__ui_kind__", "") in ("action", "job"):
+                found.append(one)
+            return
+        if not dataclasses.is_dataclass(one) or isinstance(one, (type, rx.Var, rx.Component)) or id(one) in seen:
+            return
+        seen.add(id(one))
+        for field in dataclasses.fields(one):
+            value = getattr(one, field.name)
+            if field.name == "row_actions" and callable(value):
+                try:
+                    value = value(rx.Var("lexRow", _var_type=dict))
+                except Exception:  # noqa: BLE001 - not a row it can answer here
+                    continue
+            walk(value)
+
+    walk(part)
+    return found
+
+
+async def gate(state: Any, fn: Any) -> str:
+    """Why the handler whose body is ``fn`` may not run now: every page step whose body holds it is locked (the
+    reason of the first). ``""`` when one of them is open, or no step holds it."""
+    places = _GATED.get(f"{fn.__module__}.{fn.__qualname__}")
+    if not places:
+        return ""
+    first = ""
+    for route, index in sorted(places):
+        spec = of(route)
+        if spec is None:
+            return ""
+        reason = await why_locked(state, spec, index)
+        if not reason:
+            return ""
+        first = first or reason
+    return first
 
 
 @dataclasses.dataclass(eq=False)
@@ -213,6 +271,12 @@ class Steps(Part):
                                    f"`{name}=` is a field of a state, set by its handlers: "
                                    f"`{name}=PlanState.{'plan_chosen' if name == 'done' else 'why_review_waits'}`.")
         _STEPS[ctx.route] = spec
+        for number, one in enumerate(given):       # a locked step's handlers are refused on the server (gate)
+            if one.locked is not None:
+                from lex.lex_app.reflex.ui import handlers as ui_handlers
+
+                for handler in handlers_in(list(one.body)):
+                    _GATED.setdefault(ui_handlers.load_id(handler), set()).add((ctx.route, number))
         open_id = State.ui_steps.get(ctx.route, ids[0]).to(str)
         listed = rx.Var.create(ids)
         index = rx.Var(_js_expr=f"Math.max(0, ({listed}).indexOf({open_id}))", _var_type=int,

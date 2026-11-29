@@ -47,12 +47,25 @@ class FileField:
     accept: tuple               # the endings it takes, lower case, with their dot: (".pdf",)
     max_bytes: int
     max_files: int
-    check: Callable[[str, bytes], Any] | None
-    space: str                  # the name of the workspace its files go to
+    #: The project's check; compared by its name (``check_name``): the same function written again -- a module
+    #: reloaded, a page built twice -- is the same field.
+    check: Callable[[str, bytes], Any] | None = dataclasses.field(default=None, compare=False)
+    space: str = ""             # the name of the workspace its files go to
+    check_name: str = ""        # the check's module-qualified name
+    requires: Any = None        # the receiving handler's requires= (normalised): asked before a drop is read
+
+    def __post_init__(self) -> None:
+        if self.check is not None and not self.check_name:
+            fn = self.check
+            object.__setattr__(self, "check_name", f"{getattr(fn, '__module__', '')}."
+                                                   f"{getattr(fn, '__qualname__', repr(fn))}")
 
 
 #: File field id -> what it takes. Filled when a page is built; the browser names only the id.
 _FIELDS: dict[str, FileField] = {}
+#: File field id -> the routes of the pages built with it; ``""`` for a part built without one (``ui.embed`` in a
+#: raw page, a dashboard). A drop is taken only while the tab shows one of them.
+_ROUTES: dict[str, set] = {}
 #: (area id, file field id) -> the files the field holds now, in the order they arrived.
 _HELD: dict[tuple[str, str], list] = {}
 #: (area id, handler key) -> the files the handler's latest run received: emptied from the field once it succeeded.
@@ -77,13 +90,53 @@ def forms_space(mb: float) -> workspace.Workspace:
     return found
 
 
-def declare(field: FileField) -> str:
-    """Record a file field. Returns ``""``, or a sentence when the id already takes other files."""
+def declare(field: FileField, route: str | None = None) -> str:
+    """Record a file field built on the page ``route`` (``None``: a part without one). Returns ``""``, or a sentence
+    when the id already takes other files."""
     known = _FIELDS.get(field.ident)
     if known is not None and known != field:
         return "it is declared again with other limits"
     _FIELDS[field.ident] = field
+    _ROUTES.setdefault(field.ident, set()).add(str(route or ""))
     return ""
+
+
+def _on_page(ident: str, page: str) -> bool:
+    """Whether the page the tab shows (``page``, its route) holds the field: one built on that route; a field of a
+    part without a route counts on a page lex.ui did not build (a raw page, a dashboard)."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    routes = _ROUTES.get(ident, set())
+    if page and page in routes:
+        return True
+    return "" in routes and page not in vocab._SLOTS
+
+
+async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str:
+    """Why this person may not drop a file on ``field`` now: the receiving handler's ``requires=`` and the page's
+    own permission and rules, asked as they are asked when the form is sent. ``""`` when they may."""
+    from lex.lex_app.reflex.ui import handlers
+    from lex.lex_app.reflex.ui import state as ui_state
+
+    session, failure = await handlers._session(state, field.requires)
+    if failure is None:
+        entry = handlers.page_of(page) if page else None
+        if entry is not None and not await ui_state._page_permitted(state, entry.requires):
+            failure = handlers._NotPermitted()
+        elif entry is not None and entry.rules:
+            said = await ui_state._page_refusal(state, entry.rules)
+            if said is not None:
+                failure = results.Refuse(said or results.message(
+                    "lex.ui.denied", "You are not permitted to do this."))
+    if failure is None:
+        return ""
+    return handlers._classify(field.invalid, failure, user=owner).message
+
+
+def _in_use(area: Any, file: Any) -> bool:
+    """Whether a running handler was handed ``file`` (it reads it now): never deleted then."""
+    with workspace._LOCK:
+        return any(file in files for (area_id, _), files in _SENT.items() if area_id == area.ident)
 
 
 def accept_map(endings: tuple) -> dict[str, list[str]]:
@@ -184,9 +237,15 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
     async with state:
         tab, owner = _where(state)
         current = int(state.ui_visit)
+        page = str(state._ui_page or "")
         before = len(held(state, ident)) if field is not None and field.max_files > 1 else 0
-    if field is None or not tab or not owner or int(visit) != current:
-        return                                  # unknown, nobody, or a page left: read nothing more
+    if field is None or not tab or not owner or int(visit) != current or not _on_page(field.ident, page):
+        return                                  # unknown, nobody, a page left, or a field of another page
+    refused = await _refusal(state, field, page, owner)
+    if refused:                                 # not for this person: refused before a byte is read
+        async with state:
+            _invalid(state, field, refused)
+        return
     area = _area(field, state, make=True, where=(tab, owner))
     staged: list = []
     writing = None
@@ -194,6 +253,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
     name = ""
     checked = False
     problem = ""
+    committed = False                           # the drop's files reached the field: then they stay
 
     async def finish_check() -> str:
         if field.check is None:
@@ -224,68 +284,71 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
         return ""
 
     try:
-        async for chunk in chunks:
-            shown = pathlib.PurePosixPath(str(chunk.filename or "")).name
-            if writing is None or shown != name or int(chunk.offset) == 0 and writing.written:
-                problem = await close()
-                if problem:
-                    break
-                name, head, checked = shown, b"", False
-                if not name:
-                    problem = _say("nameless", "A file without a name was sent.")
-                    break
-                if field.accept and _ending(name) not in field.accept:
-                    problem = _say("kind", "{name} is not a file this field takes: {endings}.", name=name,
-                                   endings=", ".join(field.accept))
-                    break
-                if before + len(staged) + 1 > field.max_files:
-                    problem = (_say("one", "Choose one file.") if field.max_files == 1 else
-                               _say("many", "Choose at most {count} files.", count=field.max_files))
-                    break
-                writing = area.begin(name, stored=f"{STORED}{uuid.uuid4().hex}")
-            data = bytes(chunk.data or b"")
-            if writing.written + len(data) > field.max_bytes:
-                problem = _say("large", "{name} is larger than {mb} MB.", name=name,
-                               mb=f"{field.max_bytes / 1_000_000:g}")
-                break
-            writing.write(data)
-            if not checked and len(head) < HEAD_BYTES:
-                head = (head + data)[:HEAD_BYTES]
-                if len(head) >= HEAD_BYTES:
-                    checked = True
-                    problem = await finish_check()
+        try:
+            async for chunk in chunks:
+                shown = pathlib.PurePosixPath(str(chunk.filename or "")).name
+                if writing is None or shown != name or int(chunk.offset) == 0 and writing.written:
+                    problem = await close()
                     if problem:
                         break
-        else:
-            problem = await close()
-    except results.Refuse as refused:            # the area is full
-        problem = refused.message
-    except Exception:  # noqa: BLE001 - the area went, or the disk refused: nothing is kept
-        logger.exception("lex.ui: an upload to the file field %s could not be staged", field.ident)
-        problem = _say("failed", "The file could not be received. Try again.")
-    finally:
-        if writing is not None:
-            writing.abort()
-    async with state:
-        gone = int(state.ui_visit) != int(visit) or _where(state) != (tab, owner)
-        if problem or gone or not staged:
+                    name, head, checked = shown, b"", False
+                    if not name:
+                        problem = _say("nameless", "A file without a name was sent.")
+                        break
+                    if field.accept and _ending(name) not in field.accept:
+                        problem = _say("kind", "{name} is not a file this field takes: {endings}.", name=name,
+                                       endings=", ".join(field.accept))
+                        break
+                    if before + len(staged) + 1 > field.max_files:
+                        problem = (_say("one", "Choose one file.") if field.max_files == 1 else
+                                   _say("many", "Choose at most {count} files.", count=field.max_files))
+                        break
+                    writing = area.begin(name, stored=f"{STORED}{uuid.uuid4().hex}")
+                data = bytes(chunk.data or b"")
+                if writing.written + len(data) > field.max_bytes:
+                    problem = _say("large", "{name} is larger than {mb} MB.", name=name,
+                                   mb=f"{field.max_bytes / 1_000_000:g}")
+                    break
+                writing.write(data)
+                if not checked and len(head) < HEAD_BYTES:
+                    head = (head + data)[:HEAD_BYTES]
+                    if len(head) >= HEAD_BYTES:
+                        checked = True
+                        problem = await finish_check()
+                        if problem:
+                            break
+            else:
+                problem = await close()
+        except results.Refuse as refused:        # the area is full
+            problem = refused.message
+        except Exception:  # noqa: BLE001 - the area went, or the disk refused: nothing is kept
+            logger.exception("lex.ui: an upload to the file field %s could not be staged", field.ident)
+            problem = _say("failed", "The file could not be received. Try again.")
+        finally:
+            if writing is not None:
+                writing.abort()
+        async with state:
+            gone = int(state.ui_visit) != int(visit) or _where(state) != (tab, owner)
+            if problem or gone or not staged:
+                if not gone:
+                    _invalid(state, field, problem)
+                return
+            with workspace._LOCK:
+                kept = [one for one in _HELD.get((area.ident, field.ident), []) if one.key in area._files]
+            replaced = kept if field.max_files == 1 else []     # one file: a new drop replaces it
+            files = [one for one in kept if one not in replaced] + staged
+            if len(files) > field.max_files:     # another drop took the room meanwhile
+                _invalid(state, field, _say("many", "Choose at most {count} files.", count=field.max_files))
+                return
+            _remove(area, [one for one in replaced if not _in_use(area, one)])
+            with workspace._LOCK:
+                _HELD[(area.ident, field.ident)] = files
+            committed = True
+            _invalid(state, field, "")
+            _show(state, field.ident, files)
+    finally:                                    # a refusal, a page left, the browser gone, the task cancelled
+        if not committed:
             _remove(area, staged)
-            if not gone:
-                _invalid(state, field, problem)
-            return
-        with workspace._LOCK:
-            kept = [one for one in _HELD.get((area.ident, field.ident), []) if one.key in area._files]
-        replaced = kept if field.max_files == 1 else []     # one file: a new drop replaces it
-        files = [one for one in kept if one not in replaced] + staged
-        if len(files) > field.max_files:         # another drop took the room meanwhile
-            _remove(area, staged)
-            _invalid(state, field, _say("many", "Choose at most {count} files.", count=field.max_files))
-            return
-        _remove(area, replaced)
-        with workspace._LOCK:
-            _HELD[(area.ident, field.ident)] = files
-        _invalid(state, field, "")
-        _show(state, field.ident, files)
 
 
 def remove(state: Any, ident: str, key: str) -> None:
@@ -301,7 +364,7 @@ def remove(state: Any, ident: str, key: str) -> None:
         going = [one for one in files if one.key == str(key)]
         files = [one for one in files if one not in going and one.key in area._files]
         _HELD[(area.ident, field.ident)] = files
-    _remove(area, going)
+    _remove(area, [one for one in going if not _in_use(area, one)])     # a running handler's file stays
     _show(state, field.ident, files)
 
 
@@ -325,6 +388,8 @@ def sending(state: Any, handler_key: str, files: list) -> None:
 def sent(state: Any, handler_key: str) -> None:
     """The handler ``handler_key`` succeeded: the files it received leave their fields; in lex.ui's own area for
     forms they are deleted (the handler has finished with them). Call holding the tab's lock."""
+    if not _SENT:
+        return
     tab, owner = _where(state)
     with workspace._LOCK:
         mine = [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]
@@ -358,12 +423,24 @@ def forget_visit(state: Any) -> None:
             continue
         with workspace._LOCK:
             files = _HELD.pop((area.ident, field.ident), [])
-        _remove(area, files)
+        _remove(area, [one for one in files if not _in_use(area, one)])     # a running handler's file stays
     state.ui_uploads, state._ui_upload_fields = {}, []
+
+
+def ended(state: Any, handler_key: str) -> None:
+    """The last run of ``handler_key`` in this tab ended (done, refused, failed, stopped): the files it was handed
+    are no longer in use. A success has already emptied their fields (:func:`sent`); otherwise they stay in them."""
+    if not _SENT:
+        return
+    tab, owner = _where(state)
+    with workspace._LOCK:
+        for area in [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]:
+            _SENT.pop((area.ident, handler_key), None)
 
 
 def clear() -> None:
     """Forget every file field and what they hold (tests)."""
     _FIELDS.clear()
+    _ROUTES.clear()
     _HELD.clear()
     _SENT.clear()

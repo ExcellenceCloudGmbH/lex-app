@@ -137,10 +137,17 @@ refuses it, keeps the review open, puts the address back and says why in a toast
   `step` by default), and the server refuses a locked step however it is asked for: a click in the
   list, a link, `ui.goto`, Back. A step that is open while it becomes locked shows its reason
   instead of its body.
-- **Changing the step is not a new visit:** the page's loads do not run again, and nothing the
-  page shows starts over -- a form in another step keeps what it holds.
-- **The person moves** by clicking a done step or the open one in the list; a handler moves on
-  with `return ui.goto("?step=...")`.
+- **Changing the step is not a new visit:** the page's loads do not run again and the state is
+  kept. Only the open step's body is drawn, though: what was typed into a step -- a dialog's or a
+  button's `ask=` fields -- starts over when its step closes, and a guarded form
+  (`ui.form(guard=True)`) asks before a step change while it holds what was not sent.
+- **A locked step's handlers are refused on the server.** Every action and job a step's body holds
+  -- its buttons, the dialogs they open, a table's row actions -- runs only while that step is not
+  locked; sent any other way, it is refused with the step's reason. So `approve` and `send` above
+  need no check of their own that a plan was chosen or reviewed.
+- **The person moves** by clicking a done step or the open one in the list -- the click asks for
+  the step's address, and the server opens it when the address arrives; a handler moves on with
+  `return ui.goto("?step=...")`.
 - **`bar=ui.next_bar(sentence, button)`** is RFDS's sticky bar at the page's bottom: a sentence
   (fixed, or a state value such as "3 of 5 reviewed") and one button, drawn as the page's primary
   action. More actions belong in the step's body.

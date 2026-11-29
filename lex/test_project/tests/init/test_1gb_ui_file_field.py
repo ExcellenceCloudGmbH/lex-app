@@ -308,6 +308,8 @@ class TestCluster01gb_FileField(SimpleTestCase):
               as a list; after it they are still in the tool's own area, the field empty
         """
         async def steps(h):
+            await h.navigate("/receipts")
+            await (await h.send(State, "ui_open", page="/receipts"))      # a drop is taken on its form's page
             for name in ("a.png", "b.jpg", "c.png"):
                 await h.upload(StatementState.keep_receipts, "receipts", {name: b"\x89PNG" + b"y" * 100})
             ident = _ident(StatementState.keep_receipts, "receipts")

@@ -186,8 +186,9 @@ class Field(Part):
             found = uploads.FileField(
                 ident=self.file_id(handler), invalid=f"{runs.key_of(handler)}|{self.key}", accept=tuple(self.accept),
                 max_bytes=int(mb * 1_000_000), max_files=int(self.max_files), check=self.file_check,
-                space=space or uploads.forms_space(mb * int(self.max_files)).name)
-            if uploads.declare(found):
+                space=space or uploads.forms_space(mb * int(self.max_files)).name,
+                requires=handler.fn.__ui_options__.get("requires"))
+            if uploads.declare(found, ctx.route):
                 raise ctx.fail(f"file field `{self.key}` of `{runs.key_of(handler)}` takes other files elsewhere.",
                                "A handler receives one set of fields: give this form or button a handler of its own.")
             return rules.Expect(self.key, "file", bool(self.required), files=found.ident, many=self.max_files > 1,
@@ -370,9 +371,10 @@ class Field(Part):
         sending = rx.upload_files_chunk(upload_id=upload_id,
                                         on_upload_progress=lambda moved: progress.set_value(moved["progress"]))
         drop = State.ui_upload(sending, ident, State.ui_visit)
+        busy = runs.running(handler)            # the handler reads the files: the field waits until it ends
         zone = rfds.file_upload(upload_id=upload_id, accept=uploads.accept_map(field.accept),
                                 max_size=field.max_bytes, max_files=field.max_files, on_drop=drop,
-                                show_progress=False, **common)
+                                show_progress=False, mode=rx.cond(busy, "disabled", "edit"), **common)
         fraction = progress.value.to(float)
         percent = rx.Var(_js_expr=f"Math.round(Number({progress.value}) * 100)", _var_type=int,
                          _var_data=progress.value._get_all_var_data())
@@ -380,11 +382,14 @@ class Field(Part):
         files = State.ui_uploads.get(ident, []).to(list[dict[str, str]])
         listed = rx.el.ul(rx.foreach(files, lambda one: rx.el.li(rfds.cluster(
             rx.text(one["name"]), rx.text(one["size"], class_name="rfds-field-hint"),
-            rfds.button(say("Remove"), intent="tertiary", size="sm",
+            rfds.button(say("Remove"), intent="tertiary", size="sm", disabled=busy,
                         on_click=State.ui_upload_remove(ident, one["id"]),
                         custom_attrs={"data-lex-remove": one["id"]})))),
             custom_attrs={"data-lex-files": ident, "aria-label": say("Files")})
-        return rx.fragment(zone, bar, listed)
+        # The files held, as ids, in the form: a drop or a Remove changes what the form holds (the guard sees it).
+        ids = rx.Var(_js_expr=f"(({files}) || []).map((one) => one.id).join(' ')", _var_type=str,
+                     _var_data=files._get_all_var_data())
+        return rx.fragment(zone, bar, listed, rx.el.input(type="hidden", name=f"{self.key}__files", value=ids))
 
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"field `{self.key}` stands outside a form.",
@@ -1038,15 +1043,16 @@ class Form(kinds.Kind):
 def _guard(form_id: str, handler: Any) -> rx.Component:
     """RFDS's unsaved-changes guard on the form ``form_id``: reloading, closing the tab and in-app navigation
     (a link, a step of the page, Back) ask first while what is in the form differs from what it held when it
-    opened or was last sent. The snapshot is taken again when the handler starts and ends, and on a new
-    visit."""
+    opened or was last sent with success. The snapshot is taken again after each success (``ui_sent``) and on a
+    new visit: a refused submit stays unsent."""
     from rfds.patterns.forms.guard import _guard_class
 
     from lex.lex_app.reflex.ui.state import State
 
-    running = runs.running(handler)
-    data = rx.vars.VarData.merge(running._get_all_var_data(), State.ui_visit._get_all_var_data())
-    sent = rx.Var(_js_expr=f"((({running}) ? 1 : 0) + 2 * ({State.ui_visit}))", _var_type=int, _var_data=data)
+    done = State.ui_sent.get(runs.key_of(handler), 0)
+    data = rx.vars.VarData.merge(done._get_all_var_data(), State.ui_visit._get_all_var_data())
+    sent = rx.Var(_js_expr=f"((Number({done}) || 0) * 100000 + Number({State.ui_visit}))", _var_type=int,
+                  _var_data=data)
     return _guard_class().create(
         when=rx.Var.create(False), form_id=form_id, snapshot_key=sent, title=say("Leave without sending?"),
         description=say("What you entered has not been sent. If you leave now, it is lost."),

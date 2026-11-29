@@ -348,6 +348,8 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_upload_fields: list[str] = []
     #: Page route -> the id of the step of its ``ui.steps`` that is open (the address's ``?step=``, checked here).
     ui_steps: dict[str, str] = {}
+    #: Handler key -> how many times its form was sent with success: a guarded form is clean again after each.
+    ui_sent: dict[str, int] = {}
 
     def __getstate__(self):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
@@ -597,24 +599,24 @@ class State(rx.State, metaclass=_StateMeta):
 
     async def _ui_issue_key(self, handler: Any) -> None:
         """The open dialog's one-time key, for its guarded ``handler`` with the values held for it."""
-        from lex.lex_app.reflex.ui import review
+        from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
         body = handler.fn.__ui_fn__
         self._ui_asking_key = review.issue(
-            tab=session.tab, owner=session.user.id, job=handler.fn.__ui_key__,
+            tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
             call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
 
     async def _ui_arm_run(self, handler: Any) -> bool:
         """The open dialog was sent and the server's checks passed: arm a key the guarded ``handler`` spends as it
         starts. ``False`` when the dialog's own key is no longer current (cancelled, another opened, too old)."""
-        from lex.lex_app.reflex.ui import review
+        from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
         if not review.live(self._ui_asking_key, tab=session.tab, owner=session.user.id):
             return False
         body = handler.fn.__ui_fn__
-        review.arm_for(tab=session.tab, owner=session.user.id, job=handler.fn.__ui_key__,
+        review.arm_for(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
                        call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
         return True
 

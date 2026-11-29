@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1274
+max_scenario: 1281
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3234,3 +3234,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family D). These tests fail when a locked step opens from a link or a click, a reload loses the step, every step starts the page over, or a wizard's and a page's steps mix.
+  gi:
+    title: 'Family D as reviewed: a drop all or nothing on its own page for whom its handler lets in, a step opened by its address and its handlers gated, reviewed jobs told apart by module'
+    scenarios: '1.1275-1.1281'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a half upload is kept, a file is taken for a page the person is not on or a handler they may not run, a locked step opens or its handler runs, or one module's review starts another module's job.

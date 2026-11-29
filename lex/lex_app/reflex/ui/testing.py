@@ -451,14 +451,15 @@ class Harness:
         return [dict(one) for one in dict((await self._state(State)).ui_matches).get(field, [])]
 
     async def upload(self, handler: Any, key: str, files: Any, *, visit: int | None = None,
-                     chunk: int = 65536) -> int:
+                     chunk: int = 65536, cut: int | None = None) -> int:
         """The user drops ``files`` on the file field ``key`` of the form ``handler`` receives.
 
         ``files`` is ``{"name.pdf": b"..."}`` or a list of ``(name, bytes)``. They travel as the browser sends them:
         a multipart request to Reflex's own upload route, read in parts of ``chunk`` bytes, which hands the chunks to
         ``State.ui_upload``. Returns the route's status code once the server has finished with them (202: taken; 400:
         refused part way -- the field says why). ``visit`` is the visit the page was on (the tab's current one by
-        default). The form's page must be built first, as when lex-app starts.
+        default). ``cut``: the browser goes away after that many parts (a closed tab, a lost connection). The form's
+        page must be built first, as when lex-app starts.
         """
         import json
         import uuid
@@ -500,7 +501,13 @@ class Harness:
             started.append(future)
             return future
 
+        sent_parts = [0]
+
         async def receive() -> dict:
+            if cut is not None and sent_parts[0] >= cut:
+                await asyncio.sleep(0.1)            # the server reads what it already has before the browser goes
+                return {"type": "http.disconnect"}
+            sent_parts[0] += 1
             part = parts.pop(0) if parts else b""
             return {"type": "http.request", "body": part, "more_body": bool(parts)}
 
@@ -510,7 +517,11 @@ class Harness:
             (b"reflex-client-token", self.token.encode()), (b"reflex-event-handler", name.encode())]}, receive)
         response = await route(SimpleNamespace(event_processor=SimpleNamespace(enqueue=enqueue)))(request)
         for future in started:
-            await _Watched(future, self._processor, name)
+            try:
+                await _Watched(future, self._processor, name)
+            except asyncio.CancelledError:
+                if not future.cancelled():         # the test itself was cancelled
+                    raise
         return int(response.status_code)
 
 

@@ -259,6 +259,9 @@ def test_the_steps_example_refuses_a_locked_step_and_moves_on():
             first = await open_at("/plans/send")
             visit = int((await h._state(State)).ui_visit)
             locked = await open_at("/plans/send?step=send")
+            await (await h.send(plan, "send"))                  # sent straight while its step is locked
+            refused = [o.message for o in h.outcomes if o.kind == "refused"]
+            assert refused == ["Review the plan first."], refused
             await (await h.send(plan, "choose", plan="north"))
             await (await h.send(plan, "approve"))
             sent = await open_at("/plans/send?step=send")

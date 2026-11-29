@@ -95,6 +95,10 @@ def mark_finished(s: Any, key: str, arg: str, error: str = "") -> None:
         boots = dict(s._ui_boots)
         boots.pop(f"{key}|{arg}", None)
         s._ui_boots = boots
+    if not left:                            # no run of it is left: the files it was handed are no longer in use
+        from lex.lex_app.reflex.ui import uploads
+
+        uploads.ended(s, key)
 
 
 # -- the lines handlers said (ui.lines) -------------------------------------------------

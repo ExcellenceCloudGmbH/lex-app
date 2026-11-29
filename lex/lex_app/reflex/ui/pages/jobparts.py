@@ -239,8 +239,11 @@ def _drop_key(session: Any, key: str, job: str) -> None:
     from lex.lex_app.reflex.ui import review as reviews
 
     reviews.cancel(key)
-    name = handlers._JOB_WORKSPACE.get(job)
-    area = workspace.find(name, tab=session.tab, owner=session.user.id) if name else None
+    try:
+        space = handlers.job_handler(job)[1].fn.__ui_options__.get("workspace")
+    except LookupError:
+        space = None
+    area = workspace.find(space.name, tab=session.tab, owner=session.user.id) if space is not None else None
     if area is not None:
         try:
             del area[("review", key)]
@@ -467,13 +470,14 @@ def review_dialog(ctx: Build, button: Any) -> list:
 
     handler = button.handler
     job = runs.key_of(handler)
-    written = ("review", job, str(button.label), tuple(str(one) for one in button.args))
+    ident_of_job = handlers.load_id(handler)        # what the review names: two modules may share a class name
+    written = ("review", ident_of_job, str(button.label), tuple(str(one) for one in button.args))
     if written in ctx.asked:
         return ctx.asked[written]
     wanted = handler.fn.__ui_options__["confirm"]
     if isinstance(wanted.summary, str):
         try:
-            state_cls, _ = handlers.job_handler(job)
+            state_cls, _ = handlers.job_handler(ident_of_job)
         except LookupError:
             state_cls = None
         if state_cls is not None and not callable(getattr(state_cls, wanted.summary, None)):
@@ -507,5 +511,5 @@ def review_dialog(ctx: Build, button: Any) -> list:
     if ("review", "restorer") not in ctx.asked:   # once a page: a reconnect closes a review whose facts went
         ctx.asked[("review", "restorer")] = []
         ctx.overlays.append(restorer(ReviewView))
-    ctx.asked[written] = [ReviewView.open(ident, job, list(button.args))]
+    ctx.asked[written] = [ReviewView.open(ident, ident_of_job, list(button.args))]
     return ctx.asked[written]

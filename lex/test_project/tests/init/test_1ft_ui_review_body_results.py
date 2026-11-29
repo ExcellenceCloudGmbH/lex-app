@@ -74,7 +74,8 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         SENT.clear()
 
     async def _open(self, h, plan_id="P-1"):
-        await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job="PlanTool.send", args=[plan_id])).wait_all()
+        await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job=f"{__name__}.PlanTool.send",
+                            args=[plan_id])).wait_all()
         return await h._state(jobparts.ReviewView)
 
     def test_01_1221_the_summary_shows_any_value_parts_and_a_skipped_fold(self):
