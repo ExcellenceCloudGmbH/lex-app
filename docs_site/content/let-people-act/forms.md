@@ -4,6 +4,8 @@ description: "A page where the user enters something and a handler receives it, 
 api:
   - "ui.form"
   - "ui.field"
+  - "ui.repeat"
+  - "ui.preview"
 ---
 
 `ui.form` is a page kind for entering something: a list of fields, a submit button, and a handler
@@ -13,7 +15,7 @@ shows a problem at the field it belongs to. You write no setters, no busy flags 
 your own.
 
 A form shown a step at a time, and a button that confirms or asks first, are on
-[Forms in steps, and confirmations](/let-people-act/steps-and-confirmations). A form that starts a
+[Steps, and confirmations](/let-people-act/steps-and-confirmations). A form that starts a
 long run and lays out what it produced is a [tool page](/long-running-work/tools).
 
 ## A form that creates a record
@@ -84,6 +86,7 @@ The submit handler is an `@ui.action` (or an `@ui.job`: see [Tool pages](/long-r
 | `bool` | a box to tick | `bool`; `False` when not ticked |
 | `choice` | one of `options=` | the option itself, checked against the options: `str` or `int` |
 | `choices` | several of `options=` | a `list` of the options in their order, `[]` when none |
+| `file` | files dropped or chosen: see [A file](/let-people-act/forms#a-file) | a `ui.StagedFile`, or a `list` with `max_files=` |
 
 Other kinds arrive as `None` when nothing was entered. A field with `options=` is a choice even
 without `kind="choice"`. Values for fields the page did not declare never reach the handler.
@@ -121,14 +124,283 @@ ui.field("customer", options=Orders.customers)       # a @ui.rows handler: searc
   [Several lines of text](/let-people-act/forms#several-lines-of-text).
 - **`options=` a `@ui.rows` handler** searches the options on the server as the user types: see
   [A choice searched on the server](/let-people-act/forms#a-choice-searched-on-the-server).
+- **`visible_when=`** shows a field only while another has a value; **`allow_new=True`** lets the user keep
+  what they typed in a choice: see [Fields that depend on another](/let-people-act/forms#fields-that-depend-on-another)
+  and [Choose or add new](/let-people-act/forms#choose-or-add-new).
 
-Apart from that search, nothing reaches the server while the user types: the one event a form
-sends is its submit.
+Apart from that search and a file's upload, nothing reaches the server while the user types: the
+one event a form sends is its submit.
 
-```md alert info
-There is no file field yet: a page that takes an upload draws it with
-`ui.custom_block(..., reason="...")`.
+## A file
+
+`kind="file"` takes a file. It is sent to the server as soon as it is dropped or chosen, in
+chunks, with a progress bar, and kept on the server for this tab and this person: in a
+[workspace](/long-running-work/workspace) area, never in Reflex's upload folder, which Reflex
+serves to anyone. The field lists it with **Remove**; the submit hands your handler a
+`ui.StagedFile`.
+
+```python exec
+from lex import ui
+
+STATEMENTS = ui.workspace("statements", idle_minutes=30, max_mb=50)
+
+
+def is_pdf(name, head):
+    if not head.startswith(b"%PDF-"):
+        return f"{name} is not a PDF."
+    return None
+
+
+class Statements(ui.State):
+    statement: ui.StagedFile | None = None
+    summary: str = ""
+
+    @ui.action
+    def check_statement(self, values):
+        statement = values["statement"]
+        if statement.size < 200:
+            raise ui.Refuse(f"{statement.name} is too short to be a bank statement.")
+        self.statement = statement
+        self.summary = f"{statement.name}, {statement.size:,} bytes, for {values['month']:%B %Y}."
 ```
+
+```python
+from lex import ui
+
+STATEMENTS = ui.workspace("statements", idle_minutes=30, max_mb=50)
+
+
+def is_pdf(name, head):
+    if not head.startswith(b"%PDF-"):
+        return f"{name} is not a PDF."
+    return None
+
+
+class Statements(ui.State):
+    statement: ui.StagedFile | None = None
+    summary: str = ""
+
+    @ui.action
+    def check_statement(self, values):
+        statement = values["statement"]
+        if statement.size < 200:
+            raise ui.Refuse(f"{statement.name} is too short to be a bank statement.")
+        self.statement = statement
+        self.summary = f"{statement.name}, {statement.size:,} bytes, for {values['month']:%B %Y}."
+```
+
+```python demo
+ui.form(
+    title="Check a statement",
+    workspace=STATEMENTS,
+    fields=[
+        ui.field("month", kind="date", required=True),
+        ui.field("statement", kind="file", accept=[".pdf"], max_mb=10, check=is_pdf, required=True,
+                 help="The bank's statement, as a PDF."),
+    ],
+    submit=Statements.check_statement,
+    result=[ui.section("Received", ui.text(Statements.summary), ui.preview(Statements.statement))],
+)
+```
+
+Drop a PDF on the field: a bar shows how far it has come, then the field lists it with its size.
+Drop a text file renamed to `.pdf` and the field says it is not a PDF: `check=` read its first
+bytes. Press **Check statement** and the result shows the statement itself, in the page.
+
+- **`accept=`** is required: the endings the field takes (`[".pdf"]`, `[".csv", ".xlsx"]`). RFDS's
+  drop zone refuses other files at once; the server checks again.
+- **`max_mb=`** is the largest file (10 by default), **`max_files=`** how many (1 by default, up to
+  20). With one, a new drop replaces the file; with several, the handler gets a `list`.
+- **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns a
+  sentence to refuse the file, or `None`. It runs on the server while the file arrives.
+- **Each problem is a sentence at the field** -- too large, not a kind it takes, too many, empty,
+  refused by the check -- and nothing of that drop is kept.
+- **The handler gets a `ui.StagedFile`:** `.name`, `.size`, `.open()` to read it in parts,
+  `.read()` for its bytes. What the browser sends under the field's key is never used: the
+  server hands over the files it holds for this tab and person.
+- **Where the files go:** with `workspace=` on the form, to that workspace's area, where they stay
+  until the area goes or you remove them (`self.workspace(STATEMENTS).remove_file(statement)`);
+  without it, to lex-app's own area for forms, which deletes them once your handler has finished.
+- **When the field empties:** a successful submit empties it; a refusal (`ui.Refuse`) leaves the
+  file there, so the user can fix another field and send again. A new visit to the page deletes
+  what the field still holds, and so does another person signing in on the tab. An upload that
+  ends after the user left the page leaves nothing behind.
+- **`ui.preview(State.file)`** shows a staged PDF in the browser's viewer, or an image, in the
+  page. lex-app serves it to the person whose area it is only; anyone else gets "not found". Other
+  kinds are not shown inline: offer them with `ui.download(file=...)`.
+
+## Rows the user adds
+
+`ui.repeat` puts rows of the same fields in a form, for a list entered in one go: the holders of
+an account, the lines of an order. The user adds and removes rows in the browser; the handler
+gets a list of dicts, one per row.
+
+```python exec
+class Holders(ui.State):
+    listed: str = ""
+
+    @ui.action
+    def open_account(self, values):
+        shares = sum(row["share"] for row in values["holders"])
+        if shares != 1:
+            raise ui.Refuse(f"The shares add up to {shares:.0%}, not 100%.")
+        self.listed = ", ".join(f"{row['name']} ({row['share']:.0%})" for row in values["holders"])
+```
+
+```python
+class Holders(ui.State):
+    listed: str = ""
+
+    @ui.action
+    def open_account(self, values):
+        shares = sum(row["share"] for row in values["holders"])
+        if shares != 1:
+            raise ui.Refuse(f"The shares add up to {shares:.0%}, not 100%.")
+        self.listed = ", ".join(f"{row['name']} ({row['share']:.0%})" for row in values["holders"])
+```
+
+```python demo
+ui.form(
+    title="Open a joint account",
+    guard=True,
+    fields=[
+        ui.field("account", required=True),
+        ui.repeat("holders", [ui.field("name", required=True), ui.field("share", kind="percent", required=True)],
+                  min=2, max=4, add_label="Add a holder"),
+    ],
+    submit=Holders.open_account,
+    result=[ui.text(Holders.listed)],
+)
+```
+
+Two rows are there to start with. Fill in one and press **Open account**: the empty row is
+skipped, and "Fill in at least 2 rows." appears under the rows. Fill in a name without a share and
+the message is at that row's share.
+
+- **`min=`** rows are drawn at the start (at least one), and fewer filled in is refused; **`max=`**
+  is the most (20 without it, at most 50). **Add a holder** stops there; **Remove** shows on every
+  row while there are more than `min=`.
+- **`grow=True`** adds an empty row as the user types into the last one, for a list typed in
+  quickly.
+- **A row left empty is skipped**; every other row's fields are checked like any field.
+- A row holds text, numbers, dates, boxes and choices from fixed options. A file or a choice
+  searched on the server goes beside the rows.
+- Rows the server keeps -- records already saved -- are a [table](/show-your-data/tables) with
+  `row_actions=` instead.
+
+## Fields that depend on another
+
+`visible_when=("reason", "Other")` shows a field only while the field `reason` has that value (or
+one of a list of values). The browser decides from what the user chose, at once; the server
+decides again: a hidden field's value arrives empty, whatever was sent, and `required=` is not
+asked of it. The field named is a choice, several choices or a box written before it.
+
+A choice searched on the server can depend on another too: its `@ui.rows` handler takes `values`,
+what the earlier choices and boxes of the form hold now, checked as the form checks them. When one
+of them changes, the field empties and searches again.
+
+```python exec
+REGIONS = {"Europe": ["Berlin", "Lisbon", "Oslo"], "Asia": ["Osaka", "Seoul"]}
+
+
+class Visit(ui.State):
+    planned: str = ""
+
+    @ui.rows
+    def cities(self, search, values):
+        return [{"id": city, "label": city} for city in REGIONS.get(values.get("region"), [])
+                if search.casefold() in city.casefold()]
+
+    @ui.action
+    def plan_visit(self, values):
+        reason = values["other_reason"] or values["reason"]
+        self.planned = f"{values['city']}: {reason}"
+```
+
+```python
+REGIONS = {"Europe": ["Berlin", "Lisbon", "Oslo"], "Asia": ["Osaka", "Seoul"]}
+
+
+class Visit(ui.State):
+    planned: str = ""
+
+    @ui.rows
+    def cities(self, search, values):
+        return [{"id": city, "label": city} for city in REGIONS.get(values.get("region"), [])
+                if search.casefold() in city.casefold()]
+
+    @ui.action
+    def plan_visit(self, values):
+        reason = values["other_reason"] or values["reason"]
+        self.planned = f"{values['city']}: {reason}"
+```
+
+```python demo
+ui.form(
+    title="Plan a visit",
+    fields=[
+        ui.field("region", options=["Europe", "Asia"], required=True),
+        ui.field("city", options=Visit.cities, required=True),
+        ui.field("reason", options=["Annual meeting", "Due diligence", "Other"], required=True),
+        ui.field("other_reason", label="What for", required=True, visible_when=("reason", "Other")),
+    ],
+    submit=Visit.plan_visit,
+    result=[ui.text(Visit.planned)],
+)
+```
+
+Choose **Asia** and open the city: Osaka and Seoul. Switch to **Europe** and the city empties;
+open it again for Europe's three. **What for** appears only once the reason is **Other**.
+
+## Choose or add new
+
+`allow_new=True` on a choice lets the user keep what they typed when it is not an option: RFDS's
+box offers it as "Use ...". The handler receives `{"value": ..., "new": True}` for it, and
+`{"value": option, "new": False}` for an option (the option itself, of its own type). It works
+with fixed options, options from the state, and a choice searched on the server.
+
+```python exec
+class Tags(ui.State):
+    said: str = ""
+
+    @ui.action
+    def tag_fund(self, values):
+        tag = values["tag"]
+        self.said = f"New tag: {tag['value']}." if tag["new"] else f"Tagged {tag['value']}."
+```
+
+```python
+class Tags(ui.State):
+    said: str = ""
+
+    @ui.action
+    def tag_fund(self, values):
+        tag = values["tag"]
+        self.said = f"New tag: {tag['value']}." if tag["new"] else f"Tagged {tag['value']}."
+```
+
+```python demo
+ui.form(
+    title="Tag a fund",
+    fields=[ui.field("tag", options=["core", "value-add", "opportunistic"], allow_new=True, required=True)],
+    submit=Tags.tag_fund,
+    result=[ui.text(Tags.said)],
+)
+```
+
+## Dates
+
+`kind="date"` is RFDS's date input and arrives as a `datetime.date`; `kind="datetime"` is a day
+and a time (the browser's own input in RFDS's field), arriving as a `datetime.datetime` in the
+app's time zone. A value that is not a date is "Enter a date." at the field.
+
+## Before unsent input is lost
+
+`ui.form(guard=True)` asks "Leave without sending?" before the page is left while the form holds
+what was not sent: a reload, closing the tab, a link, the navigation, Back, another step of the
+page. It compares what the form holds with what it held when it opened or was last sent, so a form
+the user has not touched, or has just sent, never asks. The account form above is guarded: type a
+name and click a link in the navigation.
 
 ## Several lines of text
 
@@ -345,4 +617,5 @@ what to write instead: a submit handler that is a `@ui.load`, a handler whose la
 named `values`, two fields with the same key, a `kind=` lex-app does not know, `lines=` on a field
 that is not text, a searched choice with `value=` or `kind="choices"`, `tabs=True` without two
 sections, or one handler used by two forms with different fields (a handler receives one set of
-fields).
+fields). So is a file field without `accept=`, `visible_when=` naming a later field or a text field,
+`allow_new=` on anything but a choice, and a file or a searched choice inside `ui.repeat`.

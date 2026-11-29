@@ -6,10 +6,11 @@ from lex import ui
 
 GROUPS: dict[str, tuple[str, ...]] = {
     "pages": ("page", "dashboard", "reflex_page", "embed", "frame", "record", "list", "form", "calculation",
-              "field", "step"),
+              "field", "step", "repeat", "steps"),
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",
-              "outcome", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of"),
+              "outcome", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of",
+              "preview", "next_bar"),
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
               "workspace", "StagedFile", "review", "summary", "Stopped", "keep"),
     "results": ("toast", "goto", "download", "scroll_to", "lines", "line", "results", "Refuse", "NotFound", "ApiError",

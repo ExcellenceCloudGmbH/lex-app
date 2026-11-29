@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1250
+max_scenario: 1274
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3164,3 +3164,73 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family B). These tests fail when lines are kept for a page with no place for them, a guarded handler is accepted on a plain button, form, ask=, toast action or a dialog with another check, or a late refusal of a reviewed job does not say to open the review again.
+  gb:
+    title: 'ui.field(kind="file"): a file sent in chunks into the person''s workspace area, checked, handed to the handler'
+    scenarios: '1.1251-1.1257'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when an upload is written where anyone can fetch it, one person's file reaches another, a file left behind is kept, or a wrong file gets through.
+  gc:
+    title: 'ui.preview and the preview route: a staged PDF or image inline, to its owner only'
+    scenarios: '1.1258-1.1259'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when one person's file is shown to another, a file is served after its area went, or a planted HTML file runs inline.
+  gd:
+    title: 'ui.repeat: rows the user adds and removes, checked per row, a list of dicts'
+    scenarios: '1.1260-1.1262'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a row is dropped, a removed row is kept, an empty row is checked, or more rows than allowed are taken.
+  ge:
+    title: 'visible_when= and a searched choice narrowed by the form''s values'
+    scenarios: '1.1263-1.1266'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a hidden field is asked as required, its value gets through, or a choice offers what another field ruled out.
+  gf:
+    title: 'allow_new=True: a choice that keeps what the user typed, with its mark'
+    scenarios: '1.1267-1.1268'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a typed name is taken for an option, an option for a new value, or a new value is refused.
+  gg:
+    title: 'ui.form(guard=True) and dates: leaving unsent input asks first; a day and a time arrive typed'
+    scenarios: '1.1269-1.1270'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a form asks on every leave, never asks, or keeps asking after it was sent; a date arrives untyped.
+  gh:
+    title: 'ui.steps, ui.step(body=), ui.next_bar: a process on one page, the open step in the address, locked steps refused'
+    scenarios: '1.1271-1.1274'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family D). These tests fail when a locked step opens from a link or a click, a reload loses the step, every step starts the page over, or a wizard's and a page's steps mix.

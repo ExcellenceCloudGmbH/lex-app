@@ -2624,3 +2624,104 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1250 | A used review refused at the last check says to open it again | send never starts; "Please wait: Rebuild is running. Open the review again." |
 
 **Scenario range:** 1.1248 – 1.1250. **Test file:** `lex/test_project/tests/init/test_1ga_ui_actions_second_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1ga](batches.md).
+
+### 1gb. ui.field(kind="file"): a file sent in chunks into the person's workspace area, checked, handed to the handler ✅
+
+**What it tests:** the field is a drop zone wired to the chunked upload; a dropped file is staged in the person's area, listed, handed to the handler and gone after; each problem is a sentence at the field and leaves nothing; Remove, a refusal and a missing file; a new visit, a gone visit and another person leave nothing; several files and the form's own workspace; misdeclarations refused.
+
+**Why a regression matters:** An upload is written where anyone can fetch it, one person's file reaches another, a file left behind is kept, or a wrong file gets through.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1251 | The field is RFDS's drop zone sending chunks | accept map, size and count limits, chunked upload of State.ui_upload with the field id and the visit, progress bar, Remove, the server's message; lex.ui's own area or the form's workspace |
+| 1.1252 | A dropped file is staged, listed and handed over | 202; listed with its size; nothing in Reflex's folder; under lex.ui's own name; the handler gets a StagedFile and reads its bytes; the field empties and the file is deleted after |
+| 1.1253 | Each problem is a sentence at the field | wrong ending, too large, empty, refused by check (large and small), two files for one: each message, nothing listed or kept |
+| 1.1254 | Remove, a refusal, a missing file | "Choose a file."; a refusal keeps the file listed and on disk; Remove deletes it |
+| 1.1255 | A visit and a person own an upload | a new visit, a drop for an earlier visit, a drop ending after the page was opened again, another person on the tab: nothing listed, nothing on disk, nothing sent |
+| 1.1256 | Several files, the form's own workspace | two taken, a third refused; the handler gets a list; the files stay in the tool's area |
+| 1.1257 | A file field declared wrongly is refused | no accept=, options=, value=, accept= on text, a one-argument check, max_files=0, workspace= not a ui.workspace |
+
+**Scenario range:** 1.1251 – 1.1257. **Test file:** `lex/test_project/tests/init/test_1gb_ui_file_field.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gb](batches.md).
+
+### 1gc. ui.preview and the preview route: a staged PDF or image inline, to its owner only ✅
+
+**What it tests:** the route serves PDFs and images inline to the owner only, never HTML or SVG, nothing after the area went; ui.preview draws a frame or a picture from the state's staged file.
+
+**Why a regression matters:** One person's file is shown to another, a file is served after its area went, or a planted HTML file runs inline.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1258 | Inline to the owner only | PDF and PNG inline with nosniff and no-store; HTML and SVG 404; another person, nobody, an unknown or dropped area: the same empty 404 |
+| 1.1259 | ui.preview draws the state's file | backend origin, the route, area and stored name; iframe for a PDF, img for an image; a plain value refused |
+
+**Scenario range:** 1.1258 – 1.1259. **Test file:** `lex/test_project/tests/init/test_1gc_ui_preview.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gc](batches.md).
+
+### 1gd. ui.repeat: rows the user adds and removes, checked per row, a list of dicts ✅
+
+**What it tests:** rows drawn up to max= and shown by the browser's list with Add, Remove and grow; the handler gets typed dicts, empty rows skipped, messages at the row's field, min and max counted; misdeclarations refused.
+
+**Why a regression matters:** A row is dropped, a removed row is kept, an empty row is checked, or more rows than allowed are taken.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1260 | Rows drawn, shown by the browser | three rows named key.row.field with their messages; a hidden row disabled; Add stops at max; Remove above min; grow |
+| 1.1261 | A list of dicts checked per row | two typed dicts; Enter a value. at holders.2.holder; Fill in at least one row.; At most 3 rows.; a wizard keeps the rows' step |
+| 1.1262 | Rows declared wrongly are refused | no fields, a file, two keys alike, min above max, max above 50, a private key |
+
+**Scenario range:** 1.1260 – 1.1262. **Test file:** `lex/test_project/tests/init/test_1gd_ui_repeat.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gd](batches.md).
+
+### 1ge. visible_when= and a searched choice narrowed by the form's values ✅
+
+**What it tests:** a dependent field shown and enabled by the held value; the server drops a hidden value and does not require it; a rows handler gets the form's values, checked; misdeclarations refused.
+
+**Why a regression matters:** A hidden field is asked as required, its value gets through, or a choice offers what another field ruled out.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1263 | Shown by the value the browser holds | a fieldset per dependent field, the values named, disabled while hidden |
+| 1.1264 | The server drops a hidden field | hidden values empty and not required; shown ones required |
+| 1.1265 | A searched choice narrowed by the form | south's cities, none for a value the form refuses; values sent with each search; a change searches again |
+| 1.1266 | A dependency declared wrongly is refused | a later field, a text field, itself, not a pair, a rows handler with other arguments |
+
+**Scenario range:** 1.1263 – 1.1266. **Test file:** `lex/test_project/tests/init/test_1ge_ui_field_depends.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1ge](batches.md).
+
+### 1gf. allow_new=True: a choice that keeps what the user typed, with its mark ✅
+
+**What it tests:** fixed and searched choices hand {value, new}; RFDS's combobox offers the typed text; misdeclarations refused.
+
+**Why a regression matters:** A typed name is taken for an option, an option for a new value, or a new value is refused.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1267 | An option or what was typed, marked | goods/False; Rental cars/True; 7/False; Gamma/True; 8 typed/True; combobox with Use; company__new |
+| 1.1268 | allow_new where it cannot work is refused | text, several choices, not a bool |
+
+**Scenario range:** 1.1267 – 1.1268. **Test file:** `lex/test_project/tests/init/test_1gf_ui_allow_new.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gf](batches.md).
+
+### 1gg. ui.form(guard=True) and dates: leaving unsent input asks first; a day and a time arrive typed ✅
+
+**What it tests:** RFDS's guard on the form's id with lex.ui's words, snapshot again when sent and per visit; none without guard=; dates typed.
+
+**Why a regression matters:** A form asks on every leave, never asks, or keeps asking after it was sent; a date arrives untyped.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1269 | guard=True draws RFDS's guard | RfdsUnsavedChangesGuard, form id, Leave without sending?, Keep editing, Leave, ui_running and ui_visit; none on a plain form; guard= a bool |
+| 1.1270 | Dates arrive typed | RFDS date input and datetime-local; date and aware datetime; Enter a date. |
+
+**Scenario range:** 1.1269 – 1.1270. **Test file:** `lex/test_project/tests/init/test_1gg_ui_form_guard_dates.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gg](batches.md).
+
+### 1gh. ui.steps, ui.step(body=), ui.next_bar: a process on one page, the open step in the address, locked steps refused ✅
+
+**What it tests:** the stepper with marks, one body, reasons and the sticky bar; ?step= opens a step on the server, a locked one is refused and put back, a step change is not a visit; the address helpers; misdeclarations refused.
+
+**Why a regression matters:** A locked step opens from a link or a click, a reload loses the step, every step starts the page over, or a wizard's and a page's steps mix.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1271 | Steps, marks, one body, the bar | stepper, ui_step_open, ui_steps per route, locked and done marks, bodies by id, reasons, sticky bar with the sentence and Continue |
+| 1.1272 | The address opens a step on the server | locked link and click refused with the reason and the address put back; opened once chosen; unknown kept; the same visit |
+| 1.1273 | Only the step parameter moves | only_moved and address keep other parameters |
+| 1.1274 | Steps declared wrongly are refused | fields and body, neither, a wizard step with done=, one step, two titles, a wizard step in ui.steps, done= not a state value, no address, a second ui.steps, a page step in a form |
+
+**Scenario range:** 1.1271 – 1.1274. **Test file:** `lex/test_project/tests/init/test_1gh_ui_page_steps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gh](batches.md).

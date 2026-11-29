@@ -62,3 +62,66 @@ steps; a mix is refused at build).
 Cluster 1, next free letters; each decision through public entry points (uploads through Reflex's upload handler
 with a test client or the Harness's upload path). Docs: let-people-act/forms.md (file, repeat, depends, allow_new,
 date, guard), steps-and-confirmations.md (page steps and bar).
+
+## 4. As built — refinements E1-E17 (2026-11-29)
+
+Recorded as the build met the code; the roadmap's decision log line 15 points here.
+
+- **E1 (D-1) Chunked upload, never Reflex's folder.** The drop zone's `on_drop` is Reflex's
+  `rx.upload_files_chunk` to `State.ui_upload`, a background event taking an `UploadChunkIterator`; each chunk is
+  written straight into the area (`Area.begin` -> `Staging.write/commit`). Reflex mounts its upload route once an
+  upload is used, but lex.ui puts nothing in its public folder (tested with the folder pointed at an empty one).
+- **E2 Stored under lex.ui's own name.** `StagedFile.stored` is the file's name in the area (`lex-upload-<hex>`);
+  `name` stays the person's. An upload never takes or replaces a file the project staged. `StagedFile.open()` and
+  `.read()` read a file wherever it is (a handler does not know lex.ui's own area).
+- **E3 Where.** `ui.form(workspace=)` (new) names the area; without it lex.ui's workspace `lex.ui.forms` is declared
+  on first use (30 idle minutes, 8 hours, at least 200 MB and at least the largest field). Fields of `ui.dialog` and
+  `ask=` use lex.ui's own area.
+- **E4 Owner-bound, in memory.** What a field holds is kept in this process by (area, field); the browser gets names
+  and sizes (`ui_uploads`, never stored; `_ui_upload_fields` stores the ids only). The area is the tab's and the
+  signed-in person's: another person on the tab sees and sends nothing; the submit takes the server's files, never
+  what the browser sends under the field's key.
+- **E5 A drop belongs to its visit.** The upload carries `State.ui_visit`; one not for the current visit stages
+  nothing; one that ends after the page was opened again is deleted. A new visit deletes what fields still hold.
+- **E6 Refusals are per drop.** The first problem stops reading (Reflex answers the request with 400) and nothing of
+  the drop is kept; the sentence is at the field (`ui_invalid`): not a kind it takes, larger than N MB, empty, one
+  file / at most N files, the check's own sentence, or "could not be checked" when the check raises (logged).
+  `check(name, head)` gets the first 8 KB and runs in a thread.
+- **E7 Limits.** `accept=` is required (endings, lower case, with the dot; RFDS's drop zone gets media types from
+  them). `max_mb=` counts 1,000,000 bytes, as RFDS's hint does (10 by default); `max_files=` 1-20; with one file a
+  new drop replaces it.
+- **E8 After the submit.** A success empties the field (`forms.done`); in lex.ui's own area the files the handler
+  received are deleted then (for a job, at its end). A refusal keeps them in the field.
+- **E9 `ui.preview(State.file)`** is a page part over a state value holding a `StagedFile`; the inline route
+  `/_lex/ui/preview/<area>/<stored>` answers the area's person only, PDF and PNG/JPEG/GIF/WebP only (never HTML or
+  SVG), `nosniff`, `no-store`. The address is built in the browser from the backend's origin.
+- **E10 (D-2) `ui.repeat`.** Every row up to `max=` (20 by default, at most 50) is drawn; a list held in the browser
+  says which show; a hidden row is a disabled fieldset, so it is not sent. Fields are sent as `key.<row>.<field>` and
+  their messages come back under that name; a row left empty is skipped; `min=`/`max=` counted on the server.
+  `grow=True` adds a row when the last one is typed into (an `onInput` on the row). Files and searched choices are
+  refused inside rows.
+- **E11 (D-3) Depends.** `visible_when=` names an earlier choice, several choices or a box (values the browser holds
+  while the user edits); a list of values is allowed. The options of a searched choice read the form's values through
+  a `values` parameter of the `@ui.rows` handler, not `self.values`: a property `values` on every state would hide a
+  project's own field of that name. The browser sends the held values with each search; the server checks them as the
+  form does and leaves out what does not pass; the field empties and searches again when they change.
+- **E12 (D-4) `allow_new=True`** is RFDS's combobox with `allow_custom` (also for up to 12 fixed options); a searched
+  choice marks the typed text with `<key>__new`, so a typed text that reads like an offered id is still new.
+- **E13 (D-5)** `kind="date"`/`"datetime"` were already built; unchanged. `ui.form(guard=True)` is RFDS's
+  `RfdsUnsavedChangesGuard` (`rfds.patterns.forms.guard`) with lex.ui's words ("Leave without sending?", "Keep
+  editing", "Leave"); its clean snapshot is taken again when the submit starts and ends and on each visit. RFDS's
+  router blocker also asks on a step change of the page.
+- **E14 (D-6) Steps.** `ui.steps` needs a `@ui.page` (the open step lives in the address) and one per page; the
+  server finds the steps by the page's route. A step's id is its title slugged. The list is RFDS's stepper: done and
+  open steps are clickable (RFDS's rule), each click `State.ui_step_open(index)`. `ui_open` treats a change of only
+  the step parameter as a step change, not a new visit (no loads, nothing reset). A locked step -- from a click, a
+  link, `ui.goto("?step=...")`, Back -- is refused with its reason as a toast; the address is put back with a replace
+  redirect. A step that locks while open shows its reason instead of its body. `locked=`/`done=` are state values.
+- **E15 `ui.next_bar(sentence, button)`** is RFDS's `form_actions(sticky=True)` with the sentence and one button as
+  the primary action; a danger button is refused.
+- **E16 Tests.** `ui.testing.Harness.upload(handler, key, files)` sends a multipart body through Reflex's own upload
+  route. Batch 1ga's test state `Sender` was renamed `ReviewedSender`: `handlers.job_handler` finds a job by its
+  key (`Class.handler`) across all states, and with more states defined it found batch 1fm's `Sender.send` first.
+- **E17 Docs.** forms.md (file, rows, depends, allow_new, dates, guard), steps-and-confirmations.md (page steps),
+  workspace.md (a form's files), dialogs.md (B's two notes); the steps example is code, not a live demo (the docs'
+  demos are dashboards without an address).

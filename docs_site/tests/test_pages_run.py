@@ -197,3 +197,74 @@ def test_the_exclusive_example_says_how_it_went():
     assert toasts[1:] == ["6 statements sent.", "One investor has no address on file."]
     assert lines == {}
 
+
+def test_the_file_example_takes_a_pdf_and_refuses_another_file(tmp_path, monkeypatch):
+    """The forms page's file example runs as written: a PDF dropped through Reflex's upload route is staged in the
+    statements workspace and handed to the handler; a file that is not a PDF is refused at the field."""
+    import asyncio
+    import sys
+
+    from lex.lex_app.reflex.ui import testing, workspace
+    from lex.lex_app.reflex.ui.state import State
+
+    monkeypatch.setenv("LEX_UI_WORKSPACE_DIR", str(tmp_path / "ws"))
+    workspace.clear()
+    render_page(content.load("let-people-act/forms"))
+    page = sys.modules["docs_site.pages.let_people_act_forms"]
+    statements = page.Statements
+    pdf = b"%PDF-1.7\n" + b"x" * 400
+
+    async def scenario():
+        async with testing.Harness() as h:
+            await h.open_tab()
+            await h.upload(statements.check_statement, "statement", {"notes.pdf": b"plain text " * 40})
+            refused = dict((await h._state(State)).ui_invalid)
+            await h.upload(statements.check_statement, "statement", {"march.pdf": pdf})
+            await (await h.send(statements, "check_statement", values={"month": "2026-03-01"}))
+            return refused, await h.fields(statements)
+
+    refused, fields = asyncio.run(scenario())
+    assert "notes.pdf is not a PDF." in refused.values()
+    assert fields["summary"] == f"march.pdf, {len(pdf):,} bytes, for March 2026."
+    assert fields["statement"].name == "march.pdf"
+
+
+def test_the_steps_example_refuses_a_locked_step_and_moves_on():
+    """The steps page's example runs as written: Send is refused while the plan is not reviewed; choosing and
+    approving move the page on through the address, within one visit."""
+    import asyncio
+    import sys
+
+    from lex import ui
+    from lex.lex_app.reflex.ui import testing
+    from lex.lex_app.reflex.ui.pages.parts import Build
+    from lex.lex_app.reflex.ui.state import State
+
+    render_page(content.load("let-people-act/steps-and-confirmations"))
+    page = sys.modules["docs_site.pages.let_people_act_steps_and_confirmations"]
+    plan = page.Plan
+    source = content.load("let-people-act/steps-and-confirmations").source
+    declared = source.split('@ui.page("/plans/send", nav="Plans")\n', 1)[1].split("```", 1)[0]
+    scope = {"ui": ui, "Plan": plan}
+    exec(compile(declared, "<steps example>", "exec"), scope)       # the page function as the reader writes it
+    scope["send_plan"]().build(Build(page="send_plan", route="/plans/send"))
+
+    async def scenario():
+        async with testing.Harness() as h:
+            async def open_at(url):
+                await h.navigate(url)
+                await (await h.send(State, "ui_open", page="/plans/send"))
+                return dict((await h._state(State)).ui_steps)["/plans/send"]
+
+            first = await open_at("/plans/send")
+            visit = int((await h._state(State)).ui_visit)
+            locked = await open_at("/plans/send?step=send")
+            await (await h.send(plan, "choose", plan="north"))
+            await (await h.send(plan, "approve"))
+            sent = await open_at("/plans/send?step=send")
+            return first, locked, sent, visit, int((await h._state(State)).ui_visit)
+
+    first, locked, sent, visit, after = asyncio.run(scenario())
+    assert (first, locked, sent) == ("choose-the-plan", "choose-the-plan", "send")
+    assert visit == after
+

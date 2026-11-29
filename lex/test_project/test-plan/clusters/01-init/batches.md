@@ -4783,3 +4783,153 @@ Spec 2026-11-29 (lex.ui family B). No browser, no `reflex run`: every scenario r
 | 1.1248 | Lines go only to a page that has a place for them | on a row-action page and on a raw page: two toasts, ui_lines empty; on the page with the section: in ui_lines under the handler's key |
 | 1.1249 | A guarded handler is never shared, whatever comes first | plain then dialog, dialog then button/form/ask=/toast action, two checks, ticks then plain, plain then ticks: each refused saying what to write; the same check or confirmation twice allowed |
 | 1.1250 | A used review refused at the last check says to open it again | send never starts; "Please wait: Rebuild is running. Open the review again." |
+
+### Batch 1gb — ui.field(kind="file"): a file sent in chunks into the person's workspace area, checked, handed to the handler ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1251 – 1.1257 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/uploads.py`, `lex/lex_app/reflex/ui/state.py` (`ui_upload`, `ui_upload_remove`, `ui_open`), `lex/lex_app/reflex/ui/forms.py` (`check`, `receive`, `done`), `lex/lex_app/reflex/ui/pages/forms.py` (`kind="file"`, `form(workspace=)`), `lex/lex_app/reflex/ui/workspace.py` (`StagedFile.stored/open/read`, `Area.begin`, `Staging`), `lex/lex_app/reflex/ui/testing.py` (`Harness.upload`) |
+| Test file | `lex/test_project/tests/init/test_1gb_ui_file_field.py` |
+| Test classes | `TestCluster01gb_FileField` (1.1251–1.1257) |
+| Fixtures | `SimpleTestCase`, `testing.Harness.upload` (Reflex's own upload route, multipart, in parts), a temporary workspace folder and Reflex upload folder |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1251 | The field is RFDS's drop zone sending chunks | accept map, size and count limits, chunked upload of State.ui_upload with the field id and the visit, progress bar, Remove, the server's message; lex.ui's own area or the form's workspace |
+| 1.1252 | A dropped file is staged, listed and handed over | 202; listed with its size; nothing in Reflex's folder; under lex.ui's own name; the handler gets a StagedFile and reads its bytes; the field empties and the file is deleted after |
+| 1.1253 | Each problem is a sentence at the field | wrong ending, too large, empty, refused by check (large and small), two files for one: each message, nothing listed or kept |
+| 1.1254 | Remove, a refusal, a missing file | "Choose a file."; a refusal keeps the file listed and on disk; Remove deletes it |
+| 1.1255 | A visit and a person own an upload | a new visit, a drop for an earlier visit, a drop ending after the page was opened again, another person on the tab: nothing listed, nothing on disk, nothing sent |
+| 1.1256 | Several files, the form's own workspace | two taken, a third refused; the handler gets a list; the files stay in the tool's area |
+| 1.1257 | A file field declared wrongly is refused | no accept=, options=, value=, accept= on text, a one-argument check, max_files=0, workspace= not a ui.workspace |
+
+### Batch 1gc — ui.preview and the preview route: a staged PDF or image inline, to its owner only ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1258 – 1.1259 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`serve_preview`, `previewed`), `lex/lex_app/reflex/session.py` (`transformer`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Preview`, `preview`) |
+| Test file | `lex/test_project/tests/init/test_1gc_ui_preview.py` |
+| Test classes | `TestCluster01gc_Preview` (1.1258–1.1259) |
+| Fixtures | `SimpleTestCase`, Starlette's `TestClient` over lex-app's ASGI layer, a temporary workspace folder |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1258 | Inline to the owner only | PDF and PNG inline with nosniff and no-store; HTML and SVG 404; another person, nobody, an unknown or dropped area: the same empty 404 |
+| 1.1259 | ui.preview draws the state's file | backend origin, the route, area and stored name; iframe for a PDF, img for an image; a plain value refused |
+
+### Batch 1gd — ui.repeat: rows the user adds and removes, checked per row, a list of dicts ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1260 – 1.1262 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`Repeat`, `repeat`, `_fieldset`), `lex/lex_app/reflex/ui/forms.py` (`_rows`, wizard steps) |
+| Test file | `lex/test_project/tests/init/test_1gd_ui_repeat.py` |
+| Test classes | `TestCluster01gd_Repeat` (1.1260–1.1262) |
+| Fixtures | `SimpleTestCase`, page builds, `testing.run` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1260 | Rows drawn, shown by the browser | three rows named key.row.field with their messages; a hidden row disabled; Add stops at max; Remove above min; grow |
+| 1.1261 | A list of dicts checked per row | two typed dicts; Enter a value. at holders.2.holder; Fill in at least one row.; At most 3 rows.; a wizard keeps the rows' step |
+| 1.1262 | Rows declared wrongly are refused | no fields, a file, two keys alike, min above max, max above 50, a private key |
+
+### Batch 1ge — visible_when= and a searched choice narrowed by the form's values ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1263 – 1.1266 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`visible_when`, `_when`, `_check_when`, `_controls`, `_searched`), `lex/lex_app/reflex/ui/forms.py` (`_shows`, `ask`, `_given`, `search`), `lex/lex_app/reflex/ui/rows.py` (`values`) |
+| Test file | `lex/test_project/tests/init/test_1ge_ui_field_depends.py` |
+| Test classes | `TestCluster01ge_Depends` (1.1263–1.1266) |
+| Fixtures | `SimpleTestCase`, page builds, `testing.run`, `testing.Harness` (`ui_search` with values) |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1263 | Shown by the value the browser holds | a fieldset per dependent field, the values named, disabled while hidden |
+| 1.1264 | The server drops a hidden field | hidden values empty and not required; shown ones required |
+| 1.1265 | A searched choice narrowed by the form | south's cities, none for a value the form refuses; values sent with each search; a change searches again |
+| 1.1266 | A dependency declared wrongly is refused | a later field, a text field, itself, not a pair, a rows handler with other arguments |
+
+### Batch 1gf — allow_new=True: a choice that keeps what the user typed, with its mark ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1267 – 1.1268 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`allow_new`), `lex/lex_app/reflex/ui/forms.py` (`clean`, `check` of `__new`) |
+| Test file | `lex/test_project/tests/init/test_1gf_ui_allow_new.py` |
+| Test classes | `TestCluster01gf_AllowNew` (1.1267–1.1268) |
+| Fixtures | `SimpleTestCase`, page builds, `testing.run`, `testing.Harness.search` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1267 | An option or what was typed, marked | goods/False; Rental cars/True; 7/False; Gamma/True; 8 typed/True; combobox with Use; company__new |
+| 1.1268 | allow_new where it cannot work is refused | text, several choices, not a bool |
+
+### Batch 1gg — ui.form(guard=True) and dates: leaving unsent input asks first; a day and a time arrive typed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1269 – 1.1270 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`form(guard=)`, `_guard`, date controls), `lex/lex_app/reflex/ui/forms.py` (`clean`) |
+| Test file | `lex/test_project/tests/init/test_1gg_ui_form_guard_dates.py` |
+| Test classes | `TestCluster01gg_GuardDates` (1.1269–1.1270) |
+| Fixtures | `SimpleTestCase`, page builds, `testing.run` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1269 | guard=True draws RFDS's guard | RfdsUnsavedChangesGuard, form id, Leave without sending?, Keep editing, Leave, ui_running and ui_visit; none on a plain form; guard= a bool |
+| 1.1270 | Dates arrive typed | RFDS date input and datetime-local; date and aware datetime; Enter a date. |
+
+### Batch 1gh — ui.steps, ui.step(body=), ui.next_bar: a process on one page, the open step in the address, locked steps refused ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1271 – 1.1274 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/steps.py`, `lex/lex_app/reflex/ui/pages/forms.py` (`step` body=/done=/locked=), `lex/lex_app/reflex/ui/state.py` (`ui_steps`, `ui_step_open`, `ui_open`) |
+| Test file | `lex/test_project/tests/init/test_1gh_ui_page_steps.py` |
+| Test classes | `TestCluster01gh_PageSteps` (1.1271–1.1274) |
+| Fixtures | `SimpleTestCase`, page builds with a route, `testing.Harness` (`navigate`, `ui_open`, `ui_step_open`) |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario runs through `testing.Harness`, `testing.run`, Reflex's own upload route or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1271 | Steps, marks, one body, the bar | stepper, ui_step_open, ui_steps per route, locked and done marks, bodies by id, reasons, sticky bar with the sentence and Continue |
+| 1.1272 | The address opens a step on the server | locked link and click refused with the reason and the address put back; opened once chosen; unknown kept; the same visit |
+| 1.1273 | Only the step parameter moves | only_moved and address keep other parameters |
+| 1.1274 | Steps declared wrongly are refused | fields and body, neither, a wizard step with done=, one step, two titles, a wizard step in ui.steps, done= not a state value, no address, a second ui.steps, a page step in a form |

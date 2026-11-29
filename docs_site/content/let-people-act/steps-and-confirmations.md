@@ -1,12 +1,15 @@
 ---
-title: "Forms in steps, and confirmations"
-description: "A form shown one step at a time, and a single button that confirms or asks for values first."
+title: "Steps, and confirmations"
+description: "A form shown one step at a time, a page walked through in steps, and a button that confirms or asks first."
 api:
   - "ui.step"
+  - "ui.steps"
+  - "ui.next_bar"
 ---
 
-A [form](/let-people-act/forms) can be shown a step at a time, and a single button can ask a
-question, or ask for values, before its handler runs.
+A [form](/let-people-act/forms) can be shown a step at a time, a tool page can walk the person
+through the stages of its work, and a single button can ask a question, or ask for values, before
+its handler runs.
 
 ## A form in steps
 
@@ -26,6 +29,125 @@ def new_order():
         submit=OrderState.create,
     )
 ```
+
+## Steps on a page
+
+Some tools work in stages the person comes back to: choose a plan, review it, send it. `ui.steps`
+lays such a page out: the steps with their marks, the open step's body, and a bar at the bottom
+that says what to do next. You write no step counter and no guard on each step's handlers.
+
+```python exec
+from lex import ui
+
+
+class Plan(ui.State):
+    plan: str = ""
+    chosen: bool = False
+    reviewed: bool = False
+    why_review_waits: str = "Choose a plan first."
+    why_sending_waits: str = "Review the plan first."
+    next_words: str = "Choose a plan to go on."
+
+    @ui.action
+    def choose(self, plan: str):
+        self.plan, self.chosen, self.why_review_waits = plan, True, ""
+        self.next_words = f"The {plan} plan is chosen: review it."
+        return ui.goto("?step=review")
+
+    @ui.action
+    def approve(self):
+        self.reviewed, self.why_sending_waits = True, ""
+        self.next_words = "The plan is reviewed: send it."
+        return ui.goto("?step=send")
+
+    @ui.action
+    def go_on(self):
+        if not self.chosen:
+            raise ui.Refuse("Choose a plan first.")
+        return ui.goto("?step=send" if self.reviewed else "?step=review")
+
+    @ui.action
+    def send(self):
+        return ui.toast(f"The {self.plan} plan was sent.", tone="success")
+```
+
+```python
+from lex import ui
+
+
+class Plan(ui.State):
+    plan: str = ""
+    chosen: bool = False
+    reviewed: bool = False
+    why_review_waits: str = "Choose a plan first."
+    why_sending_waits: str = "Review the plan first."
+    next_words: str = "Choose a plan to go on."
+
+    @ui.action
+    def choose(self, plan: str):
+        self.plan, self.chosen, self.why_review_waits = plan, True, ""
+        self.next_words = f"The {plan} plan is chosen: review it."
+        return ui.goto("?step=review")
+
+    @ui.action
+    def approve(self):
+        self.reviewed, self.why_sending_waits = True, ""
+        self.next_words = "The plan is reviewed: send it."
+        return ui.goto("?step=send")
+
+    @ui.action
+    def go_on(self):
+        if not self.chosen:
+            raise ui.Refuse("Choose a plan first.")
+        return ui.goto("?step=send" if self.reviewed else "?step=review")
+
+    @ui.action
+    def send(self):
+        return ui.toast(f"The {self.plan} plan was sent.", tone="success")
+```
+
+```python
+@ui.page("/plans/send", nav="Plans")
+def send_plan():
+    return ui.record(title="Send a plan", sections=[ui.section("Plan", ui.steps(
+        [
+            ui.step("Choose the plan", done=Plan.chosen, body=[
+                ui.button("North", Plan.choose, "north"), ui.button("South", Plan.choose, "south")]),
+            ui.step("Review", done=Plan.reviewed, locked=Plan.why_review_waits, body=[
+                ui.fact("Plan", Plan.plan), ui.button("Approve", Plan.approve)]),
+            ui.step("Send", locked=Plan.why_sending_waits, body=[ui.button("Send the plan", Plan.send)]),
+        ],
+        bar=ui.next_bar(Plan.next_words, ui.button("Continue", Plan.go_on)),
+    ))])
+```
+
+The page opens on **Choose the plan**; **Review** and **Send** are locked, with their reasons
+under the list. Press **North**: the handler moves on with `ui.goto("?step=review")`, the first
+step is marked done, and the address reads `/plans/send?step=review`. Reload, or share the
+address: the review opens again. Edit the address to `?step=send` before approving: the server
+refuses it, keeps the review open, puts the address back and says why in a toast.
+
+- **`ui.step(title, body=[...])`** is a page's step: its body holds what a section holds. Its id in
+  the address is its title in lower case, joined by dashes ("Choose the plan" is
+  `choose-the-plan`). `ui.step(title, fields=[...])` stays a wizard's step: one step with both is
+  refused.
+- **`done=`** is a state value that is true once the step is done: its mark in the list.
+  **`locked=`** is a state value holding why the step cannot be opened yet, `""` once it can.
+- **The open step is the server's.** It comes from the address (`query=` names the parameter,
+  `step` by default), and the server refuses a locked step however it is asked for: a click in the
+  list, a link, `ui.goto`, Back. A step that is open while it becomes locked shows its reason
+  instead of its body.
+- **Changing the step is not a new visit:** the page's loads do not run again, and nothing the
+  page shows starts over -- a form in another step keeps what it holds.
+- **The person moves** by clicking a done step or the open one in the list; a handler moves on
+  with `return ui.goto("?step=...")`.
+- **`bar=ui.next_bar(sentence, button)`** is RFDS's sticky bar at the page's bottom: a sentence
+  (fixed, or a state value such as "3 of 5 reviewed") and one button, drawn as the page's primary
+  action. More actions belong in the step's body.
+- One `ui.steps` per page, on a `@ui.page`: the address is where its open step lives.
+
+For input entered once, in steps, use a wizard (above). The way out: `rfds.stepper` in a
+`ui.custom_block`, with an `@ui.custom` handler of your own.
 
 ## Buttons that confirm or ask
 

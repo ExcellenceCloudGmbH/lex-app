@@ -109,6 +109,13 @@ dropped, or for 15 minutes, whichever comes first. Only the person who owns the 
 expired link and an unknown link all get a plain "not found". The file is streamed in pieces, so a large archive
 never sits whole in memory.
 
+A form's [file field](/let-people-act/forms#a-file) stages what the person drops in an area too: in the area of
+the form's `workspace=` (`ui.form(..., workspace=SYNC)`), else in lex-app's own area for forms. Such a file is
+kept under a name of lex-app's own, so it never replaces a file you staged under the same name; `area.files`
+lists it with the name the person gave it. The handle's `open()` and `read()` read it wherever it is, and
+[`ui.preview(State.file)`](/let-people-act/forms#a-file) shows a staged PDF or image in the page, to its owner
+only.
+
 Files live under the folder named by `LEX_UI_WORKSPACE_DIR` (by default a folder in the system's temp directory),
 readable only by the server's user. They are deleted with their area, and at start-up lex-app removes the files
 of server processes that no longer run. Never point the setting at a folder your web server serves.

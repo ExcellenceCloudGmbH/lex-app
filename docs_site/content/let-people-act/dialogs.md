@@ -123,6 +123,12 @@ dialog closes with a toast.
   an action is shown inside the dialog, above its buttons; the dialog closes when the action succeeds. A job's
   dialog closes when the job starts, and the job shows its progress where its button is.
 - **`submit_label=`** are the submit button's words; without it, the handler's name ("Rename").
+- **Declare a dialog at module level**, beside its state, as above. A dialog declared inside a page function
+  guards its submit only once that page has been built: until then (a test that never builds the page, a page
+  built late) its submit is not known to be guarded.
+- **Only its dialog starts a guarded submit.** A raw start -- an `@ui.custom` handler that hands the submit's
+  event on, an `rx.button` in a `ui.custom_block` that sends it -- is refused with "This dialog is no longer
+  current." Open the dialog with `ui.button(..., opens=...)` instead.
 - **Without `fields=`** a dialog is information: its title, its body and one **Close**:
 
 ```python
