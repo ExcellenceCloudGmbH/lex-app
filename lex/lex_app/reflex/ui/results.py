@@ -96,6 +96,84 @@ def goto(path: str, *, replace: bool = False) -> Goto:
     return Goto(path, bool(replace))
 
 
+@dataclasses.dataclass(frozen=True)
+class Results:
+    """What ``ui.results`` returns: one line per item, shown in a dialog after the run."""
+
+    title: str
+    items: tuple                        # ({"label", "tone", "text"}, ...)
+
+
+def _items(items: Any, where: str, label: bool) -> tuple:
+    """``items`` checked: dicts with a ``tone`` of :data:`TONES` and a ``text`` (and a ``label``), as plain dicts."""
+    given = list(items) if isinstance(items, (list, tuple)) else None
+    keys = ("label", "tone", "text") if label else ("tone", "text")
+    shape = "{" + ", ".join(f'"{key}": ...' for key in keys) + "}"
+    if given is None:
+        raise TypeError(f"{where} takes a list of {shape}; got {items!r}")
+    out = []
+    for one in given:
+        if not (isinstance(one, dict) and all(isinstance(one.get(key), str) for key in keys)
+                and one["tone"] in TONES):
+            raise ValueError(f"{where}: each item is {shape} with a tone of {', '.join(TONES)}; got {one!r}")
+        out.append({key: str(one[key]) for key in keys})
+    return tuple(out)
+
+
+def results(items: Any, *, title: str = "Results") -> Results:
+    """What happened to each item of a run, one line each: ``return ui.results(items, title="Plan sent")``.
+
+    ``items`` is a list of ``{"label": ..., "tone": ..., "text": ...}`` -- the thing, how it went (info, success,
+    warning, error), what happened to it. An action or a job returns it at its end: lex.ui shows the lines in a
+    dialog once the run is over (in lex-app's frame), and a ``@ui.job(workspace=)`` records them with its outcome,
+    so ``ui.outcome`` lists them later. The lines reach the browser and are never stored with the state. For a
+    sentence or two about the whole run, return ``ui.toast`` or ``ui.lines``.
+    """
+    if not isinstance(title, str) or not title.strip():
+        raise TypeError(f"ui.results(title=) is the dialog's title, a sentence; got {title!r}")
+    return Results(title, _items(items, "ui.results()", label=True))
+
+
+@dataclasses.dataclass(frozen=True)
+class Line:
+    """One result line: what ``ui.line`` returns."""
+
+    text: str
+    tone: str = "info"
+
+
+@dataclasses.dataclass(frozen=True)
+class Lines:
+    """What ``ui.lines`` returns: the lines a handler has to say about its run."""
+
+    lines: tuple
+
+
+def line(text: str, *, tone: str = "info") -> Line:
+    """One sentence about a run, in a tone: info, success, warning or error. Goes in ``ui.lines(...)``."""
+    if not isinstance(text, str) or not text.strip():
+        raise TypeError(f"ui.line() takes the sentence first; got {text!r}")
+    if tone not in TONES:
+        raise ValueError(f"ui.line() tone must be one of {', '.join(TONES)}; got {tone!r}")
+    return Line(text, tone)
+
+
+def lines(*given: Line) -> Lines:
+    """What a run has to say, a line each: ``return ui.lines(ui.line("3 reminders sent.", tone="success"),
+    ui.line("2 had no address.", tone="warning"))``.
+
+    An action or a job returns it, or a job yields it as a step. Lines that are all success are one toast. Any
+    other lines are shown in the page, under the section of the button that ran the handler (or under the
+    page's actions), by ``ui.lines_of(State.handler)``, which a page places for its own buttons: they replace the
+    handler's lines before them, and leave with a new visit or the handler's next run. They reach the browser and
+    are never stored with the state. For a list of what happened to each item, return ``ui.results``.
+    """
+    if not given or not all(isinstance(one, Line) for one in given):
+        raise TypeError(f"ui.lines() takes ui.line(...)s: ui.lines(ui.line(\"3 sent.\", tone=\"success\")); "
+                        f"got {given!r}")
+    return Lines(tuple(given))
+
+
 def toast(message: str, *, tone: str = "info", description: str = "", link: Any = None) -> Toast:
     """Show a short message; ``tone`` is one of info, success, warning, error.
 
@@ -209,7 +287,7 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
             continue
         if isinstance(item, Progress):
             report = item
-        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo)):
+        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines)):
             out.append(item)
         elif _is_state_handler(item):
             _check_hand_on(item, handler=handler, state=state)
@@ -217,8 +295,9 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
         else:
             raise TypeError(
                 f"{handler} returned {item!r}. A lex.ui handler returns ui.goto(), ui.toast(), ui.download(), "
-                "ui.refresh(), ui.scroll_to() or a state's handler (`Other.reload`, `Other.open(key)`), and a job may "
-                "yield ui.progress(). Use @ui.custom for raw Reflex events such as rx.call_script()."
+                "ui.refresh(), ui.scroll_to(), ui.lines(), ui.results() or a state's handler (`Other.reload`, "
+                "`Other.open(key)`), and a job may yield ui.progress(). Use @ui.custom for raw Reflex events such "
+                "as rx.call_script()."
             )
     return out, report
 
@@ -287,6 +366,11 @@ def to_events(items: list) -> list:
             events.append(getattr(rfds.toast, item.tone)(item.message, **extra))
         elif isinstance(item, ScrollTo):
             events.append(rx.scroll_to(item.target))
+        elif isinstance(item, Lines):           # outside an action or a job (a load): each line a toast
+            events.extend(to_events([Toast(one.text, one.tone) for one in item.lines]))
+        elif isinstance(item, Results):
+            raise TypeError("ui.results() is what an action or a job returns at its end; a load shows what it read "
+                            "in its page.")
         elif _is_state_handler(item):
             events.append(item)
         else:

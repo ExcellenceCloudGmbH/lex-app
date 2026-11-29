@@ -431,11 +431,17 @@ class Ending:
     message: str
     reference: str
     ended: datetime.datetime
+    #: What the run's ``ui.results`` said of each item: ``({"label", "tone", "text"}, ...)``; ``()`` without it.
+    items: tuple = ()
 
-    def as_dict(self) -> dict[str, str]:
-        """The ending as ``on_end`` and the page get it: ``ended`` in ISO 8601, UTC."""
-        return {"status": self.status, "message": self.message, "reference": self.reference,
-                "ended": self.ended.isoformat()}
+    def as_dict(self) -> dict:
+        """The ending as ``on_end`` and the page get it: ``ended`` in ISO 8601, UTC; ``items`` when the run returned
+        ``ui.results``."""
+        shown: dict = {"status": self.status, "message": self.message, "reference": self.reference,
+                       "ended": self.ended.isoformat()}
+        if self.items:
+            shown["items"] = [dict(one) for one in self.items]
+        return shown
 
 
 def record_ending(area: Area, job_key: str, ending: Ending) -> None:

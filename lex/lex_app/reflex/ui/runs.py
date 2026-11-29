@@ -59,6 +59,8 @@ def mark_started(s: Any, key: str, arg: str) -> None:
     busy = getattr(s, "_ui_busy", ())
     if key in busy:
         s._ui_busy = [one for one in busy if one != key]
+    if key in getattr(s, "ui_lines", {}):                # a new run: the lines the last one said go
+        s.ui_lines = {name: one for name, one in dict(s.ui_lines).items() if name != key}
     if key in getattr(s, "ui_interrupted", {}):          # a new run: the restart notice of the last one goes
         interrupted = dict(s.ui_interrupted)
         interrupted.pop(key, None)

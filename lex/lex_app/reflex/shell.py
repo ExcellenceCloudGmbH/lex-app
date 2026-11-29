@@ -686,6 +686,7 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         # A page refused as missing gives nothing away: its breadcrumbs wait for the opener's answer too.
         body = _decided(route, body, missing=True)
     from lex.lex_app.reflex.ui.pages import frame
+    from lex.lex_app.reflex.ui.pages.jobparts import results_dialog
     from lex.lex_app.reflex.ui.state import State as UiState
 
     # What the frame shows this user is decided on the server whenever a page opens (on any page in
@@ -696,6 +697,8 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         auth_notice("restored"),
         # One calculation-log dialog per page, for every lex_widgets frame on it.
         log_dialog(),
+        # One dialog per page for what a lex.ui run's ui.results says of each item.
+        results_dialog(),
         rfds.app_shell(
             header=header,
             side_nav=side,

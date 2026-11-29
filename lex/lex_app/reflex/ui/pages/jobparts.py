@@ -20,8 +20,9 @@ class OutcomeView(RowsNotStored, rx.State):
 
     rows_not_stored: ClassVar[bool] = True
     _NOT_STORED: ClassVar[dict] = {"endings": dict}
-    #: Job key -> ``{"status", "message", "reference", "ended"}`` (``workspace.Ending.as_dict``).
-    endings: dict[str, dict[str, str]] = {}
+    #: Job key -> ``{"status", "message", "reference", "ended"}`` (``workspace.Ending.as_dict``), and ``items``
+    #: when the run returned ``ui.results``.
+    endings: dict[str, dict[str, Any]] = {}
     _keys: list[str] = []
 
     @rx.event
@@ -72,6 +73,8 @@ class Outcome(Part):
             rx.text(ending["message"].to(str)),
             gap="2",
         )
+        items = ending["items"].to(list[dict[str, str]])       # the run's ui.results, recorded with its outcome
+        shown = rfds.stack(shown, rx.cond(ending.contains("items"), result_lines(items)), gap="2")
         return rx.box(
             rx.cond(OutcomeView.endings.contains(self.key), shown, rx.fragment()),
             restorer(OutcomeView),
@@ -98,7 +101,78 @@ def outcome(job: Any, *, visible: Any = None) -> Outcome:
     return Outcome(key, visible)
 
 
+#: A handler's tone (``ui.toast``'s, ``ui.line``'s, ``ui.results``') as RFDS's inline message takes it.
+_INLINE_TONE = {"info": "info", "success": "success", "warning": "warning", "error": "danger"}
+
+
+def inline_tone(tone: Any) -> Any:
+    """A handler's tone (info, success, warning, error) as RFDS's (``error`` is ``danger``); a state value too."""
+    if isinstance(tone, rx.Var):
+        return rx.match(tone.to(str), ("error", "danger"), tone.to(str))
+    return _INLINE_TONE.get(tone, "info")
+
+
+def result_lines(items: Any) -> rx.Component:
+    """``ui.results``' items, one RFDS inline message each: the item's label, then what happened to it."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages.vocab import toned_message
+
+    def one(item: Any) -> rx.Component:
+        body = rx.fragment(rx.el.strong(item["label"].to(str)), " ", item["text"].to(str))
+        return toned_message(body, inline_tone(item["tone"]))
+
+    return rfds.stack(rx.foreach(items, one), gap="2")
+
+
+class ResultsView(RowsNotStored, rx.State):
+    """The dialog of a run's ``ui.results``: what happened to each item, shown once the run is over.
+
+    The items are personal: they reach the browser and are never stored with the state. A reconnect that finds
+    them left out closes the dialog (``restore``); a ``@ui.job(workspace=)`` keeps them with its outcome.
+    """
+
+    rows_not_stored: ClassVar[bool] = True
+    _NOT_STORED: ClassVar[dict] = {"items": list}
+    asking: bool = False
+    title: str = ""
+    items: list[dict[str, str]] = []
+
+    def _show(self, given: Any) -> None:
+        """Open the dialog on ``given`` (a ``results.Results``). Call holding the tab's lock."""
+        self.title, self.items, self.asking = given.title, [dict(one) for one in given.items], True
+        self._rows_dropped = False
+
+    @rx.event
+    def close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
+        if not open:
+            self.asking, self.title, self.items = False, "", []
+
+    @rx.event
+    def restore(self):
+        """The page was hydrated again and the stored state left the items out: the dialog closes."""
+        if self._rows_dropped and self.asking:
+            self.asking, self.title, self.items = False, "", []
+        self._rows_dropped = False
+
+
+def results_dialog() -> rx.Component:
+    """The page's one dialog for a run's ``ui.results`` (in lex-app's chrome, as the calculation-log dialog)."""
+    import rfds
+    from rfds.components.inputs import form_actions
+
+    from lex.lex_app.reflex.ui.pages.parts import say
+    from lex.lex_app.reflex.ui.pages.tables import restorer
+
+    close = rfds.button(say("Close"), intent="primary", on_click=ResultsView.close(False))
+    body = rfds.stack(result_lines(ResultsView.items), form_actions(close))
+    return rx.fragment(rfds.dialog(body, open=ResultsView.asking, on_open_change=ResultsView.close,
+                                   title=ResultsView.title), restorer(ResultsView))
+
+
 _STALE = ("lex.ui.review.stale", "This review is no longer current. Open it again.")
+#: The name of a review's note in its form (``ui.review(note=)``).
+NOTE_FIELD = "lex_review_note"
 
 
 def _as_text(value: Any, kind: str) -> str:
@@ -106,6 +180,37 @@ def _as_text(value: Any, kind: str) -> str:
     if kind in ("number", "money") and isinstance(value, (int, float)) and not isinstance(value, bool):
         return f"{value:,}"
     return "" if value is None else str(value)
+
+
+def _filled(sentence: Any, values: dict) -> str:
+    """A part's sentence with its ``{name}`` values filled, as the browser would show it (``str.format``)."""
+    try:
+        return str(sentence).format(**values) if values else str(sentence)
+    except (KeyError, IndexError, ValueError):
+        return str(sentence)
+
+
+def _summary_items(job: str, parts: list) -> list[dict[str, str]]:
+    """A review summary's parts other than facts, as the dialog draws them: data, worked out on the server."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    items: list[dict[str, str]] = []
+    for one in parts:
+        if isinstance(one, vocab.Text):
+            items.append({"kind": "text", "text": _filled(one.sentence, one.values)})
+        elif isinstance(one, vocab.Note):
+            items.append({"kind": "note", "text": _filled(one.sentence, one.values)})
+        elif isinstance(one, vocab.Message) and isinstance(one.tone, str):
+            items.append({"kind": "message", "tone": one.tone, "text": _filled(one.sentence, one.values)})
+        elif isinstance(one, vocab.Messages) and isinstance(one.lines, tuple):
+            items.extend({"kind": "message", "tone": line["tone"], "text": line["text"]} for line in one.lines)
+        elif isinstance(one, vocab.Stat) and not isinstance(one.value, rx.Var):
+            items.append({"kind": "stat", "label": str(one.label), "value": _as_text(one.value, one.kind)})
+        else:
+            raise TypeError(f"{job}'s summary returns parts that show values -- ui.fact, ui.text, ui.note, "
+                            f"ui.message, ui.messages (a list), ui.stat -- worked out when it runs, not state "
+                            f"values; got {one!r}")
+    return items
 
 
 def _call_of(handler: Any, args: list) -> str:
@@ -150,10 +255,16 @@ class ReviewView(RowsNotStored, rx.State):
     """
 
     rows_not_stored: ClassVar[bool] = True
-    _NOT_STORED: ClassVar[dict] = {"facts": list}
+    _NOT_STORED: ClassVar[dict] = {"facts": list, "items": list, "skipped": list}
     asking: str = ""                        # the dialog shown, by its id; "" when none is
     title: str = ""
     facts: list[dict[str, str]] = []
+    #: The summary's other parts, in order: ``{"kind": text|note|message|stat, "label", "value", "tone", "text"}``.
+    items: list[dict[str, str]] = []
+    #: What the job leaves out: ``{"label", "reason"}``, behind a closed "Show the N skipped".
+    skipped: list[dict[str, str]] = []
+    #: What is wrong with the note sent ('' when nothing is).
+    note_error: str = ""
     acknowledge: list[str] = []
     ticked: list[bool] = []
     type_word: str = ""
@@ -174,6 +285,7 @@ class ReviewView(RowsNotStored, rx.State):
         if self._key and not spent:
             _drop_key(session, self._key, self._job)
         self.asking, self.title, self.facts, self._key, self._job, self._args = "", "", [], "", "", []
+        self.items, self.skipped, self.note_error = [], [], ""
         self._opening = ""
         self.acknowledge, self.ticked, self.type_word, self.typed = [], [], "", ""
 
@@ -220,10 +332,11 @@ class ReviewView(RowsNotStored, rx.State):
             if wanted.snapshot and not isinstance(answer, reviews.Summary):
                 raise TypeError(f"{job}'s summary returns ui.summary(*facts, value=...) with snapshot=True; "
                                 f"got {type(answer).__name__}")
-            facts = answer.facts if isinstance(answer, reviews.Summary) else tuple(answer or ())
-            if not all(isinstance(one, Fact) for one in facts):
-                raise TypeError(f"{job}'s summary returns ui.fact(label, value) facts; got {facts!r}")
-            shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in facts]
+            parts = answer.facts if isinstance(answer, reviews.Summary) else tuple(answer or ())
+            skipped = [dict(one) for one in answer.skipped] if isinstance(answer, reviews.Summary) else []
+            shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
+                     if isinstance(one, Fact)]
+            items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
             key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=_call_of(handler, args),
                                 boxes=len(wanted.acknowledge), word=wanted.type_word)
             if wanted.snapshot:
@@ -240,6 +353,7 @@ class ReviewView(RowsNotStored, rx.State):
                 return
             self._opening = ""
             self.asking, self.title, self.facts = dialog, wanted.title, shown
+            self.items, self.skipped, self.note_error = items, skipped, ""
             self.acknowledge, self.ticked = list(wanted.acknowledge), [False] * len(wanted.acknowledge)
             self.type_word, self.typed = wanted.type_word or "", ""
             self._key, self._job, self._args = key, job, args
@@ -257,8 +371,11 @@ class ReviewView(RowsNotStored, rx.State):
         self.typed = str(value)[:200]
 
     @rx.event
-    async def confirm(self):
-        """Confirm: the server checks the boxes and the word, arms the key, and starts the job with it."""
+    async def confirm(self, values: dict | None = None):
+        """Confirm: the server checks the boxes, the word and the note, arms the key, and starts the job with it.
+
+        ``values`` is the review's form as sent: only its note (``lex_review_note``) is read from it.
+        """
         from lex.lex_app.reflex.ui import context, handlers, results
         from lex.lex_app.reflex.ui import review as reviews
 
@@ -266,8 +383,17 @@ class ReviewView(RowsNotStored, rx.State):
             return None                           # a second Confirm queued behind the first: already on its way
         session = await context.resolve(self)
         tab, owner = session.tab, session.user.id
+        wanted = handlers.job_handler(self._job)[1].fn.__ui_options__.get("confirm")
+        note = ""
+        if wanted is not None and wanted.note is not None:
+            raw = dict(values or {}).get(NOTE_FIELD) if isinstance(values, dict) else None
+            note = str(raw or "").strip()[:4000]
+            if wanted.note.required and not note:
+                self.note_error = results.message("lex.ui.field.required", "Enter a value.")
+                return None                       # the review stays open, saying what is missing
+            self.note_error = ""
         if not reviews.arm(self._key, tab=tab, owner=owner, ticked=sum(1 for one in self.ticked if one),
-                           typed=self.typed):
+                           typed=self.typed, note=note):
             if reviews.live(self._key, tab=tab, owner=owner):
                 return None                       # a box or the word is missing: the review stays open
             self._close(session)
@@ -293,6 +419,35 @@ class ReviewView(RowsNotStored, rx.State):
         if self._rows_dropped and self.asking:
             self._close(await context.resolve(self))
         self._rows_dropped = False
+
+
+def _summary_item(item: Any) -> rx.Component:
+    """One of a review summary's other parts, drawn from its data: a text, a note, a message or a figure."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages.vocab import toned_message
+
+    text = item["text"].to(str)
+    return rx.match(
+        item["kind"].to(str),
+        ("note", rx.el.p(text, class_name="rfds-field-hint")),
+        ("message", toned_message(text, item["tone"].to(str))),
+        ("stat", rfds.key_value(rfds.kv_item(item["label"].to(str), item["value"].to(str)))),
+        rx.text(text),
+    )
+
+
+def _skipped_fold() -> rx.Component:
+    """What the job leaves out, behind a closed "Show the N skipped": each thing and why."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages.parts import say
+
+    listed = rfds.key_value(rx.foreach(ReviewView.skipped, lambda one: rfds.kv_item(one["label"].to(str),
+                                                                                       one["reason"].to(str))))
+    title = say("Show the {count} skipped", count=ReviewView.skipped.length())
+    return rx.cond(ReviewView.skipped.length() > 0,
+                   rfds.section(listed, title=title, collapsible=True, default_open=False, heading_level=3))
 
 
 def review_dialog(ctx: Build, button: Any) -> list:
@@ -336,9 +491,15 @@ def review_dialog(ctx: Build, button: Any) -> list:
     send = rfds.button(say(button.label), type="submit", disabled=~ReviewView.ready,
                        loading=runs.running(handler, *button.args[:1]),
                        intent="danger" if button.tone == "danger" else "primary")
-    body = rfds.form(facts, boxes, word,
+    more: list = [rx.foreach(ReviewView.items, _summary_item), _skipped_fold()]
+    if wanted.note is not None:                   # the person's note, sent with Confirm and kept with the key
+        note = wanted.note
+        more.append(rfds.textarea(name=NOTE_FIELD, label=note.words(), rows=note.lines or 3, width="full",
+                                  required=bool(note.required), error=ReviewView.note_error,
+                                  hint=say(note.help) if note.help is not None else None))
+    body = rfds.form(facts, *more, boxes, word,
                      form_actions(send, rfds.button(say("Cancel"), on_click=ReviewView.cancel(False))),
-                     id=ident, on_submit=lambda _values: ReviewView.confirm())
+                     id=ident, on_submit=lambda values: ReviewView.confirm(values))
     shown = kinds._rfds(ctx, lambda: rfds.dialog(body, open=ReviewView.asking == ident,
                                                  on_open_change=ReviewView.cancel, title=ReviewView.title))
     ctx.overlays.append(shown)

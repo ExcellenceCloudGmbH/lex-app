@@ -28,16 +28,18 @@ class Review:
     acknowledge: tuple[str, ...] = ()
     type_word: str | None = None
     snapshot: bool = False
+    note: Any = None            # a ui.field the person writes a note in, handed to the job as note=
 
 
 @dataclasses.dataclass(frozen=True)
 class Summary:
-    facts: tuple
+    facts: tuple                # the parts shown: facts, texts, notes, messages, stats
     value: Any
+    skipped: tuple = ()         # ({"label", "reason"}, ...): what the job leaves out, behind a closed fold
 
 
 def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_word: str | None = None,
-           snapshot: bool = False) -> Review:
+           snapshot: bool = False, note: Any = None) -> Review:
     """A review before a job runs: ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary"))``.
 
     ``summary`` is the name of a method of the job's own state (start it with ``_``: it is no handler), or a
@@ -45,6 +47,14 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     reads. It returns the facts to show (``ui.fact``), or with ``snapshot=True`` ``ui.summary(*facts,
     value=...)``, whose value is what the job then receives as ``reviewed=``. ``acknowledge`` lines are boxes to
     tick; ``type_word`` a word to type. Confirm is enabled when all are done, and the server checks them again.
+
+    The summary may return any parts that show values -- ``ui.fact``, ``ui.text``, ``ui.note``, ``ui.message``,
+    ``ui.messages`` (a list), ``ui.stat`` -- as a list or as ``ui.summary(*parts, skipped=[...])``: the facts are
+    shown first, as one list, then the other parts in order. ``skipped=`` lists ``{"label", "reason"}`` for what
+    the job will leave out, behind a closed "Show the N skipped". ``note=ui.field("note", label="Note for the
+    bank")`` asks for a note (a text field; ``required=True`` to insist): the server keeps it with the confirmed
+    review and the job receives it as ``note=``, never what the browser sends with the job's event. A reviewed job
+    may ``return ui.results(...)``: one line per item in a dialog after the run.
     """
     if not isinstance(title, str) or not title.strip():
         raise ValueError("ui.review() takes the review's title first: ui.review(\"Send the plan\", summary=...)")
@@ -60,12 +70,25 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
         raise TypeError("ui.review(acknowledge=) is a list of sentences to tick")
     if type_word is not None and (not isinstance(type_word, str) or not type_word.strip()):
         raise TypeError("ui.review(type_word=) is the word to type, such as \"SEND\"")
-    return Review(title, summary, lines, type_word, bool(snapshot))
+    if note is not None:
+        from lex.lex_app.reflex.ui.pages.forms import Field
+
+        if not isinstance(note, Field) or note.is_a != "text" or note.options is not None:
+            raise TypeError(f"ui.review(note=) is a text field the person writes a note in: "
+                            f"note=ui.field(\"note\", label=\"Note for the bank\"); got {note!r}")
+    return Review(title, summary, lines, type_word, bool(snapshot), note)
 
 
-def summary(*facts: Any, value: Any) -> Summary:
-    """What a review shows (``facts``) and the value the job receives as ``reviewed=`` (``snapshot=True``)."""
-    return Summary(tuple(facts), value)
+def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = ()) -> Summary:
+    """What a review shows (``parts``: facts, texts, notes, messages, stats), the value the job receives as
+    ``reviewed=`` (``snapshot=True``), and ``skipped=``: ``{"label", "reason"}`` for each thing the job leaves out,
+    shown behind a closed "Show the N skipped"."""
+    left = tuple(dict(one) for one in skipped if isinstance(one, dict)) if isinstance(skipped, (list, tuple)) else ()
+    if not isinstance(skipped, (list, tuple)) or len(left) != len(skipped) or not all(
+            isinstance(one.get("label"), str) and isinstance(one.get("reason"), str) for one in left):
+        raise TypeError(f"ui.summary(skipped=) is a list of {{\"label\": ..., \"reason\": ...}}, one for each thing "
+                        f"the job leaves out; got {skipped!r}")
+    return Summary(tuple(parts), value, left)
 
 
 @dataclasses.dataclass
@@ -77,6 +100,7 @@ class _Key:
     issued: float
     needs: tuple[int, str | None]       # how many boxes, which word
     state: str = "open"                 # open, armed, spent
+    note: str = ""                      # the note confirmed with the review (``note=``)
 
 
 _KEYS: dict[str, _Key] = {}
@@ -99,8 +123,11 @@ def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: st
     return key
 
 
-def arm(key: str, *, tab: str, owner: str, ticked: int, typed: str) -> bool:
-    """Confirm arrived: arm the key when every box is ticked and the word matches. False otherwise."""
+def arm(key: str, *, tab: str, owner: str, ticked: int, typed: str, note: str = "") -> bool:
+    """Confirm arrived: arm the key when every box is ticked and the word matches. False otherwise.
+
+    ``note`` is the review's note as confirmed: the job receives it (:func:`note_of`).
+    """
     with _LOCK:
         held = _KEYS.get(key or "")
         if held is None or held.state != "open" or (held.tab, held.owner) != (tab, owner) \
@@ -110,7 +137,15 @@ def arm(key: str, *, tab: str, owner: str, ticked: int, typed: str) -> bool:
         if ticked < boxes or (word is not None and str(typed).strip() != word):
             return False
         held.state = "armed"
+        held.note = str(note or "")
         return True
+
+
+def note_of(key: str | None) -> str:
+    """The note confirmed with the review ``key`` ('' without one)."""
+    with _LOCK:
+        held = _KEYS.get(key or "") if isinstance(key, str) else None
+        return held.note if held is not None else ""
 
 
 def live(key: str, *, tab: str, owner: str) -> bool:

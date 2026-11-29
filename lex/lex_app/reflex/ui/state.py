@@ -318,11 +318,18 @@ class State(rx.State, metaclass=_StateMeta):
     #: Only the stamp is part of the state: the value itself is never stored with it.
     _ui_private: dict[str, str] = {}
 
+    #: Handler key -> the ``ui.lines`` its last run said (``{"tone", "text"}``, RFDS's tones), shown by
+    #: ``ui.lines_of``. Data: it reaches the browser and is never stored with the state (:meth:`__getstate__`);
+    #: a new run of the handler and a new visit drop it.
+    ui_lines: dict[str, list[dict[str, str]]] = {}
+
     def __getstate__(self):
-        """The state as Reflex stores it (Redis, disk): without the matches a searched field shows."""
+        """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
+        handler said."""
         stored = super().__getstate__()
-        if stored.get("ui_matches"):
-            stored["ui_matches"] = {}
+        for name in ("ui_matches", "ui_lines"):
+            if stored.get(name):
+                stored[name] = {}
         return stored
 
     user = property(lambda self: context.current().session.user)
@@ -383,6 +390,8 @@ class State(rx.State, metaclass=_StateMeta):
         refused = {key: one for key, one in dict(self.ui_refused).items() if key in kept}
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
         self.ui_asking, self.ui_asking_args = "", []
+        if self.ui_lines:                           # the lines a handler said belong to the visit that pressed
+            self.ui_lines = {}
         if self.ui_slow:                            # an earlier page's loads are no longer shown
             self.ui_slow = {}
         from lex.lex_app.reflex.ui import leave

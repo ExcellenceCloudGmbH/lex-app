@@ -550,6 +550,42 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
         yield _Return(value)
 
 
+def _lines_shown(state: Any, key: str, given: Any) -> list:
+    """``ui.lines`` a handler returned: success only is one toast (returned); else they wait in the page for
+    ``ui.lines_of`` (``ui_lines``, never stored), replacing the handler's lines before them. Hold the tab's lock."""
+    from lex.lex_app.reflex.ui.pages import jobparts
+
+    if all(one.tone == "success" for one in given.lines):
+        return [results.Toast(" ".join(one.text for one in given.lines), "success")]
+    state.ui_lines = {**dict(state.ui_lines),
+                      key: [{"tone": jobparts.inline_tone(one.tone), "text": one.text} for one in given.lines]}
+    return []
+
+
+async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
+    """What a handler returned that lex.ui shows itself -- ``ui.results`` (its dialog) and ``ui.lines`` -- written to
+    the page; returns (what is left for :func:`results.to_events`, the last ``ui.results`` or ``None``).
+
+    Call holding the tab's lock (an action's live state, a job's ``async with self``).
+    """
+    if not any(isinstance(item, (results.Results, results.Lines)) for item in found):
+        return found, None
+    rest: list = []
+    last = None
+    for item in found:
+        if isinstance(item, results.Results):
+            last = item
+        elif isinstance(item, results.Lines):
+            rest.extend(_lines_shown(state, key, item))
+        else:
+            rest.append(item)
+    if last is not None:
+        from lex.lex_app.reflex.ui.pages import jobparts
+
+        (await state.get_state(jobparts.ResultsView))._show(last)
+    return rest, last
+
+
 def _tables_of(state: Any) -> list:
     """The events that make the tables reading this state's ``@ui.rows`` handlers read again."""
     from lex.lex_app.reflex.ui.pages import rows_table
@@ -647,6 +683,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any
                                                               handler=key, state=self.get_full_name())
                                 if report is not None:
                                     runs.mark_progress(self, key, report)
+                                found, _ = await _shown(self, key, found)     # ui.results, ui.lines: in the page
                                 for event in results.to_events(found):
                                     yield event
                                 if isinstance(step, _Step):
@@ -886,6 +923,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
 
             # confirm=: the review's key is no argument of the body; the call is what was reviewed without it
             review_key = kwargs.pop("ui_review", None) if confirm is not None else None
+            if confirm is not None and confirm.note is not None:
+                kwargs.pop("note", None)                   # the note is the one confirmed with the key, never sent
             receives = forms.of(fn)                        # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
@@ -897,6 +936,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
             returned: Any = None                           # what the body returned (a done run's words)
+            shown_items: tuple = ()                        # the run's ui.results, recorded with its outcome
             ended_outcome: Outcome | None = None           # a run that started and failed: what the person was told
             placed = False                                 # holds one of the job's places under limit=
             busy: Exception | None = None                  # refused for limit=/claim=: a toast, also for a form's job
@@ -999,6 +1039,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 del area[("review", review_key)]
                             except results.Refuse as exc:     # private.Gone: the area went meanwhile
                                 failure = exc
+                        if failure is None and confirm.note is not None:   # the note confirmed with the review
+                            kwargs = {**kwargs, "note": reviews.note_of(review_key)}
                     if failure is None:
                         async with self:                  # the first copy, and the "running" mark
                             own = type(workcopy.raw(self))
@@ -1045,6 +1087,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                         await _merge(inv, self)
                                     if report is not None:
                                         runs.mark_progress(self, key, report)
+                                    found, shown = await _shown(self, key, found)   # ui.results, ui.lines
+                                    if shown is not None:
+                                        shown_items = shown.items
                             if not discard:
                                 for event in results.to_events(found):
                                     yield event
@@ -1073,7 +1118,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         words = stopped_with or results.message("lex.ui.job.stopped", "Stopped.")
                         ending = workspaces.Ending("stopped", words, "", _utcnow())
                     else:
-                        ending = workspaces.Ending("done", _done_words(returned), "", _utcnow())
+                        ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items)
                     workspaces.record_ending(area, key, ending)
                     from lex.lex_app.reflex.ui.pages import jobparts
 
@@ -1094,6 +1139,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 raise TypeError(f"@ui.job(confirm=ui.review(..., snapshot=True)) {key}: the body receives what was "
                                 f"reviewed as reviewed=; give it the parameter: def {fn.__name__}(self, ..., "
                                 f"reviewed=None).")
+            if confirm.note is not None and "note" not in signature.parameters and \
+                    not any(one.kind is inspect.Parameter.VAR_KEYWORD for one in params):
+                raise TypeError(f"@ui.job(confirm=ui.review(..., note=...)) {key}: the body receives the person's note "
+                                f"as note=; give it the parameter: def {fn.__name__}(self, ..., note=\"\").")
             at = next((i for i, one in enumerate(params) if one.kind is inspect.Parameter.VAR_KEYWORD), len(params))
             params.insert(at, inspect.Parameter("ui_review", inspect.Parameter.KEYWORD_ONLY, default=None))
             wrapper.__signature__ = signature.replace(parameters=params)

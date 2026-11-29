@@ -185,7 +185,8 @@ from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.h
 from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, link, message, messages, note, stat,
                                                stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
-from lex.lex_app.reflex.ui.results import NotFound, Refuse, download, goto, progress, refresh, scroll_to, toast
+from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, goto, line, lines, progress, refresh, results,
+                                          scroll_to, toast)
 from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
