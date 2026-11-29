@@ -24,6 +24,9 @@ class Declared:
     kind: Any = None                    # what the function returned when lex-app registered it
     rules: tuple = ()                   # the project's rules (``@ui.rule``) in its requires=
     requires: tuple = ()                # its requires= as written: permissions, ui.signed_in and rules
+    keep: bool = False                  # a leave keeps what the page showed
+    slow_after: Any = None              # seconds its loads and tables read before they say it takes long
+    on_leave: Any = None                # an action run once when the tab leaves the page, before the reset
 
 
 #: Route -> the page declared for it, until :func:`finalize` hands it to lex-app.
@@ -109,7 +112,8 @@ def _permission(route: str, requires: Any) -> tuple[tuple[str, ...], tuple]:
 
 
 def page(route: str, *, nav: str | None = None, icon: str | None = None, requires: Any = None,
-         params: Any = (), badge: Any = None) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
+         params: Any = (), badge: Any = None, keep: bool = False, on_leave: Any = None,
+         slow_after: Any = None) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
     """Declare a page: its address, its place in the navigation, who may see it.
 
     ``nav`` names the page's area in the navigation (``nav="Orders"``); the page is listed there, by
@@ -131,6 +135,17 @@ def page(route: str, *, nav: str | None = None, icon: str | None = None, require
     ``badge=`` is a count beside the page's entry in the navigation ("Approvals  3"): a function of the
     user, ``def waiting(user): ...``, which lex-app calls on the server when a page opens.
 
+    When the tab opens another page, what this page showed goes back to its defaults: the fields of the states
+    its parts use, so the data no longer sits in the stored state. A state the next page uses too stays, and so
+    do a state declared ``class S(ui.State, keep=True)``, a ``ui.private(keep=True)`` value, the fields a load
+    keeps and a running job's state (reset when the job ends). ``keep=True`` keeps all of this page's.
+    ``on_leave=State.handler`` names a ``@ui.action`` without arguments that runs once on the leave, before the
+    reset: to cancel something or clear a store of the project's. A reload is no leave.
+
+    Every load and table of the page shows its skeleton; after 30 seconds "This is taking longer than
+    usual." with Try again, which starts that load over; a failure in its place has Try again too.
+    ``slow_after=120`` changes the wait for the whole page (a section's ``slow_after=`` for that section).
+
     ``visible=`` decides what is shown, never what is allowed: a value a page shows reaches the
     browser. What a user may read or change is enforced by each handler's own ``requires=`` and by
     lex-app's API, which acts as the user. What lex-app reads or runs for the page itself follows the
@@ -144,6 +159,13 @@ def page(route: str, *, nav: str | None = None, icon: str | None = None, require
         raise TypeError(f"ui.page({route!r}, params=) takes a list of names: params=[{params!r}]")
     from lex.lex_app.reflex.ui import guard
 
+    if not isinstance(keep, bool):
+        raise TypeError(f"ui.page({route!r}, keep=) is True or False; got {keep!r}. keep=True keeps what the page "
+                        "showed when the user leaves it.")
+    _check_on_leave(route, on_leave)
+    from lex.lex_app.reflex.ui.pages.parts import wait_of
+
+    slow_after = wait_of(f"ui.page({route!r}", slow_after)
     permissions, rules = _permission(route, requires)
     permission = permissions[0] if len(permissions) == 1 else (permissions or None)
     _badge(f"ui.page({route!r})", nav, badge)
@@ -161,7 +183,8 @@ def page(route: str, *, nav: str | None = None, icon: str | None = None, require
                              f"`{fn.__name__}` needs a route of its own.")
         fn.__ui_page__ = links.info_of(route, fn.__name__, params)
         _DECLARED[route] = Declared(fn, fn.__ui_page__, nav, icon, permission, rules=rules,
-                                    requires=tuple(guard.normalise(requires) or ()), badge=badge)
+                                    requires=tuple(guard.normalise(requires) or ()), badge=badge, keep=keep,
+                                    on_leave=on_leave, slow_after=slow_after)
         if nav and not fn.__ui_page__.arguments:      # a page with route arguments is in its area, not listed
             from lex.lex_app.reflex.shell import NavEntry, list_in_nav
 
@@ -172,6 +195,25 @@ def page(route: str, *, nav: str | None = None, icon: str | None = None, require
         return fn
 
     return decorator
+
+
+def _check_on_leave(route: str, on_leave: Any) -> None:
+    """Refuse an ``on_leave=`` that is not a ``@ui.action`` lex-app can run without arguments."""
+    if on_leave is None:
+        return
+    import inspect
+
+    fn = getattr(on_leave, "fn", None)
+    body = getattr(fn, "__ui_fn__", None)
+    if getattr(fn, "__ui_kind__", "") != "action" or body is None:
+        raise TypeError(f"ui.page({route!r}, on_leave=) takes a @ui.action of a state, such as "
+                        f"on_leave=ToolState.cancel_draft; got {called(on_leave)}. It runs once when the user "
+                        "leaves the page, before what the page showed is reset.")
+    needed = [one for one in list(inspect.signature(body).parameters.values())[1:]
+              if one.default is inspect.Parameter.empty and one.kind not in (one.VAR_POSITIONAL, one.VAR_KEYWORD)]
+    if needed:
+        raise TypeError(f"ui.page({route!r}, on_leave={body.__qualname__}): it takes {needed[0].name}, and a leave "
+                        "has no values to give. Read what it needs from the state.")
 
 
 def _badge(where: str, nav: Any, badge: Any) -> None:
@@ -212,14 +254,18 @@ def finalize() -> None:
         # That build is the page the app compiles first: a page function runs once per start, as a raw
         # Reflex page's does (half the work, and page code that registers something for the process -
         # RFDS's hotkeys - is not run twice). A later compile in the same process builds it again.
-        first = [kind.build(Build(page=name, route=route, requires=declared.requires))]
+        first = [kind.build(_built(declared, route))]
         required, optional = _loads(name, kind)
+        from lex.lex_app.reflex.ui import leave
 
-        def body(fn: Callable[[], Any] = declared.fn, route: str = route,
-                 requires: tuple = declared.requires, first: list = first) -> rx.Component:
+        # What the page uses, from what was just built: a leave resets it (leave.py).
+        leave.learn(route, first[0], kind, keep=declared.keep, on_leave=declared.on_leave)
+
+        def body(fn: Callable[[], Any] = declared.fn, route: str = route, declared: Declared = declared,
+                 first: list = first) -> rx.Component:
             if first:
                 return first.pop()
-            return _kind_of(fn).build(Build(page=fn.__name__, route=route, requires=requires))
+            return _kind_of(fn).build(_built(declared, route))
 
         body.__name__ = name
         body.__qualname__ = declared.fn.__qualname__
@@ -235,6 +281,12 @@ def finalize() -> None:
         if declared.nav and declared.info.arguments:
             check_area(route, declared.nav, declared.fn.__name__)
     _place_pages()
+
+
+def _built(declared: Declared, route: str) -> Build:
+    """Where the page at ``route`` is built: its name, its requirements, its loads' wait."""
+    extra = {} if declared.slow_after is None else {"slow_after": declared.slow_after}
+    return Build(page=declared.fn.__name__, route=route, requires=declared.requires, **extra)
 
 
 def leads_to(kind: Any) -> tuple[list, list]:

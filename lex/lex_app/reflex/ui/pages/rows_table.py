@@ -18,7 +18,7 @@ import reflex as rx
 from rfds.patterns.exports.state import ExportMixin
 from rfds.state.table import DataTableMixin, query_rows
 
-from lex.lex_app.reflex.data import ChosenColumns, RowsNotStored, rows_read
+from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, rows_read
 from lex.lex_app.reflex.ui import rows as rows_mod
 
 #: Most distinct values a filter offers; a column with more is searched, not filtered.
@@ -78,7 +78,7 @@ def handler_key(handler: Any) -> str:
     return f"{handler.state.get_full_name()}.{handler.fn.__name__}"
 
 
-class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStored, mixin=True):
+class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStored, ReadAgain, mixin=True):
     """RFDS's server-paged table over the rows a ``@ui.rows`` handler returns (never stored: ``RowsNotStored``)."""
 
     rows_not_stored: ClassVar[bool] = True

@@ -581,14 +581,18 @@ def not_found_title() -> str:
     return Page404.TITLE
 
 
-def not_found_notice() -> Any:
-    """What a page that does not exist says: RFDS's empty state, with the way to the overview."""
+def not_found_notice(description: Any = None) -> Any:
+    """What a page that does not exist says: RFDS's empty state, with the way to the overview.
+
+    ``description`` replaces "Check the address, or go to the overview." (a load's ``ui.NotFound`` sentence).
+    """
     import rfds
 
     from lex.lex_app.reflex.ui.pages.parts import say
 
     return rfds.empty_state(kind="error", title=say("This page does not exist"),
-                            description=say("Check the address, or go to the overview."),
+                            description=say("Check the address, or go to the overview.") if description is None
+                            else description,
                             primary_action=rfds.link(say("Overview"), href="/"))
 
 
@@ -757,6 +761,9 @@ def lex_page(
 
         def page():
             body = page_fn()
+            from lex.lex_app.reflex.ui import leave
+
+            leave.learn_raw(route, body)        # a state it shares with a lex.ui page is kept on a leave
             if _conceals(needed, _rules):
                 return lex_chrome(body, route=route, missing=True)
             if _rules:

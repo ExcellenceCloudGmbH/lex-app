@@ -14,6 +14,10 @@ from typing import Any
 #: This backend process. A run started by a process that is gone is cleared (see :func:`sweep`).
 BOOT = uuid.uuid4().hex
 
+#: How long a load or a table may read before its part says "This is taking longer than usual.", in seconds
+#: (``slow_after=`` on a page or a section changes it).
+SLOW_AFTER_SECONDS = 30.0
+
 
 def key_of(handler: Any) -> str:
     """The key a handler's status is kept under: ``State.handler``."""

@@ -18,17 +18,40 @@ def _many(value: Any) -> tuple:
     return () if value is None else tuple(value) if isinstance(value, (list, tuple)) else (value,)
 
 
-def states(ctx: Build, load: Any, content: rx.Component, shape: str) -> rx.Component:
-    """``content`` once ``load`` has finished; before that its skeleton, or its failure in place."""
+def try_again(event: Any) -> rx.Component:
+    """RFDS's small secondary button that starts a load over: beside a failure, and in a slow notice."""
     import rfds
+
+    return rfds.button(say("Try again"), intent="secondary", size="sm", on_click=event)
+
+
+def slow_notice(again: Any) -> rx.Component:
+    """What a part says while it reads for longer than usual, with Try again (``again``)."""
+    import rfds
+
+    return rfds.inline_message(say("This is taking longer than usual."), tone="info", actions=[try_again(again)])
+
+
+def states(ctx: Build, load: Any, content: rx.Component, shape: str) -> rx.Component:
+    """``content`` once ``load`` has finished; before that its skeleton -- and after ``ctx.slow_after`` seconds
+    "This is taking longer than usual." with Try again -- or its failure in place, with Try again."""
+    import rfds
+
+    from lex.lex_app.reflex.ui import handlers
+    from lex.lex_app.reflex.ui.state import State
 
     # The page waits as a whole: keeping its header while the body loads would show an empty
     # title and actions that can be clicked before the data they act on has arrived.
     if load is None:
         return content
+    handlers.wait_before_slow(load, ctx.slow_after)
+    # Try again: started by the page's opener on a page (the server checks the load is the page's), else the
+    # load itself, as its part's mount starts it.
+    again = load if ctx.mounts else State.ui_retry(handlers.load_id(load))
     problem = runs.failed(load)
-    waiting = rx.cond(problem != "", rfds.inline_message(problem, tone="danger"),
-                      rfds.skeleton(loading=True, variant=shape))
+    slow = rx.cond(State.ui_slow.get(runs.key_of(load), False), slow_notice(again))
+    waiting = rx.cond(problem != "", rfds.inline_message(problem, tone="danger", actions=[try_again(again)]),
+                      rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
     whole = rx.cond(runs.loaded(load), content, waiting)
     return rx.box(whole, on_mount=load, width="100%") if ctx.mounts else whole
 
@@ -51,12 +74,14 @@ def _stacked(ctx: Build, parts: list) -> list:
             return
         if isinstance(run[0], vocab.Fact):
             built.append(vocab.facts(ctx, run))
+        elif isinstance(run[0], vocab.Stat):          # key figures that follow one another: one metrics bar
+            built.append(vocab.stats_bar(ctx, list(run), "Key figures"))
         else:
             built.append(rfds.cluster(*vocab.build_all(ctx, run), gap="2"))
         run.clear()
 
     for part in parts:
-        for kind in (vocab.Fact, _INLINE):
+        for kind in (vocab.Fact, vocab.Stat, _INLINE):
             if isinstance(part, kind):
                 if run and not isinstance(run[0], kind):
                     close()
@@ -80,10 +105,20 @@ class Section(Part):
     visible: Any = None
     collapsed: bool = False
     actions: tuple = ()
+    slow_after: Any = None
+    help: Any = None
 
     def body(self, ctx: Build) -> rx.Component:
-        """The section's content, under a heading its page draws (a record page's section, a tab)."""
-        return self._content(ctx, headed=True)[0]
+        """The section's content, under a heading its page draws (a record page's section, a tab).
+
+        Its ``help=`` "?" opens the content there: the page's heading holds words only.
+        """
+        import rfds
+
+        content = self._content(ctx, headed=True)[0]
+        if self.help is None:
+            return content
+        return rx.fragment(rfds.cluster(vocab.help_tip(self.title, self.help)), content)
 
     def fixed(self, ctx: Build, where: str) -> None:
         """Refuse what a section ``where`` (a record page's, a tab) cannot have: a title from the state, actions."""
@@ -113,11 +148,16 @@ class Section(Part):
         if self.collapsed:
             title = self._counted(title, parts)
         extra: dict[str, Any] = {}
+        heading_parts: list = []
+        if self.help is not None:                         # the "?" first in the heading's row
+            heading_parts.append(vocab.help_tip(self.title, self.help))
         if self.actions:
             at = ctx.at("actions")
             buttons = take(at, list(self.actions), (vocab.Button, vocab.Link),
                            "A section's `actions=` holds `ui.button(...)` and `ui.link(...)`.")
-            extra["actions"] = rfds.cluster(*(part.build(at) for part in buttons), gap="2")
+            heading_parts.extend(part.build(at) for part in buttons)
+        if heading_parts:
+            extra["actions"] = rfds.cluster(*heading_parts, gap="2")
         if opened is not None:
             # A click on the closed section can only be on its summary: the content mounts from then on.
             extra["on_click"] = opened.set_value(True)
@@ -164,7 +204,8 @@ class Section(Part):
                      if isinstance(part, tables.Table) and part.empty is None else part for part in parts]
         shape = "table" if has_table and len(parts) == 1 else "rect"
         ctx = dataclasses.replace(ctx, caption=self.title, headed=headed,
-                                  under_load=ctx.under_load or self.load is not None)
+                                  under_load=ctx.under_load or self.load is not None,
+                                  slow_after=ctx.slow_after if self.slow_after is None else self.slow_after)
         if opened is None:
             return states(ctx, self.load, rfds.stack(*_stacked(ctx, parts)), shape), parts
         built: list = []
@@ -185,11 +226,14 @@ class Section(Part):
         return states(ctx, self.load, rfds.stack(*built), shape), parts
 
     def _render(self, ctx: Build) -> rx.Component:
-        return self.titled(ctx) if self.collapsed or self.actions else self._content(ctx)[0]
+        if self.collapsed or self.actions or self.help is not None:
+            return self.titled(ctx)
+        return self._content(ctx)[0]
 
 
 def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visible: Any = None,
-            collapsed: bool = False, actions: Any = ()) -> Section:
+            collapsed: bool = False, actions: Any = (), slow_after: Any = None,
+            help: Any = None) -> Section:  # noqa: A002 - the design's word
     """A titled part of the page. With ``load=`` it loads on its own and shows its own skeleton and failure.
 
     ``title`` is a sentence, or a state value (``ImportState.lines_title``, "Lines (12)") where the
@@ -200,13 +244,22 @@ def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visi
     holds is mounted when the user first opens it, so a chart fits the space it is shown in. A
     closed section that holds a table reads the rows at once and says in its title how many there
     are, "Fields read (12)". A record page's sections are always open.
+
+    ``slow_after=`` is how many seconds its load, and its tables, read before the section says "This is taking
+    longer than usual." with Try again (the page's, else 30). A load that is slow on purpose says so here.
+
+    ``help="Only the funds you manage."`` puts a "?" in the section's heading that opens the sentence (on a
+    record page or a tab, whose heading holds words only, at the top of the section).
     """
     if isinstance(title, str) and not title or not isinstance(title, (str, rx.Var)):
         raise TypeError(f"ui.section() takes its title first, a sentence or a state value; got {title!r}")
     if not isinstance(collapsed, bool):
         raise TypeError(f"ui.section(collapsed=) takes True or False; got {collapsed!r}. `collapsed=True` closes "
                         "the section until the user opens it.")
-    return Section(title, tuple(content), load, empty, visible, collapsed, _many(actions))
+    from lex.lex_app.reflex.ui.pages.parts import wait_of
+
+    return Section(title, tuple(content), load, empty, visible, collapsed, _many(actions),
+                   wait_of("ui.section(...", slow_after), help)
 
 
 #: An action RFDS treats as a Save: it wants a "last saved" time beside it, which a page header cannot give.

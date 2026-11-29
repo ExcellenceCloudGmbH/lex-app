@@ -9,6 +9,8 @@ from typing import Any, ClassVar
 
 import reflex as rx
 
+from lex.lex_app.reflex.ui.runs import SLOW_AFTER_SECONDS
+
 
 class PageError(Exception):
     """A page is declared wrongly. The message names the page and the slot and says what to write."""
@@ -42,6 +44,8 @@ class Build:
     #: The ids the page's sections took, shared by every copy of this context: two sections of one title
     #: get two ids (the second ``-2``); ``ui.scroll_to(title)`` reaches the first.
     anchors: list = dataclasses.field(default_factory=list)
+    #: How many seconds a load or a table here reads before it says it takes longer than usual (``slow_after=``).
+    slow_after: float = SLOW_AFTER_SECONDS
 
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)
@@ -49,6 +53,16 @@ class Build:
     def fail(self, problem: str, instead: str) -> PageError:
         where = f"Page `{self.page}`" + (f", slot `{self.slot}`" if self.slot else "")
         return PageError(f"{where}: {problem}\n{instead}")
+
+
+def wait_of(where: str, seconds: Any) -> float | None:
+    """``slow_after=`` checked: a number of seconds above 0, or ``None`` (the part around it decides)."""
+    if seconds is None:
+        return None
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or seconds <= 0:
+        raise ValueError(f"{where}, slow_after=) is how many seconds a load may take before the part says it is "
+                         f"taking longer than usual: a number above 0, such as slow_after=120; got {seconds!r}")
+    return float(seconds)
 
 
 class NotASentence(TypeError):

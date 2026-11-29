@@ -27,6 +27,24 @@ class Refuse(Exception):
         self.title = title
 
 
+class NotFound(Refuse):
+    """What a load raises when the thing its page is about does not exist: lex-app's not-found page.
+
+    ``raise ui.NotFound()`` in a page's load shows lex-app's not-found page for that address, as a page that does
+    not exist does; ``ui.NotFound("This report no longer exists.")`` says why in its own words. Raised in a
+    section's load the sentence shows in the section's place; in an action or a job it is a toast. Use it instead
+    of sending the browser to ``/404`` by hand; ``ui.Refuse`` stays "refused, in these words". A record lex-app's
+    API does not find (``ui.ApiError`` with ``status == 404``) is a refusal until the load raises this for it.
+    """
+
+    def __init__(self, message: str = "", *, title: str = ""):
+        super().__init__(message or _not_found_words(), title=title)
+
+
+def _not_found_words() -> str:
+    return message("lex.ui.not_found", "This does not exist, or no longer does.")
+
+
 @dataclasses.dataclass(frozen=True)
 class Goto:
     path: str

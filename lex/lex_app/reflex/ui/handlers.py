@@ -164,6 +164,16 @@ class _StoppedWith:
 
 
 _END = object()
+#: What :func:`_drive` yields once, when its body is still running ``slow_after`` seconds after it began.
+_SLOW = object()
+#: Load id -> the seconds its page or section lets it read before it says it takes longer than usual
+#: (``slow_after=``), set when the part is built; any other load waits ``runs.SLOW_AFTER_SECONDS``.
+_SLOW_AFTER: dict[str, float] = {}
+
+
+def wait_before_slow(handler: Any, seconds: float) -> None:
+    """The load ``handler`` says it takes longer than usual after ``seconds`` (its part's ``slow_after=``)."""
+    _SLOW_AFTER[load_id(handler)] = float(seconds)
 
 
 def _check_plain(fn: Callable[..., Any], decorator: str) -> None:
@@ -224,7 +234,9 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
     from lex.lex_app.reflex.data import LexApiError
 
     denied = results.message("lex.ui.denied", "You are not permitted to do this.")
-    if isinstance(exc, results.Refuse):
+    if isinstance(exc, results.NotFound):           # what the page is about is not there: the not-found page
+        outcome = Outcome("missing", exc.title, exc.message)
+    elif isinstance(exc, results.Refuse):
         outcome = Outcome("refused", exc.title, exc.message)
     elif isinstance(exc, _NotPermitted) or (isinstance(exc, LexApiError) and exc.denied):
         logger.warning("lex.ui handler %s was not permitted for user %s", key, user or "(unknown)")
@@ -256,9 +268,9 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
 
 
 def _toast(outcome: Outcome) -> results.Toast:
-    if outcome.kind == "refused" and outcome.title:         # the title heads it, the sentence under it
+    if outcome.kind in ("refused", "missing") and outcome.title:     # the title heads it, the sentence under it
         return results.Toast(outcome.title, "warning", outcome.message)
-    return results.Toast(outcome.message, "warning" if outcome.kind == "refused" else "error")
+    return results.Toast(outcome.message, "warning" if outcome.kind in ("refused", "missing") else "error")
 
 
 def _in_place(outcome: Outcome, receives: Any, kind: str) -> bool:
@@ -395,7 +407,7 @@ def reporter(target: Any) -> Callable[..., None]:
 
 async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], target: Any,
                  args: tuple, kwargs: dict, *, reports: bool = False,
-                 cancelled: Callable[[], bool] = lambda: False) -> AsyncIterator[Any]:
+                 cancelled: Callable[[], bool] = lambda: False, slow_after: float | None = None) -> AsyncIterator[Any]:
     """Run the body on ONE pool thread; yield a ``_Step`` for each of its yields, then a ``_Return``.
 
     The body's thread waits at each yield until the consumer has handled the step (and may have
@@ -411,6 +423,9 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
     Once a report was answered with ``stop``, or ``cancelled()`` (Stop was pressed), the next call
     raises :class:`Stopped` where it was made; the body ending with it, or returning after catching
     it, is a stopped run. A stopped run ends with ``_Return(value, stopped=True)``.
+
+    With ``slow_after`` (a load), :data:`_SLOW` is yielded once when the body is still running that many seconds
+    after it was handed to the pool: the consumer marks the load slow, and the body goes on.
     """
     loop = inv.loop
     queue: asyncio.Queue = asyncio.Queue()
@@ -480,9 +495,18 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
             _REPORTERS[id(target)] = (target, reports_to)
     task = asyncio.ensure_future(pools.run(pool, body))
     task.add_done_callback(lambda _: queue.put_nowait(_END))
+    slow_at = None if slow_after is None else loop.time() + slow_after
     try:
         while True:
-            item = await queue.get()
+            if slow_at is not None:
+                try:
+                    item = await asyncio.wait_for(queue.get(), max(0.0, slow_at - loop.time()))
+                except TimeoutError:
+                    slow_at = None
+                    yield _SLOW                             # still running: the consumer says so
+                    continue
+            else:
+                item = await queue.get()
             if item is _END:
                 if reports_to is not None and reports_to.pending:
                     item = _Report(reports_to)          # the last report still on its way: shown before the end
@@ -891,6 +915,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     async with self:
                         if started:
                             runs.mark_finished(self, key, arg, error=message)
+                            from lex.lex_app.reflex.ui import leave
+
+                            leave.after_job(self, type(workcopy.raw(self)))   # a reset that waited for the job
                         elif message:
                             self.ui_failed = {**dict(self.ui_failed), key: message}
                             if busy is not None:          # about this press only: it leaves with the visit
@@ -1192,7 +1219,10 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
     state in a visit resets the state's own fields (except that load's ``keep``). A required
     load that fails shows the error page and ends the visit; one with ``optional=True`` fails
     only its own region (read ``ui.failed(State.handler)``). A result or a failure that arrives
-    after the user left is discarded.
+    after the user left is discarded. A load still reading after its part's ``slow_after=`` (30
+    seconds unless the page or section says otherwise) is marked slow: its part says "This is taking
+    longer than usual." with Try again, which starts that load over; whatever the older run reads
+    later is discarded.
 
     A page without ``lex_page`` (a dashboard) starts its load with a component's
     ``on_mount=State.handler`` instead. Reflex sends mount events before the page's ``on_load``
@@ -1237,8 +1267,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                 """Whether this run's results still belong on the page. Call inside ``async with self``."""
                 if not entered:
                     return False
-                if by_opener:
-                    return self.ui_visit == visit
+                if by_opener:                             # this visit's, and not replaced by a Try again
+                    return self.ui_visit == visit and self._ui_load_runs.get(ident) == run_token
                 # On mount: tied to its component, not to the page view. The visit may change after it
                 # started (the opener arrives later), and on a navigation the router it started with is
                 # the page the browser left; only a newer run of the same load makes it stale.
@@ -1255,6 +1285,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     message = outcome.message if outcome is not None and current else ""
                     if started:
                         runs.mark_finished(self, key, arg, error=message)
+                    if current and key in self.ui_slow:   # it ended: no longer "taking longer than usual"
+                        self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                     if current and succeeded:
                         self.ui_loaded = {**dict(self.ui_loaded), key: True}
                     elif message:
@@ -1262,7 +1294,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     # Started on mount, or optional: the failure stays in place, in ui_failed.
                     if current and outcome is not None and page_bound:
                         if _location(self) == opened_on:  # the browser is still on the page it failed for
-                            self.ui_error = {"kind": "denied" if outcome.kind == "denied" else "error",
+                            self.ui_error = {"kind": outcome.kind if outcome.kind in ("denied", "missing") else "error",
                                              "title": outcome.title, "message": outcome.message,
                                              "path": _return_path(opened_on)}
                             self.ui_visit += 1            # the visit is over: its later outcomes are stale
@@ -1321,6 +1353,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                                 runs.mark_started(self, key, arg)
                                 started = True
                         self.ui_loaded = {**dict(self.ui_loaded), key: False}
+                        if key in self.ui_slow:           # a new run starts its wait anew
+                            self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                         entry = page_of(self._ui_page) if by_opener else None
                         required_here = ident in {load_id(h) for h in (entry.required if entry else ())}
                     page_bound = by_opener and required_here
@@ -1330,8 +1364,15 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                                              loop=asyncio.get_running_loop(), live=self,
                                              orm=requirements is not None)
                     inv.drafts[own] = draft
-                    async with contextlib.aclosing(_drive(inv, "interactive", fn, draft, args, kwargs)) as steps:
+                    wait = _SLOW_AFTER.get(ident, runs.SLOW_AFTER_SECONDS)
+                    async with contextlib.aclosing(_drive(inv, "interactive", fn, draft, args, kwargs,
+                                                          slow_after=wait)) as steps:
                         async for step in steps:
+                            if step is _SLOW:                 # still reading: its part says so, with Try again
+                                async with self:
+                                    if is_current():
+                                        self.ui_slow = {**dict(self.ui_slow), key: True}
+                                continue
                             found, report = results.split(None if getattr(step, "stopped", False) else step.value,
                                                           handler=key, state=self.get_full_name())
                             async with self:

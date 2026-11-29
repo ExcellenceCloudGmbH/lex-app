@@ -186,7 +186,22 @@ def _answers_for(state: Any) -> str:
     return user
 
 
-class State(rx.State):
+class _StateMeta(type(rx.State)):
+    """``ui.State``'s class maker: it takes ``keep=`` (``class Draft(ui.State, keep=True)``); Reflex's does not."""
+
+    def __new__(mcs, name: str, bases: tuple, namespace: dict, keep: bool = False, **kwargs: Any):
+        if not isinstance(keep, bool):
+            raise TypeError(f"class {name}(ui.State, keep=): True or False; got {keep!r}. keep=True keeps the state "
+                            f"as it is when the user leaves a page that shows it.")
+        cls = super().__new__(mcs, name, bases, namespace, **kwargs)
+        if keep:
+            from lex.lex_app.reflex.ui import leave
+
+            leave.keep_state(cls)           # a leave never resets it, nor a subclass
+        return cls
+
+
+class State(rx.State, metaclass=_StateMeta):
     """The base class of a page state: handler status for views, and the body's helpers.
 
     Inside a handler body: ``self.user``, ``self.api``, ``self.params``, ``self.can(Model, scope)``,
@@ -226,6 +241,8 @@ class State(rx.State):
     ui_progress: dict[str, float] = {}
     #: Load key -> whether its last run finished; a page shows its skeleton until then.
     ui_loaded: dict[str, bool] = {}
+    #: Load key -> true while its run has read for longer than its ``slow_after=``: its part says so.
+    ui_slow: dict[str, bool] = {}
     ui_progress_message: dict[str, str] = {}
     #: Counts page openings in this tab; loads and jobs compare it with the visit they started in.
     ui_visit: int = 0
@@ -275,6 +292,10 @@ class State(rx.State):
     #: the same visit runs its loads again but does not open the page again.
     _ui_opened: int = 0
     _ui_reset: list[str] = []
+    #: The route of the page the tab just left, until ``ui_left`` has reset what it showed (``leave``).
+    _ui_leaving: str = ""
+    #: The full names of the states of a left page whose reset waits for a running job of theirs.
+    _ui_leave_pending: list[str] = []
     #: The ids of the loads the opener started that have not begun yet: a load not listed here
     #: was started on mount.
     _ui_started: list[str] = []
@@ -360,9 +381,15 @@ class State(rx.State):
         refused = {key: one for key, one in dict(self.ui_refused).items() if key in kept}
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
         self.ui_asking, self.ui_asking_args = "", []
+        if self.ui_slow:                            # an earlier page's loads are no longer shown
+            self.ui_slow = {}
+        from lex.lex_app.reflex.ui import leave
+
+        leaving = leave.on_open(self, self._ui_page, page)    # another page: what the left one showed is reset
         self._ui_page = page
         self._ui_reset = []
-        return await self._ui_start(page)
+        started = await self._ui_start(page)
+        return [*leaving, *(started or [])] if leaving else started
 
     async def _ui_start(self, page: str, again: bool = False) -> Any:
         """The loads of ``page`` to start, and its tables' reads; ``again``: the same visit reconnected."""
@@ -404,6 +431,37 @@ class State(rx.State):
 
             await frame.page_opened(self, page, handlers._location(self))
         return [*starting, *tables]
+
+    @rx.event
+    async def ui_retry(self, load: str):
+        """Try again: the load ``load`` (its id) of the page this tab shows starts over.
+
+        Only a load the server registered for this page, and only while the user may open it: the browser
+        names the load, the server decides. The run it starts replaces the one before: what that one reads
+        later is discarded.
+        """
+        from lex.lex_app.reflex.ui import handlers
+
+        entry = handlers.page_of(self._ui_page)
+        found = [one for one in ((*entry.required, *entry.optional) if entry else ())
+                 if handlers.load_id(one) == load]
+        if not found or not await _page_permitted(self, entry.requires):
+            return None
+        if entry.rules and await _page_refusal(self, entry.rules) is not None:
+            return None
+        self._ui_started = [*self._ui_started, load]      # started by the page, as its opener does
+        return found[0]
+
+    @rx.event
+    async def ui_left(self):
+        """The tab left a lex.ui page for another: what the left page showed goes back to its defaults.
+
+        Sent by ``ui_open`` after the left page's ``on_leave``; the page is the one the server noted, never one
+        named by the browser (see :mod:`lex.lex_app.reflex.ui.leave`).
+        """
+        from lex.lex_app.reflex.ui import leave
+
+        await leave.reset_left(self)
 
     @rx.event(background=True)
     async def ui_frame_open(self):
@@ -507,15 +565,23 @@ def error_page() -> rx.Component:
     from lex.lex_app.reflex.shell import denied_notice, lex_chrome, not_found_notice
     from lex.lex_app.reflex.ui.pages import frame
 
+    from lex.lex_app.reflex.ui.pages.parts import say
+
     retry = rfds.link("Try again", href=State.ui_error.get("path", "/"))
     title = State.ui_error.get("title", "This page could not be opened")
     message = State.ui_error.get("message", "Try again.")
+    kind = State.ui_error.get("kind", "error")
     return lex_chrome(rfds.page(
-        rfds.page_header(title="This page could not be opened", path=ERROR_ROUTE),
+        rfds.page_header(title=rx.cond(kind == "missing", say("Page not found"), "This page could not be opened"),
+                         path=ERROR_ROUTE),
         rx.cond(
-            State.ui_error.get("kind", "error") == "denied",
-            # the refusal's sentence and the project's way out; or, refused as missing, what a missing page says
-            not_found_notice() if frame.current().denied_as_missing else denied_notice(message=message.to(str)),
-            rfds.empty_state(kind="error", title=title, description=message, primary_action=retry),
+            kind == "missing",                      # ui.NotFound in the page's load: lex-app's not-found page
+            not_found_notice(description=message.to(str)),
+            rx.cond(
+                kind == "denied",
+                # the refusal's sentence and the project's way out; or, refused as missing, what a missing page says
+                not_found_notice() if frame.current().denied_as_missing else denied_notice(message=message.to(str)),
+                rfds.empty_state(kind="error", title=title, description=message, primary_action=retry),
+            ),
         ),
     ))

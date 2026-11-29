@@ -97,7 +97,10 @@ progress_of/cancel``        event of a Cancel button
 ``@ui.page``                where a page lives: its route, its area of the navigation (``nav=``),
                             who may see it. lex-app's frame heads it with its breadcrumbs: the
                             area, the listed page that opens it, the page. The navigation lists
-                            only what the user may open, decided on the server when a page opens
+                            only what the user may open, decided on the server when a page opens.
+                            Left for another page, what it showed goes back to its defaults
+                            (``keep=True`` keeps it; ``on_leave=`` an action run first); a load or
+                            table still reading after 30 s (``slow_after=``) says so, with Try again
 ``ui.frame``                lex-app's frame for this project, set once in the dashboard module.
                             Navigation: ``nav={"Orders": [], "Help": [ui.link(...)],
                             "Favourites": favourites}`` the areas in order -- ``[]`` its pages,
@@ -130,7 +133,15 @@ progress_of/cancel``        event of a Cancel button
 ``ui.text/fact/status/      what fills the slots; none takes a styling argument. In lex-app's
 message/column/             frame a ``ui.link`` is an entry: ``icon=``, ``badge=`` (a count),
 button/link``               ``requires=`` (drawn only for users who meet it, decided on the
-                            server); ``@ui.page(nav=, badge=)`` too
+                            server); ``@ui.page(nav=, badge=)`` too. ``ui.status(State.stage,
+                            tones={...}, words={...})`` and ``ui.message(tone=State.tone)`` take
+                            the tone from a state value, as a table's status column does
+``ui.messages``             several notices a handler writes: a list of ``{"tone", "text"}``
+``ui.note/help``            a small muted line; a "?" that opens an explanation (``help=`` on a
+                            fact, a button, a section or a stat puts it beside them; ``ui.help``
+                            is left out of ``import *``, which would hide Python's ``help``)
+``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar
+``ui.NotFound``             raised in a load: lex-app's not-found page for that address
 ``ui.each/switch``          repetition and choice; ``visible=`` on every component
                             decides what is shown, never what is allowed
 ``ui.table``                rows from a model (``where=``) or a ``@ui.rows`` handler; ``search=``,
@@ -167,9 +178,11 @@ from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.l
 from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
 from lex.lex_app.reflex.ui.pages.tables import column, table
-from lex.lex_app.reflex.ui.pages.vocab import button, custom_block, each, fact, link, message, status, switch, text
+from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.help is the part
+from lex.lex_app.reflex.ui.pages.vocab import (button, custom_block, each, fact, link, message, messages, note, stat,
+                                               stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
-from lex.lex_app.reflex.ui.results import Refuse, download, goto, progress, refresh, scroll_to, toast
+from lex.lex_app.reflex.ui.results import NotFound, Refuse, download, goto, progress, refresh, scroll_to, toast
 from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
@@ -177,10 +190,10 @@ from lex.lex_app.reflex.ui.state import State
 from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 
 __all__ = [
-    "ApiError", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button", "calculation",
-    "cancel", "column", "create", "custom", "custom_block", "dashboard", "delete", "download", "each", "edit",
-    "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message",
-    "outcome", "page", "permission", "private", "progress", "progress_of", "read", "record", "reflex_page", "refresh",
-    "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "status", "step", "summary", "switch",
-    "table", "testing", "text", "toast", "workspace",
+    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
+    "calculation", "cancel", "column", "create", "custom", "custom_block", "dashboard", "delete", "download", "each",
+    "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "link", "load", "loaded", "message",
+    "messages", "note", "outcome", "page", "permission", "private", "progress", "progress_of", "read", "record",
+    "reflex_page", "refresh", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat",
+    "stats", "status", "step", "summary", "switch", "table", "testing", "text", "toast", "workspace",
 ]

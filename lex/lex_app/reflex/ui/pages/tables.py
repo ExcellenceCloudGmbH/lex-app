@@ -465,8 +465,8 @@ class Table(Part):
             for v in values[1:]:
                 joined = joined + "|" + v.to(str)
             extra = {"key": joined}
-        return rx.box(table, restorer(state), headers_level(), on_mount=state.open(dict(self.where or {})), width="100%",
-                      **extra)
+        return rx.box(slow_notice(ctx, state), table, restorer(state), headers_level(),
+                      on_mount=state.open(dict(self.where or {})), width="100%", **extra)
 
     # -- a @ui.rows handler -------------------------------------------------------------------------
     def _rows(self, ctx: Build) -> rx.Component:
@@ -547,8 +547,21 @@ class Table(Part):
             _caption_unseen(table)
         from lex.lex_app.reflex.ui.pages.kinds import table_anchor
 
-        return rx.box(table, restorer(state), headers_level(), on_mount=state.open, on_unmount=state.close,
-                      width="100%", id=table_anchor(self.source))          # ui.scroll_to(State.rows) brings it into view
+        return rx.box(slow_notice(ctx, state), table, restorer(state), headers_level(), on_mount=state.open,
+                      on_unmount=state.close, width="100%", id=table_anchor(self.source))   # ui.scroll_to(State.rows)
+
+
+def slow_notice(ctx: Build, state: Any) -> rx.Component:
+    """Above a table: "This is taking longer than usual." with Try again, once it has read for ``ctx.slow_after``
+    seconds. RFDS's deferred region times it in the browser; Try again (``retry``) restarts the read and the wait.
+    A failed read shows RFDS's own message with its Try again."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages.kinds import slow_notice as notice
+
+    waiting = rfds.deferred_loading(rx.fragment(), loading=state.loading, fallback=notice(state.retry),
+                                    delay_ms=int(ctx.slow_after * 1000), min_visible_ms=0)
+    return rx.fragment(waiting, key=state.retries.to(str))
 
 
 #: RFDS sets a header cell's sort button inline, on the cell's text line; a number column reverses its button and
@@ -702,15 +715,11 @@ def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
         return lambda row: rx.cond(row[target].to(str) != "", rfds.link(row[field].to(str), href=row[target].to(str)),
                                    rx.el.span(row[field].to(str)))
     if c.kind == "status":
+        from lex.lex_app.reflex.ui.pages.vocab import toned
+
         tones, words = dict(c.tones), dict(c.words)
-
-        def status(row: Any) -> rx.Component:
-            word = row[field].to(str)
-            badge = rx.match(word, *[(w, rfds.lozenge(say(words.get(w, w)), tone=t)) for w, t in tones.items()],
-                             rfds.lozenge(word, tone="neutral")) if tones else rfds.lozenge(word, tone="neutral")
-            return rx.cond(word != "", badge, rfds.empty_value())
-
-        return status
+        # The one rule of a status from a value, as ui.status(tones=) has it; an empty cell shows RFDS's empty mark.
+        return lambda row: toned(row[field].to(str), tones, words, empty=rfds.empty_value())
     if c.kind == "tag":
         return lambda row: rx.cond(row[field].to(str) != "", rfds.tag(row[field].to(str)), rx.fragment())
     if c.kind == "tags":

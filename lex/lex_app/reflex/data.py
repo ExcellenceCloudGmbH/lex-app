@@ -480,6 +480,22 @@ class ChosenColumns(rx.State, mixin=True):
         self.column_widths = clean
 
 
+class ReadAgain(rx.State, mixin=True):
+    """A table's Try again (``retry``): its read starts over, and its slow notice waits its full time again.
+
+    ``retries`` counts the tries: the notice is keyed by it, so the browser starts its wait anew.
+    """
+
+    retries: int = 0
+
+    @rx.event
+    async def retry(self):
+        self.retries += 1
+        yield                                   # the notice goes at once, before the read
+        async for _ in self.load():
+            yield
+
+
 class RowsNotStored(rx.State, mixin=True):
     """A table whose rows reach the browser and are never written to the state store.
 
@@ -538,7 +554,7 @@ def rows_read(state: Any) -> None:
         state._rows_dropped = False
 
 
-class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, mixin=True):
+class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mixin=True):
     """RFDS's server-paged table over one model, read through the lex-app API as the user.
 
     ``resource`` names the model; ``search_field`` is the field the quick

@@ -57,6 +57,40 @@ def shape(value: Any, kind: str, currency: Any = None) -> Any:
     raise ValueError(f"kind= must be one of {', '.join(KINDS)}; got {kind!r}")
 
 
+def help_tip(subject: Any, sentence: Any, **values: Any) -> rx.Component:
+    """RFDS's toggletip: a small "?" that opens ``sentence``; named "About <subject>" (or "Help") for screen readers."""
+    import rfds
+
+    about = say("Help") if subject is None else say("About {subject}", subject=say(subject))
+    return rfds.toggletip(about, rx.el.p(say(sentence, **values)), icon="help")
+
+
+def toned(value: Any, tones: dict, words: dict, empty: Any = None) -> rx.Component:
+    """A status word with the tone its value has: the one rule of ``ui.status(tones=)`` and a table's status column.
+
+    ``tones`` maps a value to its tone and ``words`` to the sentence shown for it (translated); a value with
+    neither shows as it is, neutral. A state value is matched in the browser; ``""`` shows ``empty`` (nothing).
+    """
+    import rfds
+
+    if not isinstance(value, rx.Var):
+        return rfds.lozenge(say(words.get(value, value)), tone=tones.get(value, "neutral"))
+    word = value.to(str)
+    known = list(dict.fromkeys([*tones, *words]))
+    plain = rfds.lozenge(word, tone="neutral")
+    badge = rx.match(word, *[(one, rfds.lozenge(say(words.get(one, one)), tone=tones.get(one, "neutral")))
+                             for one in known], plain) if known else plain
+    return rx.cond(word != "", badge, rx.fragment() if empty is None else empty)
+
+
+def toned_message(body: Any, tone: Any) -> rx.Component:
+    """RFDS's inline message in the tone a state value names; a value that is no tone shows neutral."""
+    import rfds
+
+    return rx.match(tone, *[(one, rfds.inline_message(body, tone=one)) for one in TONES if one != "neutral"],
+                    rfds.inline_message(body, tone="neutral"))
+
+
 @dataclasses.dataclass(eq=False)
 class Text(Part):
     sentence: Any
@@ -83,11 +117,15 @@ class Fact(Part):
     kind: str = "text"
     visible: Any = None
     currency: Any = None
+    help: Any = None
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
-        return rfds.kv_item(say(self.label), shape(self.value, self.kind, self.currency))
+        label = say(self.label)
+        if self.help is not None:                       # the "?" beside the label
+            label = rx.fragment(label, help_tip(self.label, self.help))
+        return rfds.kv_item(label, shape(self.value, self.kind, self.currency))
 
     def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
         """The fact as its own RFDS key-value list, which :func:`facts` places beside the others."""
@@ -110,7 +148,8 @@ def facts(ctx: Build, parts: list) -> rx.Component:
     return rfds.grid(*build_all(ctx, parts), min_col_width=FACT_WIDTH, gap="layout.gap.module", row_gap="2")
 
 
-def fact(label: Any, value: Any, *, kind: str = "text", currency: Any = None, visible: Any = None) -> Fact:
+def fact(label: Any, value: Any, *, kind: str = "text", currency: Any = None, visible: Any = None,
+         help: Any = None) -> Fact:  # noqa: A002 - the design's word
     """A label and its value.
 
     ``kind`` says what the value is, and lex-app formats it for the user's locale:
@@ -120,12 +159,15 @@ def fact(label: Any, value: Any, *, kind: str = "text", currency: Any = None, vi
     zone, shown in the user's), ``"year"`` (no thousands separator), ``"bool"`` (Yes or No),
     ``"choice"`` or ``"text"`` (shown as they are), ``"choices"`` (a list, shown joined by commas).
     A form's fields take the same words.
+
+    ``help="The year of the fund's first close."`` puts a "?" beside the label that opens the sentence (RFDS's
+    toggletip): for what the label alone does not say.
     """
     if kind not in KINDS:
         raise ValueError(f"kind= must be one of {', '.join(KINDS)}; got {kind!r}")
     if currency is not None and kind != "money":
         raise ValueError(f"ui.fact(currency=) goes with kind=\"money\"; got kind={kind!r}")
-    return Fact(label, value, kind, visible, currency)
+    return Fact(label, value, kind, visible, currency, help)
 
 
 @dataclasses.dataclass(eq=False)
@@ -133,17 +175,40 @@ class Status(Part):
     word: Any
     tone: str = "neutral"
     visible: Any = None
+    tones: tuple = ()
+    words: tuple = ()
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
+        if self.tones or self.words:
+            return toned(self.word, dict(self.tones), dict(self.words))
         return rfds.lozenge(say(self.word), tone=self.tone)
 
 
-def status(word: Any, *, tone: str = "neutral", visible: Any = None) -> Status:
-    """A small badge: one word about the thing's state. ``tone`` is one of the tones:
-    neutral, info, success, warning, danger."""
-    return Status(word, _tone(tone), visible)
+def status(word: Any, *, tone: str = "neutral", tones: dict | None = None, words: dict | None = None,
+           visible: Any = None) -> Status:
+    """A small badge: one word about the thing's state, in a tone: neutral, info, success, warning, danger.
+
+    Use it for a record's state in its header or beside a fact; a table's column is
+    ``ui.column(kind="status")``. ``tone=`` is fixed. For a state value, ``tones=`` gives each value its tone and
+    ``words=`` the sentence shown for it -- the rule a table's status column follows::
+
+        ui.status(OrderState.stage, tones={"open": "info", "late": "warning"},
+                  words={"open": "Open", "late": "Late"})
+
+    A value with no tone shows neutral, as it is; an empty value shows nothing. For a badge RFDS draws
+    otherwise, put ``rfds.lozenge(...)`` in a ``ui.custom_block``.
+    """
+    if tones is not None and tone != "neutral":
+        raise ValueError("ui.status() takes tone= (one tone) or tones= (a tone per value), not both.")
+    for name, given in (("tones", tones), ("words", words)):
+        if given is not None and not isinstance(given, dict):
+            raise TypeError(f"ui.status({name}=) takes a dict from each value to its {name[:-1]}; got {given!r}")
+    wrong = [one for one in dict(tones or {}).values() if one not in TONES]
+    if wrong:
+        raise ValueError(f"ui.status(tones=) takes the tones {', '.join(TONES)}; got {wrong[0]!r}")
+    return Status(word, _tone(tone), visible, tuple(dict(tones or {}).items()), tuple(dict(words or {}).items()))
 
 
 @dataclasses.dataclass(eq=False)
@@ -156,12 +221,185 @@ class Message(Part):
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
+        if isinstance(self.tone, rx.Var):
+            return toned_message(say(self.sentence, **self.values), self.tone.to(str))
         return rfds.inline_message(say(self.sentence, **self.values), tone=self.tone)
 
 
-def message(sentence: Any, *, tone: str = "info", visible: Any = None, **values: Any) -> Message:
-    """A notice in place. ``{name}`` in the sentence is filled from ``values`` (not ``tone`` or ``visible``)."""
-    return Message(sentence, values, _tone(tone), visible)
+def message(sentence: Any, *, tone: Any = "info", visible: Any = None, **values: Any) -> Message:
+    """A notice in place. ``{name}`` in the sentence is filled from ``values`` (not ``tone`` or ``visible``).
+
+    ``tone`` is one of the tones, or a state value holding one (``tone=ImportState.outcome_tone``); a value that
+    is no tone shows neutral. For several notices a handler writes, use ``ui.messages``.
+    """
+    return Message(sentence, values, tone if isinstance(tone, rx.Var) else _tone(tone), visible)
+
+
+@dataclasses.dataclass(eq=False)
+class Messages(Part):
+    lines: Any
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+
+        if isinstance(self.lines, rx.Var):
+            lines = self.lines.to(list[dict[str, str]])
+            each = rx.foreach(lines, lambda line: toned_message(line["text"].to(str), line["tone"].to(str)))
+            return rx.cond(lines.length() > 0, rfds.stack(each))
+        if not self.lines:
+            return rx.fragment()
+        return rfds.stack(*[rfds.inline_message(say(one["text"]), tone=one["tone"]) for one in self.lines])
+
+
+def messages(lines: Any, *, visible: Any = None) -> Messages:
+    """Several notices in place, one RFDS inline message each, in order: what a handler has to say.
+
+    ``lines`` is a state value holding a list of ``{"tone": ..., "text": ...}`` (a tone of the five; the text
+    shown as it is), which a handler writes; an empty list shows nothing::
+
+        class ImportState(ui.State):
+            lines: list[dict[str, str]] = []
+
+            @ui.action
+            def check(self):
+                self.lines = [{"tone": "success", "text": "12 rows read."},
+                              {"tone": "warning", "text": "2 rows have no date."}]
+
+        ui.messages(ImportState.lines)
+
+    For one notice use ``ui.message``; for a notice that goes away by itself, a handler returns ``ui.toast``.
+    A fixed list of such dicts is written in English and translated.
+    """
+    if isinstance(lines, rx.Var):
+        return Messages(lines, visible)
+    if not isinstance(lines, (list, tuple)):
+        raise TypeError(f"ui.messages() takes a state value holding a list of {{\"tone\", \"text\"}}, or such a "
+                        f"list; got {lines!r}")
+    for one in lines:
+        if not (isinstance(one, dict) and isinstance(one.get("text"), str) and one.get("tone") in TONES):
+            raise ValueError(f"ui.messages(): each line is {{\"tone\": one of {', '.join(TONES)}, \"text\": a "
+                             f"sentence}}; got {one!r}")
+    return Messages(tuple(lines), visible)
+
+
+@dataclasses.dataclass(eq=False)
+class Note(Part):
+    sentence: Any
+    values: dict
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        return rx.el.p(say(self.sentence, **self.values), class_name="rfds-field-hint")
+
+
+def note(sentence: Any, *, visible: Any = None, **values: Any) -> Note:
+    """A small muted line under a heading or a control: what the reader should know in passing.
+
+    "Figures in thousands of euros.", "Updated every night." -- RFDS's hint text, the line a form field has
+    under its label. ``{name}`` is filled from ``values``; a state value is shown as it is. For a notice that
+    matters, use ``ui.message``; for an explanation the reader opens, ``ui.help``.
+    """
+    return Note(sentence, values, visible)
+
+
+@dataclasses.dataclass(eq=False)
+class Help(Part):
+    ui_name = "help"
+
+    sentence: Any
+    values: dict
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        return help_tip(None, self.sentence, **self.values)
+
+
+def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
+    """A "?" that opens an explanation: RFDS's toggletip, for what a label or heading alone does not say.
+
+    ``ui.help("Net of fees, before carried interest.")`` sits where it is placed. Beside a fact, a button or a
+    section's heading, give that part ``help="..."`` instead: the "?" then names what it explains for screen
+    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``.
+    """
+    return Help(sentence, values, visible)
+
+
+#: What ``ui.stat`` takes as ``kind=``, and RFDS's KPI tile kind for it.
+_STAT_KINDS = {"number": "number", "money": "amount", "percent": "ratio", "date": "date", "datetime": "instant",
+               "year": "identifier", "text": "identifier"}
+#: The most figures RFDS's metrics bar holds.
+MAX_STATS = 6
+
+
+@dataclasses.dataclass(eq=False)
+class Stat(Part):
+    label: Any
+    value: Any
+    kind: str = "number"
+    currency: Any = None
+    help: Any = None
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+
+        kind = "count" if self.kind == "number" and _whole(self.value) else _STAT_KINDS[self.kind]
+        extra: dict[str, Any] = {} if self.help is None else {"info": say(self.help)}
+        if self.currency is not None:
+            extra["currency"] = self.currency
+        return rfds.kpi_tile(label=say(self.label), value=self.value, kind=kind, **extra)
+
+
+def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, help: Any = None,  # noqa: A002
+         visible: Any = None) -> Stat:
+    """One key figure as RFDS's KPI tile: its label, its value large, ``help=`` behind a "?".
+
+    For the few numbers a page is about ("Net asset value", "Open orders"); several in a row -- in a section,
+    or ``ui.stats([...])`` -- are one RFDS metrics bar. ``kind`` is number (the default; a whole number without
+    decimals, a large one shortened: "1.2K"), money (in ``currency=``), percent (a ratio: 0.6 shows 60%), date,
+    datetime, year or text. A detail among others is a ``ui.fact``; a tile RFDS draws otherwise (a trend line,
+    a target) is ``rfds.kpi_tile(...)`` in a ``ui.custom_block``.
+    """
+    if kind not in _STAT_KINDS:
+        raise ValueError(f"ui.stat(kind=) is one of {', '.join(_STAT_KINDS)}; got {kind!r}")
+    if currency is not None and kind != "money":
+        raise ValueError(f"ui.stat(currency=) goes with kind=\"money\"; got kind={kind!r}")
+    return Stat(label, value, kind, currency, help, visible)
+
+
+def stats_bar(ctx: Build, parts: list, label: Any) -> rx.Component:
+    """Key figures side by side: RFDS's metrics bar, named ``label`` for screen readers."""
+    import rfds
+
+    if len(parts) > MAX_STATS:
+        raise ctx.fail(f"{len(parts)} key figures stand in one row, and RFDS's metrics bar holds at most "
+                       f"{MAX_STATS}.",
+                       "Show the most important ones; put the rest in a section of `ui.fact(...)`, or in a table.")
+    return rfds.metrics_bar(*build_all(ctx, parts), label=say(label))
+
+
+@dataclasses.dataclass(eq=False)
+class Stats(Part):
+    items: tuple
+    label: Any = "Key figures"
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        return stats_bar(ctx, list(self.items), self.label)
+
+
+def stats(items: Any, *, label: Any = "Key figures", visible: Any = None) -> Stats:
+    """Key figures in one row: RFDS's metrics bar of ``ui.stat`` tiles (at most six), named ``label``.
+
+    ``ui.stats([ui.stat("Funds", S.funds), ui.stat("Net asset value", S.nav, kind="money")],
+    label="Fund figures")``. Stats that follow one another in a section are put in one bar without it;
+    ``ui.stats`` gives the group its name.
+    """
+    given = list(items) if isinstance(items, (list, tuple)) else None
+    if not given or not all(isinstance(one, Stat) for one in given):
+        raise TypeError(f"ui.stats() takes a list of ui.stat(...); got {items!r}")
+    return Stats(tuple(given), label, visible)
 
 
 def _marked(inner: rx.Component, wrapper: rx.Component) -> rx.Component:
@@ -287,6 +525,7 @@ class Button(Part):
     disabled: Any = None                # why it cannot be pressed now ("" or None: it can)
     confirm: Any = None                 # the question asked before the handler runs
     ask: tuple = ()                     # the fields of a small dialog whose values go to the handler
+    help: Any = None                    # a "?" beside it, opening this sentence
 
     def click(self, ctx: Build) -> Any:
         if self.to is not None:
@@ -313,6 +552,11 @@ class Button(Part):
         return self.handler(*self.args) if self.args else self.handler
 
     def menu_entry(self, ctx: Build) -> rx.Component:
+        if self.help is not None:
+            raise ctx.fail(f"the button `{self.label}` has `help=`, and it is shown as an entry of a menu, which "
+                           "has no room for its \"?\".",
+                           "Make it one of the first two actions, or explain it where the page shows it: "
+                           "`ui.note(...)` or `ui.help(...)` in a section.")
         click, why_not = self.click(ctx), self._why_not(ctx)
         if isinstance(why_not.get("disabled"), rx.Var):
             # RFDS's entry does nothing while a state value disables it by conditioning one event: the event
@@ -326,6 +570,8 @@ class Button(Part):
         return menu_entry(ctx, self.label, click, self.visible, tone=self.tone, icon=self.icon, **why_not)
 
     def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
+        if self.help is not None:                       # the "?" beside it, carrying the button's role
+            component = _marked(component, rx.fragment(component, help_tip(self.label, self.help)))
         return _marked(component, shown(ctx, component, self.visible))
 
     def _why_not(self, ctx: Build) -> dict[str, Any]:
@@ -361,7 +607,7 @@ class Button(Part):
 
 def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm: Any = None, ask: Any = (),
            tone: str = "neutral", icon: str | None = None, visible: Any = None, disabled: Any = None,
-           **values: Any) -> Button:
+           help: Any = None, **values: Any) -> Button:  # noqa: A002 - the design's word
     """Runs a handler, or opens a page (``to=``, with the page's parameters by name).
 
     A button shows its handler running. ``confirm="Close this order?"`` asks that question before
@@ -383,6 +629,9 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     shows the reason when pointed at or focused. Give the sentence, or a field holding it -
     ``disabled=row["blocked"]``, where ``""`` lets that row's button be pressed. Like ``visible=``,
     it decides what is shown: the handler still checks.
+
+    ``help="Sends the plan to the bank; it cannot be taken back."`` puts a "?" beside the button that opens the
+    sentence. A button shown as an entry of a "More actions" menu has no room for it.
     """
     if args and handler is None:
         raise ValueError("ui.button(): values after the label go to a handler; give the handler first.")
@@ -400,7 +649,7 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     if confirm is not None and not (isinstance(confirm, (str, rx.Var)) and (isinstance(confirm, rx.Var) or confirm.strip())):
         raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`; got {confirm!r}")
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
-                  disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked)
+                  disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help)
 
 
 def menu_entry(ctx: Build, label: Any, click: Any, visible: Any, *, tone: str = "neutral",
@@ -498,7 +747,8 @@ def _fits(ctx: Build, part: Part, where: str) -> None:
 
 from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's outcome sits where its text would
 
-CONTENT = (Text, Fact, Status, Message, Link, Button, CustomBlock, Each, Switch, Outcome)
+CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
+           Outcome)
 
 
 def build_all(ctx: Build, parts: list) -> list:
