@@ -1204,8 +1204,6 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             try:
                                 args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job")
                                 kwargs = {}
-                                if go and not stop_on_leave:    # leaving will not stop it: the input is taken
-                                    forms.accepted(self, key)
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
                                 failure, go = exc, True
                         if not go:
@@ -1248,6 +1246,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                     held = _exclusive_take(self, key, fn)
                                 runs.mark_started(self, key, arg)
                                 started = True
+                                if receives is not None and not stop_on_leave:
+                                    # Running now, past the last refusals, and leaving will not stop it: the
+                                    # form's input is taken (a guarded form is clean again).
+                                    forms.accepted(self, key)
                     if failure is not None:
                         raise failure
                     inv = context.Invocation(handler=key, kind="job", session=session,

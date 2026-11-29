@@ -254,7 +254,7 @@ def finalize() -> None:
         # That build is the page the app compiles first: a page function runs once per start, as a raw
         # Reflex page's does (half the work, and page code that registers something for the process -
         # RFDS's hotkeys - is not run twice). A later compile in the same process builds it again.
-        first = [kind.build(_built(declared, route))]
+        first = [_build_page(kind, declared, route)]
         required, optional = _loads(name, kind)
         from lex.lex_app.reflex.ui import leave
 
@@ -265,7 +265,7 @@ def finalize() -> None:
                  first: list = first) -> rx.Component:
             if first:
                 return first.pop()
-            return _kind_of(fn).build(_built(declared, route))
+            return _build_page(_kind_of(fn), declared, route)
 
         body.__name__ = name
         body.__qualname__ = declared.fn.__qualname__
@@ -281,6 +281,15 @@ def finalize() -> None:
         if declared.nav and declared.info.arguments:
             check_area(route, declared.nav, declared.fn.__name__)
     _place_pages()
+
+
+def _build_page(kind: Any, declared: Declared, route: str) -> Any:
+    """The page at ``route`` built from ``kind``: what an earlier build of it recorded (its steps, the places of the
+    handlers it held) is forgotten first, so a page compiled again in the same process records only what it holds."""
+    from lex.lex_app.reflex.ui.pages import steps
+
+    steps.forget(route)
+    return kind.build(_built(declared, route))
 
 
 def _built(declared: Declared, route: str) -> Build:

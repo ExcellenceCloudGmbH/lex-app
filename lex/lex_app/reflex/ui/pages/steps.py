@@ -139,6 +139,20 @@ _GATED: dict[str, set] = {}
 _PLACED: dict[str, set] = {}
 
 
+def forget(route: str) -> None:
+    """The page at ``route`` is about to be built (again): drop what its last build recorded -- its steps, and the
+    places and gates of the handlers it held -- so the new build records only what it holds now."""
+    route = str(route or "")
+    _STEPS.pop(route, None)
+    for registry, matches in ((_PLACED, lambda place: place[1] == route), (_GATED, lambda place: place[0] == route)):
+        for ident in list(registry):
+            kept = {place for place in registry[ident] if not matches(place)}
+            if kept:
+                registry[ident] = kept
+            else:
+                registry.pop(ident)
+
+
 def placed(ctx: Any, handler: Any) -> None:
     """A page being built holds ``handler`` (a button's, a form's, a dialog's) where ``ctx`` is.
 
