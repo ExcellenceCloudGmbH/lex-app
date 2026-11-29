@@ -1,7 +1,8 @@
 # lex.ui family A — page lifecycle and feedback — design
 
 **Date:** 2026-11-29
-**Status:** In design. Decisions are recorded below as they are made; the sections fill in as the design is approved.
+**Status:** Built (2026-11-29) on `feat/reflex-ui-lifecycle`. D1-D9 as decided; section 4 records what the build
+decided where the design left it open, and where the code proved a decision wrong.
 **Roadmap:** `docs/superpowers/specs/2026-11-29-lex-ui-component-roadmap.md` (family A, first in order).
 **Builds on:** `feat/reflex-ui-workspace` (lex.ui workspace and job options).
 
@@ -102,9 +103,90 @@ to raw Reflex.
 
 ## 3. Tests
 
+Built as cluster 1, batches 1fm-1fp, scenarios 1.1186-1.1207 (`lex/test_project/tests/init/test_1f[m-p]_*.py`).
 Cluster 1, next free letters, scenarios after the current `max_scenario`. Through public entry points (`ui.testing.Harness`,
 page builds, the docs site's own tests): a leave resets the left page's fields and not one the new page shares;
 `keep=` stops it; a running job delays the reset; `on_leave` runs once; a reload is no leave; return reloads; the slow
 notice appears after `slow_after` and Try again restarts only that load; a failed load shows its reference and Try again
 reruns it; status/message tones from state; `ui.messages`, `ui.note`, `ui.help`, `ui.stat(s)` build with RFDS's
 components; `ui.NotFound` from a load shows the not-found page; docs-site tests pass with the new pages.
+
+## 4. Decided while building (2026-11-29)
+
+The goal's rule "make your own decisions" applies; each is logged in the roadmap (decision 9).
+
+**B1 — The leave is noticed in `ui_open` only (D3 corrected).** Every `lex_page` sends `ui_open(route)`: the
+`@ui.page` pages, raw `lex_page` pages and the start page. `ui_frame_open` is not used for it: Reflex sends a mount
+event with the address of the page the browser left (see `@ui.load`'s docstring), so a mount cannot say which page
+opened. A raw page drawn with `lex_chrome(...)` alone is no page open; D3's cost already covers leaving for it.
+
+**B2 — How a page's states are learned.** From the component `finalize` builds anyway: every var's state (and the
+states its `useContext` hooks name), every event handler in its triggers, components held in props, `rx.match`
+cases; plus the page kind's own tree (loads, rows handlers, buttons, values). No second render. A leave may reset a
+`ui.State` subclass (lex-app's generated ones included) and a project's own raw `rx.State` (a custom block); never
+lex-app's base state, nor a state lex-app, RFDS or Reflex made: the tables' states forget their rows on every new
+visit already. A raw `lex_page` is learned when Reflex compiles it, only so that a state it shares stays; a raw page
+drops nothing ("every lex.ui page").
+
+**B3 — The reset is an event of its own.** `ui_open` returns `[on_leave, ui_left, *the new page's loads]`: the
+project's action runs first (D4: "before the reset"), then `ui_left` resets, then the new page loads. The page to
+reset is noted on the server (`_ui_leaving`); the browser never names it, so a forged `ui_left` does nothing.
+
+**B4 — `keep=` on a state class needs a class maker.** Reflex's metaclass refuses unknown class keywords, so
+`ui.State` has its own (`_StateMeta`) that takes `keep=` and passes the rest on; a subclass of a kept state is kept.
+
+**B5 — A leave keeps more than D4 lists.** Also the fields a state's loads keep (`@ui.load(keep=(...))`) and the
+state of a kept form (`ui.form(keep=True)`): both were declared to outlive a reset already.
+
+**B6 — `on_leave=` is a `@ui.action` without arguments,** refused when the page is declared otherwise. It runs
+after the tab opened the next page: `self.params` are that page's.
+
+**B7 — The same route again is no leave** (another record of `/funds/[key]`): the page's loads reset their states
+on every visit already.
+
+**B8 — Where the slow notice is timed.** A load's notice is decided on the server: the load's driver yields a
+"slow" mark once its body has run `slow_after` seconds, the load writes `ui_slow[key]`, and its part shows the notice
+under the skeleton (testable without a browser). A table reads in RFDS's own (non-background) load, so the browser
+times it with RFDS's `deferred_loading`, keyed by a `retries` count so that Try again starts the wait anew.
+
+**B9 — Try again.** On a page it sends `ui_retry(<load id>)`: the server starts only a load registered for the page
+the tab shows, after asking the page's permission and rules again. The run it starts replaces the older one: an
+opener-started run now also checks it is its load's latest run (as mount-started runs did), so a slow first run
+that ends later is dropped. On a dashboard or in `ui.embed` Try again is the load event itself. A table's Try again
+is its new `retry` event (`data.ReadAgain`, on both table states).
+
+**B10 — Failures.** A page's required load keeps the error page, which already showed the reference and a Try
+again link back. Failures in place (sections, mounted loads) get a Try again button beside the message; a table
+keeps RFDS's own failure with its Try again.
+
+**B11 — `slow_after=` is on `@ui.page` and `ui.section` only;** a section's wins; dashboards and `ui.embed` wait
+30 s. The wait is registered per load when its part is built (a load used on two pages takes the last built one).
+
+**B12 — `ui.field(help=)` stays the hint line under the field (D7 corrected).** It existed before and is RFDS's form
+standard; the "?" `help=` is on `ui.fact`, `ui.button`, `ui.section` and `ui.stat`.
+
+**B13 — `ui.note` is RFDS's hint text.** RFDS has no caption component; the note is the small muted line RFDS gives
+a field's hint (`rfds-field-hint`).
+
+**B14 — `ui.stat` has no `tone=` (D7 corrected).** RFDS's KPI tile has none: RFDS keeps tones for system state,
+never for data sentiment. `ui.stat(label, value, kind=, currency=, help=)`; kinds number (a whole number as RFDS's
+count), money, percent, date, datetime, year, text. Stats that follow one another in a section are one metrics bar
+on their own; `ui.stats([...], label=)` names the bar ("Key figures" by default); more than six are refused.
+
+**B15 — `ui.help` is left out of `import *`,** as `ui.list` is: it would hide Python's `help`. The reference lists it.
+
+**B16 — A button with `help=` that RFDS shows as a menu entry is refused** when the page is built: a menu has no
+room for its "?".
+
+**B17 — A section's "?"** sits first in its heading's row (RFDS's section header). On a record page or a tab, whose
+heading holds words only, it sits at the top of the section.
+
+**B18 — `ui.NotFound` is a `ui.Refuse`** whose outcome is "missing": a page's load sends the browser to `/ui-error`,
+which then draws "Page not found" and lex-app's not-found notice with the load's sentence (else "This does not exist,
+or no longer does."); nothing is logged as an error. In a section's load the sentence shows in place; in an action
+or a job it is a warning toast. A 404 from lex-app's API stays a refusal until the load raises `ui.NotFound` for it.
+
+**B19 — Docs.** `show-your-data/on-open` gains the slow notice, Try again, not-found and the leave;
+`show-your-data/say-what-happens` is new for the feedback parts; the workspace and job-option drafts are
+`long-running-work/workspace` and `long-running-work/job-options`. The reference groups every export (the docs
+site's own test failed on the workspace names before this branch).

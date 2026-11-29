@@ -1,4 +1,12 @@
-# Job options: review, claims, stopping and outcomes
+---
+title: "Review, claim and record a job"
+description: "A job that changes something outside: a review the server enforces, one run at a time, stopping between units, and its outcome."
+api:
+  - "ui.review"
+  - "ui.summary"
+  - "ui.Stopped"
+  - "ui.outcome"
+---
 
 A plain `@ui.job` runs long work while the person keeps working. For a job that changes something outside, such
 as sending a plan to another system, lex.ui offers a few more options. Every option is optional, and a job that
@@ -8,6 +16,7 @@ uses none of them behaves as before.
 
 ```python
 from lex import ui
+from myproject.sync import outside_send
 
 SYNC = ui.workspace("sync")
 
@@ -71,7 +80,7 @@ The pieces, one at a time.
 `workspace=SYNC` pins the job's area while it runs, so it is not dropped halfway, even at sign-out. Inside the
 body, `self.workspace(SYNC)` is that same area for the whole run. What the job writes there survives a stop, a
 failure and a page reload, because area values are not part of the page's state and so are not thrown away with
-a stopped job's changes. See [workspace](workspace.md).
+a stopped job's changes. See [a tool's working data](/long-running-work/workspace).
 
 ## `claim=`, `one_at_a_time=` and `wait=`
 

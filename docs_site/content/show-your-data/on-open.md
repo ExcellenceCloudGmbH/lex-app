@@ -3,6 +3,7 @@ title: "Load data when a page opens"
 description: "A handler that fills a page when it opens."
 api:
   - "@ui.load"
+  - "ui.NotFound"
 ---
 
 `@ui.load` marks the handler that fills a page's fields when the page opens: it reads the record
@@ -140,13 +141,37 @@ may read is decided by its own `requires=` and by lex-app's API.
   fresh, but nothing is reset, no form starts over and no private value is dropped. Following a
   link to the same page is a new visit.
 - **A result that arrives too late is dropped.** If the user has left the page by the time a load
-  finishes, what it read is discarded, and so is its failure.
+  finishes, what it read is discarded, and so is its failure. What the page showed is dropped too:
+  see [when the user leaves](#when-the-user-leaves).
 - **On a page without an address** - a [`@ui.dashboard`](/show-your-data/addresses), or a part placed with
   [`ui.embed`](/make-it-your-app/your-own-reflex) - each load starts when its part of the page appears,
   and clears its state every time it starts. Give each of those loads a state of its own.
 
 The body runs in a worker thread, on a copy of the state: what it changed is written to the state
 when it ends, or at each `yield` if it yields partway through.
+
+## When it takes longer than usual
+
+A load that is still reading after 30 seconds says so: under its skeleton the page, or the section,
+shows "This is taking longer than usual." with a **Try again** button. Try again starts that load
+over and nothing else - the page's other loads and tables keep what they have - and whatever the
+first run reads later is dropped. A table does the same while it reads its rows.
+
+A load that is slow on purpose - a report built from a year of transactions - gives its part more
+time, so nobody is told it is unusual:
+
+```python
+@ui.page("/reports/yearly", slow_after=120)        # every load and table of the page
+def yearly():
+    return ui.record(
+        title="Yearly report",
+        load=Yearly.open,
+        sections=[ui.section("Transactions", ui.table(Yearly.lines, columns=["day", "amount"]),
+                             slow_after=300)],   # this section, its load and its table
+    )
+```
+
+`slow_after=` is a number of seconds above 0; a section's wins over its page's.
 
 ## When it fails
 
@@ -158,8 +183,79 @@ with a reference. Where the message appears depends on the load:
 | The load is | When it fails |
 | --- | --- |
 | a page kind's `load=` | the browser goes to an error page, "This page could not be opened", with the message and a **Try again** link back to the page; for a missing permission it says so instead |
-| a section's `load=` | the section shows the message in its place; the rest of the page stays |
-| started when its part appears (a dashboard, `ui.embed`) | the message in its place |
+| a section's `load=` | the section shows the message in its place, with **Try again**; the rest of the page stays |
+| started when its part appears (a dashboard, `ui.embed`) | the message in its place, with **Try again** |
+| a table's rows handler | the table shows the message, with **Try again** |
+
+**Try again** runs that load once more, and only that one: a section's failure never reloads the
+page.
+
+## When there is nothing to show
+
+A page about one thing - a fund, a report - whose thing is not there should look like an address
+that does not exist, not like an error. Raise `ui.NotFound` in the load:
+
+```python
+class ReportView(ui.State):
+    title: str = ""
+
+    @ui.load
+    def open(self):
+        try:
+            report = self.api.get(Report, self.params.key)
+        except ui.ApiError as refused:
+            if refused.status == 404:
+                raise ui.NotFound("This report no longer exists.") from None
+            raise
+        self.title = report["title"]
+```
+
+The page's load raising it shows lex-app's not-found page, "Page not found", with your sentence
+(without one: "This does not exist, or no longer does.") and the way to the overview. Nothing is
+logged as an error. In a section's load the sentence shows in the section's place; in an action or
+a job it is a toast. `ui.NotFound` is a `ui.Refuse`: code that catches refusals catches it too.
+Write it instead of sending the browser to `/404` yourself.
+
+## When the user leaves
+
+When the browser opens another page, what the page it left showed goes back to its defaults: the
+fields of every state its parts read - a fact's value, a table's rows handler's state, a section's
+load, raw Reflex in a `ui.custom_block` - and its private values. The data no longer sits in the
+stored state once the person has moved on, and coming back loads the page afresh, as before. You
+write nothing for it. Some things stay:
+
+| Stays | Because |
+| --- | --- |
+| a state the next page shows too | a tool's pages may share one state: it is still on screen |
+| a state declared `class Draft(ui.State, keep=True)` | it is meant to outlive the page |
+| everything of a page declared `@ui.page(..., keep=True)` | the page shows the last visit's data on return |
+| a field a load keeps, `@ui.load(keep=("filter_text",))`, and a `ui.private(keep=True)` value | they say so |
+| the result of a [kept form](/long-running-work/private-results#a-result-that-waits-for-the-user) | it waits for the user |
+| a state whose `@ui.job` is still running | it is reset when the job ends, if the tab is still elsewhere |
+| a [workspace](/long-running-work/workspace) | it has its own rules |
+
+A page that needs to do something itself when it is left - drop a draft held in a workspace, clear
+a store of your own - names an action of its state:
+
+```python
+PLANS = ui.workspace("plans")
+
+
+class PlanDraft(ui.State):
+    @ui.action
+    def discard(self):
+        self.workspace(PLANS).drop()          # the draft the page was editing
+
+
+@ui.page("/plans/edit", on_leave=PlanDraft.discard)
+def edit_plan():
+    ...
+```
+
+It runs once, before the page's states are reset, as the user. A reload, a reconnect or the same
+page opened again is not a leave. The leave is noticed when the tab opens its next page in
+lex-app's frame, so closing the tab, or going to a site of its own, drops nothing until the stored
+state expires.
 
 A load with `requires=` that the user does not meet does not run its body: it fails as "not
 permitted", like any handler.

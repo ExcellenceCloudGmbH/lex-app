@@ -1,4 +1,10 @@
-# Workspace: a tool's working data
+---
+title: "Keep a tool's working data"
+description: "A holding area on the server for one tab and one person: the data a tool works on, its claims and its staged files."
+api:
+  - "ui.workspace"
+  - "ui.StagedFile"
+---
 
 Some tools work on a person's behalf: they read a plan from somewhere, let the person look at it, change it, and
 send it back. That working data needs a home while the person works. It is too big, too personal or too
@@ -45,7 +51,8 @@ person first reaches a workspace.
 
 ## When an area goes away
 
-An area is dropped:
+An area is not a page's state: leaving a page, which [drops what the page
+showed](/show-your-data/on-open#when-the-user-leaves), leaves the area as it is. An area is dropped:
 
 1. after its idle time, when nothing has read or written it;
 2. when it reaches its maximum age;
@@ -77,7 +84,7 @@ after `wait` seconds (the default is 0), the person sees "Another operation is r
 when it has finished." Nothing is queued. With `scope="user"` the claim also excludes the same name in the
 person's other tabs. An operation that holds a claim may take it again, for example in a helper it calls.
 
-A job can take its claim for you: see [job options](job-options.md).
+A job can take its claim for you: see [job options](/long-running-work/job-options).
 
 ## Staged files
 

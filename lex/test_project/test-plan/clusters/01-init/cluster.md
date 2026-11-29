@@ -2389,3 +2389,69 @@ does not remove user launch configurations.
 | 1.1185 | A reload while a job runs shows its progress and its Stop, then its outcome | once "Step 2" shows, the tab reloads (same token, new socket, hydrate and ui_open again): the job is still in ui_running, its progress not below what was shown and its "Step N" message kept, not failed; ui_cancel stops it: not running, not failed; OutcomeView.load shows status "stopped" with the job's words |
 
 **Scenario range:** 1.1184 – 1.1185. **Test file:** `lex/test_project/tests/init/test_1fl_ui_workspace_real_server.py`. **Type:** E / U. **Status:** ✅ Complete (2026-11-28). Batch: [1fl](batches.md).
+
+### 1fm. A lex.ui page drops what it showed when the tab opens another page; shared, kept and job-held states stay ✅
+
+**What it tests:** when a tab opens another page, the states the left page's parts used -- its loads, its tables' rows handlers, raw Reflex in a custom block -- go back to their defaults, after the page's `on_leave` action; a state the next page shows, `keep=True` pages and states, kept private values and fields a load keeps stay; a state with a running job is reset at the job's end if the tab is still elsewhere; a reload, a reconnect and the same route again are no leave; a raw page is an open and drops nothing; a workspace area is untouched.
+
+**Why a regression matters:** Personal data stays in the stored state for its idle lifetime after the person moved on, or a state the next page shows, a kept draft or a running job's state is wiped under the person.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1186 | A leave resets what the left page showed | after the funds page's load, a raw counter press and changed rows-handler fields, opening the calm page leaves FundsView's field, list and backend field at their defaults, its private value empty, the raw counter 0 and the rows handler's state empty; a field the load keeps stays |
+| 1.1187 | A state the next page shows stays | Shared.region stays "North" on the regions page that shows it; FundsView is reset |
+| 1.1188 | keep=True on a page, a state class, a private field | the keep=True page's DraftView, the keep=True KeptSums and the ui.private(keep=True) value stay; keep= that is not True or False is refused on the class and the page |
+| 1.1189 | A running job delays the reset | Sender keeps sent=1 while its job runs after the leave and is reset (0) at the job's end; when the tab came back first, the end leaves sent=2 |
+| 1.1190 | on_leave runs once, before the reset | tidy runs once and sees "North Fund"; leaving a page without on_leave runs nothing; a load, a job, a lambda and a name are refused as on_leave= |
+| 1.1191 | A reload, a reconnect or the same page is no leave | the raw counter keeps 1 over a new socket and on the same route again; on_leave never ran |
+| 1.1192 | Coming back loads again | FundsView.name is "" after the leave and "North Fund" after opening the funds page again |
+| 1.1193 | A raw lex_page is an open; a workspace area stays | opening the raw page resets the funds page's own raw counter but keeps FundsView, which the raw page shows; leaving the raw page resets nothing; the tool's area still holds the plan |
+
+**Scenario range:** 1.1186 – 1.1193. **Test file:** `lex/test_project/tests/init/test_1fm_ui_leave.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fm](batches.md).
+
+### 1fn. A load or table still reading after slow_after says so, with Try again; a failure in place has Try again ✅
+
+**What it tests:** a load still running after its page's or section's `slow_after` is marked slow and its part says "This is taking longer than usual." with Try again; Try again starts that load only, over, and the older run's result is dropped; a section's failure shows its reference and Try again reruns it; on a dashboard Try again is the load itself; a table shows RFDS's deferred notice and its retry reads again.
+
+**Why a regression matters:** A person waits at a skeleton with no word, a Try again restarts the whole page or lets an old run overwrite the new one's data, or a forged event starts a load the page does not have.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1194 | The slow notice comes after slow_after | no mark at 0.1 s; ui_slow["SlowReport.open"] true past 0.2 s; gone, and the page loaded, once the load finished |
+| 1.1195 | Try again restarts only that load | ui_retry with the load's id starts run 2; run 2's "run 2" stays after run 1 finishes later; no slow mark left; the section's load ran once; ui_retry naming another page's load starts nothing |
+| 1.1196 | A failure in place has its reference and Try again | the section's failure is "Something went wrong. Reference: ..."; ui_retry clears it, the value is there and the load is loaded |
+| 1.1197 | The built page says it and offers Try again | the page has the translated notice shown from ui_slow, Try again sending ui_retry with the page's and the section's load ids; on a dashboard Try again is the load; slow_after= 0, -1, "30", True are refused on the page and on the section |
+| 1.1198 | A table says it and reads again | the table carries RFDS's deferred view with delayMs 12000 (section slow_after=12), the notice, Try again sending retry, keyed by retries; retry counts 1 and the rows handler is read again |
+
+**Scenario range:** 1.1194 – 1.1198. **Test file:** `lex/test_project/tests/init/test_1fn_ui_load_slow_retry.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fn](batches.md).
+
+### 1fo. Feedback parts: status and message tones from state, ui.messages, ui.note, ui.help and help=, ui.stat(s) ✅
+
+**What it tests:** `ui.status(value, tones=, words=)` picks tone and word per value on the rule a table's status column uses; `ui.message(tone=<state>)` shows the tone named, neutral otherwise; `ui.messages` shows one RFDS inline message per line; `ui.note` is RFDS's hint text; `ui.help` and `help=` are RFDS's toggletip; `ui.stat` is RFDS's KPI tile and stats in a row are one metrics bar.
+
+**Why a regression matters:** A page shows a tone its value does not have, a raw code where a word was given, drops a notice line, or a "?" ends up in a menu where it cannot be seen.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1199 | A status takes its tone from the value | cases for open/late with info/warning and their translated words, neutral otherwise; the table's status column has the same cases; the fixed form is one lozenge; tone= with tones=, a tone outside the five and words that are no dict are refused |
+| 1.1200 | A message takes its tone from the state | a case per tone with RFDS's inline message in it, neutral otherwise; a fixed "blue" is refused |
+| 1.1201 | Messages show one notice per line | the state's list is repeated in the browser with each line's text and tone, nothing while empty; fixed lines are translated in order; bad lines and a non-list are refused |
+| 1.1202 | A note and a help | the note is RFDS's field-hint text with its value; the help is a toggletip named Help; their signatures are sentence, visible, values |
+| 1.1203 | help= beside a fact, a button, a section | each has a toggletip named About <label>; the section's in its heading row, the record section's at its top; a field's help= stays the hint line; a third action with help= is refused |
+| 1.1204 | Key figures | a stat is RFDS's KPI tile with its help; ui.stats is one metrics bar of two named by its label; two stats in a section are one bar; seven are refused; kind="bool", currency= without money and a list of facts are refused |
+
+**Scenario range:** 1.1199 – 1.1204. **Test file:** `lex/test_project/tests/init/test_1fo_ui_feedback_parts.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fo](batches.md).
+
+### 1fp. ui.NotFound in a load: lex-app's not-found page for that address; in place or a toast elsewhere ✅
+
+**What it tests:** `raise ui.NotFound("...")` in a page's load sends the browser to the error page as kind "missing" with the sentence and the address, logged as no error; lex-app's sentence without one; in a section's load in place; in an action a warning toast; the error page draws lex-app's not-found notice.
+
+**Why a regression matters:** A page about a record that is not there shows an error with an incident reference, or projects keep sending the browser to /404 by hand.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1205 | A page load that finds nothing shows the not-found page | ui_error is kind missing, the sentence, path /t1fp/reports/7; the browser goes to /ui-error; the outcome is missing with no reference |
+| 1.1206 | Elsewhere it is said in place or as a toast | ui.NotFound() says "This does not exist, or no longer does."; an optional load's sentence is its failure in place and nothing redirects; an action's is a warning toast; ui.NotFound is a ui.Refuse |
+| 1.1207 | The error page draws lex-app's not-found page | "Page not found", the not-found notice and Overview, the stored message, and "Try again" for errors |
+
+**Scenario range:** 1.1205 – 1.1207. **Test file:** `lex/test_project/tests/init/test_1fp_ui_not_found.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1fp](batches.md).

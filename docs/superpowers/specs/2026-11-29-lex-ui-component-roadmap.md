@@ -81,5 +81,6 @@ After each family: an adoption pass in the reviewed project, measured in code li
 | 6 | 2026-11-29 | all | The user set the goal: decide alone, build all families with docs, then finish the desk refactoring and merge desk main into its refactor branch. Decisions keep being logged here. |
 | 7 | 2026-11-29 | A | D4-D9 of the family A spec: what a leave resets, tones from state, `ui.messages`, `ui.note`/`ui.help`/`ui.stat(s)`, `ui.NotFound`, docs in the docs site (merged in). |
 | 8 | 2026-11-29 | all | Each family is built by one implementer agent (spec section -> plan -> TDD -> docs page) and reviewed by a separate reviewer, fixes reviewed again; the desk moves after all families, area by area, measured. |
+| 9 | 2026-11-29 | A | Built; B1-B19 of the family A spec: leave noticed in `ui_open` only, states learned from the build, reset in `ui_left` after `on_leave`; slow notice timed on the server for loads, in the browser for tables; Try again only for the page's own loads, a newer run wins; `ui.field(help=)` stays the hint, `ui.stat` has no tone, `ui.help` out of `import *`; `ui.NotFound` is a `ui.Refuse`. |
 
 The family specs hold each decision's reasons and costs.

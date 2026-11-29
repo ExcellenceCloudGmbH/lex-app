@@ -4445,3 +4445,97 @@ Spec 2026-11-27. No browser, no Chrome, no Playwright, no `reflex run` on this m
 | --- | --- | --- |
 | 1.1184 | A 300 MB staged file downloads with less than 50 MB of server memory growth | 300 MB staged from 1 MB chunks in the server process; an anonymous request gets 404 and an empty body; anna's download is 200 with 300 * 1024 * 1024 bytes read in 1 MB chunks; peak VmRSS minus VmRSS before the download < 50 MB |
 | 1.1185 | A reload while a job runs shows its progress and its Stop, then its outcome | once "Step 2" shows, the tab reloads (same token, new socket, hydrate and ui_open again): the job is still in ui_running, its progress not below what was shown and its "Step N" message kept, not failed; ui_cancel stops it: not running, not failed; OutcomeView.load shows status "stopped" with the job's words |
+
+### Batch 1fm — A lex.ui page drops what it showed when the tab opens another page; shared, kept and job-held states stay ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1186 – 1.1193 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/leave.py` (learning a page's states, `on_open`, `reset_left`, `after_job`), `lex/lex_app/reflex/ui/state.py` (`ui_open`, `ui_left`, `keep=` on the class), `lex/lex_app/reflex/ui/pages/declare.py` (`ui.page(keep=, on_leave=)`, `finalize`), `lex/lex_app/reflex/shell.py` (`lex_page`: a raw page's states), `lex/lex_app/reflex/ui/handlers.py` (job wind-up) |
+| Test file | `lex/test_project/tests/init/test_1fm_ui_leave.py` |
+| Test classes | `TestCluster01fm_Leave` (1.1186–1.1193) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (pages opened with `ui_open` on a socket id; a reload is a new socket id), pages declared with `@ui.page` and registered by `declare.finalize`, a raw `lex_page` built as Reflex compiles it |
+| Tests landed | **8 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario runs through `testing.Harness` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1186 | A leave resets what the left page showed | after the funds page's load, a raw counter press and changed rows-handler fields, opening the calm page leaves FundsView's field, list and backend field at their defaults, its private value empty, the raw counter 0 and the rows handler's state empty; a field the load keeps stays |
+| 1.1187 | A state the next page shows stays | Shared.region stays "North" on the regions page that shows it; FundsView is reset |
+| 1.1188 | keep=True on a page, a state class, a private field | the keep=True page's DraftView, the keep=True KeptSums and the ui.private(keep=True) value stay; keep= that is not True or False is refused on the class and the page |
+| 1.1189 | A running job delays the reset | Sender keeps sent=1 while its job runs after the leave and is reset (0) at the job's end; when the tab came back first, the end leaves sent=2 |
+| 1.1190 | on_leave runs once, before the reset | tidy runs once and sees "North Fund"; leaving a page without on_leave runs nothing; a load, a job, a lambda and a name are refused as on_leave= |
+| 1.1191 | A reload, a reconnect or the same page is no leave | the raw counter keeps 1 over a new socket and on the same route again; on_leave never ran |
+| 1.1192 | Coming back loads again | FundsView.name is "" after the leave and "North Fund" after opening the funds page again |
+| 1.1193 | A raw lex_page is an open; a workspace area stays | opening the raw page resets the funds page's own raw counter but keeps FundsView, which the raw page shows; leaving the raw page resets nothing; the tool's area still holds the plan |
+
+### Batch 1fn — A load or table still reading after slow_after says so, with Try again; a failure in place has Try again ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1194 – 1.1198 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`load`: the slow mark, a newer run wins; `_drive(slow_after=)`), `lex/lex_app/reflex/ui/state.py` (`ui_retry`, `ui_slow`), `lex/lex_app/reflex/ui/pages/kinds.py` (`states`, `ui.section(slow_after=)`), `lex/lex_app/reflex/ui/pages/declare.py` (`ui.page(slow_after=)`), `lex/lex_app/reflex/ui/pages/tables.py` (`slow_notice`), `lex/lex_app/reflex/data.py` (`ReadAgain.retry`) |
+| Test file | `lex/test_project/tests/init/test_1fn_ui_load_slow_retry.py` |
+| Test classes | `TestCluster01fn_SlowAndRetry` (1.1194–1.1198) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, loads held by `threading.Event`s, pages declared with `@ui.page(slow_after=0.2)` and registered by `declare.finalize`; built parts rendered with `str()` |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario runs through `testing.Harness` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1194 | The slow notice comes after slow_after | no mark at 0.1 s; ui_slow["SlowReport.open"] true past 0.2 s; gone, and the page loaded, once the load finished |
+| 1.1195 | Try again restarts only that load | ui_retry with the load's id starts run 2; run 2's "run 2" stays after run 1 finishes later; no slow mark left; the section's load ran once; ui_retry naming another page's load starts nothing |
+| 1.1196 | A failure in place has its reference and Try again | the section's failure is "Something went wrong. Reference: ..."; ui_retry clears it, the value is there and the load is loaded |
+| 1.1197 | The built page says it and offers Try again | the page has the translated notice shown from ui_slow, Try again sending ui_retry with the page's and the section's load ids; on a dashboard Try again is the load; slow_after= 0, -1, "30", True are refused on the page and on the section |
+| 1.1198 | A table says it and reads again | the table carries RFDS's deferred view with delayMs 12000 (section slow_after=12), the notice, Try again sending retry, keyed by retries; retry counts 1 and the rows handler is read again |
+
+### Batch 1fo — Feedback parts: status and message tones from state, ui.messages, ui.note, ui.help and help=, ui.stat(s) ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1199 – 1.1204 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (`status`, `toned`, `message`, `toned_message`, `messages`, `note`, `help_`, `help_tip`, `stat`, `stats`, `stats_bar`, `fact(help=)`, `button(help=)`), `lex/lex_app/reflex/ui/pages/kinds.py` (`section(help=)`, stats in a row), `lex/lex_app/reflex/ui/pages/tables.py` (status column on the same rule) |
+| Test file | `lex/test_project/tests/init/test_1fo_ui_feedback_parts.py` |
+| Test classes | `TestCluster01fo_FeedbackParts` (1.1199–1.1204) |
+| Fixtures | `SimpleTestCase`; parts built with `Build` and rendered with `str()` |
+| Tests landed | **6 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario runs through `testing.Harness` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1199 | A status takes its tone from the value | cases for open/late with info/warning and their translated words, neutral otherwise; the table's status column has the same cases; the fixed form is one lozenge; tone= with tones=, a tone outside the five and words that are no dict are refused |
+| 1.1200 | A message takes its tone from the state | a case per tone with RFDS's inline message in it, neutral otherwise; a fixed "blue" is refused |
+| 1.1201 | Messages show one notice per line | the state's list is repeated in the browser with each line's text and tone, nothing while empty; fixed lines are translated in order; bad lines and a non-list are refused |
+| 1.1202 | A note and a help | the note is RFDS's field-hint text with its value; the help is a toggletip named Help; their signatures are sentence, visible, values |
+| 1.1203 | help= beside a fact, a button, a section | each has a toggletip named About <label>; the section's in its heading row, the record section's at its top; a field's help= stays the hint line; a third action with help= is refused |
+| 1.1204 | Key figures | a stat is RFDS's KPI tile with its help; ui.stats is one metrics bar of two named by its label; two stats in a section are one bar; seven are refused; kind="bool", currency= without money and a list of facts are refused |
+
+### Batch 1fp — ui.NotFound in a load: lex-app's not-found page for that address; in place or a toast elsewhere ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1205 – 1.1207 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/results.py` (`NotFound`), `lex/lex_app/reflex/ui/handlers.py` (`_classify`, load wind-up, `_toast`), `lex/lex_app/reflex/ui/state.py` (`error_page`), `lex/lex_app/reflex/shell.py` (`not_found_notice`) |
+| Test file | `lex/test_project/tests/init/test_1fp_ui_not_found.py` |
+| Test classes | `TestCluster01fp_NotFound` (1.1205–1.1207) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, `testing.run`, pages registered with `handlers.register_page` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family A). No browser, no `reflex run`: every scenario runs through `testing.Harness` or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1205 | A page load that finds nothing shows the not-found page | ui_error is kind missing, the sentence, path /t1fp/reports/7; the browser goes to /ui-error; the outcome is missing with no reference |
+| 1.1206 | Elsewhere it is said in place or as a toast | ui.NotFound() says "This does not exist, or no longer does."; an optional load's sentence is its failure in place and nothing redirects; an action's is a warning toast; ui.NotFound is a ui.Refuse |
+| 1.1207 | The error page draws lex-app's not-found page | "Page not found", the not-found notice and Overview, the stored message, and "Try again" for errors |

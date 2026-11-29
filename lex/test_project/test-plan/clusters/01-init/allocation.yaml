@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1185
+max_scenario: 1207
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3014,3 +3014,43 @@ letters:
       tab token on a new socket id and running ui_open again, as Reflex does; no browser. It fails when a reload
       loses a running job, its progress or its Stop, or the stopped outcome. Skips only when uvicorn or httpx is
       not installed.
+  fm:
+    title: 'A lex.ui page drops what it showed when the tab opens another page; shared, kept and job-held states stay'
+    scenarios: '1.1186-1.1193'
+    status: complete
+    tests:
+      pass: 8
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family A). These tests fail when a leave keeps the left page's data stored, resets a shared, kept or job-held state, runs on_leave after the reset or twice, treats a reload as a leave, or accepts an on_leave that is not an action without arguments.
+  fn:
+    title: 'A load or table still reading after slow_after says so, with Try again; a failure in place has Try again'
+    scenarios: '1.1194-1.1198'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family A). These tests fail when the slow mark comes early, stays after the end, or never comes; when Try again restarts other loads, lets the older run win or starts another page's load; when a failure in place has no Try again; or when slow_after= takes a value that is not seconds above 0.
+  fo:
+    title: 'Feedback parts: status and message tones from state, ui.messages, ui.note, ui.help and help=, ui.stat(s)'
+    scenarios: '1.1199-1.1204'
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family A). These tests fail when a status or message from state takes the wrong tone, the table and ui.status differ, a notice list loses or reorders lines, a part takes a styling argument, or a stat row passes RFDS's limit of six.
+  fp:
+    title: 'ui.NotFound in a load: lex-app''s not-found page for that address; in place or a toast elsewhere'
+    scenarios: '1.1205-1.1207'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family A). These tests fail when ui.NotFound is classified as an error, loses its sentence or the address, leaves a section's place for another page, or the error page does not draw the not-found notice.
