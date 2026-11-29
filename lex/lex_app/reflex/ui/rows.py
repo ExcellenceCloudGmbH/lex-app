@@ -132,7 +132,7 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
 
     fn = handler.fn.__ui_fn__
     options = handler.fn.__ui_options__
-    key = handler.fn.__ui_key__
+    ui_key = handler.fn.__ui_key__
     requirements = options.get("requires")
     session, failure = await handlers._session(owner, requirements)
     if failure is not None:
@@ -140,7 +140,7 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
     live = workcopy.raw(owner)
     if draft is None:
         draft = copy_of(owner)
-    inv = context.Invocation(handler=key, kind="rows", session=session, loop=asyncio.get_running_loop(),
+    inv = context.Invocation(handler=ui_key, kind="rows", session=session, loop=asyncio.get_running_loop(),
                              live=owner, orm=requirements is not None)
     inv.drafts[type(live)] = draft
     named: dict[str, Any] = {}              # by name: the handler may take them in any order
@@ -156,7 +156,7 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
     async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, (), named)) as steps:
         async for step in steps:
             value = step.value
-    return checked(key, value)
+    return checked(ui_key, value)
 
 
 def checked(key: str, value: Any) -> list:

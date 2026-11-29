@@ -176,7 +176,8 @@ class TestCluster01cm_Namespace(TestCase):
                  "keep",                                                                     # and batch 1fq this
                  "dialog", "confirm", "results", "lines", "line", "lines_of", "menu",       # and batches 1fr-1fy
                  "reveal",                                                                   # these
-                 "preview", "repeat", "steps", "next_bar"}                                   # and batches 1gb-1gh
+                 "preview", "repeat", "steps", "next_bar",                                   # and batches 1gb-1gh
+                 "cards", "chips", "switch_filter", "toggle"}                                # and batches 1gp-1gq
         self.assertEqual(sorted(set(ui.__all__) - pages), sorted(expected),
                          "nothing else is public beside the page names")
 

@@ -179,7 +179,14 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             every row, whatever the search leaves), ``row_actions=``,
                             ``choose_columns=``, ``page_size=`` (up to 200; the pager shows
                             only when the rows do not fit one page). The rows shown reach the
-                            browser and are never stored with the state (Redis, disk)
+                            browser and are never stored with the state (Redis, disk).
+                            ``select=`` ticks rows for ``actions=[ui.button(..., needs=)]`` (keys
+                            checked on the server); ``group_by=``, ``expand=``, ``total_row=``,
+                            ``remember="browser"``, ``sticky_header=``
+``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
+                            counts) and a switch, in ``filters=[...]``
+``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
+                            read and paged on the server like a table's rows
 ``ui.address``              a page's address, for a row that leads to a page of its own
 ``ui.reflex_page``          a page written in raw Reflex, as somewhere a link may lead;
                             ``nav=``, ``title=`` list it in an area of the navigation, ``visible=``
@@ -200,6 +207,7 @@ from lex.lex_app.reflex.ui.guard import create, delete, edit, permission, read, 
 from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
 from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
+from lex.lex_app.reflex.ui.pages.cards import cards
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
@@ -210,6 +218,7 @@ from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.l
 from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
 from lex.lex_app.reflex.ui.pages.steps import next_bar, steps
+from lex.lex_app.reflex.ui.pages.table_parts import chips, switch_filter, toggle
 from lex.lex_app.reflex.ui.pages.tables import column, table
 from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.help is the part
 from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, lines_of, link, menu, message,
@@ -224,11 +233,12 @@ from lex.lex_app.reflex.ui.state import State
 from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 
 __all__ = [
-    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
-    "calculation", "cancel", "column", "confirm", "create", "custom", "custom_block", "dashboard", "delete", "dialog",
-    "download", "each", "edit", "embed", "fact", "failed", "field", "form", "frame", "goto", "job", "keep", "line",
-    "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "outcome",
-    "page", "permission", "preview", "private", "progress", "progress_of", "read", "record", "reflex_page", "refresh",
-    "repeat", "results", "reveal", "review", "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat",
-    "stats", "status", "step", "steps", "summary", "switch", "table", "testing", "text", "toast", "workspace",
+    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
+    "button", "calculation", "cancel", "cards", "chips", "column", "confirm", "create", "custom", "custom_block",
+    "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "fact", "failed", "field", "form",
+    "frame", "goto", "job", "keep", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
+    "messages", "next_bar", "note", "outcome", "page", "permission", "preview", "private", "progress",
+    "progress_of", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows",
+    "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary",
+    "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

@@ -425,7 +425,7 @@ def _details(ctx: Build, table: Any, state: Any) -> Callable[[Any], rx.Component
         body = rx.el.tbody(rx.foreach(lines, lambda line: tr(*[render_value(spec, line) for spec in specs])))
         shown = rx.el.table(head, body, class_name="rt-TableRootTable rfds-detail-table",
                             custom_attrs={"data-lex-details": "rows"})
-        return rx.cond(error != "", rfds.inline_message(error, tone="error"),
+        return rx.cond(error != "", rfds.inline_message(error, tone="danger"),
                        rx.cond(lines.length() > 0, shown, rx.el.p(say("Nothing to show."), class_name="rfds-field-hint")))
 
     return draw
