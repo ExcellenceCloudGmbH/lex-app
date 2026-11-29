@@ -2758,3 +2758,102 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1285 | A job form sent when accepted | ui_sent 1 while go_on_job runs; 0 for stop_on_leave |
 
 **Scenario range:** 1.1282 – 1.1285. **Test file:** `lex/test_project/tests/init/test_1gj_ui_forms_second_review.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gj](batches.md).
+
+### 1gk. Family D follow-ups: a job form sent once its run is marked running, a rebuilt page records its steps anew ✅
+
+**What it tests:** a guarded job form refused late (after its values passed) stays unsent; a page compiled again forgets its old steps and handler places.
+
+**Why a regression matters:** A refused job's form counts as sent and the guard stops asking, or a rebuilt page is refused or gated by places it no longer has.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1286 | A late-refused job form stays unsent | send_form refused by the late exclusive check after the claim; never runs; ui_sent 0 |
+| 1.1287 | A page built again records its steps anew | second compile not refused; new steps recorded; the moved handler no longer gated and runs |
+
+**Scenario range:** 1.1286 – 1.1287. **Test file:** `lex/test_project/tests/init/test_1gk_ui_forms_follow_ups.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gk](batches.md).
+
+### 1gl. ui.column(digits=, label=<state>), ui.table(total_row=, sticky_header=): column details ✅
+
+**What it tests:** decimals per column, a header from the state, the data's own total row read with the rows and never stored, a table that grows with the page.
+
+**Why a regression matters:** A rate is rounded to RFDS's default, a header is frozen, the total is summed or stored in Redis, or an existing table changes.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1288 | digits= and a state label | RFDS spec digits 4; the header reads the state value; export header from the field; wrong uses refused |
+| 1.1289 | The data's own total row | RFDS total row from the handler; read once with the rows; not pickled; two rows an error; misuses refused |
+| 1.1290 | sticky_header=False | default sticky in 70vh; False drops both; a non-bool refused |
+
+**Scenario range:** 1.1288 – 1.1290. **Test file:** `lex/test_project/tests/init/test_1gl_ui_table_column_details.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gl](batches.md).
+
+### 1gm. ui.table(select=, select_if=, actions=[ui.button(..., needs=)]): ticked rows acted on, keys checked on the server ✅
+
+**What it tests:** a tick column and a toolbar whose actions say why they wait; the handler given ticked keys checked against the rows now; refusals; ticks per visit; misdeclarations.
+
+**Why a regression matters:** A handler trusts the browser's keys, runs with nothing ticked, ticks survive a new visit, or a table without select= changes.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1291 | The tick column and the toolbar | RFDS ticks on the table state; select_if greys; reasons from the count; the token, never a key |
+| 1.1292 | Ticked keys reach the handler | made-up and select_if rows never ticked; remind and the job get [1, 2]; the page tick likewise |
+| 1.1293 | Refusals before the handler | nothing ticked, two for one, a straight call, a gone row: each refused; gone ticks dropped |
+| 1.1294 | One means one; the ticks belong to the visit | one tick at a time; reopen and close clear |
+| 1.1295 | Misdeclarations refused | needs without select, select_if alone, no keys parameter, outside a toolbar, model table, needs values |
+
+**Scenario range:** 1.1291 – 1.1295. **Test file:** `lex/test_project/tests/init/test_1gm_ui_table_select.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gm](batches.md).
+
+### 1gn. ui.table(group_by=, group_actions=, more_after=): group rows on the server, a group's action checked ✅
+
+**What it tests:** group rows with counts, opened, closed and shown in full per visit; a group action given a group the table holds.
+
+**Why a regression matters:** A long group shows every row, the count is wrong, paging breaks, or a group action gets a made-up group.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1296 | Group rows drawn with their actions | toggle_group, show_all, aria-expanded, token|value, matching_rows count |
+| 1.1297 | Groups open, close and show more | first two and Show 2 more; in full; closed; empty value a group; new visit resets |
+| 1.1298 | A group action gets a held group | Contracts approved; made-up group and straight call refused; misdeclarations refused |
+
+**Scenario range:** 1.1296 – 1.1298. **Test file:** `lex/test_project/tests/init/test_1gn_ui_table_groups.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gn](batches.md).
+
+### 1go. ui.table(expand=): parts over the row, or details read on the server for a checked key and never stored ✅
+
+**What it tests:** RFDS's disclosure with lex.ui parts; details read for a held key, never stored, read again after the store; per page; errors in place.
+
+**Why a regression matters:** Details are read for a made-up key, stored in Redis, kept open on another page, or lost after a reconnect.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1299 | Parts over the row | RFDS disclosure, the fact, its field sent, an unused field not; a wrong part refused |
+| 1.1300 | Details from the server | asked for held keys only; item and amount; failure with a reference; not pickled; restored; closed; per page |
+| 1.1301 | Misdeclared details refused | no key, no expand_columns, columns without expand, a number; key with search |
+
+**Scenario range:** 1.1299 – 1.1301. **Test file:** `lex/test_project/tests/init/test_1go_ui_table_expand.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1go](batches.md).
+
+### 1gp. ui.chips, ui.switch_filter, ui.table(remember="browser"): the rows handler's view, kept in the browser per table ✅
+
+**What it tests:** chips with counts and a switch in the toolbar; the handler asked with the view; made-up values ignored; the view kept in the browser and checked on return.
+
+**Why a regression matters:** The handler is asked without the choice, a made-up choice is accepted, the view is forgotten, or a tampered stored filter is trusted.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1302 | Chips and a switch above the table | RFDS chips with counts, set_chip, RFDS switch, the dropdown; no view refused |
+| 1.1303 | The handler is asked for the view | all/off first, then mine, then closed on; made-up values ask nothing |
+| 1.1304 | Remembered per table, checked on return | kept text; dropdown and chip come back; tampered entries dropped; stable name |
+
+**Scenario range:** 1.1302 – 1.1304. **Test file:** `lex/test_project/tests/init/test_1gp_ui_table_chips_remember.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gp](batches.md).
+
+### 1gq. ui.cards, ui.toggle: RFDS cards over a server-paged state, a switch whose key is checked ✅
+
+**What it tests:** a card per row under rx.foreach with heading, facts, status, actions and a switch; rows never stored; the toggle's key checked; misdeclarations.
+
+**Why a regression matters:** Items are stored with the state, a key from the browser is trusted, or a fixed number of card slots is drawn.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1305 | Cards over a server-paged state | RFDS card per row, facts, status tone, Edit, switch with token|key; not pickled; a list page takes cards |
+| 1.1306 | The switch gets a held key | set_enabled("2", True), cards read again; made-up key and straight call refused |
+| 1.1307 | Misdeclared cards refused | no title, seven facts, wrong status, toggle handler, not ui.toggle, a model |
+
+**Scenario range:** 1.1305 – 1.1307. **Test file:** `lex/test_project/tests/init/test_1gq_ui_cards.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gq](batches.md).

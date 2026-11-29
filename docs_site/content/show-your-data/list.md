@@ -3,6 +3,8 @@ title: "List and find records"
 description: "A page that lists things, with a title, a table and actions."
 api:
   - "ui.list"
+  - "ui.cards"
+  - "ui.toggle"
 ---
 
 `ui.list` is the page for finding things: a title, one table to search, sort and open rows from,
@@ -66,8 +68,8 @@ action is refused: `requires=ui.create(Fund)` is not met.
 ## The slots
 
 - **`title=`** is a sentence or a state value.
-- **`table=`** is one `ui.table(...)`, over a model or a `@ui.rows` handler. Everything a table
-  can do is on [Tables](/show-your-data/tables).
+- **`table=`** is one `ui.table(...)`, over a model or a `@ui.rows` handler, or
+  [`ui.cards(...)`](#items-as-cards). Everything a table can do is on [Tables](/show-your-data/tables).
 - **`actions=`** are buttons in the page's header, placed as on a [record page](/show-your-data/one-record#the-slots):
   the first is the primary one, one more is a button, and two or more further actions go into a
   menu.
@@ -87,3 +89,69 @@ def funds():
         actions=[ui.button("New fund", OpenFunds.new_fund)],
     )
 ```
+
+## Items as cards
+
+`ui.cards` shows the rows of a `@ui.rows` handler as cards in a grid: a heading, a few facts, a
+status, actions and a switch on each. It goes wherever a table goes, a list page's `table=`
+included, and reads, pages and searches its rows on the server the same way.
+
+```python exec
+class WatchedFunds(ui.State):
+    watched: list[int] = [2]
+
+    @ui.rows
+    def rows(self):
+        return [{**fund, "watched": fund["id"] in self.watched} for fund in self.api.all(Fund, ordering="name")]
+
+    @ui.action
+    def watch(self, key, on):
+        self.watched = sorted({*self.watched, int(key)} if on else set(self.watched) - {int(key)})
+
+    @ui.action
+    def details(self, key):
+        return ui.toast(f"Fund {key}.")
+```
+
+```python
+class WatchedFunds(ui.State):
+    watched: list[int] = [2]
+
+    @ui.rows
+    def rows(self):
+        return [{**fund, "watched": fund["id"] in self.watched} for fund in self.api.all(Fund, ordering="name")]
+
+    @ui.action
+    def watch(self, key, on):
+        self.watched = sorted({*self.watched, int(key)} if on else set(self.watched) - {int(key)})
+
+    @ui.action
+    def details(self, key):
+        return ui.toast(f"Fund {key}.")
+```
+
+```python demo
+ui.cards(
+    WatchedFunds.rows,
+    title="name",
+    facts=["vintage", ui.column("size", kind="money", currency="currency")],
+    status=ui.column("status", kind="status", tones={"investing": "info", "fundraising": "warning"}),
+    actions=lambda row: [ui.button("Details", WatchedFunds.details, row["id"])],
+    toggle=ui.toggle("watched", WatchedFunds.watch, label="Watch"),
+)
+```
+
+Turn a card's **Watch** switch: `watch` runs with the card's `key` and `on`, and the cards read
+their rows again. The key is checked on the server against the rows the cards hold, as a table's
+are.
+
+- **`title=`** names the row's field shown as the heading; **`facts=`** are up to six fields or
+  `ui.column(...)`s, formatted by their kind; **`status=`** a field, or a status column with tones.
+- **`actions=`** is a function of the row, as a table's `row_actions=`.
+- **`toggle=ui.toggle(field, handler, label=)`** shows the row's true-or-false `field` as a switch;
+  the handler takes `key` and `on`.
+- `search=True`, `empty=`, `page_size=` (24 by default) and `key=` work as on a table. The rows are
+  never stored with the state.
+
+Use cards for a few dozen items a person scans and switches on or off; for many rows to compare,
+sort and export, use a table.

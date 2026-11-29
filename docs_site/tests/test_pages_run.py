@@ -271,3 +271,74 @@ def test_the_steps_example_refuses_a_locked_step_and_moves_on():
     assert (first, locked, sent) == ("choose-the-plan", "choose-the-plan", "send")
     assert visit == after
 
+
+
+def test_the_selection_example_sends_the_ticked_rows():
+    """The tables page's selection example runs as written: a closed fund's row cannot be ticked, the action gets
+    the ticked keys (checked on the server), and the one-row action refuses two."""
+    import asyncio
+    import sys
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex import ui
+    from lex.lex_app.reflex.ui import table_actions, testing
+    from lex.lex_app.reflex.ui.pages import rows_table
+    from lex.lex_app.reflex.ui.pages.parts import Build
+
+    render_page(content.load("show-your-data/tables"))
+    reminders = sys.modules["docs_site.pages.show_your_data_tables"].Reminders
+    table = ui.table(reminders.rows, columns=["investor", "fund"], select="many", select_if="open",
+                     actions=[ui.button("Send reminders", reminders.remind, needs="many"),
+                              ui.button("Show the one", reminders.show_one, needs="one")])
+    table.build(Build(page="reminders", caption="Reminders"))
+    state = rows_table._CACHE_BY_TABLE[table]
+    token = table_actions.TOKEN + state.get_full_name()
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("select"))) as h:
+            await h.open_tab()
+            await (await h.send(state, "open"))
+            for key in ("1", "3", "4"):                 # commitment 1 is to the closed fund
+                await (await h.send(state, "toggle_row", row_id=key))
+            ticked = list((await h._state(state)).selected_ids)
+            await (await h.send(reminders, "remind", keys=token))
+            await (await h.send(reminders, "show_one", key=token))
+            return ticked, [t.message for t in h.results if hasattr(t, "tone")], \
+                [o.message for o in h.outcomes if o.kind == "refused"]
+
+    ticked, toasts, refused = asyncio.run(scenario())
+    assert ticked == ["3", "4"]
+    assert toasts[0] == "2 reminders sent."
+    assert refused == ["Choose one row."]
+
+
+def test_the_cards_example_switches_a_card():
+    """The list page's cards example runs as written: a card's switch runs watch with its key, and the cards read
+    their rows again."""
+    import asyncio
+    import sys
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex import ui
+    from lex.lex_app.reflex.ui import table_actions, testing
+    from lex.lex_app.reflex.ui.pages import rows_table
+    from lex.lex_app.reflex.ui.pages.parts import Build
+
+    render_page(content.load("show-your-data/list"))
+    watched = sys.modules["docs_site.pages.show_your_data_list"].WatchedFunds
+    cards = ui.cards(watched.rows, title="name", facts=["vintage"], toggle=ui.toggle("watched", watched.watch))
+    cards.build(Build(page="funds", caption="Funds"))
+    state = rows_table._CACHE_BY_TABLE[cards]
+    token = table_actions.TOKEN + state.get_full_name()
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("cards"))) as h:
+            await h.open_tab()
+            await (await h.send(state, "open"))
+            await (await h.send(watched, "watch", key=f"{token}|5", on=True))
+            await asyncio.sleep(0.05)
+            return [row["name"] for row in (await h._state(state)).page_rows if row["watched"]]
+
+    assert asyncio.run(scenario()) == ["Cedar Venture III", "Northbridge Growth II"]

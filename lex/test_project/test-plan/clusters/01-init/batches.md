@@ -4980,3 +4980,151 @@ Spec 2026-11-29 (lex.ui family D). No browser, no `reflex run`: every scenario r
 | 1.1283 | Preview headers per kind | both inline, typed, nosniff, no-store; PNG sandboxed, PDF not |
 | 1.1284 | A handed-over file not held any more goes | a refusal keeps it; after a new visit during the run, deleted at its end |
 | 1.1285 | A job form sent when accepted | ui_sent 1 while go_on_job runs; 0 for stop_on_leave |
+
+### Batch 1gk — Family D follow-ups: a job form sent once its run is marked running, a rebuilt page records its steps anew ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1286 – 1.1287 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (job: `forms.accepted`), `lex/lex_app/reflex/ui/pages/steps.py` (`forget`), `lex/lex_app/reflex/ui/pages/declare.py` (`_build_page`) |
+| Test file | `lex/test_project/tests/init/test_1gk_ui_forms_follow_ups.py` |
+| Test classes | `TestCluster01gk_FormsFollowUps` (1.1286–1.1287) |
+| Fixtures | `FrameCase` (`SimpleTestCase`), `testing.Harness` (a guarded job form, workspace claims, an exclusive job; a `@ui.page` compiled twice) |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Family D follow-ups (forms/steps spec R18-R19). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1286 | A late-refused job form stays unsent | send_form refused by the late exclusive check after the claim; never runs; ui_sent 0 |
+| 1.1287 | A page built again records its steps anew | second compile not refused; new steps recorded; the moved handler no longer gated and runs |
+
+### Batch 1gl — ui.column(digits=, label=<state>), ui.table(total_row=, sticky_header=): column details ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1288 – 1.1290 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/tables.py` (`column`, `Table._specs`, `_paging`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`_read_total`, `_kept_total`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`rows_options`, `model_refusals`) |
+| Test file | `lex/test_project/tests/init/test_1gl_ui_table_column_details.py` |
+| Test classes | `TestCluster01gl_ColumnDetails` (1.1288–1.1290) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (a rows table's own events), page builds, pickle |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1288 | digits= and a state label | RFDS spec digits 4; the header reads the state value; export header from the field; wrong uses refused |
+| 1.1289 | The data's own total row | RFDS total row from the handler; read once with the rows; not pickled; two rows an error; misuses refused |
+| 1.1290 | sticky_header=False | default sticky in 70vh; False drops both; a non-bool refused |
+
+### Batch 1gm — ui.table(select=, select_if=, actions=[ui.button(..., needs=)]): ticked rows acted on, keys checked on the server ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1291 – 1.1295 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/table_parts.py` (`toolbar_actions`, `data_table`, `rows_options`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`SelectRows`, `chosen_keys`, `current`, `_new_visit`), `lex/lex_app/reflex/ui/table_actions.py`, `lex/lex_app/reflex/ui/handlers.py`, `lex/lex_app/reflex/ui/pages/vocab.py` (`needs=`) |
+| Test file | `lex/test_project/tests/init/test_1gm_ui_table_select.py` |
+| Test classes | `TestCluster01gm_TableSelect` (1.1291–1.1295) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (the table state's tick events, actions and a job sent as the browser sends them), page builds |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1291 | The tick column and the toolbar | RFDS ticks on the table state; select_if greys; reasons from the count; the token, never a key |
+| 1.1292 | Ticked keys reach the handler | made-up and select_if rows never ticked; remind and the job get [1, 2]; the page tick likewise |
+| 1.1293 | Refusals before the handler | nothing ticked, two for one, a straight call, a gone row: each refused; gone ticks dropped |
+| 1.1294 | One means one; the ticks belong to the visit | one tick at a time; reopen and close clear |
+| 1.1295 | Misdeclarations refused | needs without select, select_if alone, no keys parameter, outside a toolbar, model table, needs values |
+
+### Batch 1gn — ui.table(group_by=, group_actions=, more_after=): group rows on the server, a group's action checked ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1296 – 1.1298 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/rows_table.py` (`GroupRows`, `_grouped`, `group_value`), `lex/lex_app/reflex/ui/pages/table_parts.py` (builder group and more rows), `lex/lex_app/reflex/ui/table_actions.py` |
+| Test file | `lex/test_project/tests/init/test_1gn_ui_table_groups.py` |
+| Test classes | `TestCluster01gn_TableGroups` (1.1296–1.1298) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1296 | Group rows drawn with their actions | toggle_group, show_all, aria-expanded, token|value, matching_rows count |
+| 1.1297 | Groups open, close and show more | first two and Show 2 more; in full; closed; empty value a group; new visit resets |
+| 1.1298 | A group action gets a held group | Contracts approved; made-up group and straight call refused; misdeclarations refused |
+
+### Batch 1go — ui.table(expand=): parts over the row, or details read on the server for a checked key and never stored ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1299 – 1.1301 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/table_parts.py` (`_parts`, `_details`, builder), `lex/lex_app/reflex/ui/pages/rows_table.py` (`OpenRows`, `_details_shown`), `lex/lex_app/reflex/ui/rows.py` (`key`) |
+| Test file | `lex/test_project/tests/init/test_1go_ui_table_expand.py` |
+| Test classes | `TestCluster01go_TableExpand` (1.1299–1.1301) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, pickle |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1299 | Parts over the row | RFDS disclosure, the fact, its field sent, an unused field not; a wrong part refused |
+| 1.1300 | Details from the server | asked for held keys only; item and amount; failure with a reference; not pickled; restored; closed; per page |
+| 1.1301 | Misdeclared details refused | no key, no expand_columns, columns without expand, a number; key with search |
+
+### Batch 1gp — ui.chips, ui.switch_filter, ui.table(remember="browser"): the rows handler's view, kept in the browser per table ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1302 – 1.1304 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/table_parts.py` (`chips`, `switch_filter`, `views_bar`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`ViewRows`, `RememberRows`, `_view`, `remembered_name`), `lex/lex_app/reflex/ui/rows.py` (`view`) |
+| Test file | `lex/test_project/tests/init/test_1gp_ui_table_chips_remember.py` |
+| Test classes | `TestCluster01gp_ChipsRemember` (1.1302–1.1304) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1302 | Chips and a switch above the table | RFDS chips with counts, set_chip, RFDS switch, the dropdown; no view refused |
+| 1.1303 | The handler is asked for the view | all/off first, then mine, then closed on; made-up values ask nothing |
+| 1.1304 | Remembered per table, checked on return | kept text; dropdown and chip come back; tampered entries dropped; stable name |
+
+### Batch 1gq — ui.cards, ui.toggle: RFDS cards over a server-paged state, a switch whose key is checked ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1305 – 1.1307 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/cards.py` (`Cards`, `cards`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`toggle`), `lex/lex_app/reflex/ui/table_actions.py`, `lex/lex_app/reflex/ui/pages/rows_table.py` (`row_key`) |
+| Test file | `lex/test_project/tests/init/test_1gq_ui_cards.py` |
+| Test classes | `TestCluster01gq_Cards` (1.1305–1.1307) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds (a section, a list page), pickle |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C). No browser, no `reflex run`: every scenario runs through `testing.Harness`, a table state's own events or a page build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1305 | Cards over a server-paged state | RFDS card per row, facts, status tone, Edit, switch with token|key; not pickled; a list page takes cards |
+| 1.1306 | The switch gets a held key | set_enabled("2", True), cards read again; made-up key and straight call refused |
+| 1.1307 | Misdeclared cards refused | no title, seven facts, wrong status, toggle handler, not ui.toggle, a model |

@@ -55,3 +55,59 @@ tables.
 Cluster 1, next free letters; each decision through public entry points (`ui.testing.rows`, Harness, page builds).
 Docs: show-your-data/tables.md (selection, grouping, expand, chips, remember, column details), a cards section on the
 list page.
+
+## 4. Refinements made while building (T1-T15)
+
+- **T1 Which tables.** The family C options that need every row -- `select=`, `actions=`, `group_by=`, `expand=`,
+  chips and switches, `remember=`, `total_row=` -- are for tables over a `@ui.rows` handler; a model table (read one
+  page at a time through the API) refuses them when built, saying how to read the rows in a handler. Column details
+  (`digits=`, a state label, `sticky_header=`) work on both.
+- **T2 Keys never come from the browser (C-1).** A toolbar button with `needs=` sends a token -- the table state's
+  name -- as its handler's first value. The server takes the ticks from the table's own state (RFDS's
+  `SelectionMixin.selected_ids`) and checks them against the rows the table holds now (its kept rows under its search
+  and filters) and `select_if`. Refusals, before the handler runs: "Choose a row in the table first.", "Choose one
+  row.", "A row you chose is no longer in the table. Check the selection and try again." (the gone ticks are
+  dropped), and "This action works on the rows of its table: use it from there." for any call without its table's
+  token -- a handler a table holds runs only from that table (`table_actions.given`, in `@ui.action` and `@ui.job`).
+- **T3 What the handler takes.** `needs="many"`: `keys`, a list; `needs="one"`: `key`. Keys are text (RFDS's row
+  ids). The handler's first parameter must have that name (checked when the table is built).
+- **T4 Ticks.** Every tick event (`toggle_row`, `set_selection`, `select_page`) is checked on the server the same way;
+  "select every matching row" is never offered. Ticks on rows a read leaves out are dropped at each read; open,
+  reopen (a new visit) and close clear them. The ticks are keys, stored with the state like the page and filters.
+- **T5 The toolbar.** RFDS's `table_toolbar(actions=)` holds the actions, the "N selected" count and Clear selection;
+  not RFDS's bulk bar, which replaces the whole toolbar (search, filters) while rows are ticked. RFDS greys a table's
+  row actions while rows are ticked (its rule, kept).
+- **T6 RFDS's builder.** A greyed tick (`select_if=`), group rows and details read on the server are drawn by RFDS's
+  own data-table builder, subclassed for the call (`table_parts.data_table`); lex.ui stops with a sentence when RFDS's
+  builder changes. A table without these options is RFDS's `data_table` as before.
+- **T7 `needs=` buttons** take no values, `to=`, `opens=` or `disabled=`; `confirm=` and `ask=` work; a reviewed job
+  is refused; such a button outside a table's toolbar is refused when built.
+- **T8 Groups (C-2).** Worked out on the server from the matching, sorted rows: a group row per value in the order
+  its first row comes, an empty value its own group ("Not set"); `more_after=` cuts a group with "Show N more"; which
+  groups are closed or shown in full belongs to the visit and is stored like the filters (group values are where the
+  person is, as a chosen filter value is). Paging goes over the listed lines; the toolbar counts the rows
+  (`matching_rows`). A group action's handler takes `group`, sent as token|value and checked against the groups held.
+- **T9 Details (C-3).** `expand=lambda row: [...]` is RFDS's disclosure (opened in the browser) with lex.ui parts over
+  the row; the fields they read are sent with each row. `expand=State.lines` must be a `@ui.rows` of the table's own
+  state taking `key` alone (a new rows signature) and needs `expand_columns=` (details are a small table); the row
+  opens on the server (`toggle_detail`), its key checked; details are never stored (left out like the rows) and read
+  again when missing; at most 50 detail rows, 20 open rows, and only rows of the page shown stay open.
+- **T10 Chips and switches (C-4)** are values the rows handler answers -- it takes `view` -- not column filters (a
+  column's values keep their dropdown). The first chip is chosen at first, a switch starts off; a value the table does
+  not offer is ignored; the kept rows are keyed by the view; `counts=` is a state value `{value: count}`; 2-8 chips.
+- **T11 `remember="browser"`** is one `rx.LocalStorage` field per table, named by the rows handler and a digest of the
+  table's declaration (the same in every process and start), holding the dropdowns, date ranges, chips and switches
+  (not the search), written at each read and recalled when the table opens, every entry checked (a filter of the
+  table, an offered chip value, a bool switch, ISO days).
+- **T12 Cards (C-5).** `ui.cards` is a kind of `ui.table` (same server-paged state, goes wherever a table goes: a
+  section, a list page's `table=`). `actions=` is a function of the row, as `row_actions=` (the spec's list could not
+  name the row); `toggle=ui.toggle(field, handler, label=)`, the handler taking `key` and `on`, the key checked; one
+  RFDS card per row under `rx.foreach` in a grid that wraps (no slots), up to 6 facts formatted by kind, 24 a page.
+- **T13 Column details (C-6).** `digits=` 0-12 on number, money, percent. A state `label=` is shown as it is (RFDS
+  translates a header by its id, words only); an export names that column by its field. `total_row=` is a `@ui.rows`
+  of the same state returning one row -- not a state value, which would be stored -- read with the rows, kept with
+  them in memory, never stored, instead of `totals=`. `sticky_header=True` is already every table's (RFDS's sticky
+  header in a 70vh region), so the new value is `False`: the table grows with the page.
+- **T14 Rows handlers** may take `view` (with `search`, `values`) or `key` alone; lex.ui passes them by name.
+- **T15 Docs:** show-your-data/tables.md (rows people tick, groups, details, chips and switches, keep the filters,
+  column details), list.md (items as cards); reference groups list `cards`, `toggle`, `chips`, `switch_filter`.

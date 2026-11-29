@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1285
+max_scenario: 1307
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3254,3 +3254,73 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-29 (lex.ui family D). These tests fail when an open step's handler is refused, a locked step's handler is reached from elsewhere, the PDF preview breaks, a handed-over file leaks, or the guard asks once a job runs.
+  gk:
+    title: 'Family D follow-ups: a job form sent once its run is marked running, a rebuilt page records its steps anew'
+    scenarios: '1.1286-1.1287'
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Family D follow-ups (forms/steps spec R18-R19). These tests fail when a late-refused job form counts as sent, or a page built again keeps its old build's steps and places.
+  gl:
+    title: 'ui.column(digits=, label=<state>), ui.table(total_row=, sticky_header=): column details'
+    scenarios: '1.1288-1.1290'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when digits or a state label are lost, the total row is stored or read on every page turn, or sticky_header=False keeps the scroll region.
+  gm:
+    title: 'ui.table(select=, select_if=, actions=[ui.button(..., needs=)]): ticked rows acted on, keys checked on the server'
+    scenarios: '1.1291-1.1295'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when a made-up or gone key reaches a handler, an action runs from elsewhere, or ticks outlive the visit.
+  gn:
+    title: 'ui.table(group_by=, group_actions=, more_after=): group rows on the server, a group''s action checked'
+    scenarios: '1.1296-1.1298'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when groups are listed wrongly, survive a new visit, or a group value from the browser is trusted.
+  go:
+    title: 'ui.table(expand=): parts over the row, or details read on the server for a checked key and never stored'
+    scenarios: '1.1299-1.1301'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when a detail key is trusted, details are pickled, or a restore shows nothing.
+  gp:
+    title: 'ui.chips, ui.switch_filter, ui.table(remember="browser"): the rows handler''s view, kept in the browser per table'
+    scenarios: '1.1302-1.1304'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when view is wrong, a value the table does not offer is used, or remembered entries are not checked.
+  gq:
+    title: 'ui.cards, ui.toggle: RFDS cards over a server-paged state, a switch whose key is checked'
+    scenarios: '1.1305-1.1307'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-29 (lex.ui family C). These tests fail when cards store their rows, the toggle trusts its key, or a misdeclared card is accepted.

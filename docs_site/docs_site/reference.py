@@ -10,7 +10,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",
               "outcome", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of",
-              "preview", "next_bar"),
+              "preview", "next_bar", "cards", "toggle", "chips", "switch_filter"),
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
               "workspace", "StagedFile", "review", "summary", "Stopped", "keep"),
     "results": ("toast", "goto", "download", "scroll_to", "lines", "line", "results", "Refuse", "NotFound", "ApiError",

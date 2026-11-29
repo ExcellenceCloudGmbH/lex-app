@@ -1,10 +1,12 @@
 ---
-title: "Tables: columns, filters, export"
+title: "Tables: columns, filters, selection, groups"
 description: "Tables for a page, from a model or from rows you provide."
 api:
   - "ui.table"
   - "ui.column"
   - "@ui.rows"
+  - "ui.chips"
+  - "ui.switch_filter"
 ---
 
 `ui.table` shows rows on a page: from a `@ui.rows` handler on your state, or straight from a model.
@@ -330,6 +332,266 @@ ui.table(
 - **`export=True`** adds an export menu for CSV and Excel files of every matching row.
 - **`empty=`** is the sentence shown when there are no rows.
 
+## Rows people tick and act on
+
+`select="many"` puts a tick in front of every row and one in the header for the whole page;
+`select="one"` lets one row be ticked at a time. The table's `actions=` stand in its toolbar, and a
+button with `needs=` acts on the ticked rows.
+
+```python exec
+class Reminders(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]]["name"],
+             "open": funds[row["fund"]]["status"] != "closed"}
+            for row in self.api.all(Commitment, ordering="signed_on")
+        ]
+
+    @ui.action
+    def remind(self, keys):
+        return ui.toast(f"{len(keys)} reminders sent.", tone="success")
+
+    @ui.action
+    def show_one(self, key):
+        return ui.toast(f"Commitment {key} chosen.")
+```
+
+```python
+class Reminders(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]]["name"],
+             "open": funds[row["fund"]]["status"] != "closed"}
+            for row in self.api.all(Commitment, ordering="signed_on")
+        ]
+
+    @ui.action
+    def remind(self, keys):
+        return ui.toast(f"{len(keys)} reminders sent.", tone="success")
+
+    @ui.action
+    def show_one(self, key):
+        return ui.toast(f"Commitment {key} chosen.")
+```
+
+```python demo
+ui.table(
+    Reminders.rows,
+    columns=["investor", "fund"],
+    select="many",
+    select_if="open",
+    actions=[ui.button("Send reminders", Reminders.remind, needs="many"),
+             ui.button("Show the one", Reminders.show_one, needs="one")],
+)
+```
+
+Tick two rows: the toolbar says "2 selected" and **Send reminders** can be pressed; **Show the
+one** stays greyed and says "Choose one row." The commitments of the closed fund cannot be ticked:
+`select_if="open"` names the row's field that says whether it can.
+
+- **The handler takes `keys`** (`needs="one"`: `key`): the ticked rows' keys, as text. The browser
+  never sends them: the button names its table, and lex-app takes the ticks from the table's own
+  state and checks each against the rows the table holds now. A row that went meanwhile, a row
+  `select_if` refuses, or a call that does not come from the table is refused before the handler
+  runs ("A row you chose is no longer in the table. Check the selection and try again.").
+- **Until rows are ticked, the button is greyed** with "Choose a row in the table first." (or
+  "Choose one row."), and says so when pointed at.
+- **The ticks belong to the visit.** A new visit, or the table leaving the screen, ticks nothing;
+  a tick on a row the search, a filter or a new read leaves out is dropped.
+- `confirm=` and `ask=` work on such a button as on any other. Give the table its own handler:
+  a handler used by a table's toolbar runs only from that table.
+- A button without `needs=` in `actions=` is a plain toolbar button.
+
+## Rows in groups
+
+`group_by=` names the field that groups the rows: each group gets a row with its value and count,
+which opens and closes it. `more_after=` shows a long group's first rows and a "Show N more" row.
+
+```python exec
+class ByFund(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row["name"] for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]],
+             "amount": row["amount"]}
+            for row in self.api.all(Commitment, ordering="fund")
+        ]
+
+    @ui.action
+    def approve(self, group):
+        return ui.toast(f"Every commitment to {group} approved.", tone="success")
+```
+
+```python
+class ByFund(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row["name"] for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]],
+             "amount": row["amount"]}
+            for row in self.api.all(Commitment, ordering="fund")
+        ]
+
+    @ui.action
+    def approve(self, group):
+        return ui.toast(f"Every commitment to {group} approved.", tone="success")
+```
+
+```python demo
+ui.table(
+    ByFund.rows,
+    columns=["investor", ui.column("amount", kind="number")],
+    group_by="fund",
+    more_after=1,
+    group_actions=[ui.button("Approve all", ByFund.approve)],
+)
+```
+
+- **The groups come in the order of their rows**: sort a column and they follow.
+- **`group_actions=`** are buttons on every group row; the handler takes `group`, the group's
+  value, which lex-app checks against the groups the table holds before the handler runs.
+- Which groups are closed and shown in full belongs to the visit. The toolbar counts the rows,
+  not the group rows; paging goes over the lines as shown.
+
+## A row's details
+
+`expand=` opens an area under a row. Give it parts over the row, drawn in the browser from the
+fields the row already carries:
+
+```python
+ui.table(Funds.rows, columns=["name", "vintage"],
+         expand=lambda row: [ui.fact("Status", row["status"]), ui.fact("Size", row["size"], kind="number")])
+```
+
+Or give it a `@ui.rows` handler of the same state that takes `key`, and the details' columns: the
+details are read on the server when the row opens, for a key lex-app checks against the table's rows.
+
+```python exec
+class FundLines(ui.State):
+    @ui.rows
+    def rows(self):
+        return self.api.all(Fund, ordering="name")
+
+    @ui.rows
+    def commitments(self, key):
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [{"investor": investors[row["investor"]], "amount": row["amount"], "signed_on": row["signed_on"]}
+                for row in self.api.all(Commitment, filters={"fund": int(key)})]
+```
+
+```python
+class FundLines(ui.State):
+    @ui.rows
+    def rows(self):
+        return self.api.all(Fund, ordering="name")
+
+    @ui.rows
+    def commitments(self, key):
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [{"investor": investors[row["investor"]], "amount": row["amount"], "signed_on": row["signed_on"]}
+                for row in self.api.all(Commitment, filters={"fund": int(key)})]
+```
+
+```python demo
+ui.table(
+    FundLines.rows,
+    columns=["name", "vintage"],
+    expand=FundLines.commitments,
+    expand_columns=["investor", ui.column("amount", kind="number"), ui.column("signed_on", kind="date")],
+)
+```
+
+- **The details are data:** they reach the browser and are never stored with the state, like the
+  rows; after a reconnect they are read again for the rows still open.
+- A row's details show up to 50 rows; if reading them fails, the area says so with a reference.
+- Only rows of the page shown stay open, at most 20 at a time.
+
+## Chips and switches
+
+`ui.chips` and `ui.switch_filter` go in `filters=` beside the columns' dropdowns. They are choices
+the rows handler answers: it takes `view` and reads them there, and is asked again when one changes.
+
+```python exec
+class FundsInView(ui.State):
+    @ui.rows
+    def rows(self, view):
+        funds = self.api.all(Fund, ordering="name")
+        if view["currency"] != "all":
+            funds = [fund for fund in funds if fund["currency"] == view["currency"]]
+        if not view["closed"]:
+            funds = [fund for fund in funds if fund["status"] != "closed"]
+        return funds
+```
+
+```python
+class FundsInView(ui.State):
+    @ui.rows
+    def rows(self, view):
+        funds = self.api.all(Fund, ordering="name")
+        if view["currency"] != "all":
+            funds = [fund for fund in funds if fund["currency"] == view["currency"]]
+        if not view["closed"]:
+            funds = [fund for fund in funds if fund["status"] != "closed"]
+        return funds
+```
+
+```python demo
+ui.table(
+    FundsInView.rows,
+    columns=["name", "vintage", ui.column("status", kind="status")],
+    filters=["status", ui.chips("currency", {"all": "All", "EUR": "Euro", "USD": "Dollar"}),
+             ui.switch_filter("closed", "Show closed")],
+    remember="browser",
+)
+```
+
+- **`ui.chips(name, {value: label})`**: one choice among two to eight; the first is chosen at
+  first. `counts=State.currency_counts` (a state value such as `{"EUR": 4, "USD": 2}`) shows a
+  count on each chip. `view["currency"]` is always one of the values.
+- **`ui.switch_filter(name, label)`**: off at first; `view["closed"]` is `True` or `False`.
+- A value the table does not offer, sent from the browser, is ignored. Use a column's dropdown
+  (`filters=["status"]`) for a column's values, and chips for what only the handler knows, such as
+  "For me".
+
+## Keep the filters for the next visit
+
+`remember="browser"` keeps a table's dropdowns, date ranges, chips and switches in the browser, one
+entry per table, so a person returning to the page sees the table as they left it. In the demo
+above, choose "Dollar" and reload the page.
+
+- What comes back from the browser is checked like anything else from it: a filter on a field the
+  table does not filter, a value a chip does not offer, a switch that is not on or off is dropped.
+- The search is not kept, and nothing is kept on the server: another browser starts afresh.
+
+## Column details
+
+```python
+ui.column("rate", kind="percent", digits=4)               # four decimals
+ui.column("amount", kind="money", label=Report.year_label)  # the header from a state value
+ui.table(Report.rows, columns=[...], total_row=Report.total)  # the data's own total row
+ui.table(Report.rows, columns=[...], sticky_header=False)      # grows with the page
+```
+
+- **`digits=`** goes with `number`, `money` and `percent`: 0 to 12 decimals.
+- **`label=`** may be a state value: the header follows it. An exported file names such a column
+  by its field.
+- **`total_row=`** is a `@ui.rows` handler of the same state returning one row: the total as your
+  data has it (from the system that computed it), shown as the table's total row, read with the
+  rows and never stored. Its first column's value is the row's label, such as "Total". It takes
+  the place of `totals=`.
+- **`sticky_header=False`**: by default a long table scrolls in its own region under a header that
+  stays (70% of the window's height); without it the table grows with the page.
+
 ## Rows from a model
 
 `ui.table(Model, ...)` reads a model through lex-app's API, as the user, one page at a time.
@@ -358,7 +620,8 @@ on this site. The demos here use `@ui.rows` tables over sample data.
   the page is built: search them instead.
 - **It cannot export or total**, because it reads one page at a time. `export=`, `totals=` or
   `totals_of_all=` on it stop the page with a sentence that says what to write instead: read the
-  rows with `self.api.all` in a `@ui.rows` handler, and table that.
+  rows with `self.api.all` in a `@ui.rows` handler, and table that. The same holds for `select=`,
+  `group_by=`, `expand=`, chips and switches, `remember=` and `total_row=`, which need every row.
 
 ```python
 class FundCommitments(ui.State):

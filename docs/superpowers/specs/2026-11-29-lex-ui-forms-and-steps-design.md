@@ -177,3 +177,15 @@ Re-review rulings (batch 1gj, 1.1282-1.1285, written first and failing before ea
 - **R17 (N-4, docs; c)** Docs name the gate's exceptions (the `bar=` button, raw handlers in a `ui.custom_block`) and
   say a routeless file field is checked by `requires=` only. A job a form starts that leaving does not stop
   (`stop_on_leave=False`) counts as sent when accepted (`forms.accepted` bumps `ui_sent`): the guard stops asking.
+
+Follow-ups carried into family C (batch 1gk, 1.1286-1.1287, written first and failing before each fix):
+
+- **R18 A job form is sent once its run is marked running.** `forms.accepted` (a job a form starts that leaving does
+  not stop) now runs where the run is marked running (`runs.mark_started`), after the job's last refusals -- a spent
+  review gone stale, the reviewed snapshot's area gone, the late exclusive check -- not when the values pass. A job
+  refused after its values were checked has taken nothing: its guarded form stays unsent and the guard still asks.
+- **R19 A page rebuilt in the same process records its steps anew.** Before a `@ui.page` is built (the first build
+  in `finalize`, and every later compile in the same process), `steps.forget(route)` drops that route's `ui.steps`
+  spec and its entries in the placement registries (`_PLACED` places with that route, `_GATED` steps of that
+  route); the build then records only what the page holds now. A page whose function changed (a hot reload) is not
+  refused for its old build's places, nor its handlers gated by a step it no longer has.

@@ -209,8 +209,8 @@ class Section(Part):
         state = rows_table._CACHE_BY_TABLE.get(held[0]) if len(held) == 1 else None
         if state is None:
             return title
-        return rx.cond(state.loaded_at != "", say("{title} ({count, number})", title=title, count=state.total_rows),
-                       title)
+        count = state.matching_rows if getattr(state, "group_by", "") else state.total_rows    # rows, not group lines
+        return rx.cond(state.loaded_at != "", say("{title} ({count, number})", title=title, count=count), title)
 
     def _content(self, ctx: Build, opened: Any = None, headed: bool = False) -> tuple[rx.Component, list]:
         """The section's content, and its parts as built (a table may be a copy carrying ``empty=``).
