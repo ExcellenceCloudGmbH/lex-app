@@ -140,3 +140,15 @@ Review rulings (batch 1gr, 1.1308-1.1316):
   the model and why.
 - **R10 (M9)** Given lines on 1.1291, 1.1295, 1.1296, 1.1299, 1.1301, 1.1302, 1.1307; a token of a table that does
   not hold the handler is refused (1.1315).
+
+## 5. Follow-ups (made with family E, batch 1gs, 1.1317-1.1319)
+
+- **F1 The builder swap is re-entrant.** `table_parts._SWAP` is a `threading.RLock`: a table drawn while another
+  table's drawing holds the swap in the same thread (a table inside a table's parts) no longer waits on itself and
+  stops the compile. Other threads still wait their turn (1.1317).
+- **F2 Two holds, two names.** In `@ui.action` the table's local is `held_by_table` (as in `@ui.job`), apart from the
+  exclusive `held` it was shadowed by; an exclusive action a table holds gets its keys and frees the page (1.1318).
+- **F3 The person digest is keyed.** `RememberRows._who` is HMAC-SHA256 of the user id keyed with the server's
+  secret -- Django's `SECRET_KEY`, lex-app's; a process without one uses a random key of its own, so kept filters then
+  last for that process -- cut to 12 characters as before. Only the server can make it; entries kept under the old
+  bare SHA-256 digest no longer match and simply stop applying (1.1319).

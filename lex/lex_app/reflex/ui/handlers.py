@@ -782,9 +782,9 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
-            held = table_actions.holds(fn)          # a table's rows: taken from the table, checked now
+            held_by_table = table_actions.holds(fn)  # a table's rows: taken from the table, checked now
             pressed = runs.arg_key(args, kwargs)     # what the button sent (its table's token): its spinner's key
-            if failure is None and held:
+            if failure is None and held_by_table:
                 try:
                     args, kwargs = await table_actions.given(self, fn, args, kwargs)
                 except results.Refuse as exc:
@@ -795,7 +795,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 try:
                     args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
                     kwargs = {}
-                    if held:
+                    if held_by_table:
                         arg = pressed
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc

@@ -790,12 +790,17 @@ class RememberRows(rx.State, mixin=True):
             self.remembered = text
 
     def _who(self) -> str:
-        """A short digest of the signed-in person: kept filters apply only to whom they were kept for."""
+        """A short keyed digest of the signed-in person: kept filters apply only to whom they were kept for.
+
+        An HMAC of the user id keyed with the server's secret (:func:`_secret`), so only the server can make it;
+        entries kept under the earlier bare SHA-256 digest no longer match and simply stop applying.
+        """
         import hashlib
+        import hmac
 
         from lex.lex_app.reflex.ui import context
 
-        return hashlib.sha256(str(context.user_id_of(self)).encode()).hexdigest()[:12]
+        return hmac.new(_secret(), str(context.user_id_of(self)).encode(), hashlib.sha256).hexdigest()[:12]
 
     def _recall(self) -> None:
         cls = type(self)
@@ -830,6 +835,21 @@ class RememberRows(rx.State, mixin=True):
             given = part("switches")
             self.view_switches = {name: given[name] for name, kind, _ in cls.view_spec
                                   if kind == "switch" and isinstance(given.get(name), bool)}
+
+
+#: The key when the server has no secret of its own: random per process, so kept filters then last for the process.
+_PROCESS_SECRET = __import__("secrets").token_bytes(32)
+
+
+def _secret() -> bytes:
+    """The server's secret: Django's ``SECRET_KEY`` (lex-app's), else a random key of this process."""
+    try:
+        from django.conf import settings
+
+        key = str(getattr(settings, "SECRET_KEY", "") or "")
+    except Exception:  # noqa: BLE001 - Django not configured: this process's own key
+        key = ""
+    return key.encode() if key else _PROCESS_SECRET
 
 
 def _day(value: Any) -> str:

@@ -403,8 +403,9 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
             module._Builder = base
 
 
-#: RFDS's data-table builder is swapped for one call at a time (a compile in one thread is the usual case).
-_SWAP = threading.Lock()
+#: RFDS's data-table builder is swapped for one call at a time (a compile in one thread is the usual case). Re-entrant:
+#: a table drawn while another's drawing holds the swap (in the same thread) must not wait on itself.
+_SWAP = threading.RLock()
 
 
 def _unread(what: str) -> RuntimeError:

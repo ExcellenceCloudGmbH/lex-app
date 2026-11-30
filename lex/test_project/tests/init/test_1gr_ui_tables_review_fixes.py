@@ -391,7 +391,7 @@ class TestCluster01gr_TablesReviewFixes(FrameCase):
         self.assertIn("not built as lex.ui reads it", str(caught.exception))
         made().build(Build(page="r", route="/review-guard"))
         self.assertIs(module._Builder, base, "put back after the call")
-        self.assertIsInstance(table_parts._SWAP, type(threading.Lock()))
+        self.assertIsInstance(table_parts._SWAP, type(threading.RLock()))
 
 
 def _kept(table):
