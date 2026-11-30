@@ -163,6 +163,77 @@ ui.column("signed_on", label="Signed", kind="date")
 The first column stays in place while the table scrolls sideways, on every table, with nothing to
 write: it names the row, so the reader never loses track of which row they are reading.
 
+### Columns shown on demand
+
+```python exec
+import rfds
+
+
+class Details(ui.State):
+    details: bool = False
+
+    @ui.rows
+    def rows(self):
+        investors = {row["id"]: row for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]]["name"], "amount": row["amount"],
+             "country": investors[row["investor"]]["country"], "kind": investors[row["investor"]]["kind"],
+             "signed_on": row["signed_on"]}
+            for row in self.api.all(Commitment, ordering="signed_on")
+        ]
+
+    @ui.action
+    def set_details(self, on: bool):
+        self.details = bool(on)
+```
+
+```python
+import rfds
+
+
+class Details(ui.State):
+    details: bool = False
+
+    @ui.rows
+    def rows(self):
+        investors = {row["id"]: row for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]]["name"], "amount": row["amount"],
+             "country": investors[row["investor"]]["country"], "kind": investors[row["investor"]]["kind"],
+             "signed_on": row["signed_on"]}
+            for row in self.api.all(Commitment, ordering="signed_on")
+        ]
+
+    @ui.action
+    def set_details(self, on: bool):
+        self.details = bool(on)
+```
+
+```python demo
+ui.section(
+    "Commitments",
+    ui.custom_block(rfds.switch(checked=Details.details, on_change=Details.set_details, name="details",
+                                label="Show details"),
+                    reason="A switch of the page that adds two columns."),
+    ui.table(
+        Details.rows,
+        columns=["investor", ui.column("amount", kind="number"),
+                 ui.column("country", visible=Details.details), ui.column("kind", visible=Details.details),
+                 ui.column("signed_on", label="Signed", kind="date", hidden=True)],
+        choose_columns=True,
+        page_size=5,
+    ),
+)
+```
+
+- **`ui.column(..., hidden=True)`** starts the column hidden; the person shows it from the table's **Columns**
+  menu, which `choose_columns=True` adds (a hidden column on a table without it is refused when the page is
+  built).
+- **`ui.column(..., visible=State.flag)`** shows the column only while that state value holds - here "Show
+  details" adds two columns - whatever the person chose in the menu.
+- Both decide what is shown: the column's values still reach the browser with each row, and an export holds every
+  column. The first column is always shown.
+
 ## Wide tables and long ones
 
 ```python exec
@@ -467,6 +538,81 @@ ui.table(
   toolbar action, it runs only from its table.
 - Which groups are closed and shown in full belongs to the visit. The toolbar counts the rows,
   not the group rows; paging goes over the lines as shown.
+
+### What a group row shows
+
+A group row can say more than its name and count: cells of its own under the columns, a second line under its
+name, and a tick that picks the whole group.
+
+```python exec
+def earliest(rows):
+    """The group's first signing: the earliest date of its rows."""
+    return min(row["signed_on"] for row in rows)
+
+
+class ByFundTotals(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]]["name"],
+             "vintage": funds[row["fund"]]["vintage"], "amount": row["amount"],
+             "currency": funds[row["fund"]]["currency"], "signed_on": row["signed_on"]}
+            for row in self.api.all(Commitment, ordering="fund")
+        ]
+
+    @ui.action
+    def remind(self, keys):
+        return ui.toast(f"{len(keys)} investors reminded.", tone="success")
+```
+
+```python
+def earliest(rows):
+    """The group's first signing: the earliest date of its rows."""
+    return min(row["signed_on"] for row in rows)
+
+
+class ByFundTotals(ui.State):
+    @ui.rows
+    def rows(self):
+        funds = {row["id"]: row for row in self.api.all(Fund)}
+        investors = {row["id"]: row["name"] for row in self.api.all(Investor)}
+        return [
+            {"id": row["id"], "investor": investors[row["investor"]], "fund": funds[row["fund"]]["name"],
+             "vintage": funds[row["fund"]]["vintage"], "amount": row["amount"],
+             "currency": funds[row["fund"]]["currency"], "signed_on": row["signed_on"]}
+            for row in self.api.all(Commitment, ordering="fund")
+        ]
+
+    @ui.action
+    def remind(self, keys):
+        return ui.toast(f"{len(keys)} investors reminded.", tone="success")
+```
+
+```python demo
+ui.table(
+    ByFundTotals.rows,
+    columns=["investor", ui.column("amount", kind="money", currency="currency"),
+             ui.column("signed_on", label="Signed", kind="date")],
+    group_by="fund",
+    group_cells={"amount": "sum", "signed_on": earliest},
+    group_label=lambda row: ui.text("Vintage {year}", year=row["vintage"]),
+    select="many",
+    actions=[ui.button("Remind", ByFundTotals.remind, needs="many")],
+)
+```
+
+- **`group_cells=`** gives the group row a cell under each named column: `"sum"` (a number, money or percent
+  column; money sums only when the group's rows share a currency, and shows it), `"count"` (how many rows), or a
+  function of the group's rows returning the value, drawn as the column draws its values. Everything is worked
+  out on the server from every row of the group the table holds, not the rows on the page; the function gets the
+  rows with the fields the table uses. The first column holds the group's name.
+- **`group_label=`** is a second line under the group's name, from the group's first row: a function returning
+  `ui.text`, `ui.status` or `ui.link`, as a column's `show=`.
+- **With `select="many"`** each group row has a tick. It ticks every row of the group the person may tick
+  (`select_if=` is respected), or, when they all are, unticks them; it shows half-ticked when some are. The rows
+  are the server's: the browser names only the group.
 
 ## A row's details
 

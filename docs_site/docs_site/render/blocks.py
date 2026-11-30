@@ -129,8 +129,18 @@ class LexDocTransformer(DocumentTransformer[rx.Component]):
             self.module.run(block.content)
             return rx.fragment()
         if kind in ("demo", "demo-only"):
+            from lex.lex_app.reflex.ui.pages import raw
+            from lex.lex_app.reflex.ui.pages.parts import Build, with_overlays
+
             self._demos += 1
-            shown = to_component(self.module.value(block.content), f"{self.page.slug}#{self._demos}")
+            # A demo is built as lex-app builds a page: a raw component's ui.opens / ui.asks place their dialog
+            # beside it, as they would beside a reader's lex_page.
+            built = Build(page=f"{self.page.slug.replace('/', '-')}-demo-{self._demos}")
+            with raw.building(built):
+                value = self.module.value(block.content)
+            shown = to_component(value, f"{self.page.slug}#{self._demos}")
+            if built.overlays:
+                shown = with_overlays(built, shown)
             return demo_card(None if kind == "demo-only" else block.content, shown,
                              title=fence_title(block.flags))
         raise ValueError(f"{self.page.slug}: ```python {kind}``` is not a fence this site knows "

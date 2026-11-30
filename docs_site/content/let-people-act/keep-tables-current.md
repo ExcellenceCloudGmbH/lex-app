@@ -159,17 +159,17 @@ def create(self):
     return [ui.toast("Fund created.", tone="success"), FundEditor.open_fund(fund["id"])]
 ```
 
-That is the only kind of Reflex event a lex.ui handler returns. Reflex's own events -
-`rx.call_script`, `rx.redirect`, `rx.download` - are refused, because lex.ui has results of its
-own for those (`ui.goto`, `ui.download`, `ui.toast`) and a raw event belongs in a handler marked
-`@ui.custom`, where a review sees it. A handler that returns one fails: the user sees "Something
-went wrong" with a reference, and the log says what was returned and what to write instead:
+Reflex's own events - `rx.call_script(...)`, `rx.set_clipboard(...)`, `rx.redirect(...)` - are handed on
+the same way, as they are, in order with the handler's other results; `ui.script(...)` is the lex.ui word for
+a script ([Mix in your own Reflex](/make-it-your-app/your-own-reflex#raw-handlers)). Where lex.ui has a
+result of its own, prefer it: `ui.goto`, `ui.download`, `ui.toast`. A handler that returns anything else fails:
+the user sees "Something went wrong" with a reference, and the log says what was returned and what to write:
 
 ```text
 CommitmentDesk.raise_amount returned ... A lex.ui handler returns ui.goto(), ui.toast(),
-ui.download(), ui.refresh(), ui.scroll_to(), ui.lines(), ui.results() or a state's handler
-(`Other.reload`, `Other.open(key)`), and a job may yield ui.progress(). Use @ui.custom for raw
-Reflex events such as rx.call_script().
+ui.download(), ui.refresh(), ui.scroll_to(), ui.lines(), ui.results(), ui.script(), a state's
+handler (`Other.reload`, `Other.open(key)`) or one of Reflex's own events (rx.call_script(...),
+rx.redirect(...)), and a job may yield ui.progress().
 ```
 
 ```md alert warning

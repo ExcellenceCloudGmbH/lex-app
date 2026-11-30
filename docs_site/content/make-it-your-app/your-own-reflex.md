@@ -1,6 +1,11 @@
 ---
 title: "Mix in your own Reflex"
 description: "A page you write in Reflex yourself, with lex.ui parts inside."
+api:
+  - "ui.embed"
+  - "ui.opens"
+  - "ui.asks"
+  - "ui.script"
 ---
 
 Most pages are a [page kind](/show-your-data/addresses) and never need Reflex directly. A raw Reflex page is
@@ -114,22 +119,150 @@ in line with lex-app's look.
 
 ## Parts inside a raw page
 
-`ui.embed(part, name=...)` turns one lex.ui part - a `ui.table` or a `ui.section` - into a Reflex
-component you can place anywhere. Its loads and its table's rows start when it appears. `name`
-is the table's caption, and names the part in an error. A whole page kind is refused: it belongs
-on a [`@ui.page`](/show-your-data/addresses) or a `@ui.dashboard`.
+`ui.embed(part, name=...)` turns any one lex.ui part into a Reflex component you can place anywhere: a
+`ui.table` or a `ui.section`, and just as well a single button, a menu, key figures (`ui.stats`), a notice, a
+note or a help mark, a job's outcome, a queue's table, an export card, cards, steps - and a `ui.form`. Its loads
+and its table's rows start when it appears. `name` is the table's caption, and names the part in an error. The
+other page kinds (`ui.record`, `ui.list`, `ui.calculation`) are refused: they belong on a
+[`@ui.page`](/show-your-data/addresses) or a `@ui.dashboard`.
+
+```python
+@lex_page("/fund-overview", title="Fund overview", nav="Funds")
+def fund_overview():
+    return rfds.page(
+        rfds.page_header(title="Fund overview", path="/fund-overview"),
+        ui.embed(ui.stats([ui.stat("Funds", Overview.funds), ui.stat("Committed", Overview.committed,
+                                                                     kind="money", currency="EUR")]),
+                 name="Key figures"),
+        ui.embed(ui.button("Close the quarter", Overview.close_quarter, confirm="Close the quarter?"),
+                 name="Close"),
+        ui.embed(ui.form(title="Note", fields=[ui.field("note")], submit=Overview.save_note), name="Note"),
+    )
+```
+
+What the part needs is placed inside the embed: the dialog its button opens (`confirm=`, `ask=`, `opens=`, a
+job's review), and, for a part holding an `exclusive=True` handler, the line saying it is running. The dialog
+listing `ui.results` after a run is lex-app's frame's: a `lex_page` has it.
 
 An embedded table reads its rows again by itself after a reconnect, as on a lex.ui page. It has
 no page `requires=` to follow, as a table on a `@ui.page` has: what guards its rows is the rows
 handler's own `requires=` and lex-app's API, which acts as the user.
 
-A part in `ui.embed` has no page around it, so it lacks what a `@ui.page` places for its parts: the dialog that
-lists `ui.results` after a run, the working line under the header while an `exclusive=True` handler runs, and a
-place for `ui.lines` - each line is a toast instead.
+In a `lex_page`, lex-app knows the page an embedded part is on. The part's handlers' `ui.lines` then show where it
+has a place for them - at the top of an embedded section - and `ui.steps` keep the open step in the page's
+address, as on a `@ui.page`. In a page lex-app does not build (a plain `rx.page`), each line is a toast, and steps
+are refused.
 
 Give every embedded part a `name=` of its own. What lex-app records for the part - the handlers its tables hold,
 its steps - is kept under that name, so two parts under one name are checked as one: a handler one of them's
 table holds may not be a plain button in the other, and a message about either names the same part.
+
+## Raw components open lex.ui's dialogs
+
+A raw component - an RFDS button in your own toolbar, a raw grid's row menu - can open the same dialogs a
+`ui.button` opens. `ui.opens(DIALOG, *values)` opens a `ui.dialog`; `ui.asks(State.handler, *values, ...)` asks
+before a handler runs: `confirm=` a question or a `ui.confirm(...)`, `ask=` fields, or, for a job declared with
+`@ui.job(confirm=ui.review(...))`, its review with nothing else to write. Each returns the events to put in
+`on_click`:
+
+```python exec
+import rfds
+
+from lex import ui
+from docs_site.sandbox.models import Fund
+
+
+class Desk(ui.State):
+    name: str = ""
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        if fund["status"] == "closed":
+            raise ui.Refuse(f"{fund['name']} is closed: its name stays.")
+        self.name = fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def rename(self, pk: int, values):
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+    @ui.action(requires=ui.edit(Fund))
+    def close(self, pk: int):
+        self.api.update(Fund, pk, {"status": "closed"})
+        return ui.toast("Fund closed.", tone="success")
+
+
+RENAME_FUND = ui.dialog(
+    "Rename the fund",
+    fields=[ui.field("name", required=True, value=Desk.name)],
+    submit=Desk.rename,
+    submit_label="Rename",
+    check=Desk.start,
+)
+```
+
+```python
+import rfds
+
+from lex import ui
+from myproject.models import Fund
+
+
+class Desk(ui.State):
+    name: str = ""
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        if fund["status"] == "closed":
+            raise ui.Refuse(f"{fund['name']} is closed: its name stays.")
+        self.name = fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def rename(self, pk: int, values):
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+    @ui.action(requires=ui.edit(Fund))
+    def close(self, pk: int):
+        self.api.update(Fund, pk, {"status": "closed"})
+        return ui.toast("Fund closed.", tone="success")
+
+
+RENAME_FUND = ui.dialog(
+    "Rename the fund",
+    fields=[ui.field("name", required=True, value=Desk.name)],
+    submit=Desk.rename,
+    submit_label="Rename",
+    check=Desk.start,
+)
+```
+
+```python demo
+rfds.card(
+    rfds.cluster(
+        rfds.button("Rename", on_click=ui.opens(RENAME_FUND, 1)),
+        rfds.button("Close", intent="danger", on_click=ui.asks(
+            Desk.close, 1, label="Close fund", tone="danger",
+            confirm=ui.confirm("Close this fund?", irreversible=True, acknowledge=["I told its investors"]))),
+        gap="2",
+    ),
+    title="Fund 1, in raw RFDS",
+)
+```
+
+The two buttons are raw RFDS; the dialogs are lex.ui's, drawn beside the page. Rename runs `Desk.start` on the
+server first, which fills the field (or refuses a closed fund), and the name goes to `Desk.rename` only from that
+dialog. Close asks with a box to tick, counted on the server. The rules are those of a `ui.button` with the same
+words: a handler a dialog guards (a `ui.dialog` with `check=`, a `ui.confirm(acknowledge=)`, a reviewed job) runs
+only from its dialog - an `on_click=Desk.rename(1, {...})` written by hand runs nothing - and a raw use counts as a
+button's in lex-app's checks, so the same handler cannot be guarded in one place and plain in another.
+
+Call them while lex-app builds the page: inside a `lex_page` function, a `@ui.page` function (in a
+`ui.custom_block`) or a `@ui.dashboard`, or a function those call - lex-app places the dialogs beside that page,
+and registers them in every server process that serves it. Called at module level, or in a page lex-app does not
+build, they are refused with a message saying so: there, put a `ui.button` in `ui.embed(...)`.
 
 ## Linking to a raw page
 
@@ -165,8 +298,22 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
   return, such as `rx.call_script(...)`.
 - **The other way round**, a lex.ui handler can hand on to a raw state: it may return another
   state's handler, `Orders.reload` or `Picker.pick("closed")`, among its results, and the browser
-  runs it after the handler. Reflex's own events, such as `rx.redirect` or `rx.call_script`, are
-  refused there with an error that points to `@ui.custom`; use `ui.goto` and `ui.toast` instead.
+  runs it after the handler. Reflex's own events - `rx.call_script(...)`, `rx.set_clipboard(...)`,
+  `rx.redirect(...)` - are handed on as they are, in order with its other results; prefer `ui.goto` and
+  `ui.toast` where they fit.
+- **A script** the browser runs after a handler is `ui.script(...)`: `return ui.script("window.print()")`.
+  `callback=` hands the script's value to a handler of a state, raw or lex.ui:
+  `ui.script("window.innerWidth", callback=Layout.set_width)`. The value comes from the browser, so the
+  handler checks it.
+- **A job's end** can be followed by a raw handler: `@ui.job(workspace=SYNC, on_end=SyncTool.write_ended)`
+  (a raw state's `@rx.event` taking the outcome), or `on_end="after"` naming a `@ui.custom` handler of the job's
+  state. See [job options](/long-running-work/job-options).
+- **Leaving a page**: an `on_leave=` action taking `to` gets the address the tab went to, its path and query
+  (`def leave(self, to): if not to.startswith("/tools/import"): ...`). It is the browser's report: decide on
+  it what to keep, never what is allowed.
+- **A tool's working data and private values** are reached from raw code too: `ui.area_of(SYNC, self)` in a raw
+  handler, `await ui.area_for_request(SYNC, request)` in a raw route, and `ui.private.read(state, "_field")`.
+  See [Keep a tool's working data](/long-running-work/workspace#from-raw-reflex).
 
 ## A raw component inside a lex.ui page
 

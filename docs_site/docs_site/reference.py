@@ -5,16 +5,17 @@ import inspect
 from lex import ui
 
 GROUPS: dict[str, tuple[str, ...]] = {
-    "pages": ("page", "dashboard", "reflex_page", "embed", "frame", "record", "list", "form", "calculation",
-              "field", "step", "repeat", "steps"),
+    "pages": ("page", "dashboard", "reflex_page", "embed", "opens", "asks", "frame", "record", "list", "form",
+              "calculation", "field", "step", "repeat", "steps"),
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",
               "outcome", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of",
               "preview", "next_bar", "cards", "toggle", "chips", "switch_filter", "queue_table", "export"),
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
-              "workspace", "StagedFile", "review", "summary", "Stopped", "keep", "queue"),
-    "results": ("toast", "goto", "download", "scroll_to", "lines", "line", "results", "follow", "Refuse", "NotFound",
-                "ApiError", "PageError"),
+              "workspace", "area_of", "area_for_request", "StagedFile", "review", "summary", "Stopped", "keep",
+              "queue"),
+    "results": ("toast", "goto", "download", "scroll_to", "script", "lines", "line", "results", "follow", "Refuse",
+                "NotFound", "ApiError", "PageError"),
     "permissions": ("read", "create", "edit", "delete", "signed_in", "permission", "rule"),
     "testing": ("testing",),
 }

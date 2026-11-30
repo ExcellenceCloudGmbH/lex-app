@@ -49,3 +49,80 @@ makes a column follow a state switch.
 
 Cluster 1, next free letters; each decision through public entry points; docs: make-it-your-app/your-own-reflex.md
 (F-1..F-4), show-your-data/tables.md (F-5), workspace docs (F-3).
+
+## Refinements made while building (I1-I16; batches 1gz-1hd, 1.1357-1.1374)
+
+F-1:
+- I1. **A raw build.** `ui.opens`/`ui.asks` are called while a raw component is made, before lex-app builds the
+  page, so lex-app holds a *raw build* (a `Build` of the page in a context variable) while it runs a page function:
+  a `@ui.page`'s (`declare._page_kind`; the page's own build shares its overlays and ids), a `@ui.dashboard`'s, a
+  raw `lex_page`'s (`raw.page_body`, which also places the overlays after the body), and a docs demo's (the docs
+  site's renderer). Outside one they raise `TypeError` saying where they belong -- a dialog has no page to sit on.
+- I2. **They build a `ui.button`.** `ui.opens(D, *args)` is `ui.button(D.title, *args, opens=D).click(raw build)`
+  and `ui.asks(h, *args, confirm=, ask=, label=, tone=)` is `ui.button(label, h, *args, ...).click(raw build)`:
+  the same ids (`dialog_id`, deterministic), registries (`review.plain`/`guard` at declaration; steps and table
+  holds at the click), dialogs and server events (`ui_dialog`, `ui_ask`, `ui_confirm`, `ReviewView.open`). So a
+  guarded handler started straight stays refused, and a raw use counts as a button's. `label` defaults to the
+  handler's name in words. `ui.asks` with nothing to ask (no `confirm=`, `ask=`, review) is refused: the handler
+  goes in `on_click` itself.
+- I3. **A rebuilt page forgets before its function runs** (`forget_built` moved ahead of the page function, for
+  pages and `main()`), since raw parts register as the function runs. A raw `lex_page` forgets nothing (its ids
+  are re-registered as they are).
+- I4. **Production.** A production backend never compiles a raw page; lex-app learns it on a tab's first open
+  (leave.py). That learning now runs the page function under its raw build (`raw.page_body`), so a raw page's
+  dialogs are registered in every process that serves it.
+
+F-2:
+- I5. `ui.embed` takes every `Part` and a `ui.form` (a `Kind` that stands on its own); `ui.record`, `ui.list`,
+  `ui.calculation` stay refused; a `ui.dialog` is refused with the way (`ui.opens`, or a `ui.button` in an embed).
+  The overlays were already placed in the embed (`with_overlays`); the working line is added for an exclusive part.
+- I6. **The results dialog** lives in lex-app's frame (`lex_chrome`), which a `lex_page` has: an embed adds none
+  (two embeds would open two). A page lex-app does not frame shows no results dialog (documented).
+- I7. **Lines and steps need the page's address.** `Build.address` (new) is the address of the page holding the
+  embed, from the raw build: an embed in a `lex_page` (or a `@ui.page`'s custom block) registers its line slots
+  under it (`vocab.slot`/`page_built`), so `ui.lines` show at an embedded section's top; `ui.steps` keep their step
+  under it. Elsewhere lines stay toasts and steps are refused (naming a raw `lex_page` as the way).
+
+F-3:
+- I8. `ui.area_of(WS, state)`: the tab is the state's client token, the person `context.user_id_of` (lex-app's
+  signed-in profile); inside a lex.ui handler it is `self.workspace(WS)` (the job's pinned area). Nobody signed in:
+  `ui.Refuse` ("Nobody is signed in on this tab. Sign in again to continue."), no area made.
+- I9. `await ui.area_for_request(WS, request, principal=None)`: the person from lex-app's session cookie
+  (`session._request_principal`, as staged-file downloads), the tab from RFDS's `X-Reflex-Client-Token` header (what
+  its grids send) or `?lex_tab=`. It returns an **existing** area only (a request never makes one) and `None` for
+  nobody, no tab or no area alike, so a request learns nothing. A tab only chooses among that person's areas.
+- I10. `ui.private.read(state, "_field")` is a function attribute of `ui.private` (no new top-level name): the
+  ui.State instance a raw handler reaches with `get_state`; gone raises the field's own `Gone` (`ui.Refuse`); read
+  only (writes stay in lex.ui handlers, which keep the rules).
+
+F-4:
+- I11. `results.split`/`to_events` hand on Reflex's own events (an `EventSpec`/`EventHandler` with no state:
+  `rx.call_script`, `rx.set_clipboard`, `rx.redirect`...) as they are, in order. This **replaces** the rule of
+  scenario 1.829 (raw events refused, "use @ui.custom"); 1.829 now asserts the new rule.
+- I12. `ui.script(code, callback=None)` returns a `Script` result, turned into `rx.call_script`; the callback is a
+  state's handler given itself (not a rows or load handler); its value comes from the browser.
+- I13. `on_end=` takes a `@ui.action`, a `@ui.custom` handler or a raw state's `@rx.event` taking the outcome (given
+  itself), or the name of an action or `@ui.custom` of the job's state; a handler taking nothing, a load, rows, a
+  job are refused when declared.
+- I14. `on_leave` taking `to` gets the address the tab went to: its path and query as the browser reports it
+  (`handlers._location`, at most 2,000 characters), documented as "decide what to keep, never what is allowed". An
+  action without `to` is called as before.
+
+F-5:
+- I15. `group_cells={"col": "sum" | "count" | fn}` is worked out on the server in `_grouped` from every row of the
+  group (the wire rows: the fields the table uses); a money sum carries its currency (`ccy_field`) and is `None`
+  when the group's rows have several; a function's failure is the table's error. The group row is drawn cell by
+  cell only when `group_cells=` is given (else one spanning cell, as before). `group_label=` is a function of the
+  group's first row returning `ui.text`/`ui.status`/`ui.link` (its fields recorded as `show=`'s are), shown as a
+  muted second line. Both need `group_by=`; a sum needs a numeric column; the first column holds the name.
+- I16. **Group tick**: with `select="many"` every group row gets a tick (the spec's "when select=many": no option;
+  a grouped multi-select table now has it). `tick_group(value)` ticks every tickable row of the group the table
+  holds now (or unticks them when all are), bounded by `max_selected`; the tick's look (`group_ticks`: all/some) is
+  worked out on the server after every selection change and read; a group row carries how many of its rows may be
+  ticked (`_tickable`), and its tick is disabled at 0. `ui.column(hidden=True)` needs `choose_columns=True` (else
+  nobody could show it) and starts out of the menu's default; `visible=State.flag` filters the shown list in the
+  browser by the flag; the first column may be neither; export keeps every column.
+
+Also in this round (final re-review, commit 724eb1c2): C-1 process-stable `data.stable` and digests, M-1 two
+dialogs behind the same words (actions-and-dialogs spec, "Final re-review rulings").
+

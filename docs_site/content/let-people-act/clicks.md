@@ -121,10 +121,10 @@ An action returns nothing, or one or a list of these:
 | `ui.scroll_to("Errors found")`, `ui.scroll_to(State.rows)` | the section with that title, or the table over that `@ui.rows` handler, comes into view ([Bringing a part into view](/long-running-work/tools#bringing-a-part-into-view)) |
 | `ui.lines(ui.line("3 sent.", tone="success"), ui.line("2 had no address.", tone="warning"))` | how the run went, a sentence each: all success is one toast, anything else shows above the section of the button that ran it ([Saying how it went](/long-running-work/jobs#saying-how-it-went)) |
 | `Other.reload`, `Other.open(key)` | another state's handler, which the browser runs next |
+| `ui.script("window.print()")`, `rx.call_script(...)`, `rx.set_clipboard(...)` | a script, or another of Reflex's own events, handed on as it is ([Mix in your own Reflex](/make-it-your-app/your-own-reflex#raw-handlers)) |
 
-Results in a list happen in the order written. Anything else - including Reflex's own events
-such as `rx.call_script` - fails the action with an error saying what may be returned; a raw
-Reflex handler is marked `@ui.custom`. A handler can also
+Results in a list happen in the order written. Anything else fails the action with an error saying what may be
+returned; a raw Reflex handler is marked `@ui.custom`. A handler can also
 `yield` one of these partway through: what it changed so far reaches the browser at each `yield`.
 
 ## A toast that opens something

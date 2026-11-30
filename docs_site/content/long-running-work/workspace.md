@@ -4,6 +4,8 @@ description: "A holding area on the server for one tab and one person: the data 
 api:
   - "ui.workspace"
   - "ui.StagedFile"
+  - "ui.area_of"
+  - "ui.area_for_request"
 ---
 
 Some tools work on a person's behalf: they read a plan from somewhere, let the person look at it, change it, and
@@ -48,6 +50,39 @@ several calls, wrap it in a claim (see below).
 All the pages of a tool share its area, so opening another page in the same tab does not lose it. A different
 person signing in on the same tab gets a fresh area; the earlier person's areas are dropped as soon as the new
 person first reaches a workspace.
+
+## From raw Reflex
+
+A page moving to lex.ui a part at a time still has raw parts: a raw state's handler, an RFDS grid whose rows
+come from a block route of the backend. They reach the same area, for the same tab and person:
+
+```python
+import reflex as rx
+
+from lex import ui
+
+
+class FolderPicker(rx.State):                       # a raw Reflex state of the tool's page
+    @rx.event
+    def pick(self, folder: str):
+        ui.area_of(SYNC, self)["folder"] = folder   # the tab's and signed-in person's area
+
+
+async def folder_rows(request, token):               # an RFDS grid's block route
+    area = await ui.area_for_request(SYNC, request)
+    return list(area.get("rows", [])) if area is not None else []
+```
+
+- **`ui.area_of(SYNC, state)`** is what `self.workspace(SYNC)` is in a lex.ui handler, for any state of the page:
+  the tab is the state's, the person the one lex-app signed in on it - both the server's. With nobody signed in
+  it refuses ("Nobody is signed in on this tab. Sign in again to continue.").
+- **`await ui.area_for_request(SYNC, request)`** serves a route: the person comes from lex-app's session cookie,
+  the tab from the `X-Reflex-Client-Token` header RFDS's grids send (or a `?lex_tab=` the page adds). The tab
+  only chooses among that person's own areas, and a request never makes an area: with nobody signed in, no tab
+  or no area it returns `None`, the same each time, so a request learns nothing.
+- **`ui.private.read(state, "_report")`** reads a `ui.private` value of a lex.ui state from raw code
+  (`await self.get_state(ReportState)` in a raw handler); a value that is gone refuses as reading the field does.
+  Write such a value in a lex.ui handler.
 
 ## When an area goes away
 
