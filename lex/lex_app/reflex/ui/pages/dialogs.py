@@ -144,7 +144,8 @@ def opened(ctx: Build, button: Any) -> list:
     if written in ctx.asked:
         return ctx.asked[written]
     at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
-    ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:])
+    ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:],
+                      owner=declared)
     is_open = State.ui_asking == ident
     body = _body(at, declared.body)
     resets: list = []

@@ -14,7 +14,8 @@ Covers: lex/lex_app/reflex/ui/review.py (is_reviewed, no_review_here, refuse_unr
 lex/lex_app/reflex/ui/pages/parts.py (digest, dialog_id), lex/lex_app/reflex/ui/pages/dialogs.py (dialog, opened),
 lex/lex_app/reflex/ui/pages/forms.py (form, dialog), lex/lex_app/reflex/ui/pages/jobparts.py (review_dialog),
 lex/lex_app/reflex/ui/pages/table_parts.py (toggle, checked, rows_options), lex/lex_app/reflex/ui/results.py (toast),
-lex/lex_app/reflex/ui/pages/rows_table.py (state_for: class names), lex/lex_app/reflex/ui/state.py (ui_open).
+lex/lex_app/reflex/ui/pages/rows_table.py (state_for: class names), lex/lex_app/reflex/ui/state.py (ui_open),
+lex/lex_app/reflex/data.py (stable: code constants, sets, bound methods, no address).
 Run: python -m lex pytest lex/test_project/tests/init/test_1gx_ui_final_review_dialogs.py -v
 """
 
@@ -109,7 +110,10 @@ def part_one():
     return ui.section("One", ui.button("Change", 1, opens=AMOUNT),
                       ui.button("Purge", Entries.purge, 3, confirm=ui.confirm("Purge this entry?",
                                                                               acknowledge=["I exported it"])),
-                      ui.button("Send", Plans.send_plan, "P-1"))
+                      ui.button("Send", Plans.send_plan, "P-1"),
+                      # A question whose body holds a set: its members' order follows PYTHONHASHSEED.
+                      ui.button("Close", Entries.close, 4, confirm=ui.confirm("Close this entry?", body=[
+                          ui.fact("Kinds", {"alpha", "beta", "gamma", "delta", "epsilon"}, kind="choices")])))
 
 
 def part_two():
@@ -122,7 +126,9 @@ def table_one():
 
 
 def table_two():
-    return ui.table(Plans.rows, columns=["name", "kind"])
+    # A show= function whose code holds a set literal (a frozenset constant, ordered by PYTHONHASHSEED).
+    return ui.table(Plans.rows, columns=["name", ui.column("kind", show=lambda row: ui.text(
+        "{kind}", kind=row["kind"]) if "beta" in {"alpha", "beta", "gamma", "delta", "epsilon"} else ui.text("-"))])
 
 
 def ids(order: str) -> list:
@@ -196,8 +202,11 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
                question), and two tables over one rows handler
         When: they are built in one order, again in the other order, and in a second Python process; then a tab
               opens the guarded dialog and confirms the tick by the ids of the first build
-        Then: every build gives the same ids and names (the page's or part's name first, no counter); the dialog
-              opens and the confirmation runs its handler: the server finds them by those ids
+        Then: every build gives the same ids and names (the page's or part's name first, no counter) -- also with a
+              confirmation whose body holds a set and a table column whose show= code holds a set literal, in two
+              processes with other string hashing (C-1); the dialog opens and the confirmation runs its handler: the
+              server finds them by those ids; two different ui.dialogs behind the same words on one part get two ids,
+              each finding its own dialog (M-1)
         """
         first = ids("12")
         again = ids("21")
@@ -208,11 +217,12 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
         script = ("import django; django.setup()\n"
                   f"m = __import__({__name__!r}, fromlist=['ids'])\n"
                   "print('|'.join(m.ids('21')))\n")
-        env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), "PYTHONHASHSEED": "7"}
-        there = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env,
-                               cwd=os.getcwd(), timeout=300)
-        self.assertEqual(there.returncode, 0, there.stderr[-2000:])
-        self.assertEqual(there.stdout.strip().splitlines()[-1].split("|"), first)
+        for seed in ("7", "123"):           # string hashing differs: a set's order differs, the ids may not
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), "PYTHONHASHSEED": seed}
+            there = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env,
+                                   cwd=os.getcwd(), timeout=300)
+            self.assertEqual(there.returncode, 0, there.stderr[-2000:])
+            self.assertEqual(there.stdout.strip().splitlines()[-1].split("|"), first, f"PYTHONHASHSEED={seed}")
         guarded = next(one for one in first if one.startswith("one-dialog-"))
         confirm = next(one for one in first if one.startswith("one-ask-"))
         dialogs._OPENED.clear()                 # a fresh process: nothing registered until a part is built
@@ -231,6 +241,15 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
                 return opened, list(PURGED)
 
         self.assertEqual(asyncio.run(scenario()), (guarded, [3]))
+        about_a = ui.dialog("About", ui.text("Plans are sent at night."))
+        about_b = ui.dialog("About", ui.text("Entries are kept a year."))
+        text = str(ui.embed(ui.section("About", ui.button("About", opens=about_a), ui.button("About", opens=about_b)),
+                            name="about"))
+        both = re.findall(r'\["dialog"\] : "([^"]+)"', text)
+        self.assertEqual(len(set(both)), 2, both)
+        self.assertEqual(both[1], both[0] + "-2", "the second, in build order, gets -2")
+        self.assertIs(dialogs.registered(both[0]), about_a)
+        self.assertIs(dialogs.registered(both[1]), about_b)
 
     def test_03_1349_a_dialog_sent_twice_runs_once(self):
         """

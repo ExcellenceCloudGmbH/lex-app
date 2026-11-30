@@ -158,3 +158,6 @@ Review rulings (batch 1gr, 1.1308-1.1316):
 - A rows table's state class is named by the rows handler and a digest of the table as declared, never a counter:
   the same name in every process whatever order its pages are built in (actions-and-dialogs spec, F2).
 - Docs: a new `SECRET_KEY` makes every kept-filters entry start afresh once (the person digest is keyed with it).
+- Final re-review C-1: the digest of the table as declared is now process-stable for a `show=` (or any) function
+  whose code holds a set literal, and for a bound method (no address): `data.stable` encodes code objects and sets
+  in a fixed order (actions-and-dialogs spec, "Final re-review rulings").

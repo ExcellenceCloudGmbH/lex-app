@@ -30,6 +30,7 @@ import decimal
 import itertools
 import os
 import re
+import types
 import uuid
 from typing import Any, ClassVar, Iterable, Mapping, Sequence
 
@@ -714,33 +715,55 @@ _STATE_CACHE: dict[tuple, type] = {}
 _COUNTER = itertools.count(1)
 
 
-def stable(value: Any, depth: int = 0) -> Any:
-    """``value`` as a key that is the same for the same declaration in every build of a page.
+#: A memory address in a value's text (``<object at 0x7f...>``, ``0x7f...``): never part of a stable key.
+_ADDRESS = re.compile(r"(?: at)? 0x[0-9a-fA-F]+")
 
-    A function counts by its code's place and what its closure holds, never by its address: a
-    page is built when it is registered and again when it is compiled, and both builds must
-    find one state class.
+
+def stable(value: Any, depth: int = 0) -> Any:
+    """``value`` as a key that is the same for the same declaration in every build of a page, and in every process.
+
+    A function counts by its code -- its place, its bytecode, the names it uses and its constants, each encoded
+    the same way (a set's members in a fixed order, a nested function's code as code) -- and by what its closure
+    holds, never by its address or by Python's string hashing (``PYTHONHASHSEED``): a page is built when it is
+    registered and again when it is compiled, in each server process, and every build must find one state class.
+    An object may say what it stands for with ``__lex_stable__()``; any other value counts by its text, with
+    memory addresses left out.
     """
     if depth > 6:
         return "..."
+    own = getattr(type(value), "__lex_stable__", None)
+    if own is not None and not isinstance(value, type):
+        return ("own", type(value).__qualname__, stable(own(value), depth + 1))
     if isinstance(value, rx.Var):
-        return ("var", str(value))
+        return ("var", _ADDRESS.sub("", str(value)))
     if isinstance(value, Mapping):
-        return tuple(sorted((str(k), stable(v, depth + 1)) for k, v in value.items()))
+        return tuple(sorted(((k if isinstance(k, str) else stable(k, depth + 1), stable(v, depth + 1))
+                             for k, v in value.items()), key=repr))
     if isinstance(value, (list, tuple, set, frozenset)):
         items = [stable(v, depth + 1) for v in value]
         return tuple(sorted(items, key=repr)) if isinstance(value, (set, frozenset)) else tuple(items)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return (type(value).__qualname__,) + tuple(stable(getattr(value, f.name), depth + 1)
                                                    for f in dataclasses.fields(value))
+    if isinstance(value, types.CodeType):
+        return _stable_code(value, depth)
     code = getattr(value, "__code__", None)
-    if code is not None:
+    if isinstance(code, types.CodeType):
         cells = tuple(stable(cell.cell_contents, depth + 1) for cell in (getattr(value, "__closure__", None) or ())
                       if _filled(cell))
         bound = getattr(value, "__self__", None)
-        return ("fn", getattr(value, "__qualname__", ""), code.co_filename, code.co_firstlineno, code.co_code,
-                repr(code.co_consts), cells, id(bound) if bound is not None else None)
-    return repr(value)
+        owner = None if bound is None else (type(bound).__module__, type(bound).__qualname__)
+        return ("fn", getattr(value, "__qualname__", ""), _stable_code(code, depth), cells, owner)
+    return _ADDRESS.sub("", repr(value))
+
+
+def _stable_code(code: Any, depth: int) -> tuple:
+    """A code object as a key: its place, bytecode and names, and its constants encoded by :func:`stable` (a
+    ``frozenset`` constant -- what ``x in {"a", "b"}`` compiles to -- in a fixed order; a nested function's code as
+    code). ``depth`` bounds the nesting, as :func:`stable` does."""
+    consts = tuple(_stable_code(one, depth + 1) if isinstance(one, types.CodeType) and depth < 6
+                   else stable(one, depth + 1) for one in code.co_consts)
+    return ("code", code.co_filename, code.co_firstlineno, code.co_code, code.co_names, consts)
 
 
 def _filled(cell: Any) -> bool:

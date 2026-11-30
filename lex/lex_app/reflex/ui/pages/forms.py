@@ -1169,7 +1169,8 @@ def dialog(ctx: Build, button: Any) -> Any:
                            "and ask= would be two forms in one dialog.",
                            "Ask for the values and the ticks in one place: give `ask=` a required box, "
                            "`ui.field(\"told\", kind=\"bool\", required=True, label=\"I told the customer\")`.")
-    ident = dialog_id(ctx, "ask", *written)
+    # The question as written, encoded stably (a ui.confirm's body may hold sets, functions): its text is the cache's.
+    ident = dialog_id(ctx, "ask", *written[:2], button.confirm, *written[3:])
     is_open = State.ui_asking == ident
     passed = [State.ui_asking_args[index] for index in range(len(button.args))]
     opening: list = []

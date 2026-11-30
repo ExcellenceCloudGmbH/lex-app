@@ -272,3 +272,18 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
   held handler would hand that handler the table's token unchecked. The docs ask for a distinct `name=` per embed.
 - F7 (M10). Review keys are capped by count (`review.MOST_KEYS`, 20,000; the oldest go first, expired ones too) and
   indexed by (tab, person): `spend_bound` and `arm_for` read only that person's keys in that tab.
+
+### Final re-review rulings (binding; C-1, M-1, batch 1gx 1.1348 extended)
+
+- C-1. F2's digests were not process-stable: `data.stable` wrote a function's constants as `repr(co_consts)` -- a
+  set literal compiles to a `frozenset` constant whose order follows `PYTHONHASHSEED` -- and a bound method's
+  owner as `id(...)`, an address; a dialog's id took `str()` of a `ui.confirm` whose body could hold a set. In
+  production the browser then named a table state (or a dialog) the backend lacked. Now `data.stable` encodes
+  every value the same way in every process: a code object as its place, bytecode, names and its constants each
+  encoded by `stable` (sets and frozensets sorted by their encoding, nested code as code); a bound method by its
+  owner's module and class; an object with `__lex_stable__()` by what it says (`Build`: where it builds, never
+  what it has collected); anything else by its text with addresses removed. `parts.digest`/`dialog_id` digest
+  `stable(...)` of what they are given (a button's `confirm=` is passed as written, not as `str()`).
+- M-1. Two different `ui.dialog`s behind the same words on one page (two `ui.button("About", opens=...)` over two
+  `ui.dialog("About", ...)`) shared one id, so one opened the other. Within one build a clash is compared on (the
+  text, the declared dialog): another declared dialog gets `-2`, `-3` in build order, the same in every process.

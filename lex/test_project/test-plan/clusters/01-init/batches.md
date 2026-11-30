@@ -5294,7 +5294,7 @@ Final cross-family review of lex.ui (2026-11-30; I-1, I-3, M1, M2). No browser, 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
 | 1.1347 | A reviewed job is refused where its review cannot open | dialog/form submit, toast action, toggle, group action refused when written; `needs=` at build; a page's button opens the review |
-| 1.1348 | Dialog ids are the same in every process | two build orders and a second process give the same ids and table names; the dialog and the confirmation found by them |
+| 1.1348 | Dialog ids are the same in every process | two build orders and two other processes (other PYTHONHASHSEED) give the same ids and table names, with a set in a confirmation body and in a show= function (C-1); the dialog and the confirmation found by them; two dialogs behind the same words get two ids (M-1) |
 | 1.1349 | A dialog sent twice runs once | saved once; of two keys armed for one call, one spend is ok, the next spent |
 | 1.1350 | A new visit closes an open review | nothing asked, no facts, the key no longer live |
 

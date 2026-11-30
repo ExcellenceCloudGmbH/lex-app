@@ -54,6 +54,11 @@ class Build:
     #: A table's own button (a toolbar action with ``needs=``, a group action): the table holds its handler.
     table_held: bool = False
 
+    def __lex_stable__(self) -> tuple:
+        """What a build context stands for in a key (``data.stable``): where it builds, never what it has collected
+        (its dialogs, its asked buttons, which hold addresses and grow as the page is built)."""
+        return (self.page, self.route or "", self.slot, self.place, self.step, self.table_held)
+
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)
 
@@ -171,11 +176,12 @@ def slug(text: str) -> str:
     return re.sub(r"[^0-9a-z]+", "-", plain.lower()).strip("-") or "part"
 
 
-_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
-
-
 def _as_text(written: tuple) -> str:
-    return _ADDRESS.sub("", repr(tuple(str(one) for one in written)))
+    """``written`` as text that is the same in every process: each value encoded by ``data.stable`` (a set's members
+    in a fixed order, a function by its code), with no memory address and nothing of Python's string hashing."""
+    from lex.lex_app.reflex.data import stable
+
+    return repr(stable(tuple(written)))
 
 
 def digest(*written: Any) -> str:
@@ -185,20 +191,22 @@ def digest(*written: Any) -> str:
     return hashlib.sha1(_as_text(written).encode()).hexdigest()[:10]
 
 
-def dialog_id(ctx: Build, kind: str, *written: Any) -> str:
+def dialog_id(ctx: Build, kind: str, *written: Any, owner: Any = None) -> str:
     """The id of a dialog a page builds (``kind``: "dialog", "ask", "review"): the page's (or the part's) name, then a
     digest of its route, the slot it is built in and what it is as written (its button's words and values, its
     title, its handler). The same in every process, whatever order its pages are built in: the browser names the
     dialog by it, and the server finds the dialog's registration by it. Two different dialogs of one page that
-    would share one get ``-2``, ``-3`` in the order the page builds them."""
+    would share one -- the same text, or another declared dialog (``owner``, a ``ui.dialog``) behind the same words --
+    get ``-2``, ``-3`` in the order the page builds them, which is the same in every process."""
     text = _as_text((ctx.route or "", ctx.page, ctx.slot, kind, *written))
     ident = f"{slug(ctx.page)}-{kind}-{digest(text)}"
     taken = ctx.asked.setdefault(("ids",), {})
+    mine = (text, id(owner) if owner is not None else None)     # within this one build only: never digested
     base, count = ident, 1
-    while taken.get(ident, text) != text:
+    while taken.get(ident, mine) != mine:
         count += 1
         ident = f"{base}-{count}"
-    taken[ident] = text
+    taken[ident] = mine
     return ident
 
 
