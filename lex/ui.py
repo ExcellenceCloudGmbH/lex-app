@@ -49,7 +49,10 @@
                             open something; ``ui.refresh(State.rows)`` makes the tables of
                             another state read again; ``ui.scroll_to("Errors")`` brings a
                             section (by its title) or ``ui.scroll_to(State.rows)`` a table into view;
-                            ``ui.toast(action=ui.button("Undo", State.undo, key))`` runs a handler
+                            ``ui.toast(action=ui.button("Undo", State.undo, key))`` runs a handler;
+                            Reflex's own events (``rx.call_script``, ``rx.redirect``) are handed on
+``ui.script``               a script the browser runs after the handler; ``callback=`` a handler
+                            that gets its value
 ``ui.lines/line``           what a run has to say, a line each: all success is one toast, else the
                             lines show under the button's section until its next run or visit
 ``ui.results``              what happened to each item of a run, in a dialog after it (and with a
@@ -76,7 +79,7 @@ progress_of/cancel``        event of a Cancel button
 ``ui.loaded``               whether a load has finished since the page opened
 ``ui.private``              a state field kept in the server's memory only, for its user, for a
                             while: ``_report: dict = ui.private()``; a ``@ui.rows`` handler reads
-                            it, a computed var may not
+                            it, a computed var may not; raw code: ``ui.private.read(state, "_report")``
 ``ui.testing``              run a handler in a unit test: ``run``, ``rows`` (a table's rows),
                             ``search`` (what a searched field offers), ``GONE`` (a private value
                             gone), ``lex_api(client)`` (``self.api`` answered by lex-app's views)
@@ -179,7 +182,11 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             browser and are never stored with the state (Redis, disk).
                             ``select=`` ticks rows for ``actions=[ui.button(..., needs=)]`` (keys
                             checked on the server); ``group_by=``, ``expand=``, ``total_row=``,
-                            ``remember="browser"``, ``sticky_header=``, ``live=10`` (read again while watched)
+                            ``remember="browser"``, ``sticky_header=``, ``live=10`` (read again while
+                            watched); ``group_cells=`` a group row's sums, counts or values,
+                            ``group_label=`` its second line, a group tick with ``select="many"``;
+                            ``ui.column(hidden=True)`` (shown from the Columns menu),
+                            ``ui.column(visible=State.flag)``
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
@@ -220,6 +227,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
                             area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
                             ``ui.private`` rules, never while a claim holds it or a job pins it
+``ui.area_of/              a workspace's area from raw code: ``ui.area_of(SYNC, self)`` in a raw
+area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`` in a raw route
+                            (lex-app's session cookie and the tab's token; ``None`` when nothing)
 ``ui.StagedFile``           what ``area.stage_file(name, data)`` returns, and what a file field
                             hands the handler: ``.name``, ``.size``, ``.staged``, ``.area``,
                             ``.open()``, ``.read()``
@@ -234,8 +244,12 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``nav=``, ``title=`` list it in an area of the navigation, ``visible=``
                             (a permission or a rule) shows that entry only to users who meet it --
                             lex-app does not guard a raw page
-``ui.embed``                the other way round: one lex.ui part inside a raw Reflex page,
-                            for moving a project a table at a time
+``ui.embed``                the other way round: any one lex.ui part (or a ``ui.form``) inside a
+                            raw Reflex page, with its dialogs; in a ``lex_page`` its lines and steps
+                            have their place
+``ui.opens/asks``           the events a raw component's ``on_click`` takes to open a ``ui.dialog``
+                            or ask before a handler (``confirm=``, ``ask=``, a job's review): the
+                            dialog drawn by lex.ui, the server's rules a ``ui.button``'s
 ``ui.PageError``            a page declared wrongly: says the page, the slot, what to write
 ==========================  =====================================================
 
@@ -260,6 +274,7 @@ from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.l
 from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
 from lex.lex_app.reflex.ui.pages.queueparts import queue_table
+from lex.lex_app.reflex.ui.pages.raw import asks, opens
 from lex.lex_app.reflex.ui.pages.steps import next_bar, steps
 from lex.lex_app.reflex.ui.pages.table_parts import chips, switch_filter, toggle
 from lex.lex_app.reflex.ui.pages.tables import column, table
@@ -269,20 +284,21 @@ from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, ea
 from lex.lex_app.reflex.ui.private import private
 from lex.lex_app.reflex.ui.queues import queue
 from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, progress, refresh,
-                                          results, scroll_to, toast)
+                                          results, script, scroll_to, toast)
 from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
 from lex.lex_app.reflex.ui.state import State
-from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
+from lex.lex_app.reflex.ui.workspace import StagedFile, area_for_request, area_of, workspace
 
 __all__ = [
-    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
-    "calculation", "cancel", "cards", "chips", "column", "confirm", "create", "custom", "custom_block", "dashboard",
-    "delete", "dialog", "download", "each", "edit", "embed", "export", "fact", "failed", "field", "follow", "form",
-    "frame", "goto", "job", "keep", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
-    "messages", "next_bar", "note", "outcome", "page", "permission", "preview", "private", "progress", "progress_of",
-    "queue", "queue_table", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review",
-    "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps",
-    "summary", "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
+    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
+    "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
+    "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed",
+    "export", "fact", "failed", "field", "follow", "form", "frame", "goto", "job", "keep", "line", "lines",
+    "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "opens", "outcome",
+    "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table", "read", "record",
+    "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
+    "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary", "switch",
+    "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

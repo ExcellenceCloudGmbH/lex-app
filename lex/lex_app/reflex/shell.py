@@ -766,8 +766,10 @@ def lex_page(
             set_place(route, Place(nav, title))
 
         def page():
-            body = page_fn()
             from lex.lex_app.reflex.ui import leave
+            from lex.lex_app.reflex.ui.pages import raw
+
+            body = raw.page_body(page_fn, route)    # with the dialogs its raw parts open (ui.opens, ui.asks)
 
             leave.learn_raw(route, body)        # a state it shares with a lex.ui page is kept on a leave
             if _conceals(needed, _rules):
@@ -797,7 +799,11 @@ def lex_page(
         rx.page(route=route, title=shown_title, on_load=loads, **page_kwargs)(page)
         from lex.lex_app.reflex.ui import leave
 
-        leave.raw_page(route, page_fn)     # a raw page is learned when a tab first opens it (no compile in production)
+        from lex.lex_app.reflex.ui.pages import raw
+
+        # A raw page is learned when a tab first opens it (no compile in production): built as a compile builds it,
+        # so the dialogs its raw parts open are registered in that process too.
+        leave.raw_page(route, lambda: raw.page_body(page_fn, route))
         return page_fn
 
     return decorator

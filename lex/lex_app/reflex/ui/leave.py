@@ -317,11 +317,23 @@ def _kept_fields(cls: Any) -> tuple:
     return tuple(names)
 
 
-def on_open(state: Any, previous: str, page_route: str) -> list:
+def takes_to(handler: Any) -> bool:
+    """Whether the ``on_leave`` action ``handler`` takes ``to``: the address the tab went to."""
+    import inspect
+
+    body = getattr(getattr(handler, "fn", None), "__ui_fn__", None)
+    try:
+        return body is not None and "to" in inspect.signature(body).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def on_open(state: Any, previous: str, page_route: str, to: str = "") -> list:
     """A new visit of ``page_route`` after ``previous`` (call in ``ui_open``, holding the tab's lock).
 
-    Returns the events that make the leave: the left page's ``on_leave``, then ``ui_left``, which resets. A state
-    whose reset waits for its job is no longer waiting once the tab opens a page that uses it.
+    Returns the events that make the leave: the left page's ``on_leave`` (given ``to``, the address the tab went to,
+    when it takes it), then ``ui_left``, which resets. A state whose reset waits for its job is no longer waiting once
+    the tab opens a page that uses it.
     """
     from lex.lex_app.reflex.ui.state import State
 
@@ -337,7 +349,9 @@ def on_open(state: Any, previous: str, page_route: str) -> list:
     state._ui_leave_seq = number
     # At most MAX_LEAVES wait: an older one is dropped, and its ui_left then resets nothing (fail safe).
     state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]][-MAX_LEAVES:]
-    return [*([left.on_leave] if left.on_leave is not None else []), State.ui_left(number)]
+    leaving = [] if left.on_leave is None else [left.on_leave(str(to or page_route)[:2000])] \
+        if takes_to(left.on_leave) else [left.on_leave]
+    return [*leaving, State.ui_left(number)]
 
 
 async def reset_left(state: Any, number: int) -> None:

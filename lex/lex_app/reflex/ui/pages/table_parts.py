@@ -140,9 +140,13 @@ def _takes(handler: Any, names: tuple, where: str) -> None:
 
 
 # -- ui.table(...)'s new options, checked where they are written --------------------------------------------
+#: What a group row's cell may be (``group_cells=``), besides a function of the group's rows.
+GROUP_CELLS = ("sum", "count")
+
+
 def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_actions: Any, more_after: Any,
             expand: Any, expand_columns: Any, remember: Any, total_row: Any, sticky_header: Any,
-            views: tuple) -> dict:
+            views: tuple, group_cells: Any = None, group_label: Any = None) -> dict:
     """``ui.table``'s family C options, each checked on its own; how they fit the table is checked when it is built."""
     from lex.lex_app.reflex.ui import review
     from lex.lex_app.reflex.ui.pages import vocab
@@ -175,13 +179,27 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
                          f"browser; got {remember!r}")
     if not isinstance(sticky_header, bool):
         raise TypeError(f"ui.table(sticky_header=) is True or False; got {sticky_header!r}")
+    if group_cells is not None:
+        if not isinstance(group_cells, dict) or not group_cells:
+            raise TypeError(f"ui.table(group_cells=) takes {{column: \"sum\" | \"count\" | a function of the group's "
+                            f"rows}}: group_cells={{\"amount\": \"sum\"}}; got {group_cells!r}")
+        for name, how in group_cells.items():
+            if not (isinstance(name, str) and name.isidentifier()):
+                raise ValueError(f"ui.table(group_cells=) names columns; got {name!r}")
+            if how not in GROUP_CELLS and not (callable(how) and not hasattr(how, "fn")):
+                raise TypeError(f"ui.table(group_cells={{{name!r}: ...}}) is \"sum\", \"count\" or a function of the "
+                                f"group's rows returning the value (lambda rows: ...); got {called(how)}")
+    if group_label is not None and not (callable(group_label) and not hasattr(group_label, "fn")):
+        raise TypeError(f"ui.table(group_label=) is a function of the group's first row returning ui.text, ui.status "
+                        f"or ui.link: group_label=lambda row: ui.text(row[\"path\"]); got {called(group_label)}")
     cols = tuple(expand_columns) if isinstance(expand_columns, (list, tuple)) else (expand_columns,)
     names = [one.name for one in views]
     if len(set(names)) != len(names):
         raise ValueError(f"ui.table(filters=): two chips or switches are called {names[0]!r}; give each its own name")
     return {"select": select, "select_if": select_if, "actions": acts, "group_by": group_by,
             "group_actions": grouped, "more_after": more_after, "expand": expand, "expand_columns": cols,
-            "views": tuple(views), "remember": remember, "total_row": total_row, "sticky_header": sticky_header}
+            "views": tuple(views), "remember": remember, "total_row": total_row, "sticky_header": sticky_header,
+            "group_cells": tuple(dict(group_cells or {}).items()), "group_label": group_label}
 
 
 def model_refusals(ctx: Build, table: Any) -> None:
@@ -251,8 +269,23 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
         out["group_by"] = table.group_by
         out["more_after"] = int(table.more_after or 0)
         fields |= {table.group_by, "_group", "_count", "_open", "_more"}
-    elif table.group_actions or table.more_after:
-        raise ctx.fail("`group_actions=` or `more_after=` without `group_by=`.",
+        if table.group_cells:
+            out["group_cells"] = _group_cells(ctx, table, cols)
+            fields.add("_cells")
+        if table.group_label is not None:
+            part, seen = tables._record(table.group_label)
+            if not isinstance(part, (vocab.Text, vocab.Status, vocab.Link)):
+                raise ctx.fail(f"`group_label=` returned {called(part)}.",
+                               "Return the second line of the group's label from its first row: `ui.text(...)`, "
+                               "`ui.status(...)` or `ui.link(...)`.")
+            out["group_first"] = tuple(sorted(seen))
+            fields |= {*seen, "_first"}
+        if table.select == "many":
+            fields.add("_tickable")
+    elif table.group_actions or table.more_after or table.group_cells or table.group_label is not None:
+        given = ("group_actions=" if table.group_actions else "more_after=" if table.more_after
+                 else "group_cells=" if table.group_cells else "group_label=")
+        raise ctx.fail(f"`{given}` without `group_by=`.",
                        "Name the field that groups the rows: `group_by=\"folder\"`.")
     if table.expand is not None:
         if rows_mod.is_rows(table.expand):
@@ -319,6 +352,28 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
         out["total_handler"] = total.fn.__name__
     out["fields"] = fields
     return out
+
+
+def _group_cells(ctx: Build, table: Any, cols: list) -> tuple:
+    """``group_cells=`` checked against the table's columns: ((column, "sum" | "count" | function), ...)."""
+    from lex.lex_app.reflex.ui.pages import tables
+
+    keys = {c.key: c for c in cols}
+    for name, how in table.group_cells:
+        if name not in keys:
+            raise ctx.fail(f"`group_cells=` names {name}, which is not a column.",
+                           f"Give a group row cells under the table's columns: {', '.join(keys)}.")
+        if name == cols[0].key:
+            raise ctx.fail(f"`group_cells=` names {name}, the first column, where the group's name stands.",
+                           "Give the group its cells under the other columns; its name's second line is "
+                           "`group_label=`.")
+        if how == "sum" and keys[name].kind not in tables._NUMERIC:
+            raise ctx.fail(f"`group_cells=` sums {name}, which is not a number.",
+                           "Give the column kind=\"number\", \"money\" or \"percent\", or count its rows: \"count\".")
+        if how == "count" and keys[name].kind not in (*tables._NUMERIC, None, "text"):
+            raise ctx.fail(f"`group_cells=` counts the rows under {name}, a `{keys[name].kind}` column.",
+                           "Put the count under a number or text column.")
+    return tuple(table.group_cells)
 
 
 # -- the toolbar ---------------------------------------------------------------------------------------------
@@ -397,7 +452,7 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     served = table.expand is not None and rows_mod.is_rows(table.expand)
     if table.expand is not None:
         props["expandable"] = _details(ctx, table, state) if served else _parts(ctx, table)
-    if not (table.select_if or table.group_by or served):
+    if not (table.select_if or table.group_by or served):     # (group cells, labels and ticks need group_by=)
         return rfds.data_table(state=state, **props)
     base = getattr(module, "_Builder", None)
     missing = [name for name in ("select_cell", "disclosure_cell", "row", "body_cells", "row_id", "identity_text")
@@ -488,7 +543,7 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
     from rfds._vendor.wrappers.tristate_checkbox import TriStateCheckbox
     from rfds.components.layout._util import concat
     from rfds.components.tables._js import js
-    from rfds.components.tables.cells import td, tr
+    from rfds.components.tables.cells import render_value, td, tr
 
     from lex.lex_app.reflex.ui import table_actions
 
@@ -496,9 +551,21 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
     tokens = [table_actions.hold(ctx, one.handler, state, "group") for one in table.group_actions]
     at = dataclasses.replace(ctx.at("group_actions", "row"), table_held=True)
 
-    def group_row(b: Any, row: Any) -> rx.Component:
-        value = row["_group"].to(str)
-        words = rx.cond(value != "", value, say("Not set"))
+    ticks = table.select == "many"             # a tick for the whole group
+    cells_of = dict(table.group_cells)          # the group row's own cells, under their columns
+
+    def group_tick(value: Any, words: Any, row: Any) -> rx.Component:
+        """The group's tick: on when every row of it that may be ticked is, half when some are; the server ticks."""
+        mark = state.group_ticks.get(value, "").to(str)
+        checked = js("(({0}) === 'all' ? true : (({0}) === 'some' ? 'indeterminate' : false))", mark)
+        box = TriStateCheckbox.create(checked=checked, on_change=lambda _v: state.tick_group(value), size="2",
+                                      variant="surface", class_name="rfds-hit",
+                                      disabled=js("(!(({0}) > 0))", row["_tickable"], var_type=bool),
+                                      custom_attrs={"aria-label": say("Select every row of {group}", group=words),
+                                                    "data-lex-group-tick": "true"})
+        return td(box, class_name="rfds-cell rfds-select-cell")
+
+    def label_of(b: Any, row: Any, value: Any, words: Any) -> rx.Component:
         opened = row["_open"].to(bool)
         switch = rfds.button(say("{group} ({count, number})", group=words, count=row["_count"].to(int)),
                              intent="tertiary", on_click=state.toggle_group(value),
@@ -506,8 +573,48 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
                                                       "data-lex-group-toggle": "true"})
         acts = [dataclasses.replace(one, args=(rx.Var.create(f"{token}|") + value,)).build(at)
                 for one, token in zip(table.group_actions, tokens)]
-        return tr(td(rfds.cluster(switch, *acts, gap="2"), col_span=b.span, class_name="rfds-cell rfds-group-cell"),
-                  class_name="rfds-data-table-row rfds-group-row", custom_attrs={"data-lex-group": value})
+        line = rfds.cluster(switch, *acts, gap="2")
+        if table.group_label is None:
+            return line
+        second = table.group_label(row["_first"].to(dict)).build(ctx.at("group_label"))
+        return rfds.stack(line, rx.el.div(second, class_name="rfds-field-hint",
+                                          custom_attrs={"data-lex-group-label": "true"}), gap="1")
+
+    def cell_of(b: Any, spec: Any, row: Any, value: Any, words: Any) -> rx.Component:
+        """One column's cell of a group row: the group's name under the first, its own cell where it has one."""
+        field = spec["field"]
+        if field == b.identity:
+            return td(label_of(b, row, value, words), class_name="rfds-cell rfds-group-cell")
+        if field not in cells_of:
+            return td(class_name="rfds-cell", custom_attrs={"data-rfds-col": field})
+        own = row["_cells"].to(dict)
+        attrs = {"data-rfds-col": field, "data-lex-group-cell": field}
+        if spec.get("render") is not None:
+            return td(spec["render"](own), class_name="rfds-cell", custom_attrs=attrs)
+        return render_value({k: v for k, v in spec.items() if k != "link_template"}, own, attrs=attrs)
+
+    def group_row(b: Any, row: Any) -> rx.Component:
+        value = row["_group"].to(str)
+        words = rx.cond(value != "", value, say("Not set"))
+        attrs = {"class_name": "rfds-data-table-row rfds-group-row", "custom_attrs": {"data-lex-group": value}}
+        lead: list = []
+        if ticks:
+            lead.append(group_tick(value, words, row))
+        if not cells_of:                        # one cell for the group's name (after its tick)
+            span = b.span - 1 if ticks else b.span
+            return tr(*lead, td(label_of(b, row, value, words), col_span=span,
+                                class_name="rfds-cell rfds-group-cell"), **attrs)
+        if b.selectable != "none" and not ticks:
+            lead.append(td(class_name="rfds-cell rfds-select-cell"))
+        if b.expandable is not None:
+            lead.append(td(class_name="rfds-cell rfds-disclosure-cell"))
+        if b.dynamic:
+            middle: list = [rx.foreach(b.shown, lambda cid: rx.match(
+                cid, *[(c["field"], cell_of(b, c, row, value, words)) for c in b.cols], rx.fragment()))]
+        else:
+            middle = [cell_of(b, c, row, value, words) for c in b.cols]
+        trail = [td(class_name="rfds-cell rfds-actions-cell")] if b.row_actions_fn is not None else []
+        return tr(*lead, *middle, *trail, **attrs)
 
     def more_row(b: Any, row: Any) -> rx.Component:
         value = row["_group"].to(str)

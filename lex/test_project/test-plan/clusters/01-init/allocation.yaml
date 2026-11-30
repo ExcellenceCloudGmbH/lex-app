@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1356
+max_scenario: 1374
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3404,3 +3404,53 @@ letters:
       xfail: 0
     note: >-
       Final cross-family review of lex.ui (2026-11-30, M3, M4, M9, M10). These tests fail when a queue runs unasked or reruns rows that did not fail, one row's wrong return ends the run, review keys or queue entries grow without bound or a running queue is dropped, a rebuilt main() dashboard is refused for its last build, or a busy refusal is worded otherwise.
+  gz:
+    title: 'Raw components open lex.ui''s dialogs: ui.opens and ui.asks, placed beside the page, the server''s rules a ui.button''s'
+    scenarios: '1.1357-1.1360'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family F, raw Reflex and lex.ui working together). These tests fail when a raw component's dialog is not on the page, a guarded handler runs from an event sent straight, a guarded handler is shared with a plain use, or a raw page's dialog is lost in a process that never compiles.
+  ha:
+    title: 'ui.embed takes any part, with its dialogs, its working line, and in a lex_page a place for its lines and steps'
+    scenarios: '1.1361-1.1364'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family F, raw Reflex and lex.ui working together). These tests fail when a part is refused, its dialog is dropped, lines that have a place become toasts, or steps lose their address.
+  hb:
+    title: 'Raw code reaches lex.ui''s server pieces: ui.area_of, ui.area_for_request, ui.private.read'
+    scenarios: '1.1365-1.1367'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family F, raw Reflex and lex.ui working together). These tests fail when a raw handler gets another tab's or person's area, a request makes an area, or a private value that is gone is handed on.
+  hc:
+    title: 'Raw events handed on: from lex.ui handlers, ui.script, on_end= a raw handler, on_leave= with to'
+    scenarios: '1.1368-1.1371'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family F, raw Reflex and lex.ui working together). These tests fail when a raw event is refused or reordered, a script's callback is lost, a raw follow-up is refused, or on_leave runs without the address.
+  hd:
+    title: 'Group rows with cells, a second line and a tick; ui.column(hidden=) and visible='
+    scenarios: '1.1372-1.1374'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family F, raw Reflex and lex.ui working together). These tests fail when a group's cell sums the page instead of the group, two currencies go into one sum, a row the person may not tick is ticked, or a hidden column shows.

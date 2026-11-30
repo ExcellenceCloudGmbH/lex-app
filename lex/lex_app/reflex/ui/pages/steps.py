@@ -295,9 +295,12 @@ class Steps(Part):
         from lex.lex_app.reflex.ui.pages.forms import Step
         from lex.lex_app.reflex.ui.state import State
 
-        if not ctx.route:
-            raise ctx.fail("`ui.steps` stands where there is no address (a dashboard, an embedded part).",
-                           "Steps keep the open one in the address: put them on a `@ui.page`.")
+        route = ctx.route or ctx.address    # a @ui.page's, or the page holding an embedded part (ui.embed)
+        if not route:
+            raise ctx.fail("`ui.steps` stands where there is no address (a dashboard, a part embedded in a page "
+                           "lex-app does not build).",
+                           "Steps keep the open one in the address: put them on a `@ui.page`, or embed them in a "
+                           "raw `lex_page`.")
         given = take(ctx, list(self.steps), (Step,), "`ui.steps([...])` holds `ui.step(title, body=[...])`s.")
         if not 2 <= len(given) <= MOST_STEPS:
             raise ctx.fail(f"`ui.steps` has {len(given)} step(s).",
@@ -311,8 +314,8 @@ class Steps(Part):
         twice = sorted({ident for ident in ids if ids.count(ident) > 1})
         if twice:
             raise ctx.fail(f"two steps are both called `{twice[0]}`.", "Give each step its own title.")
-        known = of(ctx.route)
-        spec = Spec(ctx.route, self.query, tuple(ids), tuple(one.title for one in given),
+        known = of(route)
+        spec = Spec(route, self.query, tuple(ids), tuple(one.title for one in given),
                     tuple(_source(one.locked) for one in given))
         if known is not None and known != spec:
             raise ctx.fail("the page has a second `ui.steps`.", "A page walks through one set of steps: put the other "
@@ -323,11 +326,11 @@ class Steps(Part):
                     raise ctx.fail(f"the step `{one.title}` has `{name}=` {called(value)}.",
                                    f"`{name}=` is a field of a state, set by its handlers: "
                                    f"`{name}=PlanState.{'plan_chosen' if name == 'done' else 'why_review_waits'}`.")
-        _STEPS[ctx.route] = spec
+        _STEPS[route] = spec
         for number, one in enumerate(given):       # every step holding a handler counts for its gate
             for handler in handlers_in(list(one.body)):
-                placed(dataclasses.replace(ctx, step=(ctx.route, number)), handler)
-        open_id = State.ui_steps.get(ctx.route, ids[0]).to(str)
+                placed(dataclasses.replace(ctx, step=(route, number)), handler)
+        open_id = State.ui_steps.get(route, ids[0]).to(str)
         listed = rx.Var.create(ids)
         index = rx.Var(_js_expr=f"Math.max(0, ({listed}).indexOf({open_id}))", _var_type=int,
                        _var_data=rx.vars.VarData.merge(open_id._get_all_var_data(), listed._get_all_var_data()))
@@ -354,7 +357,7 @@ class Steps(Part):
         bodies: list = []
         for number, one in enumerate(given):
             at = dataclasses.replace(ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot
-                                            else f"steps[{number}].body"), step=(ctx.route, number))
+                                            else f"steps[{number}].body"), step=(route, number))
             parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table),
                          "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`...")
             shown = rfds.stack(*kinds._stacked(at, parts), custom_attrs={"data-lex-step": ids[number]})

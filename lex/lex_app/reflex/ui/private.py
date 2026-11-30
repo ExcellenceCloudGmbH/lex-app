@@ -220,6 +220,34 @@ def private(*, idle_minutes: float = 60, max_hours: float = 8, keep: bool = Fals
     return Private(idle_minutes, max_hours, keep)
 
 
+def read(state: Any, name: str) -> Any:
+    """A ``ui.private`` value read from raw Reflex code: ``ui.private.read(report_state, "_lines")``.
+
+    ``state`` is the ``ui.State`` holding the field, as a raw handler reaches it (``await
+    self.get_state(ReportState)``); ``name`` the private field's name. The value is the one kept for that tab and
+    the person signed in on it -- the empty value of the field's type when nothing is kept -- and a value that is gone
+    raises the same ``ui.Refuse`` reading the field does ("This is no longer available..."). Read only: change it in
+    a lex.ui handler of that state (``self._lines = ...``), which keeps it with its rules.
+    """
+    from lex.lex_app.reflex.ui.state import State
+
+    target = _raw(state)
+    if not isinstance(target, State):
+        raise TypeError(f"ui.private.read() takes the ui.State holding the field (await self.get_state(Report) in a "
+                        f"raw handler), then the field's name; got {type(target).__name__}")
+    known = fields(type(target))
+    if name not in known:
+        listed = ", ".join(sorted(known)) or "none"
+        raise TypeError(f"{type(target).__name__} has no private field {name!r}; its private fields: {listed}")
+    value = peek(target, known[name])
+    if value is GONE:
+        raise Gone()
+    return value
+
+
+private.read = read  # type: ignore[attr-defined] - ui.private.read(state, "_field")
+
+
 def check_computed(state_cls: Any) -> None:
     """Refuse a computed var of ``state_cls`` that reads a private field (``TypeError``).
 

@@ -3157,7 +3157,7 @@ column's kind (no new name), and the "contains" filter was dropped: `search=True
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script, a redirect and a plain object are refused with the handler's name and where raw events go |
+| Scenario range | 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script and a redirect are handed on as they are (2026-11-30, family F, F-4); a plain object is refused with the handler's name and what a handler returns |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/ui/results.py` (`split`, `to_events`) |
 | Test file | `lex/test_project/tests/init/test_1de_ui_reflex_events.py` |
@@ -3171,7 +3171,7 @@ events stay in the custom region. 1.747's docstring follows.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script, a redirect and a plain object are refused with the handler's name and where raw events go |
+| 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script and a redirect are handed on as they are (2026-11-30, family F, F-4); a plain object is refused with the handler's name and what a handler returns |
 
 Changed 2026-11-25: a handler of the same state is handed on like any other (the refusal silently broke search fields and self-refreshing tables in a real project); only a `@ui.rows` handler is refused.
 
@@ -5321,3 +5321,111 @@ Final cross-family review of lex.ui (2026-11-30; M3, M4, M9, M10, the mixin queu
 | 1.1354 | A queue from a mixin works on its own | each state's rows under its own key, done in the mixin's words |
 | 1.1355 | The main() dashboard built again forgets its last build | no refusal for the handler the table held; the old dialog unregistered; an embed under a reused name forgets nothing |
 | 1.1356 | One wording for a busy job | limit 1 and 2, claims here and in another tab, exclusive refusal, greyed reason and working line |
+
+### Batch 1gz — Raw components open lex.ui's dialogs: ui.opens and ui.asks, placed beside the page, the server's rules a ui.button's ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1357 – 1.1360 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/raw.py` (`opens`, `asks`, `building`, `page_body`), `lex/lex_app/reflex/ui/pages/declare.py` (`_page_kind`, `dashboard`), `lex/lex_app/reflex/shell.py` (`lex_page`), `lex/lex_app/reflex/ui/review.py` (`plain`, `guard`) |
+| Test file | `lex/test_project/tests/init/test_1gz_ui_raw_opens_asks.py` |
+| Test classes | `TestCluster01gz_RawOpensAsks` (1.1357–1.1360) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, `declare.finalize` and `lex_page` with `rx.page` patched |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1357 | A raw component opens lex.ui dialogs placed beside the page | 1 ui.dialog, 3 asks, 1 review event under the page's ids; the dialogs on the page; the same ids built again; the check refuses a locked entry |
+| 1.1358 | The server rules are the button's | the dialog's submit, the ticked confirmation and the review run once; straight events for other values refused as no longer current |
+| 1.1359 | A raw use counts as the button would | a guard after a plain raw use and a plain use after a raw guard refused; nothing to ask, no dialog, outside a page and a reviewed job given a question refused |
+| 1.1360 | A raw page places and registers its dialogs wherever it is built | the dialog after the body, its id named for the page; the leave's learning build registers it again in a fresh process |
+
+### Batch 1ha — ui.embed takes any part, with its dialogs, its working line, and in a lex_page a place for its lines and steps ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1361 – 1.1364 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/declare.py` (`embed`), `lex/lex_app/reflex/ui/pages/raw.py` (`address`), `lex/lex_app/reflex/ui/pages/parts.py` (`Build.address`), `lex/lex_app/reflex/ui/pages/vocab.py` (`slot`, `page_built`), `lex/lex_app/reflex/ui/pages/steps.py` |
+| Test file | `lex/test_project/tests/init/test_1ha_ui_embed_any_part.py` |
+| Test classes | `TestCluster01ha_EmbedAnyPart` (1.1361–1.1364) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, `lex_page` with `rx.page` patched |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1361 | Every part embeds; page kinds and dialogs are refused | 12 parts become components; ui.record refused; ui.dialog refused pointing to ui.opens |
+| 1.1362 | An embed places its dialogs and its working line | a button's and a menu entry's question inside; a form drawn; the working line only with an exclusive part |
+| 1.1363 | Lines of an embedded section show in a raw lex_page | the raw page's address has the slot, elsewhere none; on the raw page the line is written for the page, elsewhere a toast |
+| 1.1364 | Steps embedded in a raw page keep their step in its address | the steps known under the raw page's address; elsewhere refused naming a raw lex_page |
+
+### Batch 1hb — Raw code reaches lex.ui's server pieces: ui.area_of, ui.area_for_request, ui.private.read ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1365 – 1.1367 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/workspace.py` (`area_of`, `area_for_request`), `lex/lex_app/reflex/ui/private.py` (`read`) |
+| Test file | `lex/test_project/tests/init/test_1hb_ui_server_pieces_from_raw.py` |
+| Test classes | `TestCluster01hb_ServerPiecesFromRaw` (1.1365–1.1367) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, a Starlette request with an injected principal |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1365 | A raw handler reaches the tab and person's area | the action sees the raw handler's folder; another tab and another person none; nobody signed in refused, no area made |
+| 1.1366 | A block route reads the person's area named by the tab | anna's area by header and by ?lex_tab=; another person, nobody, no tab, no area: None; no area made; a dropped area gone |
+| 1.1367 | A raw handler reads a private value | the report read; once gone refused in the field's words; a wrong name lists the private fields |
+
+### Batch 1hc — Raw events handed on: from lex.ui handlers, ui.script, on_end= a raw handler, on_leave= with to ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1368 – 1.1371 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/results.py` (`split`, `to_events`, `script`), `lex/lex_app/reflex/ui/handlers.py` (`_on_end_handler`, `_follows_up`, `check_on_end`), `lex/lex_app/reflex/ui/leave.py` (`on_open`, `takes_to`), `lex/lex_app/reflex/ui/pages/declare.py` (`_check_on_leave`) |
+| Test file | `lex/test_project/tests/init/test_1hc_ui_raw_events.py` |
+| Test classes | `TestCluster01hc_RawEvents` (1.1368–1.1371) |
+| Fixtures | `SimpleTestCase`, `testing.run`, `testing.Harness`, `declare.finalize` |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1368 | A lex.ui handler hands on Reflex events in order | toast, clipboard, script, a raw state's handler in order; a job's redirect then its script; a number refused naming ui.script |
+| 1.1369 | ui.script runs a script and hands its value on | one call_script event with the callback; empty code, a non-handler and a rows handler refused |
+| 1.1370 | A job's end is followed by a raw handler | a raw @rx.event and a @ui.custom by name each get the outcome; a rows handler, a raw handler taking nothing and a missing name refused |
+| 1.1371 | on_leave learns where the tab went | on_leave got the sibling's address with its query once; an action taking another value refused naming to |
+
+### Batch 1hd — Group rows with cells, a second line and a tick; ui.column(hidden=) and visible= ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1372 – 1.1374 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/table_parts.py` (`checked`, `rows_options`, `_group_cells`, the group row's builder), `lex/lex_app/reflex/ui/pages/rows_table.py` (`_grouped`, `_group_cells`, `_sum`, `_ticks_of_groups`, `TickGroups`, `SelectRows`), `lex/lex_app/reflex/ui/pages/tables.py` (`column`, `_shown`, `_paging`) |
+| Test file | `lex/test_project/tests/init/test_1hd_ui_group_cells_columns.py` |
+| Test classes | `TestCluster01hd_GroupCellsColumns` (1.1372–1.1374) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1372 | A group row shows its own cells and a second line | cells and label drawn; 35.00 EUR, 3 rows, 2026-01-15 and the path from all rows; two currencies: no sum; five declarations refused |
+| 1.1373 | A group tick ticks the group's rows on the server | two tickable rows ticked (all), one unticked (some), all, none; a made-up group nothing; cleared; tickable counts; no tick for select=one |
+| 1.1374 | A column starts hidden or follows a switch | the default list without the hidden column; the switched column filtered by the flag; a table without them as before; five refusals |

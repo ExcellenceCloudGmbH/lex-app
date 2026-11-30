@@ -459,7 +459,7 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_slow = {}
         from lex.lex_app.reflex.ui import leave
 
-        leaving = leave.on_open(self, self._ui_page, page)    # another page: what the left one showed is reset
+        leaving = leave.on_open(self, self._ui_page, page, location)   # another page: the left one's is reset
         self._ui_page = page
         shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
         if shown != dict(self.ui_exclusive):

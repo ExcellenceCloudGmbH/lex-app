@@ -50,6 +50,10 @@ class Column:
     #: Set by a page kind, never by ``ui.column()``: the words a status column shows for its values.
     words: tuple = ()
     digits: int | None = None
+    #: ``hidden=True``: left out until the person shows it in the table's "Columns" menu (``choose_columns=True``).
+    hidden: bool = False
+    #: ``visible=State.flag``: shown only while the state value holds.
+    visible: Any = None
 
 
 def _header(c: Column) -> Any:
@@ -64,7 +68,7 @@ def _plain_label(c: Column) -> str:
 
 def column(key: str, *, label: Any = None, kind: str | None = None, currency: str | None = None,
            tones: dict | None = None, open: str | None = None, show: Callable[[Any], Any] | None = None,
-           digits: int | None = None) -> Column:
+           digits: int | None = None, hidden: bool = False, visible: Any = None) -> Column:
     """A table column that needs more than its name.
 
     ``kind`` says what the values are, and each kind is drawn the same way on every page: text,
@@ -86,8 +90,14 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
     ``ui.status`` or ``ui.link``. ``row["x"]`` there stands for the value in the browser, not the
     value itself: a Python ``if`` on it cannot work; use ``visible=`` or ``ui.switch``.
 
+    ``hidden=True`` starts the column hidden: the person shows it in the table's "Columns" menu
+    (``ui.table(choose_columns=True)``, which it needs). ``visible=State.show_details`` shows it only while that
+    state value holds -- a "Show details" switch adding two columns -- whatever the person chose in the menu. Both
+    decide what is shown, never what is read: the column's values still reach the browser with each row, and an
+    export holds every column.
+
     The first column of a table names the row: it stays in place while the table scrolls
-    sideways, with nothing to write.
+    sideways, with nothing to write; it is always shown.
     """
     from lex.lex_app.reflex.ui.pages.vocab import TONES
 
@@ -124,7 +134,14 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
         raise ValueError(f"{where}): give kind= or show=, not both. show= draws the cell itself.")
     if show is not None and not callable(show):
         raise TypeError(f"{where}, show=) takes a function of the row: `show=lambda row: ui.text(row[\"x\"])`")
-    return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show, digits=digits)
+    if not isinstance(hidden, bool):
+        raise TypeError(f"{where}, hidden=) is True or False; got {hidden!r}")
+    if visible is not None and not isinstance(visible, rx.Var):
+        raise TypeError(f"{where}, visible=) takes a state value that is true while the column shows, such as "
+                        f"visible=ReportState.show_details; got {visible!r}. A column the person may show is "
+                        f"hidden=True with choose_columns=True on the table.")
+    return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show, digits=digits,
+                  hidden=hidden, visible=visible)
 
 
 class _Recorder:
@@ -178,6 +195,10 @@ class Table(Part):
     group_by: str | None = None
     group_actions: tuple = ()
     more_after: int | None = None
+    #: Family F: a group row's own cells (column -> "sum", "count" or a function of the group's rows), and the second
+    #: line of its label (a function of the group's first row).
+    group_cells: tuple = ()
+    group_label: Any = None
     expand: Any = None
     expand_columns: tuple = ()
     views: tuple = ()
@@ -209,6 +230,13 @@ class Table(Part):
         if not cols:
             raise ctx.fail("the table has no columns.", "Name them: `columns=[\"name\", ui.column(\"amount\", kind=\"money\")]`.")
         first = cols[0]
+        if first.hidden or first.visible is not None:
+            raise ctx.fail(f"the first column, `{first.key}`, has `{'hidden=True' if first.hidden else 'visible='}`.",
+                           "The first column names the row and is always shown: hide another column.")
+        if any(c.hidden for c in cols) and not self.choose_columns:
+            hidden = next(c.key for c in cols if c.hidden)
+            raise ctx.fail(f"the column `{hidden}` has `hidden=True`, and the table has no \"Columns\" menu to show it.",
+                           "Give the table `choose_columns=True`, or follow a state value with `visible=State.flag`.")
         if first.kind in _DRAWN or first.show is not None or first.open is not None or first_kind in ("status",):
             what = ("a `show=` column" if first.show else "an `open=` column" if first.open
                     else f"a `{first.kind or first_kind}` column")
@@ -299,7 +327,8 @@ class Table(Part):
         return specs
 
     def _toolbar(self, ctx: Build, state: Any, cols: list[Column], specs: list[dict], *,
-                 choices: Any, dated: set | None = None, actions: list | None = None) -> rx.Component | None:
+                 choices: Any, dated: set | None = None, actions: list | None = None,
+                 chosen: Any = None) -> rx.Component | None:
         import rfds
 
         from lex.lex_app.reflex.ui.pages import rows_table, table_parts
@@ -330,7 +359,8 @@ class Table(Part):
         export = _export_split(state) if self.export else None
         chooser = None
         if self.choose_columns:
-            chooser = rfds.column_chooser(columns=specs, visible=state.view_columns, on_change=state.set_view_columns,
+            chooser = rfds.column_chooser(columns=specs, visible=state.view_columns if chosen is None else chosen,
+                                          on_change=state.set_view_columns,
                                           order=state.column_order, on_reorder=state.set_column_order,
                                           widths=state.column_widths, on_width_change=state.set_column_widths)
         if search is None and filters is None and export is None and chooser is None and not actions:
@@ -339,11 +369,34 @@ class Table(Part):
         return rfds.table_toolbar(search=search, filters=filters, export=export, column_chooser=chooser,
                                   density_toggle=False, result_count=count, actions=list(actions or ()))
 
-    def _paging(self, state: Any) -> dict[str, Any]:
+    def _shown(self, state: Any, cols: list[Column], specs: list[dict]) -> tuple[Any, Any]:
+        """(the columns the table shows, the columns the "Columns" menu shows ticked) as state values, for columns
+        declared ``hidden=True`` or ``visible=``; ``(None, None)`` for a table without them (as before).
+
+        The menu shows the person's choice -- until they make one, every column but the hidden ones; the table shows
+        that choice less the columns whose ``visible=`` value is false now. RFDS keeps the first column always."""
+        if not any(c.hidden or c.visible is not None for c in cols):
+            return None, None
+        fields = [str(spec["field"]) for spec in specs]
+        default = rx.Var.create([field for field, c in zip(fields, cols) if not c.hidden])
+        chosen = rx.cond(state.view_columns.length() > 0, state.view_columns, default).to(list[str]) \
+            if self.choose_columns else default
+        follows = [(field, c.visible) for field, c in zip(fields, cols) if c.visible is not None]
+        if not follows:
+            return chosen, chosen
+        import json
+
+        test = " && ".join(f"(x !== {json.dumps(field)} || !!({flag}))" for field, flag in follows)
+        data = rx.vars.VarData.merge(chosen._get_all_var_data(), *[flag._get_all_var_data() for _, flag in follows])
+        shown = rx.Var(_js_expr=f"((({chosen}) || []).filter((x) => {test}))", _var_type=list[str], _var_data=data)
+        return shown, chosen
+
+    def _paging(self, state: Any, shown: Any = None) -> dict[str, Any]:
         """The data table's paging and column choice.
 
         RFDS's pagination, with its rows-per-page choice, only while the rows do not fit one page:
-        a table whose rows all fit shows no pager and no choice that would change nothing.
+        a table whose rows all fit shows no pager and no choice that would change nothing. ``shown``: the columns
+        shown, for columns declared ``hidden=`` or ``visible=`` (:meth:`_shown`).
         """
         import rfds
 
@@ -351,6 +404,8 @@ class Table(Part):
         if self.choose_columns:
             props.update(visible_columns=state.view_columns, column_order=state.column_order,
                          column_widths=state.column_widths)
+        if shown is not None:
+            props["visible_columns"] = shown
         if not self.sticky_header:              # grows with the page: no scroll region of its own
             props.update(sticky_header=False, max_height=None)
         props["pager"] = False
@@ -498,10 +553,11 @@ class Table(Part):
             options[name] = [{"value": rows_table.ALL, "label": "All"},
                              *({"value": str(v).lower() if isinstance(v, bool) else str(v), "label": str(label)}
                                for v, label in pairs if not isinstance(label, (list, tuple)))]
-        toolbar = self._toolbar(ctx, state, cols, specs, choices=options, dated=set(dated))
+        shown, chosen = self._shown(state, cols, specs)
+        toolbar = self._toolbar(ctx, state, cols, specs, choices=options, dated=set(dated), chosen=chosen)
         if toolbar is not None:
             props["toolbar"] = toolbar
-        props.update(self._paging(state))
+        props.update(self._paging(state, shown))
         caption, shown_caption = _caption(ctx, str(model._meta.verbose_name_plural).capitalize())
         table = rfds.data_table(state=state, columns=specs, caption=caption,
                                 **{k: v for k, v in props.items() if k != "row_fields"})
@@ -596,11 +652,12 @@ class Table(Part):
             props["row_actions"] = actions
         if self.totals or self.total_row is not None:
             props["totals"] = state.totals_rows
+        shown, chosen = self._shown(state, cols, specs)
         toolbar = self._toolbar(ctx, state, cols, specs, choices=True,
-                                actions=table_parts.toolbar_actions(ctx, self, state))
+                                actions=table_parts.toolbar_actions(ctx, self, state), chosen=chosen)
         if toolbar is not None:
             props["toolbar"] = toolbar
-        props.update(self._paging(state))
+        props.update(self._paging(state, shown))
         caption, shown_caption = _caption(ctx, say(_handler_words(self.source)))
         table = table_parts.data_table(ctx, self, state, columns=specs, caption=caption, **props)
         if not shown_caption:
@@ -801,7 +858,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
           page_size: int = 25, choose_columns: bool = False, totals_of_all: bool = False,
           select: str | None = None, select_if: str | None = None, actions: Any = (), group_by: str | None = None,
           group_actions: Any = (), more_after: int | None = None, expand: Any = None, expand_columns: Any = (),
-          remember: str | None = None, total_row: Any = None, sticky_header: bool = True, live: Any = None) -> Table:
+          remember: str | None = None, total_row: Any = None, sticky_header: bool = True, live: Any = None,
+          group_cells: dict | None = None, group_label: Any = None) -> Table:
     """Rows from a model, or from a ``@ui.rows`` handler, paged on the server and read as the user.
 
     Where the rows come from:
@@ -839,7 +897,11 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       taking ``group`` (the value, checked likewise; a handler a table holds -- a toolbar or group action, a
       card's switch -- runs only from that table: used elsewhere too, the page is refused when built);
       ``more_after=5`` the first rows of a group and
-      "Show N more". ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
+      "Show N more". ``group_cells={"amount": "sum", "files": "count", "due": first_due}`` the group row's own
+      cells under those columns -- a sum, a count of rows, or a function of the group's rows (as the table holds
+      them: the fields it uses) returning the value -- worked out on the server; ``group_label=lambda row:
+      ui.text(row["path"])`` a second line under the group's name, from the group's first row. With
+      ``select="many"`` each group row has a tick for every row of the group it may tick (checked on the server). ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
       ``expand=State.lines`` (a ``@ui.rows`` taking ``key``) with ``expand_columns=[...]``: read on
       the server when the row opens. ``filters=`` may also hold ``ui.chips`` and
       ``ui.switch_filter``, whose values the rows handler takes as ``view``; ``remember="browser"``
@@ -886,7 +948,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
     more = table_parts.checked(select=select, select_if=select_if, actions=actions, group_by=group_by,
                                group_actions=group_actions, more_after=more_after, expand=expand,
                                expand_columns=expand_columns, remember=remember, total_row=total_row,
-                               sticky_header=sticky_header, views=views)
+                               sticky_header=sticky_header, views=views, group_cells=group_cells,
+                               group_label=group_label)
     from lex.lex_app.reflex.ui.pages.live import seconds_of
 
     return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),

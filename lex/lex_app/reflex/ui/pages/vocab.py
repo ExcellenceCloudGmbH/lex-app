@@ -329,21 +329,24 @@ def lines_of(handler: Any, *, visible: Any = None) -> LinesOf:
 
 
 #: Page route -> the keys of the handlers whose lines it has a place for. Every page lex.ui builds is registered
-#: (with no key when it has no place); a part built without a route (``ui.embed`` in a raw page, a ``@ui.dashboard``)
-#: registers nowhere: lex.ui does not know the page that holds it, so there its handlers' lines are toasts.
+#: (with no key when it has no place), and a part embedded in a page lex-app builds (``ui.embed`` in a raw
+#: ``lex_page``) under that page's address; a part built without either (a ``@ui.dashboard``, an embed in a page
+#: lex-app does not build) registers nowhere: lex.ui does not know the page that holds it, so its lines are toasts.
 _SLOTS: dict[str, set] = {}
 
 
 def page_built(ctx: Build) -> None:
     """The page ``ctx`` builds is one lex.ui knows: a handler without a place on it says its lines as toasts."""
-    if ctx.route:
-        _SLOTS.setdefault(ctx.route, set())
+    if ctx.route or ctx.address:
+        _SLOTS.setdefault(ctx.route or ctx.address, set())
 
 
 def slot(ctx: Build, key: str) -> None:
-    """The page ``ctx`` builds has a place for ``key``'s lines (nothing for a part built without a route)."""
-    if ctx.route:
-        _SLOTS.setdefault(ctx.route, set()).add(key)
+    """The page ``ctx`` builds has a place for ``key``'s lines: a ``@ui.page``'s route, or the address of the page
+    lex-app builds that holds an embedded part (``ui.embed`` in a raw ``lex_page``); nothing for a part built
+    without either (a ``@ui.dashboard``, an embed in a page lex-app does not build)."""
+    if ctx.route or ctx.address:
+        _SLOTS.setdefault(ctx.route or ctx.address, set()).add(key)
 
 
 def has_slot(page: str, key: str) -> bool:

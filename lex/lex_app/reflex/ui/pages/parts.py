@@ -53,11 +53,14 @@ class Build:
     step: tuple = ()
     #: A table's own button (a toolbar action with ``needs=``, a group action): the table holds its handler.
     table_held: bool = False
+    #: A part embedded (``ui.embed``) in a page lex-app builds -- a raw ``lex_page``, a ``@ui.page``'s custom block --
+    #: the address of that page: its handlers' lines have their place there, its steps keep the open one in it.
+    address: str | None = None
 
     def __lex_stable__(self) -> tuple:
         """What a build context stands for in a key (``data.stable``): where it builds, never what it has collected
         (its dialogs, its asked buttons, which hold addresses and grow as the page is built)."""
-        return (self.page, self.route or "", self.slot, self.place, self.step, self.table_held)
+        return (self.page, self.route or "", self.slot, self.place, self.step, self.table_held, self.address or "")
 
     def at(self, slot: str, place: str | None = None) -> "Build":
         return dataclasses.replace(self, slot=slot, place=place or self.place)

@@ -140,7 +140,9 @@ def page(route: str, *, nav: str | None = None, icon: str | None = None, require
     do a state declared ``class S(ui.State, keep=True)``, a ``ui.private(keep=True)`` value, the fields a load
     keeps and a running job's state (reset when the job ends). ``keep=True`` keeps all of this page's.
     ``on_leave=State.handler`` names a ``@ui.action`` without arguments that runs once on the leave, before the
-    reset: to cancel something or clear a store of the project's. A reload is no leave.
+    reset: to cancel something or clear a store of the project's. One taking ``to`` is given the address the tab
+    went to (its path and query, as the browser reports it: decide what to keep on it, never what is allowed):
+    ``def leave(self, to): if not to.startswith("/tools/import"): drop_held_entry(...)``. A reload is no leave.
 
     Every load and table of the page shows its skeleton; after 30 seconds "This is taking longer than
     usual." with Try again, which starts that load over; a failure in its place has Try again too.
@@ -210,10 +212,11 @@ def _check_on_leave(route: str, on_leave: Any) -> None:
                         f"on_leave=ToolState.cancel_draft; got {called(on_leave)}. It runs once when the user "
                         "leaves the page, before what the page showed is reset.")
     needed = [one for one in list(inspect.signature(body).parameters.values())[1:]
-              if one.default is inspect.Parameter.empty and one.kind not in (one.VAR_POSITIONAL, one.VAR_KEYWORD)]
+              if one.default is inspect.Parameter.empty and one.kind not in (one.VAR_POSITIONAL, one.VAR_KEYWORD)
+              and one.name != "to"]
     if needed:
         raise TypeError(f"ui.page({route!r}, on_leave={body.__qualname__}): it takes {needed[0].name}, and a leave "
-                        "has no values to give. Read what it needs from the state.")
+                        "gives only `to`, the address the tab went to. Read what else it needs from the state.")
 
 
 def _badge(where: str, nav: Any, badge: Any) -> None:
@@ -243,7 +246,8 @@ def finalize() -> None:
         if declared.done:
             continue
         name = declared.fn.__name__
-        kind = declared.kind = _kind_of(declared.fn)
+        kind, ctx = _page_kind(declared, route)
+        declared.kind = kind
         title = kind.title
         listed = declared.nav if not declared.info.arguments else None
         if listed and not isinstance(title, str):
@@ -254,7 +258,7 @@ def finalize() -> None:
         # That build is the page the app compiles first: a page function runs once per start, as a raw
         # Reflex page's does (half the work, and page code that registers something for the process -
         # RFDS's hotkeys - is not run twice). A later compile in the same process builds it again.
-        first = [_build_page(kind, declared, route)]
+        first = [kind.build(ctx)]
         required, optional = _loads(name, kind)
         from lex.lex_app.reflex.ui import leave
 
@@ -265,7 +269,8 @@ def finalize() -> None:
                  first: list = first) -> rx.Component:
             if first:
                 return first.pop()
-            return _build_page(_kind_of(fn), declared, route)
+            again, at = _page_kind(declared, route)
+            return again.build(at)
 
         body.__name__ = name
         body.__qualname__ = declared.fn.__qualname__
@@ -283,11 +288,18 @@ def finalize() -> None:
     _place_pages()
 
 
-def _build_page(kind: Any, declared: Declared, route: str) -> Any:
-    """The page at ``route`` built from ``kind``: what an earlier build of it recorded (its steps, the places of the
-    handlers it held) is forgotten first, so a page compiled again in the same process records only what it holds."""
+def _page_kind(declared: Declared, route: str) -> tuple[Any, Build]:
+    """The page at ``route``'s kind, from its function, and the build it is built in: what an earlier build of it
+    recorded (its steps, the places of the handlers it held, its dialogs) is forgotten first -- before the function
+    runs, since its raw parts register their dialogs as it runs (``ui.opens``, ``ui.asks``) -- so a page compiled
+    again in the same process records only what it holds."""
+    from lex.lex_app.reflex.ui.pages import raw
+
     forget_built(route)
-    return kind.build(_built(declared, route))
+    ctx = _built(declared, route)
+    with raw.building(ctx):
+        kind = _kind_of(declared.fn)
+    return kind, ctx
 
 
 def forget_built(where: str) -> None:
@@ -384,30 +396,43 @@ def install(app: Any) -> None:
 
 
 def embed(part: Any, *, name: str = "embedded") -> Any:
-    """One lex.ui part -- a ``ui.table``, a ``ui.section`` -- as a Reflex component, for a page
-    that is not (yet) written with ``@ui.page``.
+    """Any one lex.ui part as a Reflex component, for a page that is not (yet) written with ``@ui.page``.
 
-    For moving a project one table at a time: ``ui.embed(ui.table(State.rows, columns=[...]))``
-    sits in a page built with raw Reflex and RFDS. Its loads and its rows start when it appears;
-    ``name`` names it in an error and is a table's caption, shown above it. Without ``name`` a table
-    shows no caption: it is named for screen readers by its model or its ``@ui.rows`` handler
-    ("Fund holdings" for ``FundState.holdings``), and the raw page's own heading says what it is. A
-    whole page kind goes on a ``@ui.page`` or a ``@ui.dashboard``.
+    For moving a project a part at a time: ``ui.embed(ui.table(State.rows, columns=[...]))``,
+    ``ui.embed(ui.stats([...]))``, ``ui.embed(ui.button("Send", State.send, confirm="Send it?"))``,
+    ``ui.embed(ui.form(...))`` sit in a page built with raw Reflex and RFDS. Every part is taken -- buttons and
+    menus, sections, tables and cards, stats, messages, notes, outcomes, queue tables, exports, steps -- and a
+    ``ui.form``; the other page kinds belong on a ``@ui.page`` or a ``@ui.dashboard``. What the part needs is placed
+    inside the embed: the dialogs its buttons open, and the working line while an ``exclusive=True`` handler of it
+    runs. Its loads and its rows start when it appears.
+
+    In a raw ``lex_page`` (or a ``@ui.page``'s custom block) the embed knows the page's address: its handlers'
+    ``ui.lines`` show where it has a place for them (a section's top), and ``ui.steps`` keep the open step in the
+    address. Elsewhere its lines are toasts and steps are refused. ``name`` names it in an error and is a table's
+    caption, shown above it; give every embed of a page its own. Without ``name`` a table shows no caption: it is
+    named for screen readers by its model or its ``@ui.rows`` handler, and the raw page's own heading says what it
+    is. A ``ui.dialog`` is opened from a raw component with ``ui.opens(DIALOG, ...)``, not embedded.
     """
-    from lex.lex_app.reflex.ui.pages.parts import Part
-
-    if isinstance(part, kinds.Kind):
-        raise TypeError("ui.embed() takes one part such as ui.table(...) or ui.section(...); a whole page kind "
-                        "goes on a @ui.page or a @ui.dashboard.")
-    if not isinstance(part, Part):
-        raise TypeError(f"ui.embed() takes a lex.ui part such as ui.table(...); got {called(part)}")
-    caption = "" if name == "embedded" else str(name)       # a table's caption: the name it is given
-    from lex.lex_app.reflex.ui.pages.parts import with_overlays
-
+    from lex.lex_app.reflex.ui.pages import dialogs, raw
+    from lex.lex_app.reflex.ui.pages.forms import Form
+    from lex.lex_app.reflex.ui.pages.parts import Part, with_overlays
     from lex.lex_app.reflex.ui.pages.vocab import holds_exclusive
 
-    ctx = Build(page=str(name), mounts=True, caption=caption, exclusive=holds_exclusive(part))
-    return with_overlays(ctx, part.build(ctx))
+    if isinstance(part, dialogs.Dialog):
+        raise TypeError("ui.embed() takes a part a page shows; a ui.dialog opens from one: a lex.ui button "
+                        "(`ui.embed(ui.button(\"Edit\", opens=EDIT))`) or a raw component "
+                        "(`rfds.button(\"Edit\", on_click=ui.opens(EDIT))`).")
+    if isinstance(part, kinds.Kind) and not isinstance(part, Form):
+        raise TypeError("ui.embed() takes one part such as ui.table(...), ui.section(...) or a ui.form(...); a whole "
+                        "page kind goes on a @ui.page or a @ui.dashboard (ui.record, ui.list, ui.calculation).")
+    if not isinstance(part, (Part, Form)):
+        raise TypeError(f"ui.embed() takes a lex.ui part such as ui.table(...); got {called(part)}")
+    caption = "" if name == "embedded" else str(name)       # a table's caption: the name it is given
+    ctx = Build(page=str(name), mounts=True, caption=caption, exclusive=holds_exclusive(part), address=raw.address())
+    built = part.build(ctx)
+    if ctx.exclusive and not isinstance(part, Form):         # a form says it under its own header
+        built = rx.fragment(*kinds.working_line(ctx), built)
+    return with_overlays(ctx, built)
 
 
 def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -420,11 +445,15 @@ def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
     """
 
     def built(*args: Any) -> Any:
-        kind = _kind_of(fn, *args)
+        from lex.lex_app.reflex.ui.pages import raw
+
         if not args:          # main() built again: what its last build recorded goes. A model's hook may share
             forget_built(f"part:{fn.__name__}")     # its name with another model's, and a ui.embed's name another
                                                     # embed's (each raw page may use one): they forget nothing.
-        component = kind.build(Build(page=fn.__name__, mounts=True))
+        ctx = Build(page=fn.__name__, mounts=True)
+        with raw.building(ctx):                     # its raw parts' dialogs (ui.opens, ui.asks) go beside it
+            kind = _kind_of(fn, *args)
+        component = kind.build(ctx)
         page_loads, part_loads = _loads(fn.__name__, kind)
         owners: dict[str, str] = {}
         for load in (*page_loads, *part_loads):

@@ -1524,7 +1524,7 @@ does not remove user launch configurations.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script, a redirect and a plain object are refused with the handler's name and where raw events go | (2026-11-25: a handler of the same state is handed on too; only a `@ui.rows` handler is refused)
+| 1.829 | A handler hands on to another states handler | the other state's handlers are results like the toast, in the order written, and reach the browser as they are; a browser script and a redirect are handed on as they are (2026-11-30, family F, F-4); a plain object is refused with the handler's name and what a handler returns | (2026-11-25: a handler of the same state is handed on too; only a `@ui.rows` handler is refused)
 
 **Scenario range:** 1.829. **Test file:** `lex/test_project/tests/init/test_1de_ui_reflex_events.py`. **Type:** U. **Status:** ✅ Complete (2026-11-24). Batch: [1de](batches.md).
 
@@ -2994,3 +2994,76 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1356 | One wording for a busy job | limit 1 and 2, claims here and in another tab, exclusive refusal, greyed reason and working line |
 
 **Scenario range:** 1.1351 – 1.1356. **Test file:** `lex/test_project/tests/init/test_1gy_ui_final_review_long_work.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gy](batches.md).
+
+### 1gz. Raw components open lex.ui's dialogs: ui.opens and ui.asks, placed beside the page, the server's rules a ui.button's ✅
+
+**What it tests:** Raw components open lex.ui's dialogs: ui.opens and ui.asks, placed beside the page, the server's rules a ui.button's.
+
+**Why a regression matters:** The dialog off the page, a raw event running a guarded handler, a guarded handler shared with a plain use, or a raw page's dialog missing in a production process.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1357 | A raw component opens lex.ui dialogs placed beside the page | 1 ui.dialog, 3 asks, 1 review event under the page's ids; the dialogs on the page; the same ids built again; the check refuses a locked entry |
+| 1.1358 | The server rules are the button's | the dialog's submit, the ticked confirmation and the review run once; straight events for other values refused as no longer current |
+| 1.1359 | A raw use counts as the button would | a guard after a plain raw use and a plain use after a raw guard refused; nothing to ask, no dialog, outside a page and a reviewed job given a question refused |
+| 1.1360 | A raw page places and registers its dialogs wherever it is built | the dialog after the body, its id named for the page; the leave's learning build registers it again in a fresh process |
+
+**Scenario range:** 1.1357 – 1.1360. **Test file:** `lex/test_project/tests/init/test_1gz_ui_raw_opens_asks.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gz](batches.md).
+
+### 1ha. ui.embed takes any part, with its dialogs, its working line, and in a lex_page a place for its lines and steps ✅
+
+**What it tests:** ui.embed takes any part, with its dialogs, its working line, and in a lex_page a place for its lines and steps.
+
+**Why a regression matters:** A part refused, its dialog dropped, lines with a place shown as toasts, or a step's address lost.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1361 | Every part embeds; page kinds and dialogs are refused | 12 parts become components; ui.record refused; ui.dialog refused pointing to ui.opens |
+| 1.1362 | An embed places its dialogs and its working line | a button's and a menu entry's question inside; a form drawn; the working line only with an exclusive part |
+| 1.1363 | Lines of an embedded section show in a raw lex_page | the raw page's address has the slot, elsewhere none; on the raw page the line is written for the page, elsewhere a toast |
+| 1.1364 | Steps embedded in a raw page keep their step in its address | the steps known under the raw page's address; elsewhere refused naming a raw lex_page |
+
+**Scenario range:** 1.1361 – 1.1364. **Test file:** `lex/test_project/tests/init/test_1ha_ui_embed_any_part.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1ha](batches.md).
+
+### 1hb. Raw code reaches lex.ui's server pieces: ui.area_of, ui.area_for_request, ui.private.read ✅
+
+**What it tests:** Raw code reaches lex.ui's server pieces: ui.area_of, ui.area_for_request, ui.private.read.
+
+**Why a regression matters:** Another tab's or person's area reached, areas made for any request, or a private value read after it went.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1365 | A raw handler reaches the tab and person's area | the action sees the raw handler's folder; another tab and another person none; nobody signed in refused, no area made |
+| 1.1366 | A block route reads the person's area named by the tab | anna's area by header and by ?lex_tab=; another person, nobody, no tab, no area: None; no area made; a dropped area gone |
+| 1.1367 | A raw handler reads a private value | the report read; once gone refused in the field's words; a wrong name lists the private fields |
+
+**Scenario range:** 1.1365 – 1.1367. **Test file:** `lex/test_project/tests/init/test_1hb_ui_server_pieces_from_raw.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hb](batches.md).
+
+### 1hc. Raw events handed on: from lex.ui handlers, ui.script, on_end= a raw handler, on_leave= with to ✅
+
+**What it tests:** Raw events handed on: from lex.ui handlers, ui.script, on_end= a raw handler, on_leave= with to.
+
+**Why a regression matters:** A raw event refused or out of order, a script's value lost, a raw follow-up refused, or on_leave without where the tab went.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1368 | A lex.ui handler hands on Reflex events in order | toast, clipboard, script, a raw state's handler in order; a job's redirect then its script; a number refused naming ui.script |
+| 1.1369 | ui.script runs a script and hands its value on | one call_script event with the callback; empty code, a non-handler and a rows handler refused |
+| 1.1370 | A job's end is followed by a raw handler | a raw @rx.event and a @ui.custom by name each get the outcome; a rows handler, a raw handler taking nothing and a missing name refused |
+| 1.1371 | on_leave learns where the tab went | on_leave got the sibling's address with its query once; an action taking another value refused naming to |
+
+**Scenario range:** 1.1368 – 1.1371. **Test file:** `lex/test_project/tests/init/test_1hc_ui_raw_events.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hc](batches.md).
+
+### 1hd. Group rows with cells, a second line and a tick; ui.column(hidden=) and visible= ✅
+
+**What it tests:** Group rows with cells, a second line and a tick; ui.column(hidden=) and visible=.
+
+**Why a regression matters:** A group summed over the page only, two currencies in one sum, a forbidden row ticked, or a hidden column shown.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1372 | A group row shows its own cells and a second line | cells and label drawn; 35.00 EUR, 3 rows, 2026-01-15 and the path from all rows; two currencies: no sum; five declarations refused |
+| 1.1373 | A group tick ticks the group's rows on the server | two tickable rows ticked (all), one unticked (some), all, none; a made-up group nothing; cleared; tickable counts; no tick for select=one |
+| 1.1374 | A column starts hidden or follows a switch | the default list without the hidden column; the switched column filtered by the flag; a table without them as before; five refusals |
+
+**Scenario range:** 1.1372 – 1.1374. **Test file:** `lex/test_project/tests/init/test_1hd_ui_group_cells_columns.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hd](batches.md).

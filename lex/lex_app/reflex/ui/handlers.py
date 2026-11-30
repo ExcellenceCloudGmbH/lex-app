@@ -948,14 +948,38 @@ def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+_ON_END = ("@ui.job(on_end={given!r}) is a @ui.action, a @ui.custom handler or a raw state's @rx.event handler, "
+           "given itself or by the name of one of the job's state: it runs after the job ends, with the outcome "
+           "({{\"status\", \"message\", \"reference\", \"ended\"}}).")
+
+
+def _follows_up(found: Any) -> bool:
+    """Whether ``found`` may follow a job's end (``on_end=``): a ``@ui.action``, a ``@ui.custom`` handler, or a raw
+    state's handler (``@rx.event``) taking the outcome -- not a load, a table's rows, a job or a queue."""
+    from reflex.event import EventHandler
+
+    if not isinstance(found, EventHandler) or not found.state_full_name:
+        return False
+    kind = getattr(found.fn, "__ui_kind__", "")
+    if kind == "action":
+        return True
+    if kind not in ("custom", ""):
+        return False
+    try:
+        params = list(inspect.signature(found.fn).parameters.values())[1:]
+    except (TypeError, ValueError):
+        return True
+    return any(one.kind in (one.POSITIONAL_ONLY, one.POSITIONAL_OR_KEYWORD, one.VAR_POSITIONAL) for one in params)
+
+
 def _on_end_handler(state_cls: Any, on_end: Any) -> Any:
-    """``on_end=``: a lex.ui action, given as itself or as the name of a method of the job's state (R1)."""
+    """``on_end=``: a lex.ui action, a ``@ui.custom`` handler or a raw state's handler, given as itself or as the name
+    of a method of the job's state (R1; F-4)."""
     if on_end is None:
         return None
     found = getattr(state_cls, on_end, None) if isinstance(on_end, str) else on_end
-    if getattr(getattr(found, "fn", None), "__ui_kind__", "") != "action":
-        raise TypeError(f"@ui.job(on_end={on_end!r}) is a @ui.action of a state (or the name of one of the job's "
-                        f"state): it runs after the job ends, with the outcome.")
+    if not _follows_up(found):
+        raise TypeError(_ON_END.format(given=on_end))
     return found
 
 
@@ -974,11 +998,14 @@ def check_on_end(cls: Any) -> None:
             on_end = getattr(fn, "__ui_options__", {}).get("on_end")
             if not isinstance(on_end, str):
                 continue
-            found = getattr(cls, on_end, None)
-            if getattr(getattr(found, "fn", found), "__ui_kind__", "") != "action":
-                raise TypeError(f"{cls.__name__}.{name}: @ui.job(on_end={on_end!r}) names no @ui.action of "
-                                f"{cls.__name__}. on_end is a @ui.action of a state (or the name of one of the "
-                                f"job's state): it runs after the job ends, with the outcome.")
+            found = cls.__dict__.get(on_end) or getattr(cls, on_end, None)
+            fn = getattr(found, "fn", found)
+            kind = getattr(fn, "__ui_kind__", "")
+            if kind not in ("action", "custom") or (kind == "custom" and not callable(fn)):
+                raise TypeError(f"{cls.__name__}.{name}: @ui.job(on_end={on_end!r}) names no @ui.action or "
+                                f"@ui.custom handler of {cls.__name__}. on_end is a @ui.action, a @ui.custom handler "
+                                f"or a raw state's handler (or the name of one of the job's state): it runs after the "
+                                f"job ends, with the outcome.")
 
 
 def _done_words(value: Any) -> str:

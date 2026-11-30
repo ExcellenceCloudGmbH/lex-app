@@ -121,6 +121,10 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
     #: ``ui.table(group_by=, more_after=)``: the field whose value groups the rows; how many a group shows at first.
     group_by: ClassVar[str] = ""
     more_after: ClassVar[int] = 0
+    #: ``ui.table(group_cells=, group_label=)``: a group row's own cells ((column, "sum" | "count" | function), ...),
+    #: and the fields of the group's first row its label's second line reads.
+    group_cells: ClassVar[tuple] = ()
+    group_first: ClassVar[tuple[str, ...]] = ()
     #: ``ui.table(expand=State.detail, expand_columns=)``: the owner's rows handler taking a row's key, its fields.
     expand_handler: ClassVar[str] = ""
     expand_fields: ClassVar[tuple[str, ...]] = ()
@@ -473,6 +477,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             tickable = {str(r["id"]) for r in found if self._tickable_row(r)}
             if any(one not in tickable for one in self.selected_ids):
                 self.selected_ids = [one for one in self.selected_ids if one in tickable]
+            if cls.group_by and cls.select == "many":
+                self._ticks_of_groups(found)
         if cls.total_handler:                   # the data's own total row, read with the rows
             self.totals_rows = self._kept_total(query)
         elif cls.totals_spec and cls.totals_of_all:
@@ -517,6 +523,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         cls = type(self)
         if cls.select and (self.selected_ids or self.select_all_matching):
             self.selected_ids, self.select_all_matching = [], False
+        if cls.select == "many" and cls.group_by and self.group_ticks:
+            self.group_ticks = {}
         if cls.expand_handler and (self.opened or self.details or self.detail_errors):
             self.opened, self.details, self.detail_errors = [], {}, {}
         if cls.group_by and (self._groups_closed or self._groups_all):
@@ -580,8 +588,15 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         out: list[dict] = []
         for value, members in groups.items():
             is_open = value not in closed
-            out.append({"id": f"__group__{value}", "_row_kind": "group", "_group": value, "_count": len(members),
-                        "_open": is_open, "_more": 0})
+            head = {"id": f"__group__{value}", "_row_kind": "group", "_group": value, "_count": len(members),
+                    "_open": is_open, "_more": 0}
+            if cls.group_cells:                 # the group row's own cells, worked out here from all its rows
+                head["_cells"] = self._group_cells(value, members)
+            if cls.group_first:                 # its label's second line reads the group's first row
+                head["_first"] = {name: members[0].get(name) for name in cls.group_first}
+            if cls.select == "many":            # how many of its rows may be ticked: its tick is off without any
+                head["_tickable"] = sum(1 for row in members if self._tickable_row(row))
+            out.append(head)
             if not is_open:
                 continue
             cut = cls.more_after if cls.more_after and value not in every else 0
@@ -591,6 +606,59 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                 out.append({"id": f"__more__{value}", "_row_kind": "more", "_group": value, "_count": len(members),
                             "_open": True, "_more": len(members) - len(shown)})
         return out
+
+    def _group_cells(self, value: str, members: list[dict]) -> dict:
+        """A group row's own cells (``group_cells=``): each column's sum, count, or the function's value, from every row
+        of the group as the table holds it; a money sum carries its currency (none when the rows' differ)."""
+        from rfds.errors import RFDSUserError
+
+        from lex.lex_app.reflex.data import wire_value
+
+        cls = type(self)
+        specs = {str(spec.get("field")): spec for spec in cls.table_columns}
+        cells: dict[str, Any] = {}
+        for name, how in cls.group_cells:
+            spec = specs.get(name, {})
+            if how == "count":
+                cells[name] = len(members)
+            elif how == "sum":
+                cells[name] = _sum(members, name)
+                ccy = spec.get("ccy_field")
+                if ccy:
+                    codes = {str(row.get(ccy) or "") for row in members if row.get(name) not in (None, "")}
+                    if len(codes) > 1:
+                        cells[name] = None      # amounts in several currencies have no one sum
+                    cells[ccy] = codes.pop() if len(codes) == 1 else ""
+            else:
+                try:
+                    cells[name] = wire_value(how(members))
+                except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
+                    key = getattr(cls.owner, cls.handler_name).fn.__ui_key__
+                    raise RFDSUserError(rows_mod.describe(exc, f"{key} group_cells[{name!r}] of {value!r}",
+                                                          "")) from None
+        return cells
+
+    def _ticks_of_groups(self, rows: list[dict]) -> None:
+        """Each group's tick (``select="many"``): "all" when every row of it that may be ticked is, "some" when some
+        are; a group without either is left out. Worked out here from the ticks the server holds."""
+        cls = type(self)
+        ticked = set(self.selected_ids)
+        groups: dict[str, list[str]] = {}
+        for row in rows:
+            if self._tickable_row(row):
+                groups.setdefault(_text(row.get(cls.group_by)), []).append(str(row["id"]))
+        marks: dict[str, str] = {}
+        for value, ids in groups.items():
+            hit = sum(1 for one in ids if one in ticked)
+            if hit:
+                marks[value] = "all" if hit == len(ids) else "some"
+        if marks != dict(self.group_ticks):
+            self.group_ticks = marks
+
+    async def _ticks_changed(self) -> None:
+        """The ticks changed: the group ticks follow (``group_by=`` with ``select="many"``)."""
+        if type(self).group_by and type(self).select == "many":
+            self._ticks_of_groups(await self.current())
 
     async def group_value(self, value: Any) -> str:
         """``value`` (from the browser) when it is a group of the rows the table holds now; refused otherwise."""
@@ -655,6 +723,22 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
+def _sum(rows: list[dict], name: str) -> Any:
+    """The sum of ``name`` over ``rows`` in wire form: exact decimal text when any value is text (a Decimal's wire
+    form), else a number; ``None`` when no row has a value."""
+    import decimal
+
+    values = [row.get(name) for row in rows if row.get(name) not in (None, "") and not isinstance(row.get(name), bool)]
+    if not values:
+        return None
+    if any(isinstance(one, str) for one in values):
+        try:
+            return format(sum((decimal.Decimal(str(one)) for one in values), decimal.Decimal(0)), "f")
+        except decimal.InvalidOperation:
+            return None
+    return sum(values)
+
+
 class SelectRows(SelectionMixin, mixin=True):
     """RFDS's selection, every tick checked on the server: only rows the table holds now and may tick (``select_if``),
     one at most for ``select="one"``. The ticks are keys, kept with the state; they belong to the visit."""
@@ -667,6 +751,7 @@ class SelectRows(SelectionMixin, mixin=True):
             return
         if rid in self.selected_ids:
             self.selected_ids = [one for one in self.selected_ids if one != rid]
+            await self._ticks_changed()
             return
         if not await self._tickable([rid]):
             return
@@ -674,6 +759,7 @@ class SelectRows(SelectionMixin, mixin=True):
             self.selected_ids = [rid]
         elif len(self.selected_ids) < type(self).max_selected:
             self.selected_ids = [*self.selected_ids, rid]
+        await self._ticks_changed()
 
     @rx.event
     async def set_selection(self, ids: list[str]):
@@ -684,6 +770,7 @@ class SelectRows(SelectionMixin, mixin=True):
         held = await self._tickable(wanted)
         self.selected_ids = held[:1] if type(self).select == "one" else held
         self.select_all_matching = False
+        await self._ticks_changed()
 
     @rx.event
     async def select_page(self, ids: list[str]):
@@ -695,14 +782,46 @@ class SelectRows(SelectionMixin, mixin=True):
             return
         if page and all(one in self.selected_ids for one in page):
             self.selected_ids = [one for one in self.selected_ids if one not in page]
+            await self._ticks_changed()
             return
         merged = [*self.selected_ids, *[one for one in page if one not in self.selected_ids]]
         self.selected_ids = merged[:type(self).max_selected]
+        await self._ticks_changed()
 
     @rx.event
     def set_select_all_matching(self, value: bool):
         """Not offered: a table's action gets the rows ticked, never "every matching row"."""
         self.select_all_matching = False
+
+    @rx.event
+    def clear_selection(self):
+        """Nothing ticked; no group either."""
+        self.selected_ids, self.select_all_matching = [], False
+        if type(self).group_by and type(self).select == "many" and self.group_ticks:
+            self.group_ticks = {}
+
+
+class TickGroups(rx.State, mixin=True):
+    """A tick on each group row (``group_by=`` with ``select="many"``): it ticks every row of the group the table holds
+    and may tick, or unticks them all -- the browser names only the group's value, the rows are the server's."""
+
+    #: Group value -> "all" or "some" of its tickable rows ticked (none: left out); what each group's tick shows.
+    group_ticks: dict[str, str] = {}
+
+    @rx.event
+    async def tick_group(self, value: str):
+        value = _text(value)[:200]
+        rows = await self.current()
+        members = [str(r["id"]) for r in rows if _text(r.get(type(self).group_by)) == value and self._tickable_row(r)]
+        if not members:
+            return                              # no such group now, or none of its rows may be ticked
+        if all(one in self.selected_ids for one in members):
+            self.selected_ids = [one for one in self.selected_ids if one not in members]
+        else:
+            merged = [*self.selected_ids, *[one for one in members if one not in self.selected_ids]]
+            self.selected_ids = merged[:type(self).max_selected]
+        self.select_all_matching = False
+        self._ticks_of_groups(rows)
 
 
 class GroupRows(rx.State, mixin=True):
@@ -942,6 +1061,8 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
         mixins.append(SelectRows)
     if classvars.get("group_by"):
         mixins.append(GroupRows)
+        if classvars.get("select") == "many":
+            mixins.append(TickGroups)
     if classvars.get("expand_handler"):
         mixins.append(OpenRows)
         stored_not.update(details=dict, detail_errors=dict)      # the details are data: never stored

@@ -570,6 +570,93 @@ def reach(ws: Workspace) -> Area:
     return reach_for(ws, tab=inv.session.tab, owner=inv.session.user.id)
 
 
+def _nobody() -> Exception:
+    from lex.lex_app.reflex.ui import results
+
+    return results.Refuse(results.message("lex.ui.workspace.nobody",
+                                          "Nobody is signed in on this tab. Sign in again to continue."))
+
+
+def area_of(ws: Workspace, state: Any) -> Area:
+    """The area of ``ws`` for a raw Reflex state's tab and signed-in person: what ``self.workspace(ws)`` is in a
+    lex.ui handler, for a raw ``@rx.event`` handler (or a ``@ui.custom`` one)::
+
+        @rx.event
+        def pick(self, folder: str):
+            area = ui.area_of(SYNC, self)
+            area["folder"] = folder
+
+    The tab is the state's (Reflex's client token) and the person the one lex-app signed in on it -- both the
+    server's, never a value the browser names. Nobody signed in: ``ui.Refuse``. Made when there is none, under the
+    workspace's rules (idle time, maximum age, size); another person's areas on the tab go, as for a handler.
+    """
+    from lex.lex_app.reflex.ui import context
+
+    if not isinstance(ws, Workspace):
+        raise TypeError(f"ui.area_of() takes a ui.workspace declared at module level, then the state: "
+                        f"ui.area_of(SYNC, self); got {ws!r}")
+    if context.active() is not None:          # inside a lex.ui handler: its tab and person's (a job's pinned) area
+        return reach(ws)
+    target = _raw(state)
+    try:
+        tab = str(target.router.session.client_token or "")
+    except Exception:  # noqa: BLE001 - a state without router data comes from no tab
+        tab = ""
+    owner = context.user_id_of(target)
+    if not tab or not owner:
+        raise _nobody()
+    return reach_for(ws, tab=tab, owner=owner)
+
+
+def _raw(state: Any) -> Any:
+    return getattr(state, "__wrapped__", state)
+
+
+#: The header RFDS's server-side grids send the tab's token in (``rfds.grids.routes.TOKEN_HEADER``), and the query
+#: parameter a page may pass it in instead.
+TAB_HEADER = "X-Reflex-Client-Token"
+TAB_PARAM = "lex_tab"
+
+
+async def area_for_request(ws: Workspace, request: Any, *, principal: Any = None) -> Area | None:
+    """The area of ``ws`` for a request to a raw route of the backend -- an RFDS grid's block route, an API route the
+    page calls -- or ``None``::
+
+        async def folder_rows(request, token):
+            area = await ui.area_for_request(SYNC, request)
+            return list(area.get("rows", [])) if area is not None else []
+
+    The person is the one lex-app's session cookie signs in (as a staged file's download checks it), the tab the
+    one the page names: the ``X-Reflex-Client-Token`` header RFDS's grids send, or ``?lex_tab=``. The tab only
+    chooses among that person's own areas: a tab named by anyone else reaches nothing of theirs. Only an area that
+    exists is returned (a request never makes one); nobody signed in, no tab, or no area: ``None`` -- the same for
+    each, so a request learns nothing.
+    """
+    from lex.lex_app.reflex import session
+
+    if not isinstance(ws, Workspace):
+        raise TypeError(f"ui.area_for_request() takes a ui.workspace declared at module level, then the request; "
+                        f"got {ws!r}")
+    try:
+        who = str(await (principal or session._request_principal)(request) or "")
+    except Exception:  # noqa: BLE001 - nobody known
+        return None
+    headers = getattr(request, "headers", {}) or {}
+    tab = str(headers.get(TAB_HEADER) or getattr(request, "query_params", {}).get(TAB_PARAM) or "")[:200]
+    if not who or not tab:
+        return None
+    with _LOCK:
+        area = _AREAS.get((tab, who, ws.name))
+        if area is None or area.dropped:
+            return None
+        if not area.pins and _expired(area, _now()):
+            _drop_locked(area)
+            return None
+        area.used = _now()
+        _AREAS.move_to_end(area.key)
+        return area
+
+
 def find(ws_name: str, *, tab: str, owner: str) -> Area | None:
     with _LOCK:
         area = _AREAS.get((tab, owner, ws_name))

@@ -93,6 +93,38 @@ class Progress:
 
 
 @dataclasses.dataclass(frozen=True)
+class Script:
+    """What ``ui.script`` returns: a script the browser runs, and the handler its result goes to."""
+
+    code: str
+    callback: Any = None
+
+
+def script(code: str, callback: Any = None) -> Script:
+    """A script the browser runs after the handler: ``return ui.script("window.print()")``.
+
+    For what only the browser can do -- print, copy to the clipboard, focus a field, read the window's size. With
+    ``callback=State.got_size`` the script's value is handed to that handler of a state (a raw ``@rx.event``, a
+    ``@ui.custom``, or a lex.ui ``@ui.action`` taking it): ``ui.script("window.innerWidth", callback=Layout.width)``.
+    The value comes back from the browser: the handler checks it. It is Reflex's ``rx.call_script``, which a lex.ui
+    handler may also return as it is; a script never decides what is allowed.
+    """
+    if not isinstance(code, str) or not code.strip():
+        raise TypeError(f"ui.script() takes the script to run, as text: ui.script(\"window.print()\"); got {code!r}")
+    if callback is not None:
+        from reflex.event import EventHandler
+
+        if not isinstance(callback, EventHandler) or not callback.state_full_name:
+            raise TypeError(f"ui.script(callback=) is a handler of a state, given itself (callback=Layout.width), "
+                            f"which receives the script's value; got {callback!r}")
+        if getattr(callback.fn, "__ui_kind__", "") in ("rows", "load"):
+            raise TypeError(f"ui.script(callback=) got the @ui.{callback.fn.__ui_kind__} handler "
+                            f"{callback.fn.__ui_key__}: a table or a page reads it. Give a @ui.action or a raw handler "
+                            f"that takes the script's value.")
+    return Script(code, callback)
+
+
+@dataclasses.dataclass(frozen=True)
 class Follow:
     """What ``ui.follow`` returns: the job whose run, going in another tab, the page shows."""
 
@@ -365,27 +397,37 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
             continue
         if isinstance(item, Progress):
             report = item
-        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines, Follow)):
+        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines, Follow, Script)):
             out.append(item)
         elif _is_state_handler(item):
             _check_hand_on(item, handler=handler, state=state)
             out.append(item)
+        elif _is_reflex_event(item):          # Reflex's own (rx.call_script, rx.redirect...): handed on as it is
+            out.append(item)
         else:
             raise TypeError(
                 f"{handler} returned {item!r}. A lex.ui handler returns ui.goto(), ui.toast(), ui.download(), "
-                "ui.refresh(), ui.scroll_to(), ui.lines(), ui.results() or a state's handler (`Other.reload`, "
-                "`Other.open(key)`), and a job may yield ui.progress(). Use @ui.custom for raw Reflex events such "
-                "as rx.call_script()."
+                "ui.refresh(), ui.scroll_to(), ui.lines(), ui.results(), ui.script(), a state's handler "
+                "(`Other.reload`, `Other.open(key)`) or one of Reflex's own events (rx.call_script(...), "
+                "rx.redirect(...)), and a job may yield ui.progress()."
             )
     return out, report
+
+
+def _is_reflex_event(item: Any) -> bool:
+    """One of Reflex's own events (``rx.call_script(...)``, ``rx.redirect(...)``, ``rx.set_clipboard(...)``): an event
+    with no state, made on the server. A lex.ui handler hands it on as it is, in order with its other results."""
+    from reflex.event import EventHandler, EventSpec
+
+    target = item.handler if isinstance(item, EventSpec) else item
+    return isinstance(target, EventHandler) and not target.state_full_name
 
 
 def _is_state_handler(item: Any) -> bool:
     """Another state's handler, as a handler may hand it on: ``Other.reload`` or ``Other.open(key)``.
 
-    Only a handler of a state: Reflex's own events (``rx.call_script``, ``rx.redirect``,
-    ``rx.download``...) stay in the custom region (``@ui.custom``) - a toast, a goto and a download
-    have lex.ui results of their own.
+    Only a handler of a state; Reflex's own events (``rx.call_script``, ``rx.redirect``...) are
+    :func:`_is_reflex_event`.
     """
     from reflex.event import EventHandler, EventSpec
 
@@ -457,7 +499,10 @@ def to_events(items: list) -> list:
         elif isinstance(item, Follow):
             raise TypeError("ui.follow() is what a @ui.load returns: the page then shows the person's run of the job "
                             "going in another tab.")
-        elif _is_state_handler(item):
+        elif isinstance(item, Script):
+            events.append(rx.call_script(item.code, callback=item.callback) if item.callback is not None
+                          else rx.call_script(item.code))
+        elif _is_state_handler(item) or _is_reflex_event(item):
             events.append(item)
         else:
             events.append(rx.download(url=item.url, filename=item.filename, data=item.data, mime_type=item.media_type))
