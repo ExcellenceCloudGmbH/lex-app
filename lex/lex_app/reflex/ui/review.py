@@ -389,6 +389,15 @@ def spend(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
         return verdict
 
 
+def forget_tab(tab: str) -> int:
+    """Another person signed in on ``tab``: every review key issued on it ends; returns how many."""
+    with _LOCK:
+        gone = [key for key, held in _KEYS.items() if held.tab == tab]
+        for key in gone:
+            _drop(key)
+    return len(gone)
+
+
 def clear() -> None:
     with _LOCK:
         _KEYS.clear()

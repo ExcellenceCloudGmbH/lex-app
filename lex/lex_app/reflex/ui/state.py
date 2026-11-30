@@ -178,16 +178,39 @@ def _answers_for(state: Any) -> str:
 
     Reflex keys a tab's states by its client token, which outlives a sign-in: what was decided for the
     last user of the tab -- the frame's entries, counts, links and words, the pages' rules' answers, a
-    kept form's result and refusal, the last failures -- is not this user's. Call holding the tab's lock.
+    kept form's result and refusal, the last failures -- is not this user's, and neither is anything this
+    process keeps for the tab (``tabs.forget_tab``: its runs stop and write nothing more). lex-app's session
+    middleware has normally started the whole tree over already (``tabs.hand_over``); this covers a resolver of
+    the project's own. Call holding the tab's lock.
     """
     user = context.user_id_of(state)
-    if state._ui_for and str(state._ui_for) != user:     # '' until a page first opened: nobody's answers yet
+    if _another_person(state, user):
         state.ui_frame_shown, state.ui_frame_counts, state.ui_frame_links, state.ui_frame_values = [], {}, {}, {}
         state.ui_access, state.ui_done, state.ui_refused, state.ui_failed = {}, {}, {}, {}
         if state.ui_uploads or state._ui_upload_fields:     # the last user's files: in their own areas, not shown
             state.ui_uploads, state._ui_upload_fields = {}, []
+        from lex.lex_app.reflex.ui import tabs
+
+        tabs.forget_tab(_tab_token(state))
     state._ui_for = user
     return user
+
+
+def _another_person(state: Any, user: str) -> bool:
+    """Whether ``state``'s tab holds what was decided for someone other than ``user`` ('' until known: nobody)."""
+    return bool(state._ui_for) and str(state._ui_for) != user
+
+
+def _tab_token(state: Any) -> str:
+    from reflex_base.event.context import EventContext
+
+    try:
+        return str(EventContext.get().token or "")
+    except Exception:  # noqa: BLE001 - outside an event: the router's
+        try:
+            return str(state.router.session.client_token or "")
+        except Exception:  # noqa: BLE001
+            return ""
 
 
 class _StateMeta(type(rx.State)):
@@ -392,20 +415,23 @@ class State(rx.State, metaclass=_StateMeta):
 
         Reflex sends ``on_load`` again whenever the socket reconnects (a laptop waking, a network
         blip): the same address on a new connection is the same visit. Its loads run again, as
-        Reflex intends, but nothing of the visit is dropped or started over.
+        Reflex intends, but nothing of the visit is dropped or started over -- unless another person
+        is signed in on the tab now: theirs is always a new visit.
         """
         from lex.lex_app.reflex.ui import forms, handlers, private, runs
 
+        changed = _another_person(self, context.user_id_of(self))
         _answers_for(self)                          # another user on this tab: nothing decided for the last one
         await runs.sweep(self)                      # runs of a process that is gone: also after a reconnect
         location = handlers._location(self)
         from lex.lex_app.reflex.ui.pages import steps
 
-        if page == self._ui_page and steps.only_moved(page, self._ui_location, location):
+        if not changed and page == self._ui_page and steps.only_moved(page, self._ui_location, location):
             self._ui_location = location            # another step of the same page: not a new visit
             return await steps.follow(self, page, location, moved=True)
         connection = str(self.router.session.session_id or "")
-        again = bool(connection) and connection != self._ui_connection and (page, location) == (
+        # Another person on the tab is never a reconnect of the last one's visit: theirs starts here.
+        again = not changed and bool(connection) and connection != self._ui_connection and (page, location) == (
             self._ui_page, self._ui_location)
         self._ui_connection, self._ui_location = connection, location
         if again:

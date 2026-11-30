@@ -149,6 +149,16 @@ def cancel(state: Any, key: str) -> int:
     return sum(runs.request_cancel(tab, key) for tab in running_elsewhere(owner, key, _token()))
 
 
+def forget_tab(token: str) -> None:
+    """Another person signed in on tab ``token``: its runs are no longer followed from the last person's other tabs
+    (they were stopped, see ``tabs.forget_tab``)."""
+    with _LOCK:
+        for place in list(_RUNS):
+            _RUNS[place].pop(token, None)
+            if not _RUNS[place]:
+                _RUNS.pop(place, None)
+
+
 def clear() -> None:
     """Forget every run (tests)."""
     with _LOCK:

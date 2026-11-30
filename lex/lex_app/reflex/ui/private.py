@@ -440,6 +440,18 @@ def leave(tab: str) -> int:
     return len(gone)
 
 
+def forget_tab(tab: str) -> int:
+    """Another person signed in on ``tab``: every value kept for it goes, ``keep=True`` ones too, and so do the tab's
+    workspace areas; returns how many."""
+    with _LOCK:
+        gone = [key for key in _STORE if key[0] == tab]
+        for key in gone:
+            del _STORE[key]
+    from lex.lex_app.reflex.ui import workspace
+
+    return len(gone) + workspace.forget_tab(tab)
+
+
 def forget(owner: str) -> int:
     """The user ``owner`` signed out: drop every value they hold in this process; returns how many."""
     if not owner:

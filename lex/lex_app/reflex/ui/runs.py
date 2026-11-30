@@ -169,6 +169,8 @@ class Run:
     cancel: bool = False
     #: A newer run of the same ``latest=True`` job started in the tab: this one writes nothing more.
     superseded: bool = False
+    #: Another person signed in on the tab (:func:`forget_tab`): superseded, and its end leaves no mark on the tab.
+    forgotten: bool = False
 
 
 _ACTIVE: dict[tuple[str, str, str], Run] = {}
@@ -235,6 +237,17 @@ def supersede(token: str, key: str, newer: Run) -> int:
     for run in found:
         run.superseded = True
         run.cancel = True
+    return len(found)
+
+
+def forget_tab(token: str) -> int:
+    """Another person signed in on tab ``token``: every run of it stops at its next yield and writes, says and marks
+    nothing more there, its end included; the lines kept for the tab go. Returns how many runs."""
+    with _LOCK:
+        found = [run for (tab, _, _), run in _ACTIVE.items() if tab == token]
+        _LINES.pop(token, None)
+    for run in found:
+        run.forgotten = run.superseded = run.cancel = True
     return len(found)
 
 

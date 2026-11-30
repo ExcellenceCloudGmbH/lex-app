@@ -161,11 +161,17 @@ class StagedFile:
     def open(self):
         """Open the file for reading (binary): ``with values["statement"].open() as data: ...``; close it when done.
 
-        Raises ``private.Gone`` once its area or the file has gone.
+        Raises ``private.Gone`` once its area or the file has gone -- and, inside a lex.ui handler, when the area is
+        another person's: a handle names a file, it never lends it to whoever holds the handle.
         """
+        from lex.lex_app.reflex.ui import context
+
         with _LOCK:
             area = next((one for one in _AREAS.values() if one.ident == self.area and not one.dropped), None)
         if area is None:
+            raise private.Gone()
+        inv = context.active()
+        if inv is not None and area.owner != inv.session.user.id:
             raise private.Gone()
         return area.file(self)
 
@@ -723,6 +729,17 @@ def forget(owner: str) -> int:
         return 0
     with _LOCK:
         mine = [area for area in _AREAS.values() if area.owner == owner]
+        for area in mine:
+            _drop_locked(area)
+    return len(mine)
+
+
+def forget_tab(tab: str) -> int:
+    """Another person signed in on ``tab``: drop its areas (a pinned one as soon as it is released); returns how many."""
+    if not tab:
+        return 0
+    with _LOCK:
+        mine = [area for area in _AREAS.values() if area.tab == tab]
         for area in mine:
             _drop_locked(area)
     return len(mine)

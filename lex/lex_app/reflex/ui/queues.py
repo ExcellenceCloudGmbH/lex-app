@@ -49,6 +49,15 @@ def clear() -> None:
         _STORE.clear()
 
 
+def forget_tab(tab: str) -> int:
+    """Another person signed in on ``tab``: the last person's queues' rows on it go; returns how many."""
+    with _LOCK:
+        gone = [place for place in _STORE if place[0] == tab]
+        for place in gone:
+            del _STORE[place]
+    return len(gone)
+
+
 def _keys_of(qid: str, rows: list, key_field: str) -> list[str]:
     from lex.lex_app.reflex.ui import results
     from lex.lex_app.reflex.ui.rows import RowsError

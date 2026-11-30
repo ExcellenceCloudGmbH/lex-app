@@ -26,7 +26,9 @@ Three pieces put that into Reflex:
 * :class:`LexSessionMiddleware` -- before every event, the binding's standing, read off the event
   loop and cached per process for :data:`CHECK_SECONDS`. An anonymous session -- no binding, or
   one whose sign-in ended -- is sent through the hand-off, by a full page load (``rx.redirect``
-  would route a same-host URL inside the frontend and never reach the backend).
+  would route a same-host URL inside the frontend and never reach the backend); its page load
+  gets no state at all. A signed-in event of another person than the one the tab's states were
+  filled for starts the tab's whole state tree over first (``ui.tabs.hand_over``).
 * :func:`identity` -- the user as RFDS sees it (``rfds.auth.set_identity_resolver``), read from
   that cache, so ``can()``, the navigation and ``PolicyMiddleware`` work as before.
 
@@ -435,9 +437,9 @@ def marker_cleanup(state: Any) -> Any:
     """An event taking the hand-off counter (``lex_hs``) off the address bar, or ``None``.
 
     The counter tells a page that a hand-off already ran (:func:`sign_in_url`); once the binding
-    answers it has done its job, and left in place it would count a later, unrelated sign-in.
-    ``LexAccessState.load`` -- the first load event of every lex page, run only when signed in
-    -- asks for it.
+    answers it has done its job, and left in place it would count a later, unrelated sign-in (a
+    copied address would open ``/auth/blocked`` for whoever receives it). The session middleware
+    sends it with every signed-in page load, of any page -- a raw ``@rx.page`` one too.
     """
     page = _page_path(state)
     if not _attempts(page) or identity(state) is None:
@@ -455,6 +457,28 @@ def _is_framework_event(event: Any) -> bool:
         return True
 
 
+def _is_page_load(state: Any, event: Any) -> bool:
+    """Whether ``event`` is Reflex's hydrate: the page asking for the tab's whole state."""
+    from reflex_base.event import get_hydrate_event
+
+    return getattr(event, "name", None) == get_hydrate_event(state._get_root_state())
+
+
+def _tab_tokens(state: Any) -> tuple[str, str]:
+    """The tab's client token, as the event and as the router carry it (the same in a browser)."""
+    from reflex_base.event.context import EventContext
+
+    try:
+        event_token = str(EventContext.get().token or "")
+    except Exception:  # noqa: BLE001 - outside an event
+        event_token = ""
+    try:
+        routed = str(state.router.session.client_token or "")
+    except Exception:  # noqa: BLE001
+        routed = ""
+    return event_token, routed
+
+
 try:
     from reflex.middleware import Middleware as _Middleware
 except Exception:  # noqa: BLE001 - imported outside a Reflex install (Django-only tooling)
@@ -462,12 +486,19 @@ except Exception:  # noqa: BLE001 - imported outside a Reflex install (Django-on
 
 
 class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
-    """Before every event: the session's binding, and the hand-off for a session without one.
+    """Before every event: the session's binding, whose the tab is, and the hand-off for a session without one.
 
     Runs before RFDS's ``PolicyMiddleware`` (``create_app`` adds it first), so RFDS reads an
-    identity that is at most :data:`CHECK_SECONDS` old. Framework events -- hydrating the page,
-    dispatching its load events -- always pass; every other event of an anonymous session is
-    replaced by a page load of the hand-off.
+    identity that is at most :data:`CHECK_SECONDS` old.
+
+    * **Anonymous.** The page load (Reflex's hydrate) gets no state at all -- whatever the tab's
+      states hold stays on the server -- and is sent through the hand-off. Other framework events
+      (dispatching the page's load events) pass; every other event is replaced by the hand-off.
+    * **Signed in.** The tab's states record the person they were filled for; under another person
+      the whole tree starts over and everything this process keeps for the tab ends before the
+      event runs (``ui.tabs.hand_over``): whoever signs in next on a tab never sees the last
+      person's states, whichever way the last sign-in ended. A page load also takes the hand-off
+      counter off the address (:func:`marker_cleanup`).
     """
 
     async def preprocess(self, app: Any, state: Any, event: Any) -> Any:
@@ -477,14 +508,31 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
         except Exception:  # noqa: BLE001 - the database could not be asked: no one, this time
             logger.warning("Reflex dashboard: the sign-in could not be checked", exc_info=True)
             known = None
+        page_load = _is_page_load(state, event)
         if known is not None and known.identity is not None:
+            from lex.lex_app.reflex.ui import tabs
+
+            await tabs.hand_over(state._get_root_state(), str(known.identity.sub), _tab_tokens(state))
+            if page_load:
+                await _clean_address(state)
             return None
-        if _is_framework_event(event):
+        if _is_framework_event(event) and not page_load:
             return None
         from reflex.event import Event
         from reflex.state import StateUpdate
 
         return StateUpdate(events=Event.from_event_type(navigate(sign_in_url(state))))
+
+
+async def _clean_address(state: Any) -> None:
+    """A signed-in page load whose address still carries the hand-off counter: the browser drops it."""
+    cleanup = marker_cleanup(state)
+    if cleanup is None:
+        return
+    from reflex.event import Event
+    from reflex_base.event.context import EventContext
+
+    await EventContext.get().emit_event(*Event.from_event_type(cleanup))
 
 
 # -- the hand-off routes -----------------------------------------------------------------

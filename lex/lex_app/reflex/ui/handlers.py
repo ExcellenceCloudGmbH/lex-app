@@ -390,6 +390,17 @@ def _user_id(session: context.Session | None) -> str:
     return session.user.id if session is not None else ""
 
 
+def _theirs(state: Any, session: context.Session | None) -> bool:
+    """Whether the tab is still the person's a run started for. Call inside ``async with self``.
+
+    The tab's states record whom they were filled for (``ui.State._ui_for``, see ``tabs``): once another person signed
+    in on the tab, a run of the last one writes, says and marks nothing more there -- also a run in another backend
+    process, which ``tabs.forget_tab`` in this one cannot reach.
+    """
+    held = str(getattr(state, "_ui_for", "") or "")
+    return not held or session is None or held == session.user.id
+
+
 async def _shielded(wind_up: Any) -> Any:
     """Run the coroutine ``wind_up`` to its end even if the caller is cancelled meanwhile.
 
@@ -1214,11 +1225,17 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                 """The one place a run is wound up; runs to its end even when the job is cancelled."""
                 try:
                     async with self:
+                        from lex.lex_app.reflex.ui import follow as follows
+
+                        if run.forgotten or not _theirs(self, session):
+                            # Another person signed in on the tab: the run leaves no mark there (the tab started over).
+                            if started:
+                                follows.ended(_user_id(session), key, token)
+                            return
                         if held is not None:
                             _exclusive_release(self, key, held)
                         if started:
                             runs.mark_finished(self, key, arg, error=message)
-                            from lex.lex_app.reflex.ui import follow as follows
                             from lex.lex_app.reflex.ui import leave
 
                             follows.ended(_user_id(session), key, token)   # another tab following it sees it end
@@ -1404,6 +1421,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                          if not (isinstance(item, results.Download) and item.file is not None)]
                             async with self:
                                 left = self.ui_visit != visit
+                                if not _theirs(self, session):    # another person signed in on the tab
+                                    run.forgotten = run.superseded = run.cancel = True
                                 # Once stopped, what the body changed since its last merge is discarded for good.
                                 # A superseded run (latest=True) writes nothing more, its end included.
                                 discard = stopped or run.superseded or (run.cancel and not final) or \
@@ -1423,7 +1442,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                     found, shown = await _shown(self, key, found)   # ui.results, ui.lines
                                     if shown is not None:
                                         shown_items = shown.items
-                            if not discard:
+                            if not discard and not run.superseded:    # superseded meanwhile: it says nothing
                                 for event in results.to_events(found):
                                     yield event
                     if run.superseded:                    # a newer run took over: it says what happened
@@ -1660,7 +1679,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
 
             def is_current() -> bool:
                 """Whether this run's results still belong on the page. Call inside ``async with self``."""
-                if not entered:
+                if not entered or not _theirs(self, session):   # another person on the tab: never theirs
                     return False
                 if by_opener:                             # this visit's, and not replaced by a Try again
                     return self.ui_visit == visit and self._ui_load_runs.get(ident) == run_token
@@ -1678,7 +1697,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                 async with self:
                     current = is_current()
                     message = outcome.message if outcome is not None and current else ""
-                    if started:
+                    if started and _theirs(self, session):    # the tab started over for another person: no mark
                         runs.mark_finished(self, key, arg, error=message)
                     if current and key in self.ui_slow:   # it ended: no longer "taking longer than usual"
                         self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
