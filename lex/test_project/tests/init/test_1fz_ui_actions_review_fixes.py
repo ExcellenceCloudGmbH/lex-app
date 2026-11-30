@@ -225,8 +225,8 @@ class TestCluster01fz_ReviewFixes(SimpleTestCase):
                second exclusive job
         When: the waiting job is pressed (it passes the first look and waits for the claim), then the second
               exclusive job is pressed and starts, then the claim is freed
-        Then: the waiting job, once it has the claim, is refused "Please wait: Second is running." and never
-              starts: one exclusive run at a time
+        Then: the waiting job, once it has the claim, is refused "Second is running. Try again when it has
+              finished." and never starts: one exclusive run at a time
         """
         async def scenario():
             async with testing.Harness() as h:
@@ -248,7 +248,7 @@ class TestCluster01fz_ReviewFixes(SimpleTestCase):
 
         started, toasts = asyncio.run(scenario())
         self.assertEqual([one[0] for one in started], ["holder", "second"], "the waiting job never started")
-        self.assertEqual(toasts, ["Please wait: Second is running."])
+        self.assertEqual(toasts, ["Second is running. Try again when it has finished."])
 
     def test_03_1243_each_page_keeps_its_own_hold(self):
         """

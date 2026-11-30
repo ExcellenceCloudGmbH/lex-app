@@ -873,7 +873,7 @@ def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknow
 
 
 def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:
-    """``why_not`` (RFDS's ``disabled``/``disabled_reason``) also saying "Please wait" while another handler
+    """``why_not`` (RFDS's ``disabled``/``disabled_reason``) also saying "... is running" while another handler
     declared ``exclusive=True`` runs on the page. Unchanged on a page that holds no exclusive handler."""
     if not ctx.exclusive or handler is None:
         return why_not
@@ -882,7 +882,7 @@ def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:
 
     words = State.ui_exclusive.get("words", "").to(str)
     other = (words != "") & (State.ui_exclusive.get("key", "").to(str) != runs.key_of(handler))
-    wait = say("Please wait: {words} is running.", words=words)
+    wait = say("{words} is running. Try again when it has finished.", words=words)
     if "disabled" not in why_not:
         return {"disabled": other, "disabled_reason": rx.cond(other, wait, None)}
     return {"disabled": other | why_not["disabled"], "disabled_reason": rx.cond(other, wait, why_not["disabled_reason"])}
@@ -890,7 +890,7 @@ def exclusive_why_not(ctx: Build, handler: Any, why_not: dict) -> dict:
 
 def holds_exclusive(part: Any) -> bool:
     """Whether ``part`` (a page kind, a section...) has a button whose handler is declared ``exclusive=True``: its
-    buttons then say "Please wait" while such a run goes. A table's ``row_actions`` are asked for one row."""
+    buttons then say "... is running" while such a run goes. A table's ``row_actions`` are asked for one row."""
     from reflex.event import EventHandler, EventSpec
 
     seen: set[int] = set()

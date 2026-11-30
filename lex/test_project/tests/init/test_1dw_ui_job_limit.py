@@ -2,7 +2,7 @@
 
 Intent: an expensive job (reading another system) must not run more than N times at once in the
 server, for all users together. A press beyond the limit is refused at once with a sentence the
-user understands ("Export is already running 2 times. Try again in a moment."), not queued
+user understands ("Export is running 2 times. Try again when one has finished."), not queued
 behind the others where it would wait unseen. A regression is a third run starting beside two,
 a refused press that changes the page or holds a place, or a place that is never given back
 (after a failure, a cancel, a refusal or a form's wrong field), which would lock the job for
@@ -144,7 +144,7 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
         When:  it is pressed for three regions while the first two run; then once more after
                they finished.
         Then:  two run at once; the third is refused at once -- before the others finish --
-               with "Export is already running 2 times. Try again in a moment.", as a toast
+               with "Export is running 2 times. Try again when one has finished.", as a toast
                and in ui.failed, and its body never runs; once a run ends its place is free.
         """
         key = runs.key_of(ExportState.export)
@@ -170,7 +170,7 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
             return refused, told, await harness.fields(ExportState)
 
         refused, told, after = _session(steps)
-        sentence = "Export is already running 2 times. Try again in a moment."
+        sentence = "Export is running 2 times. Try again when one has finished."
         self.assertEqual(told, [sentence], "the user is told why, in a sentence")
         self.assertEqual(refused["ui_failed"], {"ExportState.export": sentence}, "and it stays in place")
         self.assertEqual(sorted(refused["ui_running"][key]), ["north", "south"], "the third never started")
@@ -191,7 +191,7 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
                holds its place while it reports, its thread gets the stop at its next report,
                and the next run starts; a refused press of a form's job leaves the page as it
                was -- the last result still shows and no field has a message -- and a limit of
-               one says "Build report is already running. Try again in a moment." in a toast,
+               one says "Build report is running. Try again when it has finished." in a toast,
                not above the submit button as a form's refusal is: it is about the press.
         """
         GATE["open"].set()
@@ -253,7 +253,7 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
             return during, told, toasted, await harness.fields(ExportState)
 
         during, told, toasted, after = _session(pressed_twice)
-        sentence = "Build report is already running. Try again in a moment."
+        sentence = "Build report is running. Try again when it has finished."
         self.assertEqual(told, [sentence], "refused before its values are judged, named as its button")
         self.assertEqual((during["ui_invalid"], during["ui_done"]), ({}, {key: False}),
                          "no field message; the running run's own start took the old result away, not the refusal")
@@ -316,8 +316,8 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
                report form's job (limit=1).
         When:  a third export is pressed while two run; the report is pressed while it runs, and
                the user opens another page and comes back.
-        Then:  the refusal names the job as its button does -- "Export to CSV is already running
-               2 times. Try again in a moment." -- (a form's job, as its submit button: "Build
+        Then:  the refusal names the job as its button does -- "Export to CSV is running 2 times.
+               Try again when one has finished." -- (a form's job, as its submit button: "Build
                report"); the refusal was about that press: after a new visit it is no longer
                kept, also under a kept form.
         """
@@ -350,8 +350,8 @@ class TestCluster01dw_JobLimit(SimpleTestCase):
             return refused, before, after
 
         refused, before, after = _session(steps)
-        self.assertEqual(refused, ["Export to CSV is already running 2 times. Try again in a moment."],
+        self.assertEqual(refused, ["Export to CSV is running 2 times. Try again when one has finished."],
                          "the job is named as its button names it")
-        self.assertEqual(before.get(report), "Build report is already running. Try again in a moment.",
+        self.assertEqual(before.get(report), "Build report is running. Try again when it has finished.",
                          "a form's job as its submit button")
         self.assertNotIn(report, after, "the refusal of a press leaves with the visit, also under a kept form")

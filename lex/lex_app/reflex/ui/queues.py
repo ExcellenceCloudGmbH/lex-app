@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 #: The most rows one queue runs: each row's status reaches the browser, so a longer list is refused in words.
 MAX_ROWS = 1000
-#: The most (tab, queue) entries kept in this process; the oldest go first.
+#: The most (tab, queue) entries kept in this process; the oldest go first -- never one whose run is going.
 TABS = 2000
 #: The shortest time between two updates a run sends its page, in seconds: a fast queue does not flood the browser;
 #: the last statuses always arrive with the run's end.
@@ -93,7 +93,10 @@ def put(tab: str, owner: str, qid: str, rows: list, key_field: str, *, fields: A
         _STORE[(tab, qid)] = entry
         _STORE.move_to_end((tab, qid))
         while len(_STORE) > TABS:
-            _STORE.popitem(last=False)
+            oldest = next((place for place, one in _STORE.items() if not one.running), None)
+            if oldest is None:                    # every entry kept is a run going: none is dropped
+                break
+            del _STORE[oldest]
         return entry
 
 
@@ -114,9 +117,10 @@ def mark(entry: Rows, key: str, status: str, words: str = "") -> None:
         entry.status[key] = [status, str(words or "")]
 
 
-def ended(entry: Rows, qid: str, chosen: list, broke: bool) -> None:
-    """A run ended: when it broke off (a failure), its row in hand failed and the rows it did not reach are stopped;
-    then each row keeps only its key and its tables' fields (the whole rows were for the run)."""
+def ended(entry: Rows, qid: str, chosen: list, broke: bool, in_hand: str | None = None) -> None:
+    """A run ended: when it broke off (a failure), its row in hand (``in_hand``; any row running when not given)
+    failed and the rows it did not finish are stopped; then each row keeps only its key and its tables' fields (the
+    whole rows were for the run)."""
     from lex.lex_app.reflex.ui import results
     from lex.lex_app.reflex.ui.pages.queueparts import _TABLES
 
@@ -124,10 +128,10 @@ def ended(entry: Rows, qid: str, chosen: list, broke: bool) -> None:
         if broke:
             for key in chosen:
                 status = entry.status[key][0]
-                if status == "running":
+                if status == "running" and (in_hand is None or key == in_hand):
                     entry.status[key] = ["failed", results.message("lex.ui.queue.broke",
                                                                    "The run failed on this row.")]
-                elif status == "waiting":
+                elif status in ("waiting", "running"):
                     entry.status[key] = ["stopped", ""]
         fields = (_TABLES.get(qid) or {}).get("fields", ())
         entry.rows = {key: _trimmed(row, entry.key_field, fields) for key, row in entry.rows.items()}
@@ -154,8 +158,9 @@ def view(tab: str, owner: str, qid: str, fields: tuple) -> dict | None:
 
 
 def targets(entry: Rows, only: str) -> list[str]:
-    """The rows a run takes, by ``only``: ``""`` every row; ``"rest"`` every row not done; ``"row:<key>"`` that failed
-    row. Each target is waiting again; the rest keep their status. Refuses a row that cannot be retried."""
+    """The rows a run takes, by ``only``: ``""`` every row; ``"rest"`` every row not done; ``"failed"`` every failed
+    row; ``"row:<key>"`` that failed row. Each target is waiting again; the rest keep their status. Refuses a row that
+    cannot be retried."""
     from lex.lex_app.reflex.ui import results
 
     with _LOCK:
@@ -163,6 +168,8 @@ def targets(entry: Rows, only: str) -> list[str]:
             chosen = list(entry.rows)
         elif only == "rest":
             chosen = [key for key in entry.rows if entry.status[key][0] != "done"]
+        elif only == "failed":
+            chosen = [key for key in entry.rows if entry.status[key][0] == "failed"]
         elif only.startswith("row:") and entry.status.get(only[4:], [""])[0] == "failed":
             chosen = [only[4:]]
         else:
@@ -215,8 +222,9 @@ def _one(fn: Callable[..., Any], target: Any, row: dict, qid: str, user: str) ->
         return "failed", out.message
     if out is None or isinstance(out, str):
         return "done", out or ""
-    raise TypeError(f"{qid} returned {type(out).__name__} for a row; a queue's function returns a sentence (the "
-                    f"row's result), ui.Refuse(...) (why it failed) or None.")
+    wrong = TypeError(f"{qid} returned {type(out).__name__} for a row; a queue's function returns a sentence (the "
+                      f"row's result), ui.Refuse(...) (why it failed) or None.")
+    return "failed", handlers._classify(qid, wrong, user=user).message     # this row failed; the others go on
 
 
 def _counted(done: int, total: int) -> str:
@@ -243,16 +251,24 @@ def _body(fn: Callable[..., Any], source: Any, key_field: str) -> Callable[..., 
         total, finished, failed = len(chosen), 0, 0
         entry.running = True
         broke = True                                      # until it ends as it should (done, or stopped)
+        in_hand = ""                                      # the row its function runs for now
         try:
+            # The row about to run is marked before each update the page is sent: a row that takes long is shown
+            # Running, never Waiting (a row's own mark sends no update of its own).
+            mark(entry, chosen[0], "running")
             yield [results.progress(0, _counted(0, total)), QueueView.load(qid)]
             shown_at = time.monotonic()
-            for key in chosen:
-                mark(entry, key, "running")               # shown with the next update, not one of its own
+            for index, key in enumerate(chosen):
+                in_hand = key
+                mark(entry, key, "running")
                 status, words = _one(fn, self, entry.rows[key], qid, owner)
                 mark(entry, key, status, words)
+                in_hand = ""
                 finished += 1
                 failed += status == "failed"
                 step: list = [results.progress(finished / total, _counted(finished, total))]
+                if index + 1 < total:
+                    mark(entry, chosen[index + 1], "running")
                 if time.monotonic() - shown_at >= SHOW_EVERY:   # at most two a second; the end shows the rest
                     step.append(QueueView.load(qid))
                     shown_at = time.monotonic()
@@ -266,7 +282,7 @@ def _body(fn: Callable[..., Any], source: Any, key_field: str) -> Callable[..., 
             return results.message("lex.ui.queue.stopped", "Stopped after {done} of {total}.", done=f"{finished:,}",
                                    total=f"{total:,}")
         finally:
-            ended(entry, qid, chosen, broke)
+            ended(entry, qid, chosen, broke, in_hand)
         if failed:
             return results.toast(results.message("lex.ui.queue.failed", "{done} of {total} done, {failed} failed.",
                                                  done=f"{total - failed:,}", total=f"{total:,}",
@@ -327,8 +343,8 @@ def queue(fn: Callable[..., Any] | None = None, *, rows: Any, key: str = "id", w
     for name, given in (("latest", latest), ("limit", limit), ("claim", claim), ("confirm", confirm)):
         if given is not None:
             raise TypeError(f"@ui.queue({name}=...): a queue runs one run per tab, its rows one at a time, and takes "
-                            f"none of @ui.job's {name}=. Leave it out; for a review before it runs, put "
-                            f"ui.button(..., confirm=\"...\") on the button that starts it.")
+                            f"none of @ui.job's {name}=. Leave it out; to ask before it runs, give its table the "
+                            f"question: ui.queue_table(..., confirm=\"Read every file?\").")
     if not isinstance(rows, str) and not rows_mod.is_rows(rows) and \
             getattr(rows, "__ui_kind__", "") != "rows":
         raise TypeError(f"@ui.queue(rows=) takes a @ui.rows handler, or its name on the queue's state: "

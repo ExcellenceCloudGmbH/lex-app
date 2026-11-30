@@ -223,7 +223,8 @@ class TestCluster01ga_SecondReview(SimpleTestCase):
         Given: a job holding the area's claim; the review of Sender.send confirmed, so send waits for the claim
         When: Rebuild (exclusive) starts meanwhile, then the claim is freed: send spends its review and is checked
               again as it starts
-        Then: send never starts; the person is told "Please wait: Rebuild is running. Open the review again."
+        Then: send never starts; the person is told "Rebuild is running. Open the review again when it has
+              finished."
         """
         async def scenario():
             async with testing.Harness(user="anna") as h:
@@ -253,4 +254,4 @@ class TestCluster01ga_SecondReview(SimpleTestCase):
 
         started, toasts = asyncio.run(scenario())
         self.assertNotIn("send", started)
-        self.assertIn("Please wait: Rebuild is running. Open the review again.", toasts)
+        self.assertIn("Rebuild is running. Open the review again when it has finished.", toasts)

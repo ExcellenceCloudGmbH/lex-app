@@ -41,6 +41,7 @@ pytestmark = pytest.mark.init
 
 READS: list = []
 GATE = threading.Event()
+HELD = threading.Event()
 MANY = {"count": 50}
 BIG = {"on": False, "twice": False}
 EXPORTS = ui.workspace("export-1gw")
@@ -76,6 +77,12 @@ class Fast(ui.State):
     @ui.queue(rows="rows")
     def wrong(self, row):
         return 42 if row["id"] == 1 else "ok"
+
+    @ui.queue(rows="rows")
+    def held(self, row):
+        if row["id"] == 1:
+            HELD.wait(5)
+        return "ok"
 
 
 class Source(ui.State):
@@ -121,6 +128,8 @@ class Prepared(ui.State):
 class Watched(ui.State):
     """A job and a load that follows it."""
 
+    value: str = ""
+
     @ui.job
     def export(self):
         return None
@@ -137,6 +146,13 @@ KEY = handlers.load_id(Pile.read)
 
 def _pile_page():
     return ui.record(title="Pile", sections=[ui.section("Value", ui.text(Pile.value), load=Pile.read, live=5)])
+
+
+WATCH = "/t1gw/watch"
+
+
+def _watch_page():
+    return ui.record(title="Watch", sections=[ui.section("Run", ui.text(Watched.value), load=Watched.opened)])
 
 
 def _finalize_only(routes):
@@ -182,14 +198,18 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
         super().setUpClass()
         _pile_page.__name__ = "pile"
         declare.page(ROUTE)(_pile_page)
-        _finalize_only({ROUTE})
-        for queue in (Fast.each, Fast.wrong, Borrower.take, MixedA.handle):
+        _watch_page.__name__ = "watch"
+        declare.page(WATCH)(_watch_page)
+        _finalize_only({ROUTE, WATCH})
+        for queue in (Fast.each, Fast.wrong, Fast.held, Borrower.take, MixedA.handle):
             ui.queue_table(queue, columns=["name"]).build(Build(page="q", route="/t1gw/q", caption="Rows"))
 
     def setUp(self):
         READS.clear()
         GATE.clear()
         self.addCleanup(GATE.set)
+        HELD.clear()
+        self.addCleanup(HELD.set)
         queues.clear()
         workspace.clear()
         private.clear()
@@ -223,11 +243,13 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
 
     def test_02_1338_a_visit_starts_clean(self):
         """
-        Scenario 1.1338 (I-1, minor 7): a refresh that never began, and a follow, end with the visit
-        Given: the tab holds a refresh id that never began and follows a run
-        When: the page is opened anew (a real visit)
+        Scenario 1.1338 (I-1, minor 7; final review I-2): a refresh that never began, and a follow, end with the visit
+        Given: the tab holds a refresh id that never began and follows a run; then a page whose load follows anna's
+               run going in another tab, its state showing a value
+        When: the page is opened anew (a real visit); then another page is opened
         Then: the load shows its skeleton (loaded set to false) and reads as a first load; nothing is refreshing or
-              followed any more
+              followed any more; the followed run's marks (running, progress, its message) are gone, and the left
+              page's state is reset (no reset waits for a run this tab never ran)
         """
         async def steps(h):
             await h.open_tab(ROUTE)
@@ -242,13 +264,35 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
         self.assertIn(False, flags, "a real visit shows the skeleton")
         self.assertEqual((refreshing, following, shown), ([], {}, []))
 
+        # The final review (I-2): a run followed for real leaves no marks behind, and the left page's state resets.
+        follow.began("anna", "Watched.export", "anna-other-tab")
+        self.addCleanup(follow.ended, "anna", "Watched.export", "anna-other-tab")
+
+        async def followed(h):
+            await (await _open(h, WATCH)).wait_all()
+            base = await h._state(ui.State)
+            during = (list(base.ui_following), dict(base.ui_running).get("Watched.export"))
+            await h.set_fields(Watched, value="shown")
+            GATE.set()
+            await (await _open(h, ROUTE)).wait_all()
+            base = await h._state(ui.State)
+            marks = [key for name in ("ui_running", "ui_progress", "ui_progress_message")
+                     for key in dict(getattr(base, name)) if key == "Watched.export"]
+            return during, marks, list(base._ui_leave_pending), (await h._state(Watched)).value
+
+        during, marks, pending, value = _session(followed)
+        self.assertEqual(during, (["Watched.export"], [""]), "the other tab's run was followed and marked")
+        self.assertEqual(marks, [], "no mark of the followed run is left after the new visit")
+        self.assertEqual((pending, value), ([], ""), "the left page's state was reset, not held for a phantom run")
+
     def test_03_1339_a_fast_queue_hands_on_a_few_times(self):
         """
         Scenario 1.1339 (I-2): no hand-on for "running" marks; done rows at most one per 0.5 s, the last kept
         Given: a queue of 50 rows, each done at once
         When: it runs to its end
         Then: the run's steps handed QueueView.load on at most 3 times (the start, at most one more; the end's is
-              the run's own follow-up), none per row; every row is done
+              the run's own follow-up), none per row; every row is done. A row that holds (three rows, the second
+              waits) is seen Running by the page while it holds (final review I-4)
         """
         async def steps(h):
             await h.open_tab("/t1gw/q")
@@ -259,6 +303,28 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
         self.assertLessEqual(count, 3, count)
         self.assertGreaterEqual(count, 1, count)
         self.assertEqual((view["done"], view["total"]), (50, 50))
+
+        # The final review (I-4): the row about to run is marked before the update is sent, so a row that holds is
+        # seen Running -- even when its own mark comes late (marking a row running is made slow here).
+        MANY["count"] = 3
+        marked = queues.mark
+
+        def slowly(entry, key, status, words=""):
+            if status == "running":
+                time.sleep(0.3)
+            marked(entry, key, status, words)
+
+        async def held(h):
+            await h.open_tab("/t1gw/q")
+            with mock.patch.object(queues, "SHOW_EVERY", 0), mock.patch.object(queues, "mark", slowly):
+                run = await h.send(Fast, "held")
+                await asyncio.sleep(1.2)
+                seen = [row["_status"] for row in dict((await h._state(QueueView)).queues)["Fast.held"]["rows"]]
+                HELD.set()
+                await run.wait_all()
+            return seen
+
+        self.assertEqual(_session(held), ["done", "running", "waiting"], "the held row is seen Running")
 
     def test_04_1340_a_queue_table_is_guarded_per_page(self):
         """
@@ -288,10 +354,12 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
 
     def test_05_1341_a_failed_run_leaves_no_row_running(self):
         """
-        Scenario 1.1341 (M4, M9): a function returning what a queue does not take fails the run; its rows say so
-        Given: wrong returns 42 for row 1 of three
-        When: it runs
-        Then: the run fails with a reference; row 0 is done, row 1 failed, row 2 stopped; nothing is running
+        Scenario 1.1341 (M4, M9; final review M10): a row returning what a queue does not take fails that row; a run
+        that breaks off says what became of every row
+        Given: wrong returns 42 for row 1 of three; then the run itself breaks on row 1 (its row handling raises)
+        When: each runs
+        Then: the wrong return fails row 1 with a reference and the others are done; the broken run fails with a
+              reference, row 0 done, row 1 failed, row 2 stopped; nothing is running
         """
         MANY["count"] = 3
 
@@ -301,6 +369,18 @@ class TestCluster01gw_LongWorkReviewFixes(SimpleTestCase):
             return [o.kind for o in h.outcomes], dict((await h._state(QueueView)).queues)["Fast.wrong"]
 
         kinds, view = _session(steps)
+        self.assertEqual([row["_status"] for row in view["rows"]], ["done", "failed", "done"])
+        self.assertRegex(view["rows"][1]["_words"], "[Rr]eference")
+        self.assertFalse(view["running"])
+        handled = queues._one
+
+        def breaks(fn, target, row, qid, user):
+            if row["id"] == 1:
+                raise RuntimeError("the queue's own bookkeeping broke")
+            return handled(fn, target, row, qid, user)
+
+        with mock.patch.object(queues, "_one", breaks):
+            kinds, view = _session(steps)
         self.assertIn("error", kinds)
         statuses = [row["_status"] for row in view["rows"]]
         self.assertEqual(statuses, ["done", "failed", "stopped"])

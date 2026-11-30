@@ -223,7 +223,7 @@ class TestCluster01fk_Review(SimpleTestCase):
                 self.assertTrue(workspace.try_take(area, "write", other)[0])
                 await self._confirm(h)
                 self.assertEqual(SENT, [])
-                self.assertEqual(_refused(h), "Reading the plan is running in this tab. Try again when it has finished.")
+                self.assertEqual(_refused(h), "Reading the plan is running. Try again when it has finished.")
                 self.assertNotIn(("review", key), area, "the refused review's snapshot is gone")
                 workspace.release(area, "write", other)
                 await self._straight(h, key)

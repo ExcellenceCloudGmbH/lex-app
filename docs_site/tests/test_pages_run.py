@@ -192,7 +192,7 @@ def test_the_exclusive_example_says_how_it_went():
 
     held, lines, toasts = asyncio.run(scenario())
     assert held["words"] == "Send statements"
-    assert toasts[0] == "Please wait: Send statements is running."
+    assert toasts[0] == "Send statements is running. Try again when it has finished."
     # This site's pages are raw Reflex pages (ui.embed): lex.ui does not know them, so the lines are toasts.
     assert toasts[1:] == ["6 statements sent.", "One investor has no address on file."]
     assert lines == {}

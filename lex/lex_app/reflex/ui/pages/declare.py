@@ -286,12 +286,22 @@ def finalize() -> None:
 def _build_page(kind: Any, declared: Declared, route: str) -> Any:
     """The page at ``route`` built from ``kind``: what an earlier build of it recorded (its steps, the places of the
     handlers it held) is forgotten first, so a page compiled again in the same process records only what it holds."""
-    from lex.lex_app.reflex.ui import table_actions
-    from lex.lex_app.reflex.ui.pages import steps
-
-    steps.forget(route)
-    table_actions.forget(route)
+    forget_built(route)
     return kind.build(_built(declared, route))
+
+
+def forget_built(where: str) -> None:
+    """The page at the route ``where``, or the part ``part:<name>`` (the project's ``main()`` dashboard), is about
+    to be built (again): what its last build recorded -- its steps, the places of the handlers it held, its dialogs and
+    confirmations -- goes, so the new build records only what it holds now."""
+    from lex.lex_app.reflex.ui import table_actions
+    from lex.lex_app.reflex.ui.pages import dialogs, steps
+    from lex.lex_app.reflex.ui.pages import forms as page_forms
+
+    steps.forget(where)
+    table_actions.forget(where)
+    dialogs.forget(where)
+    page_forms.forget(where)
 
 
 def _built(declared: Declared, route: str) -> Build:
@@ -411,6 +421,9 @@ def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
 
     def built(*args: Any) -> Any:
         kind = _kind_of(fn, *args)
+        if not args:          # main() built again: what its last build recorded goes. A model's hook may share
+            forget_built(f"part:{fn.__name__}")     # its name with another model's, and a ui.embed's name another
+                                                    # embed's (each raw page may use one): they forget nothing.
         component = kind.build(Build(page=fn.__name__, mounts=True))
         page_loads, part_loads = _loads(fn.__name__, kind)
         owners: dict[str, str] = {}

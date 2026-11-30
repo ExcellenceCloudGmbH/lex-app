@@ -110,8 +110,8 @@ class TestCluster01gk_FormsFollowUps(FrameCase):
         Given: a guarded job form (send_form, workspace claim "write", wait=3) on a page; holder holds the claim
         When: the form is sent (its values pass, it waits for the claim); an exclusive job takes the page's hold;
               holder ends, so send_form gets the claim and reaches the late exclusive check
-        Then: send_form is refused ("Please wait: ... is running.") and never runs; its form's ui_sent stays 0, so
-              the guard still asks before a leave
+        Then: send_form is refused ("... is running. Try again when it has finished.") and never runs; its form's
+              ui_sent stays 0, so the guard still asks before a leave
         """
         ui.form(title="Send", submit=LateState.send_form, guard=True, fields=[ui.field("note")]).build(
             Build(page="late", route="/late"))
@@ -136,7 +136,8 @@ class TestCluster01gk_FormsFollowUps(FrameCase):
 
         sent, refused = asyncio.run(scenario())
         self.assertEqual(RAN, [], "refused late: the body never ran")
-        self.assertTrue(any(message.startswith("Please wait:") for message in refused), refused)
+        busy = "is running. Try again when it has finished."
+        self.assertTrue(any(message.endswith(busy) for message in refused), refused)
         self.assertEqual(sent.get("LateState.send_form", 0), 0, "nothing was taken: the form is still unsent")
 
     def test_02_1287_a_page_built_again_forgets_its_old_steps_and_places(self):

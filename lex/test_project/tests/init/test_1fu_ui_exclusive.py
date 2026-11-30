@@ -31,7 +31,7 @@ pytestmark = pytest.mark.init
 
 GATE = threading.Event()
 DONE: list = []
-WAIT = "Please wait: Send the plan is running."
+WAIT = "Send the plan is running. Try again when it has finished."
 
 
 class PlanTool(ui.State):
@@ -93,9 +93,9 @@ class TestCluster01fu_Exclusive(SimpleTestCase):
         Given: the tab on /plan; Send the plan (exclusive) running, held at its gate
         When: Rename (an action), Export (a job) and the Note dialog's submit are pressed; then the job ends and
               Rename is pressed again
-        Then: ui_exclusive names the job by its button's words; each press is refused with a toast "Please wait:
-              Send the plan is running." and runs nothing (the dialog's refusal is a toast, not in the form); after
-              the job: ui_exclusive {} and Rename runs
+        Then: ui_exclusive names the job by its button's words; each press is refused with a toast "Send the
+              plan is running. Try again when it has finished." and runs nothing (the dialog's refusal is a toast,
+              not in the form); after the job: ui_exclusive {} and Rename runs
         """
         async def scenario():
             async with testing.Harness() as h:
@@ -183,8 +183,9 @@ class TestCluster01fu_Exclusive(SimpleTestCase):
         Given: a record page whose actions are Send the plan (exclusive) and Rename, with a section holding Export;
                the same page without the exclusive button
         When: both are built
-        Then: the first has the reason "Please wait: {words} is running." on its buttons, compares the running key
-              with each button's own, and the working line under its header; the second has none of it;
+        Then: the first has the reason "{words} is running. Try again when it has finished." on its buttons,
+              compares the running key with each button's own, and the working line under its header; the second
+              has none of it;
               exclusive= that is not a bool is refused
         """
         def page(*actions):
@@ -193,7 +194,8 @@ class TestCluster01fu_Exclusive(SimpleTestCase):
                 actions=list(actions)))())
 
         held = page(ui.button("Send the plan", PlanTool.send_plan), ui.button("Rename", PlanTool.rename))
-        for needle in ('rfdsI18n.t("Please wait: {words} is running.", "Please wait: {words} is running."',
+        busy = "{words} is running. Try again when it has finished."
+        for needle in (f'rfdsI18n.t("{busy}", "{busy}"',
                        'ui_exclusive_rx_state_?.["key"]', '=== "PlanTool.rename"', '=== "PlanTool.export"',
                        'ui_exclusive_rx_state_?.["working"]'):
             with self.subTest(needle=needle):

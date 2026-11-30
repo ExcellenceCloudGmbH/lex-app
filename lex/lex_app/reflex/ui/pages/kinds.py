@@ -20,7 +20,8 @@ def _many(value: Any) -> tuple:
 
 def working_line(ctx: Build) -> list:
     """The line under a page's header while an ``exclusive=True`` handler runs on it, one second after it started:
-    "Please wait: Send the plan is running." -- on a page that holds such a handler only (``ctx.exclusive``)."""
+    "Send the plan is running. Try again when it has finished." -- on a page that holds such a handler only
+    (``ctx.exclusive``)."""
     if not ctx.exclusive:
         return []
     import rfds
@@ -29,8 +30,8 @@ def working_line(ctx: Build) -> list:
 
     words = State.ui_exclusive.get("words", "").to(str)
     working = State.ui_exclusive.get("working", "").to(str)
-    return [rx.cond(working != "", rfds.inline_message(say("Please wait: {words} is running.", words=words),
-                                                       tone="info"))]
+    busy = say("{words} is running. Try again when it has finished.", words=words)
+    return [rx.cond(working != "", rfds.inline_message(busy, tone="info"))]
 
 
 def try_again(event: Any) -> rx.Component:

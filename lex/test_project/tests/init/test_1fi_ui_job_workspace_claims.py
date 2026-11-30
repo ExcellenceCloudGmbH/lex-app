@@ -121,7 +121,7 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
         Scenario 1.1165: a read job sharing the write's claim is refused while the write runs, naming it
         Given: write is running; its button says "Send the plan"
         When: read_pass is pressed in the same tab
-        Then: read_pass is refused "Send the plan is running in this tab. Try again when it has finished."
+        Then: read_pass is refused "Send the plan is running. Try again when it has finished."
               and did not run; the refused start let go of its pin, and the area is unpinned after the end
         """
         from lex.lex_app.reflex.ui import runs
@@ -134,7 +134,7 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
                 future = await _started(h, SyncState, "write")
                 await (await h.send(SyncState, "read_pass"))
                 failed = (await h.fields(SyncState))["ui_failed"].get("SyncState.read_pass", "")
-                self.assertEqual(failed, "Send the plan is running in this tab. Try again when it has finished.")
+                self.assertEqual(failed, "Send the plan is running. Try again when it has finished.")
                 area = workspace.find(TOOL.name, tab=h.token, owner="anna")
                 self.assertEqual(area.pins, 2, "only write's pin and claim hold it: the refused start let go")
                 GATE.set()

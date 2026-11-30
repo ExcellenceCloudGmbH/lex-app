@@ -721,11 +721,11 @@ def busy_message(holder: Any, *, tab: str) -> str:
     label = getattr(holder, "label", "")
     if label:
         return results.message("lex.ui.job.busy.tab" if here else "lex.ui.job.busy.user",
-                               "{name} is running in this tab. Try again when it has finished." if here else
+                               "{name} is running. Try again when it has finished." if here else
                                "{name} is running in another of your tabs. Try again when it has finished.",
                                name=label)
     return results.message("lex.ui.workspace.busy.tab" if here else "lex.ui.workspace.busy.user",
-                           "Another operation is running in this tab. Try again when it has finished." if here else
+                           "Another operation is running. Try again when it has finished." if here else
                            "Another operation is running in another of your tabs. Try again when it has finished.")
 
 

@@ -53,12 +53,12 @@ class TestCluster01fe_Claims(SimpleTestCase):
                 with self.assertRaises(ui.Refuse) as caught, area.claim("write"):
                     pass
                 self.assertEqual(caught.exception.message,
-                                 "Another operation is running in this tab. Try again when it has finished.")
+                                 "Another operation is running. Try again when it has finished.")
                 with area.claim("read"):
                     pass
         named = workspace.Operation(label="Sync", tab="t1")
         self.assertEqual(workspace.busy_message(named, tab="t1"),
-                         "Sync is running in this tab. Try again when it has finished.")
+                         "Sync is running. Try again when it has finished.")
         self.assertEqual(workspace.busy_message(named, tab="t2"),
                          "Sync is running in another of your tabs. Try again when it has finished.")
 

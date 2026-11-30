@@ -678,13 +678,15 @@ def _exclusive_held(state: Any) -> dict:
 
 
 def _exclusive_refusal(state: Any, key: str) -> results.Refuse | None:
-    """"Please wait: Send the plan is running." while another exclusive run holds this tab's page; else ``None``.
+    """"Send the plan is running. Try again when it has finished." while another exclusive run holds this tab's page;
+    else ``None``.
 
     The holder's own handler is not refused here: pressed again, it is ignored (:func:`_exclusive_own`)."""
     held = _exclusive_held(state)
     if not held or held.get("key") == key:
         return None
-    return results.Refuse(results.message("lex.ui.exclusive.wait", "Please wait: {words} is running.",
+    return results.Refuse(results.message("lex.ui.exclusive.wait",
+                                          "{words} is running. Try again when it has finished.",
                                           words=held.get("words", "")))
 
 
@@ -695,10 +697,11 @@ def _late_refusal(state: Any, key: str, fn: Callable[..., Any]) -> results.Refus
     if not held:
         return None
     if held.get("key") == key:
-        return results.Refuse(results.message("lex.ui.exclusive.again", "{words} is running. Open the review again.",
+        return results.Refuse(results.message("lex.ui.exclusive.again",
+                                              "{words} is running. Open the review again when it has finished.",
                                               words=runs.words_of(fn)))
     return results.Refuse(results.message("lex.ui.exclusive.wait.review",
-                                          "Please wait: {words} is running. Open the review again.",
+                                          "{words} is running. Open the review again when it has finished.",
                                           words=held.get("words", "")))
 
 
@@ -925,8 +928,9 @@ def _limit_message(fn: Callable[..., Any], limit: int) -> str:
     """The refusal of a run over ``limit=``, naming the job as its button does ("Export to CSV")."""
     name = runs.words_of(fn)
     if limit == 1:
-        return results.message("lex.ui.job.limit.one", "{name} is already running. Try again in a moment.", name=name)
-    return results.message("lex.ui.job.limit", "{name} is already running {limit} times. Try again in a moment.",
+        return results.message("lex.ui.job.limit.one", "{name} is running. Try again when it has finished.",
+                               name=name)
+    return results.message("lex.ui.job.limit", "{name} is running {limit} times. Try again when one has finished.",
                            name=name, limit=limit)
 
 
@@ -1023,7 +1027,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
 
     ``limit=2`` lets at most two runs of the job go at once in each server process, for all users
     together (an expensive read of another system); one user may hold every place. A press beyond that is refused at once, not
-    queued: "Export is already running 2 times. Try again in a moment." -- a toast, and
+    queued: "Export is running 2 times. Try again when one has finished." -- a toast, and
     ``ui.failed``. A form's job is told so in a toast too, not above its submit button: it is about
     the press, not about what was entered, and it no longer holds once a run ends.
 
@@ -1031,8 +1035,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     dropped mid-run, sign-out included. ``claim="write"`` makes each start take that claim in the
     area: jobs and handlers naming the same claim exclude each other, in the tab or, with
     ``one_at_a_time="user"``, across the person's tabs. A start waits up to ``wait=`` seconds
-    (default 0) for the claim, then is refused in words naming what runs: "Send the plan is running
-    in this tab. Try again when it has finished." -- a toast and ``ui.failed``, as for ``limit=``.
+    (default 0) for the claim, then is refused in words naming what runs: "Send the plan is running.
+    Try again when it has finished." (another tab's: "... in another of your tabs") -- a toast and ``ui.failed``,
+    as for ``limit=``.
     A start waiting for its claim is not shown as running until it has the claim. ``claim=`` needs
     ``workspace=``. ``self.workspace(SYNC)`` in the body is the pinned area for the whole run. A body
     that claims the job's own claim again with ``area.claim(...)`` under ``one_at_a_time="user"``
@@ -1061,10 +1066,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     that value as ``reviewed=``.
 
     ``exclusive=True`` makes it one operation at a time on its page, in the tab: while it runs, every other
-    lex.ui button and menu entry of that page that runs an action or a job is greyed with "Please wait: Send
-    the plan is running." (its button's words), and such a press sent anyway is refused on the server in those
-    words, a toast. After a second a line under the page's header says so too. Tables, loads and links stay
-    usable; another page of the tab is not held. ``claim=``/``one_at_a_time=`` stay the tool across tabs.
+    lex.ui button and menu entry of that page that runs an action or a job is greyed with "Send the plan is
+    running. Try again when it has finished." (its button's words), and such a press sent anyway is refused on
+    the server in those words, a toast. After a second a line under the page's header says so too. Tables,
+    loads and links stay usable; another page of the tab is not held. ``claim=``/``one_at_a_time=`` stay the
+    tool across tabs.
 
     ``latest=True``: starting the job again in the tab, with any arguments, stops the run going (at its next
     yield, as Stop does) and discards what it would still write -- its fields, toasts, lines and outcome --
