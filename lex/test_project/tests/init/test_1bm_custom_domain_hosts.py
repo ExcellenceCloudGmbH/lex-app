@@ -893,7 +893,9 @@ class TestCluster01bm_ReflexAcceptsEveryAttachedHost(SimpleTestCase):
     def test_1_645_every_attached_reflex_host_is_an_allowed_websocket_origin(self) -> None:
         """
         Scenario 1.645: the Reflex CORS origins list every hostname the dashboards serve.
-        Given: Reflex served on its platform hostname and on reflex.app.customer.com
+        Given: Reflex served on its platform hostname and on reflex.app.customer.com, as the
+               sign-in's registry names them (`LEX_INSTANCE_HOSTS`; since lex.ui review B1 the
+               socket reads the same list as the sign-in, never `LEX_REFLEX_HOSTS`)
         When: the origins for the backend's websocket are resolved
         Then: both appear as https origins, canonical first.
 
@@ -903,9 +905,12 @@ class TestCluster01bm_ReflexAcceptsEveryAttachedHost(SimpleTestCase):
         canonical hostname refuses it, and the dashboard renders an empty page
         whose only trace is a console error.
         """
+        import json
+
         from lex.lex_app.reflex.config import public_origins
 
-        with _Env(ATTACHED_ENV):
+        hosts = {"reflex": {"canonical": "inst-reflex.lit.excellence-cloud.de", "extra": ["reflex.app.customer.com"]}}
+        with _Env(_env(ATTACHED_ENV, {"LEX_INSTANCE_HOSTS": json.dumps(hosts)})):
             self.assertEqual(
                 public_origins(),
                 [

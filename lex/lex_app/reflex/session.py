@@ -387,15 +387,23 @@ async def access_token(state: Any) -> str:
 
 
 def _backend_origin_of(state: Any) -> str:
-    """The origin the browser reached the backend on, as the socket's request saw it."""
+    """The origin the browser reached the backend on, when the instance lists it; ``""`` otherwise (an address
+    built on it is then a path, on the page's own origin).
+
+    Served on one port (production), that is the page's ``Origin`` -- the one origin the browser itself names --
+    never the socket's ``Host``, which a proxy may have rewritten to an internal name. A development run on two
+    ports reaches the backend on its own port: the ``Host``, with the page's scheme.
+    """
     try:
         headers = state.router.headers
         page = sites.normalize_origin(headers.origin) or ""
         host = headers.host
     except Exception:  # noqa: BLE001
         return ""
-    scheme = urlsplit(page).scheme or "http"
-    return f"{scheme}://{host}" if host else ""
+    if single_port():
+        return page if page and sites.is_reflex_origin(page) else ""
+    origin = sites.normalize_origin(f"{urlsplit(page).scheme or 'http'}://{host}") if host else None
+    return origin if origin and sites.is_reflex_origin(origin) else ""
 
 
 def _page_path(state: Any) -> str:

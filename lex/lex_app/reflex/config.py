@@ -67,25 +67,31 @@ def _make_app_module_findable() -> None:
         sys.path.append(parent)
 
 
+#: The event socket's one allowed origin on a deployed instance that names no dashboard host: no browser's.
+#: An empty list would switch the socket's origin check off, and no list at all leaves Reflex's ``*``.
+NO_DASHBOARD_ORIGIN = "https://no-dashboard-host.invalid"
+
+
 def public_origins() -> list[str]:
-    """Every origin a Reflex page of this instance may be served from.
+    """Every origin a Reflex page of this instance may be served from: the origins the event socket accepts.
 
-    One entry per hostname the dashboards answer on: the canonical one, plus
-    any customer-owned domain attached to the instance. The backend's event
-    websocket checks the browser's ``Origin`` against this list, so a hostname
-    missing from it is an attached domain whose dashboards load and then fail
-    to connect -- a blank page with a console error and nothing in any log.
+    The same list the sign-in accepts (``sites.reflex_origins``, from ``LEX_INSTANCE_HOSTS``, else
+    ``REFLEX_URL``): the canonical host plus every customer-owned domain attached to the instance. A
+    hostname missing from it is an attached domain whose dashboards load and then fail to connect
+    -- a blank page with a console error and nothing in any log.
 
-    Empty -- meaning "leave Reflex's own default alone" -- when the instance
-    has no public hostname configured at all, which is every local run.
+    Deployed (``DEPLOYMENT_ENVIRONMENT`` set), the socket never accepts any origin: with no dashboard
+    host named, the list is :data:`NO_DASHBOARD_ORIGIN`, which no browser has (the sign-in refuses
+    such an instance's pages too). Not deployed, loopback addresses are left out and an empty list
+    -- every local run -- means "leave Reflex's own default alone": the page is served from another
+    local port than the backend.
     """
-    from lex import hosts as lex_hosts
+    from lex.authentication.dashboards import sites
 
-    origins = []
-    for host in lex_hosts.public_hosts("reflex"):
-        if not host or host.startswith("localhost") or host.startswith("127."):
-            continue
-        origins.append(f"https://{host}")
+    deployed = sites.is_deployed()
+    origins = [one for one in sites.reflex_origins() if deployed or not sites.is_loopback_origin(one)]
+    if deployed and not origins:
+        return [NO_DASHBOARD_ORIGIN]
     return origins
 
 

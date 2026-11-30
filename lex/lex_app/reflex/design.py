@@ -122,19 +122,17 @@ def theme_plugin():
 def lex_app_origins() -> list[str]:
     """The origins lex-app's pages are served from: who may frame a dashboard.
 
-    One ``https://`` origin per hostname the instance's app answers on, its
-    canonical domain first and then any customer-owned domain attached to it.
-    With none configured -- every local run -- lex-app is on ``localhost`` at
-    whatever port the developer runs it on, so any local port is allowed.
+    The app origins the sign-in hands off to (``sites.app_origins``, from ``LEX_INSTANCE_HOSTS``,
+    else ``DOMAIN_HOSTED``), its canonical domain first and then any customer-owned domain attached
+    to it. Deployed (``DEPLOYMENT_ENVIRONMENT`` set), exactly those -- none named, none at all, so
+    only the dashboard itself may frame it. Not deployed, lex-app also runs on ``localhost`` at
+    whatever port the developer runs it on, so any local port is added.
     """
-    from lex import hosts
+    from lex.authentication.dashboards import sites
 
-    origins = []
-    for host in hosts.public_hosts("app"):
-        if not host or host.startswith("localhost") or host.startswith("127."):
-            continue
-        origins.append(f"https://{host}")
-    return origins or list(LOCAL_FRAMERS)
+    deployed = sites.is_deployed()
+    origins = [one for one in sites.app_origins() if deployed or not sites.is_loopback_origin(one)]
+    return origins if deployed else [*origins, *LOCAL_FRAMERS]
 
 
 def frame_ancestors(origins: list[str] | None = None) -> str:

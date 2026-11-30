@@ -145,7 +145,9 @@ class TestCluster01bt_DesignSystemConfig(SimpleTestCase):
     def test_1_698_only_lex_app_may_frame_a_dashboard(self) -> None:
         """
         Scenario 1.698: the framing policy names exactly lex-app's origins.
-        Given: an instance whose app answers on two hostnames, and a local run with none.
+        Given: a deployed instance whose app answers on two hostnames (named in
+               ``LEX_INSTANCE_HOSTS``, the sign-in's list: lex.ui review B1), and a local run
+               with none.
         When:  the policy is built and sent through the app's transformers.
         Then:  a response carries no ``X-Frame-Options`` (it cannot name an
                origin) and an enforcing ``frame-ancestors 'self'`` plus each
@@ -154,11 +156,14 @@ class TestCluster01bt_DesignSystemConfig(SimpleTestCase):
         """
         from rfds.platform import security_headers_with
 
-        with patch.dict(os.environ, {**_NO_LEX_ENV, "LEX_APP_HOSTS": "app.example.com,lex.customer.example"}):
+        hosts = {"app": {"canonical": "app.example.com", "extra": ["lex.customer.example"]}}
+        with patch.dict(os.environ, {**_NO_LEX_ENV, "LEX_INSTANCE_HOSTS": json.dumps(hosts),
+                                     "DEPLOYMENT_ENVIRONMENT": "prod"}):
             origins = design.lex_app_origins()
             transformer = design.framing_policy_transformer()
         self.assertEqual(origins, ["https://app.example.com", "https://lex.customer.example"])
-        with patch.dict(os.environ, _NO_LEX_ENV):
+        with patch.dict(os.environ, {**_NO_LEX_ENV, "LEX_INSTANCE_HOSTS": ""}):
+            os.environ.pop("DEPLOYMENT_ENVIRONMENT", None)
             self.assertEqual(design.lex_app_origins(), ["http://localhost:*", "http://127.0.0.1:*"])
 
         async def upstream(scope, receive, send):
