@@ -570,11 +570,13 @@ def _for_script(value: Any) -> str:
 
 def _policy(nonce: str = "") -> str:
     """The Content-Security-Policy of an ``/auth/*`` answer: nothing loads, only the page's own script runs (by its
-    nonce), forms post only here, and only lex-app's origins may frame it."""
+    nonce), a form posts only here (and the sign-out it posts may go on to lex-app's sign-out, which browsers
+    check against ``form-action`` too), and only lex-app's origins may frame it."""
     from lex.lex_app.reflex.design import frame_ancestors
 
     scripts = f"'nonce-{nonce}'" if nonce else "'none'"
-    return (f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; form-action 'self'; "
+    forms = " ".join(["'self'", *_message_targets()])
+    return (f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; form-action {forms}; "
             f"base-uri 'none'; {frame_ancestors()}")
 
 

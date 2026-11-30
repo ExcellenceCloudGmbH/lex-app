@@ -274,7 +274,8 @@ class TestCluster01eb_FrameNav(FrameCase):
         script = str(event.args[0][1]._var_value)
         forget = 'window.sessionStorage.removeItem("token")'
         self.assertIn(forget, script, "the tab's client token is forgotten")
-        self.assertLess(script.index(forget), script.index("window.location.assign"), "before the browser leaves")
+        # Since lex.ui review B1 the page leaves by posting to the sign-out (a GET of it ends nothing).
+        self.assertLess(script.index(forget), script.index("f.submit()"), "before the browser leaves")
         import pathlib
 
         state_js = pathlib.Path(reflex_base.__file__).parent / ".templates" / "web" / "utils" / "state.js"

@@ -78,8 +78,9 @@ The value is gone:
 - when **the user signs out** of the dashboard: every value they hold in that process leaves at
   once. Signing out of lex-app itself does not reach the dashboard's server, so those values leave
   after their idle time;
-- when **another user** signs in on the tab, or the tab's events reach **another server
-  process** - after a restart, or when the app runs several backend workers;
+- when **another user** signs in on the tab - however the last sign-in ended, and `keep=True`
+  values too - or the tab's events reach **another server process** - after a restart, or when
+  the app runs several backend workers;
 - when the user holds more than the setting `LEX_UI_PRIVATE_MB_PER_USER` allows (100 megabytes by
   default, in each server process): that user's own value used longest ago goes first, never
   another user's. A single value larger than the whole allowance is not kept: writing it fails with

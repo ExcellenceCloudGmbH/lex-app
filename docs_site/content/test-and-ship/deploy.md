@@ -52,9 +52,17 @@ Without it, the app's host comes from `DOMAIN_HOSTED` and the dashboards' from `
   `app.example.com`. lex-app's sign-in cookie is only sent to a dashboard's frame from the same
   site, and the sign-in picks the app host that shares a site with the dashboard's host.
 
-The backend's event connection accepts browsers from the `https://` origin of every dashboard
-host, canonical and extra. Leave Reflex's `api_url` unset, as `lex_config()` does: the pages then
-connect to whichever host the browser reached them on, so one build serves every host.
+This one list decides everything about addresses: where the sign-in goes, which browsers the
+backend's event connection accepts, and who may frame the dashboards. The older per-surface
+variables `LEX_REFLEX_HOSTS` and `LEX_APP_HOSTS` are not read by the dashboards.
+
+- The event connection accepts browsers from the origin of every dashboard host, canonical and
+  extra, and from nowhere else. A deployed instance that names no dashboard host accepts none -
+  never Reflex's "any origin".
+- Leave Reflex's `api_url` unset, as `lex_config()` does: the pages then connect to whichever host
+  the browser reached them on, so one build serves every host.
+- Behind a proxy, the sign-in and sign-out addresses are built from the origin the page was
+  reached on, never from a `Host` the proxy rewrote.
 
 ## Behind a proxy
 
@@ -70,14 +78,15 @@ connect to whichever host the browser reached them on, so one build serves every
 Set `IS_REFLEX_ENABLED=true` on lex-app and its sidebar gets a **Reflex** entry that frames the
 dashboards, at the dashboard host that shares a site with the one the user is on, else at
 `REFLEX_URL`. The dashboards allow only lex-app to frame them: they answer with a
-`frame-ancestors` policy naming their own origin and lex-app's `https://` origins (with no app
-host configured, any `http://localhost` port). More in [Inside lex-app](/make-it-your-app/inside-lex-app).
+`frame-ancestors` policy naming their own origin and the app's origins from the same list. A
+deployed instance that names no app host lets no other site frame them; a local run allows any
+`http://localhost` port. More in [Inside lex-app](/make-it-your-app/inside-lex-app).
 
 ## Settings the dashboards read
 
 | Setting | What it does |
 | --- | --- |
-| `LEX_INSTANCE_HOSTS`, else `DOMAIN_HOSTED` and `REFLEX_URL` | the app's and the dashboards' addresses |
+| `LEX_INSTANCE_HOSTS`, else `DOMAIN_HOSTED` and `REFLEX_URL` | the app's and the dashboards' addresses: the sign-in, the event connection's allowed origins and who may frame a dashboard |
 | `DEPLOYMENT_ENVIRONMENT` | set on a deployed instance: `localhost` addresses are no longer accepted |
 | `LEX_API_URL` | where `self.api` reaches lex-app's API |
 | `LEX_UI_ACTION_THREADS` | threads for `@ui.action`, `@ui.load` and `@ui.rows` bodies; 16 by default |

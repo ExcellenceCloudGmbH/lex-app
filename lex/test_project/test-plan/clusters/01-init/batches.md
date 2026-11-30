@@ -5524,3 +5524,34 @@ lex.ui family H (2026-11-30; spec `2026-11-30-lex-ui-adoption-gaps-2-design.md`)
 | 1.1409 | A summary hands events on only once the review is open | the raw state's handler ran once and holds the plan; a read-only review is refused and a failing summary tells and nothing ran; a wrong then= is refused |
 | 1.1410 | A hand-registered raw page uses asks and opens | called as it is: refused; through ui.raw_build the dialog is placed and the page learned; wrong arguments refused |
 | 1.1411 | A progress column draws a bar in rows and group cells | bar cut to 0..100 in the cells; the group row's share is 0.5 on the server; the first column refused; export kind ratio |
+
+### Batch 1hh — Final review fix B1: identity on the tab ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1412 – 1.1421 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/session.py` (`LexSessionMiddleware`, `_page`/`_secured`, `_safe_next`, `/auth/logout` POST, `_backend_origin_of`, `navigate(post=)`), `lex/lex_app/reflex/auth.py` (`LexUser.sign_out`), `lex/lex_app/reflex/access.py`, `lex/lex_app/reflex/config.py` (`public_origins`), `lex/lex_app/reflex/design.py` (`lex_app_origins`), `lex/lex_app/reflex/ui/tabs.py` (new: `hand_over`, `start_over`, `forget_tab`), `ui/state.py` (`_answers_for`, `ui_open`), `ui/handlers.py` (`_theirs`), `ui/runs.py`, `ui/private.py`, `ui/workspace.py` (`forget_tab`, `StagedFile.open`), `ui/review.py`, `ui/follow.py`, `ui/queues.py` |
+| Test file | `lex/test_project/tests/init/test_1hh_ui_identity_on_the_tab.py` |
+| Test classes | `TestCluster01hh_IdentityOnTheTab` (1.1412–1.1421) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` with the real `LexSessionMiddleware` in Reflex's processor and the user read from the session (as deployed), standings for two people on one tab token, the session transformer driven over ASGI, environment patches for `LEX_INSTANCE_HOSTS`/`DEPLOYMENT_ENVIRONMENT` |
+| Tests landed | **10 pass / 0 fail** (all ten failed at 05882653) |
+| Status | ✅ Complete |
+
+lex.ui final review, fix batch B1 (R2, R3, R4; 2026-11-30). No browser, no `reflex run`. Existing tests brought to the
+new design: 1.734 and 1.1102 (sign-out is a POST; a GET ends nothing), 1.730 (its fake root state is built after `ui.State`
+exists, as `session.install` now ensures), 1.645 and 1.698 (hosts named in `LEX_INSTANCE_HOSTS`, the one registry).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1412 | An anonymous page load gets no state and goes to sign-in | a tab Ada filled, her sign-in ended: the hydrate sends no delta and navigates to /auth/start; its own event runs nothing |
+| 1.1413 | Another person on the tab finds a clean state tree | Ada renewed keeps her raw and ui.State fields; Bob's hydrate carries none of them and both states hold defaults |
+| 1.1414 | The last person's running job writes and says nothing to the next | Ada's job ending after Bob signed in: no field, no private value, no toast, no running mark on Bob's tab |
+| 1.1415 | Another person at the same address is a new visit | a resolver of the project's own: Bob's page open on a new connection is a new visit; Ada's pick and line are gone; the load ran for Bob |
+| 1.1416 | A staged file's handle opens only for its owner | Ada reads her file; Bob's handler holding the handle is told it is gone and reads nothing |
+| 1.1417 | The /auth pages never run what next= carries and carry their own headers | 503 hand-off page with a closing script tag in next=: no tag, nonce CSP, nosniff, frame-ancestors; /auth/start, /auth/blocked and the 401 page too; < > " give / |
+| 1.1418 | Sign-out ends the session only on the dashboard's own POST | GET shows a posting button and revokes nothing; a foreign POST is 403; the dashboard's POST revokes, deletes the cookie, goes to total_logout; LexUser.sign_out posts a form |
+| 1.1419 | The hand-off counter leaves the address on any page | a signed-in raw page's hydrate replaces the address without lex_hs; none without the counter |
+| 1.1420 | One host list decides socket origins and framers | LEX_INSTANCE_HOSTS alone, deployed: CORS = dashboard origins, framers = app origins; none named: a .invalid origin, never *, no framers; local: Reflex default, localhost framers |
+| 1.1421 | Sign-in and sign-out go to the origin the page was reached on | single-port behind a proxy: the listed Origin, never the rewritten Host; an unlisted Origin gives a path |
+

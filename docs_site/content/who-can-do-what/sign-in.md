@@ -78,8 +78,9 @@ reading `permissions` yourself. `self.user` works only inside a handler's body.
 
 ## How the sign-in works
 
-The first time a page sends an event without a session, the dashboard sends the browser on a short
-round trip through lex-app and back:
+The first time a page loads, or sends an event, without a session, the dashboard sends the browser on a
+short round trip through lex-app and back. A page loaded without a session gets nothing from the server
+first: no field of any state reaches the browser before the user is signed in.
 
 ```text
  Browser                     Dashboard backend               lex-app
@@ -111,21 +112,34 @@ it is only as good as the lex-app sign-in behind it: before an event, the dashbo
 sign-in still stands, reading the database again once its last answer is a minute old.
 
 While the round trip runs, the address bar carries a counter, `lex_hs`. It is taken off once the
-user is signed in.
+user is signed in, on any page, a [page of your own Reflex](/make-it-your-app/your-own-reflex) too.
+
+Every answer of the `/auth/` routes carries its own security headers: it is never cached, its type is
+what it says (`nosniff`), only lex-app may frame it, and the only script it runs is its own. An
+address to come back to that holds `<`, `>` or `"` is not taken: the browser comes back to `/`.
 
 ## Signing out
 
 A page in lex-app's look has the user's name in its header, with a **Sign out** item. It opens
-`/logout`, which shows "Signing out" while the browser goes to the backend's **`/auth/logout`**.
+`/logout`, which shows "Signing out" while the page **posts** to the backend's **`/auth/logout`**.
 That route ends the dashboard's session, deletes the cookie and sends the browser to lex-app's
 sign-out, which signs the user out of lex-app and Keycloak too. The browser then comes back to the
 dashboard's home page, which sends it through sign-in again.
 
+`/auth/logout` signs out only on a POST from the dashboard's own page. Opened as an address (a
+link, a bookmark, a prefetch) it ends nothing: it shows a **Sign out** button that posts. A POST
+from any other site is refused. A link of your own to `/auth/logout` therefore no longer signs
+out: link to `/logout`, or return the event `LexUser.sign_out`.
+
 `/logout` also drops every [private value](/long-running-work/private-results) the user holds in the
-dashboard's server process, and gives the browser tab a fresh client token, so whoever signs in
-next on the tab starts with states of their own. A project can send **Sign out** somewhere else
-with [`ui.frame(sign_out=...)`](/make-it-your-app/blocked-pages#where-sign-out-leads); its page
-should end the same way ([The next user of a browser tab](/make-it-your-app/blocked-pages#the-next-user-of-a-browser-tab)).
+dashboard's server process, and gives the browser tab a fresh client token. A project can send
+**Sign out** somewhere else with [`ui.frame(sign_out=...)`](/make-it-your-app/blocked-pages#where-sign-out-leads);
+its page should end lex-app's sign-in too.
+
+Whoever signs in next on a browser tab starts with states of their own, however the last sign-in
+ended - through `/logout`, a sign-out page of your own, lex-app's own sign-out around a framed
+dashboard, or a sign-in that timed out. The server checks whom the tab's states were filled for
+before every event: see [The next user of a browser tab](/make-it-your-app/blocked-pages#the-next-user-of-a-browser-tab).
 
 Signing out works the other way round as well. When the user signs out of lex-app, or the sign-in
 ends for any other reason, the dashboard notices at its next check, within a minute, and the next
@@ -203,12 +217,12 @@ def profile_card() -> rx.Component:
 | `session.profile(state)` | the user's `sub`, `email`, `preferred_username` and `name`, as a dict; empty when anonymous |
 | `await current_access_token(state)` | the user's access token for lex-app's API, valid at least 60 seconds; `""` without a sign-in, or while Keycloak cannot be reached and no valid token is left |
 | `await session.access_token(state)` | the same token, from the `session` module |
-| `session.sign_out_url(state)` | the backend's `/auth/logout` address for this session |
-| `session.navigate(url, new_tab_token=False)` | an event that loads `url` as a whole page; with `new_tab_token=True` the tab forgets its client token first |
+| `session.sign_out_url(state)` | the backend's `/auth/logout` address for this session; it signs out on a POST from the dashboard's page only |
+| `session.navigate(url, new_tab_token=False, post=False)` | an event that loads `url` as a whole page; with `new_tab_token=True` the tab forgets its client token first; with `post=True` the page is asked for by an empty form's POST |
 
-`session.sign_out_url` is a backend route, so it must be loaded as a whole page:
-`LexUser.sign_out` returns `session.navigate(session.sign_out_url(self), new_tab_token=True)`,
-which does that after the tab forgets its client token.
+`session.sign_out_url` is a backend route that signs out on a POST, so it is loaded as a whole page
+by a form: `LexUser.sign_out` returns
+`session.navigate(session.sign_out_url(self), new_tab_token=True, post=True)`.
 
 ### Building the app yourself
 

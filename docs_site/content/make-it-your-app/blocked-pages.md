@@ -61,22 +61,31 @@ asking for the page itself.
 ### The next user of a browser tab
 
 Reflex keeps a browser tab's states on the server under a client token that the tab keeps, and a
-sign-in does not change it. Two things make sure the next user of a tab sees nothing of the last:
+sign-in does not change it. So the server checks, before every event, whom the tab's states were
+filled for. When it is another person, before their first event runs:
 
-- **What lex-app decided for one user is that user's.** The frame's entries, counts, links and
-  words, the pages' rules' answers, a kept form's result and refusal: when a page opens for
-  another user on the tab, lex-app clears them first.
-- **lex-app's `/logout` gives the tab a fresh client token** before the browser leaves, so whoever
-  signs in next starts with states of their own - your own fields included, such as a record a
-  load filled, which lex-app could not know to clear.
+- **every state of the tab starts over** - lex.ui's and your own raw `rx.State` fields alike, such as
+  a record a load filled. Reflex's shared states (`rx.SharedState`) are shared by design and stay;
+- **the last person's running jobs stop** and write, say and mark nothing more on the tab, their
+  `on_end` included, in whichever server process they run;
+- **what the server kept for the tab goes**: [private values](/long-running-work/private-results)
+  (`keep=True` ones too), [workspace](/long-running-work/workspace) areas and the files staged in
+  them, open reviews, followed runs, a queue's rows, the lines handlers said and the rows a table
+  kept;
+- **the page opens as a new visit**, even at the same address.
 
-A sign-out page of your own keeps the tab's token, so the next user's states would be the last
-user's, apart from what lex-app clears. Have it end the same way, with one of:
+This holds however the last sign-in ended: lex-app's `/logout`, a sign-out page of your own,
+lex-app's own sign-out around a framed dashboard, or a sign-in that timed out. A page loaded with no
+sign-in at all gets no state before the round trip through lex-app. The same person signing in
+again keeps the tab as it was.
+
+A sign-out page of your own should still end lex-app's sign-in, with one of:
 
 - **`/logout`**: send the browser there last (a link to `/logout`, or the event `LexUser.sign_out`
-  from `lex.lex_app.reflex`), which also ends lex-app's sign-in.
+  from `lex.lex_app.reflex`).
 - **`session.navigate(url, new_tab_token=True)`** from `lex.lex_app.reflex`, returned from a
-  handler: the tab forgets its token, then loads `url` as a whole page.
+  handler, for a sign-out somewhere else: the tab forgets its token, then loads `url` as a whole
+  page.
 
 ```python
 import reflex as rx

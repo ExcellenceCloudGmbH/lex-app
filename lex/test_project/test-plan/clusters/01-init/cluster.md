@@ -3131,3 +3131,22 @@ These tests fail when an overlay's grid counts as a page table, a table's job sh
 | 1.1411 | A progress column draws a bar in rows and group cells | bar cut to 0..100 in the cells; the group row's share is 0.5 on the server; the first column refused; export kind ratio |
 
 **Scenario range:** 1.1400 – 1.1411. **Test file:** `lex/test_project/tests/init/test_1hg_ui_adoption_gaps_2.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hg](batches.md).
+
+### 1hh. Final review fix B1: identity on the tab, the /auth pages, sign-out by POST, one host registry ✅
+
+These tests fail when an anonymous page load or another person's first event receives the last person's states, a superseded job writes or toasts into another person's tab, a reconnect as another person continues the last visit, a staged file opens for someone else, an /auth page runs script from next= or lacks its headers, a GET or a foreign POST signs out, or the event socket and the framing policy read another host list than the sign-in.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1412 | An anonymous page load gets no state and goes to sign-in | a tab Ada filled, her sign-in ended: the hydrate sends no delta and navigates to /auth/start; its own event runs nothing |
+| 1.1413 | Another person on the tab finds a clean state tree | Ada renewed keeps her raw and ui.State fields; Bob's hydrate carries none of them and both states hold defaults |
+| 1.1414 | The last person's running job writes and says nothing to the next | Ada's job ending after Bob signed in: no field, no private value, no toast, no running mark on Bob's tab |
+| 1.1415 | Another person at the same address is a new visit | a resolver of the project's own: Bob's page open on a new connection is a new visit; Ada's pick and line are gone; the load ran for Bob |
+| 1.1416 | A staged file's handle opens only for its owner | Ada reads her file; Bob's handler holding the handle is told it is gone and reads nothing |
+| 1.1417 | The /auth pages never run what next= carries and carry their own headers | 503 hand-off page with a closing script tag in next=: no tag, nonce CSP, nosniff, frame-ancestors; /auth/start, /auth/blocked and the 401 page too; < > " give / |
+| 1.1418 | Sign-out ends the session only on the dashboard's own POST | GET shows a posting button and revokes nothing; a foreign POST is 403; the dashboard's POST revokes, deletes the cookie, goes to total_logout; LexUser.sign_out posts a form |
+| 1.1419 | The hand-off counter leaves the address on any page | a signed-in raw page's hydrate replaces the address without lex_hs; none without the counter |
+| 1.1420 | One host list decides socket origins and framers | LEX_INSTANCE_HOSTS alone, deployed: CORS = dashboard origins, framers = app origins; none named: a .invalid origin, never *, no framers; local: Reflex default, localhost framers |
+| 1.1421 | Sign-in and sign-out go to the origin the page was reached on | single-port behind a proxy: the listed Origin, never the rewritten Host; an unlisted Origin gives a path |
+
+**Scenario range:** 1.1412 – 1.1421. **Test file:** `lex/test_project/tests/init/test_1hh_ui_identity_on_the_tab.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hh](batches.md).

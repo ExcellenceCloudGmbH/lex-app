@@ -148,7 +148,8 @@ never sits whole in memory.
 A form's [file field](/let-people-act/forms#a-file) stages what the person drops in an area too: in the area of
 the form's `workspace=` (`ui.form(..., workspace=SYNC)`), else in lex-app's own area for forms. Such a file is
 kept under a name of lex-app's own, so it never replaces a file you staged under the same name; `area.files`
-lists it with the name the person gave it. The handle's `open()` and `read()` read it wherever it is, and
+lists it with the name the person gave it. The handle's `open()` and `read()` read it wherever it is - in a lex.ui
+handler, only for the person whose area holds it: for anyone else the file is gone - and
 [`ui.preview(State.file)`](/let-people-act/forms#a-file) shows a staged PDF or image in the page, to its owner
 only.
 

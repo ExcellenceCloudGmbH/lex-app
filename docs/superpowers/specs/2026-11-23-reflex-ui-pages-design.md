@@ -1182,10 +1182,18 @@ refusal, the last failures -- is that user's: `ui.State` records whom the tab's 
 (`_ui_for`), the opener drops them when another user is signed in on the tab, and the frame's
 background decision writes its answers only while the user it decided for is still the one signed in.
 lex-app's sign-out (`/logout`, `LexUser.sign_out`) also makes the tab forget its client token before
-the browser leaves, so whoever signs in next starts with states of their own -- a project's own fields
-(a record a load filled) included, which lex-app cannot know to drop. *Limit:* a project that signs
-out through its own page (`ui.frame(sign_out=)`) keeps the token; the opener's check still covers
-lex-app's answers there.
+the browser leaves. *Limit removed (final review, fix batch B1, R2):* the renewal is no longer the
+browser's job. `LexSessionMiddleware` records whom a tab's states were filled for (`ui.State._ui_for`)
+and, before any event of another person, starts the whole state tree over -- a project's raw fields
+included; `rx.SharedState`s are shared by design and stay -- and `ui.tabs.forget_tab` ends what the
+process keeps for the tab: every run is superseded (writes, says and marks nothing, no `on_end`; a run in
+another process re-checks the tab's person on each write), and private values, areas, review keys,
+follows, queue rows, lines and kept rows go. An anonymous page load gets no state at all. So the next
+person starts clean however the last sign-in ended: lex-app's `/logout`, a project's own sign-out page,
+lex-app's own header around the frame, or a sign-in that timed out. A different person is always a new
+visit, even at the same address (S3-DC1). The token renewal stays as depth. *Considered:* checking only
+in the job wrapper (covers runs, not raw fields or a hydrate); an unknown stamp (a tree from before)
+taken as nobody's -- it is reset like another person's, which costs one reset per new tab.
 
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its

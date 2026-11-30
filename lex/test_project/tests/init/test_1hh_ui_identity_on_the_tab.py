@@ -177,7 +177,8 @@ def _data(url, binding=None):
 async def _tab(token="the-shared-tab"):
     """A harness whose events pass lex-app's session middleware, with the user read from the session (as deployed).
 
-    Yields the harness and the frontend events the server sent the browser (a navigation, a script)."""
+    Yields the harness and the frontend events the server sent the browser (a navigation, a script); ``h.deltas``
+    holds every delta sent, per state."""
     from lex.lex_app.reflex import session
 
     events: list = []
@@ -186,8 +187,12 @@ async def _tab(token="the-shared-tab"):
         resolver, user_of = context.set_resolver(None), context.set_user_id_of(None)
         original = h._sink.emit_update
 
+        h.deltas = []           # every delta as sent, per state (the sink's own record merges fields by name)
+
         async def record(update, token, **kwargs):
             events.extend(getattr(update, "events", None) or [])
+            if getattr(update, "delta", None):
+                h.deltas.append(update.delta)
             await original(update, token, **kwargs)
 
         h._sink.emit_update = record
@@ -310,13 +315,13 @@ class TestCluster01hh_IdentityOnTheTab(SimpleTestCase):
                 await (await _send(h, rx.State, "hydrate", "/desk", ADA_D))
                 await (await _send(h, HhDesk, "fill", "/desk", ADA_D))
                 _ended(ADA_D, 1)
-                h._sink.updates.clear()
+                h.deltas.clear()
                 events.clear()
                 await (await _send(h, rx.State, "hydrate", "/desk", ADA_D))
-                hydrate = (list(h._sink.updates), _text(events))
+                hydrate = (list(h.deltas), _text(events))
                 events.clear()
                 await (await _send(h, HhDesk, "touch", "/desk", ADA_D))
-                return hydrate, list(h._sink.updates), _text(events)
+                return hydrate, list(h.deltas), _text(events)
 
         (updates, navigation), after, again = asyncio.run(scenario())
         self.assertEqual(updates, [], "an anonymous hydrate sends no state: the last person's rows stay on the server")
@@ -341,13 +346,13 @@ class TestCluster01hh_IdentityOnTheTab(SimpleTestCase):
                 await (await _send(h, HhDesk, "fill", "/desk", ADA_D))
                 await (await _send(h, HhNotes, "write", "/desk", ADA_D)).wait_all()
                 _stand(ADA_D2, "ada", 3)                       # Ada again: a renewed sign-in
-                h._sink.updates.clear()
+                h.deltas.clear()
                 await (await _send(h, rx.State, "hydrate", "/desk", ADA_D2))
-                renewed = _text(h._sink.updates)
+                renewed = _text(h.deltas)
                 _stand(BOB_D, "bob", 2)
-                h._sink.updates.clear()
+                h.deltas.clear()
                 await (await _send(h, rx.State, "hydrate", "/desk", BOB_D))
-                bob = _text(h._sink.updates)
+                bob = _text(h.deltas)
                 return renewed, bob, (await h._state(HhDesk)).salaries, (await h._state(HhNotes)).note
 
         renewed, bob, salaries, note = asyncio.run(scenario())
@@ -380,14 +385,14 @@ class TestCluster01hh_IdentityOnTheTab(SimpleTestCase):
                 _stand(BOB_D, "bob", 2)
                 await (await _send(h, rx.State, "hydrate", "/report", BOB_D))
                 h.results.clear()
-                h._sink.updates.clear()
+                h.deltas.clear()
                 GATE.set()
                 await run.wait_all()
                 await asyncio.sleep(0.1)
                 state = await h._state(HhReport)
                 kept = private.peek(state, "_lines")
                 return (state.plain, kept, [getattr(one, "message", None) for one in h.results],
-                        dict((await h._state(ui.State)).ui_running), _text(h._sink.updates))
+                        dict((await h._state(ui.State)).ui_running), _text(h.deltas))
 
         plain, kept, toasts, running, updates = asyncio.run(scenario())
         self.assertEqual(plain, "", "Ada's job wrote nothing into Bob's tab")

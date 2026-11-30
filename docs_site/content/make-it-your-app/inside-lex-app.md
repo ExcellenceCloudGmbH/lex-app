@@ -87,7 +87,12 @@ lex-app opens the dashboard in a frame, and the dashboard adapts:
   click to sign in again, it tells lex-app, which offers the way back instead of showing an empty
   frame. See [How sign-in works](/who-can-do-what/sign-in).
 - **Only lex-app may frame it.** The dashboards tell the browser that lex-app's own addresses, and
-  no other site, may show them in a frame.
+  no other site, may show them in a frame. Those addresses are the app's in `LEX_INSTANCE_HOSTS`,
+  the list the sign-in uses too (see [Deploy](/test-and-ship/deploy#addresses)).
+- **A sign-out in lex-app reaches the frame.** When the user signs out in lex-app's header and
+  someone else signs in on the same browser tab, the dashboard starts over for them: nothing the
+  last user's page held is shown
+  ([The next user of a browser tab](/make-it-your-app/blocked-pages#the-next-user-of-a-browser-tab)).
 
 `?is_logout_enabled=false` in the address hides the sign-out control in the header.
 

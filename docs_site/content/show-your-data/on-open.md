@@ -140,7 +140,9 @@ may read is decided by its own `requires=` and by lex-app's API.
 - **A reconnect is the same visit.** When the browser loses its connection and gets it back, or
   the user reloads the page, Reflex asks for the page again: its loads run again, so the data is
   fresh, but nothing is reset, no form starts over and no private value is dropped. Following a
-  link to the same page is a new visit.
+  link to the same page is a new visit, and so is a reload after **another person** signed in on
+  the tab: theirs never continues the last person's visit
+  ([The next user of a browser tab](/make-it-your-app/blocked-pages#the-next-user-of-a-browser-tab)).
 - **A result that arrives too late is dropped.** If the user has left the page by the time a load
   finishes, what it read is discarded, and so is its failure. What the page showed is dropped too:
   see [when the user leaves](#when-the-user-leaves).
