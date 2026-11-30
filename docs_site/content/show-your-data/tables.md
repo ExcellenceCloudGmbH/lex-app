@@ -602,6 +602,13 @@ ui.table(Report.rows, columns=[...], sticky_header=False)      # grows with the 
 - **`sticky_header=False`**: by default a long table scrolls in its own region under a header that
   stays (70% of the window's height); without it the table grows with the page.
 
+## A table that stays current
+
+`live=10` reads the rows again every 10 seconds while the table is watched - the tab visible, the table on
+screen - without its loading state. A **Pause updates** switch above it stops that until the table is opened
+again, and a failed read keeps the rows shown and says what failed, with **Try again**. It works on a table over a
+`@ui.rows` handler; see [a part that stays current](/show-your-data/on-open) for a section.
+
 ## Rows from a model
 
 `ui.table(Model, ...)` reads a model through lex-app's API, as the user, one page at a time.
@@ -631,7 +638,7 @@ on this site. The demos here use `@ui.rows` tables over sample data.
 - **It cannot export or total**, because it reads one page at a time. `export=`, `totals=` or
   `totals_of_all=` on it stop the page with a sentence that says what to write instead: read the
   rows with `self.api.all` in a `@ui.rows` handler, and table that. The same holds for `select=`,
-  `group_by=`, `expand=`, chips and switches, `remember=` and `total_row=`, which need every row.
+  `group_by=`, `expand=`, chips and switches, `remember=` and `total_row=`, which need every row, and for `live=`.
 
 ```python
 class FundCommitments(ui.State):

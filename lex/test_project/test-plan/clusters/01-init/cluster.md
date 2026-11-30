@@ -2877,3 +2877,67 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1316 | RFDS's builder swapped only as read | a data_table without _Builder stops the build; put back; locked |
 
 **Scenario range:** 1.1308 – 1.1316. **Test file:** `lex/test_project/tests/init/test_1gr_ui_tables_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-29). Batch: [1gr](batches.md).
+
+### 1gs. Family C follow-ups: a re-entrant builder swap, the action's table hold named apart, kept filters bound by a keyed digest ✅
+
+**What it tests:** a nested builder swap in one thread; an exclusive action a table holds; the kept filters' person digest keyed with the server's secret.
+
+**Why a regression matters:** A compile hangs on a table inside a table, the page stays held after an exclusive table action, or anyone who knows a user id can make the digest that binds kept filters.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1317 | A nested swap in one thread | a select_if table built while its thread holds the swap finishes; builder put back |
+| 1.1318 | An exclusive action a table holds | runs once with the ticked key; no hold and nothing running after |
+| 1.1319 | Kept filters bound by a keyed digest | HMAC of the user id with SECRET_KEY; another secret differs; an old SHA-256 entry does not apply |
+
+**Scenario range:** 1.1317 – 1.1319. **Test file:** `lex/test_project/tests/init/test_1gs_ui_tables_follow_ups.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gs](batches.md).
+
+### 1gt. @ui.queue and ui.queue_table: a function per row of a @ui.rows source, one at a time, each row's status kept outside the stored state, Stop, Retry ✅
+
+**What it tests:** the queue's runs over the rows, each row's status and words, the statuses never stored and bound to the person, Stop then Continue, Retry one and all failed, one run per tab, the outcome with a workspace, the table as built and what is refused.
+
+**Why a regression matters:** A queue stores personal rows, leaks an exception's text, runs twice at once, trusts the row the browser names, or loses the rows a stop did not reach.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1320 | Each row in order with its status | Done with words, Failed in words, Failed with a reference; counts; the end's toast |
+| 1.1321 | Never stored, bound to the person | pickle without rows; restore reads again; another person's open is all Waiting |
+| 1.1322 | Stop between rows, then Continue | the row in hand finishes, the rest Stopped; Continue runs only those |
+| 1.1323 | Retry a failed row and every failed row | row:b.txt runs one; a done row refused; rest runs the failed |
+| 1.1324 | One run per tab | presses while it runs are ignored; each row ran once |
+| 1.1325 | The end as an outcome | workspace=: a done ending with the summary; ui.outcome accepted |
+| 1.1326 | The table, and what is refused | rows Waiting on open; Start words, Stop, Retry, Continue; misdeclarations refused; a keyless row said with a reference |
+
+**Scenario range:** 1.1320 – 1.1326. **Test file:** `lex/test_project/tests/init/test_1gt_ui_queue.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gt](batches.md).
+
+### 1gu. ui.section(live=), ui.table(live=) and ui.follow: a part read again while watched, Pause updates, the last data kept on a failure, a run followed from another tab ✅
+
+**What it tests:** the live section's ticker and switch as built; a refresh without reset or skeleton; a failed refresh keeping the data, pause, Try again, a load that is not live; a live table's refresh, failure and pause; following a run in another tab, Stop, its end; nothing to follow, another person, ui.follow outside a load.
+
+**Why a regression matters:** A live part flickers to a skeleton, resets the page's fields, blanks on a network blip, ignores the pause, or a page shows another person's run or a run that has ended.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1327 | A live section as built | setInterval 5000 ms gated on visibility and on screen; ui_refresh; the switch; misdeclarations refused |
+| 1.1328 | A refresh keeps the page as it is | new value; the person's field kept; never shown as loading |
+| 1.1329 | A failed refresh keeps the data; pause | last data and its reference; paused reads nothing; Try again reads; not-live load ignored; new visit unpaused |
+| 1.1330 | A live table | rows read again; failure keeps rows with live_error; pause; Try again; model table refused; plain table unchanged |
+| 1.1331 | Following a run in another tab | running with its progress here; Stop reaches it; at its end the mark goes and the load reads again |
+| 1.1332 | Only the person's runs, only from a load | nothing to follow shows nothing; bob sees none; an action's ui.follow is an error; ui.follow of a load refused |
+
+**Scenario range:** 1.1327 – 1.1332. **Test file:** `lex/test_project/tests/init/test_1gu_ui_live_and_follow.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gu](batches.md).
+
+### 1gv. ui.export: Prepare, progress, Download and Prepare again, from the job's outcome and the staged file ✅
+
+**What it tests:** the card as built and what is refused; prepared then downloaded by its person only; a failure in words and Prepare again; a removed file or a gone area no longer offered.
+
+**Why a regression matters:** A prepared file downloads by itself, a stale card offers a file that is gone, or a link serves another person's file.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1333 | The card as built | title, about, Prepare, Prepare again, Download with the job's key, Stop; plain job, action, empty title refused |
+| 1.1334 | Prepared, then downloaded by its person | nothing sent at the end; ending done with name and size; not stored; anna gets the bytes, bob 404 |
+| 1.1335 | A failure in words, then Prepare again | failed with the job's words and no file; then done with the file |
+| 1.1336 | A file that has gone | removed: no file, Download refused in words; area dropped: no ending |
+
+**Scenario range:** 1.1333 – 1.1336. **Test file:** `lex/test_project/tests/init/test_1gv_ui_export.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gv](batches.md).

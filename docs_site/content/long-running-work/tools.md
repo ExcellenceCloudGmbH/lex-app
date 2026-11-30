@@ -3,6 +3,7 @@ title: "Tool pages: a form, a run, a result"
 description: "A form whose submit runs for a while, shows its progress, and lays out what it produced."
 api:
   - "ui.form"
+  - "ui.export"
 ---
 
 A form that starts work which takes a while is a tool page. It puts together a
@@ -285,3 +286,82 @@ Choose 2018 and press **Sort funds**: two tabs, and **Closed** lists the one clo
   The page opens on its first tab, so a state value there is refused: put a tab that is always
   there first.
 - A table in a tab reads its rows when its tab is opened.
+
+## Prepare, then download
+
+A file that takes a while to make - every signed PDF in one ZIP, a year of statements - is prepared on request,
+and the person takes it when it is ready. `ui.export` is that card: **Prepare**, the run's progress, then
+**Download** and **Prepare again**. Its `prepare=` is a [job](/long-running-work/jobs) with a
+[workspace](/long-running-work/workspace) that stages the file and returns `ui.download(file=...)`:
+
+```python exec
+import csv
+import io
+import time
+
+from lex import ui
+from docs_site.sandbox.models import Commitment
+
+EXPORTS = ui.workspace("exports")
+
+
+class Statements(ui.State):
+    @ui.job(workspace=EXPORTS)
+    def build_csv(self):
+        rows = self.api.all(Commitment)
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["id", "fund", "investor", "amount", "signed_on"])
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.2)
+            writer.writerow([row["id"], row["fund"], row["investor"], row["amount"], row["signed_on"]])
+            yield ui.progress(done / len(rows), f"{done} of {len(rows)} commitments")
+        area = self.workspace(EXPORTS)
+        return ui.download(file=area.stage_file("commitments.csv", out.getvalue().encode()))
+```
+
+```python
+import csv
+import io
+import time
+
+from lex import ui
+from myproject.models import Commitment
+
+EXPORTS = ui.workspace("exports")
+
+
+class Statements(ui.State):
+    @ui.job(workspace=EXPORTS)
+    def build_csv(self):
+        rows = self.api.all(Commitment)
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["id", "fund", "investor", "amount", "signed_on"])
+        for done, row in enumerate(rows, start=1):
+            time.sleep(0.2)
+            writer.writerow([row["id"], row["fund"], row["investor"], row["amount"], row["signed_on"]])
+            yield ui.progress(done / len(rows), f"{done} of {len(rows)} commitments")
+        area = self.workspace(EXPORTS)
+        return ui.download(file=area.stage_file("commitments.csv", out.getvalue().encode()))
+```
+
+```python demo
+ui.section(
+    "Exports",
+    ui.export("Every commitment", about="All commitments as one CSV file.", prepare=Statements.build_csv),
+)
+```
+
+Press **Prepare**: the card shows the progress with **Stop**; when the file is ready, its name and size with
+**Download** and **Prepare again**. A failure is said in its words, with **Prepare again**.
+
+- The card's state is the job's latest [outcome](/long-running-work/job-options) and the file it staged, nothing
+  else: there is no "ready" flag to keep right. A file that was removed, or went with its area (idle, sign-out, a
+  restart), is no longer offered: the card says Prepare again.
+- The file is not sent when the job ends. **Download** asks the server for a fresh link to the person's own file;
+  anyone else who has the link gets "not found".
+- `prepare=` must be a `@ui.job(workspace=...)`; anything else is refused when the page is built.
+
+For a file made in a moment, return `ui.download(...)` from a button's handler instead. The way out:
+`ui.outcome(Statements.build_csv)` and buttons of your own in a `ui.custom_block`.

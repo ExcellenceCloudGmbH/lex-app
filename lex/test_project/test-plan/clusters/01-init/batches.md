@@ -5155,3 +5155,95 @@ Spec 2026-11-29 (lex.ui family C, review rulings R1-R10). No browser, no `reflex
 | 1.1314 | view and key only where given | table, cards, searched field refused; ui.testing.rows(view=, key=) |
 | 1.1315 | Another table's token | both refused; nothing ran |
 | 1.1316 | RFDS's builder swapped only as read | a data_table without _Builder stops the build; put back; locked |
+
+### Batch 1gs — Family C follow-ups: a re-entrant builder swap, the action's table hold named apart, kept filters bound by a keyed digest ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1317 – 1.1319 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/table_parts.py` (`_SWAP`), `lex/lex_app/reflex/ui/handlers.py` (`action`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`RememberRows._who`, `_secret`) |
+| Test file | `lex/test_project/tests/init/test_1gs_ui_tables_follow_ups.py` |
+| Test classes | `TestCluster01gs_TablesFollowUps` (1.1317–1.1319) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, a worker thread |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-29 (lex.ui family C, follow-ups F1-F3, made with family E). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1317 | A nested swap in one thread | a select_if table built while its thread holds the swap finishes; builder put back |
+| 1.1318 | An exclusive action a table holds | runs once with the ticked key; no hold and nothing running after |
+| 1.1319 | Kept filters bound by a keyed digest | HMAC of the user id with SECRET_KEY; another secret differs; an old SHA-256 entry does not apply |
+
+### Batch 1gt — @ui.queue and ui.queue_table: a function per row of a @ui.rows source, one at a time, each row's status kept outside the stored state, Stop, Retry ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1320 – 1.1326 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/queues.py`, `lex/lex_app/reflex/ui/pages/queueparts.py` (`QueueView`, `QueueTable`, `queue_table`), `lex/lex_app/reflex/ui/handlers.py` (`job`: one run per tab, the view read at the end), `lex/ui.py` |
+| Test file | `lex/test_project/tests/init/test_1gt_ui_queue.py` |
+| Test classes | `TestCluster01gt_Queue` (1.1320–1.1326) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-30 (lex.ui family E, E-1, refinements Q1-Q12). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1320 | Each row in order with its status | Done with words, Failed in words, Failed with a reference; counts; the end's toast |
+| 1.1321 | Never stored, bound to the person | pickle without rows; restore reads again; another person's open is all Waiting |
+| 1.1322 | Stop between rows, then Continue | the row in hand finishes, the rest Stopped; Continue runs only those |
+| 1.1323 | Retry a failed row and every failed row | row:b.txt runs one; a done row refused; rest runs the failed |
+| 1.1324 | One run per tab | presses while it runs are ignored; each row ran once |
+| 1.1325 | The end as an outcome | workspace=: a done ending with the summary; ui.outcome accepted |
+| 1.1326 | The table, and what is refused | rows Waiting on open; Start words, Stop, Retry, Continue; misdeclarations refused; a keyless row said with a reference |
+
+### Batch 1gu — ui.section(live=), ui.table(live=) and ui.follow: a part read again while watched, Pause updates, the last data kept on a failure, a run followed from another tab ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1327 – 1.1332 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/live.py` (`Ticker`, `bar`, `follow_ticker`), `lex/lex_app/reflex/ui/pages/kinds.py` (`section`, `states`), `lex/lex_app/reflex/ui/state.py` (`ui_refresh`, `ui_pause`, `ui_follow_tick`, `ui_cancel`), `lex/lex_app/reflex/ui/handlers.py` (`load` refresh, `rerun`, job registry), `lex/lex_app/reflex/ui/follow.py`, `lex/lex_app/reflex/ui/pages/rows_table.py` (`LiveRows`), `lex/lex_app/reflex/ui/pages/tables.py`, `lex/lex_app/reflex/ui/results.py` (`follow`) |
+| Test file | `lex/test_project/tests/init/test_1gu_ui_live_and_follow.py` |
+| Test classes | `TestCluster01gu_LiveAndFollow` (1.1327–1.1332) |
+| Fixtures | `SimpleTestCase`, `testing.Harness` (a second tab's token), page builds |
+| Tests landed | **6 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-30 (lex.ui family E, E-2, refinements L1-L7). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1327 | A live section as built | setInterval 5000 ms gated on visibility and on screen; ui_refresh; the switch; misdeclarations refused |
+| 1.1328 | A refresh keeps the page as it is | new value; the person's field kept; never shown as loading |
+| 1.1329 | A failed refresh keeps the data; pause | last data and its reference; paused reads nothing; Try again reads; not-live load ignored; new visit unpaused |
+| 1.1330 | A live table | rows read again; failure keeps rows with live_error; pause; Try again; model table refused; plain table unchanged |
+| 1.1331 | Following a run in another tab | running with its progress here; Stop reaches it; at its end the mark goes and the load reads again |
+| 1.1332 | Only the person's runs, only from a load | nothing to follow shows nothing; bob sees none; an action's ui.follow is an error; ui.follow of a load refused |
+
+### Batch 1gv — ui.export: Prepare, progress, Download and Prepare again, from the job's outcome and the staged file ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1333 – 1.1336 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/exportparts.py`, `lex/lex_app/reflex/ui/pages/jobparts.py` (`OutcomeView.load`, `OutcomeView.download`), `lex/lex_app/reflex/ui/handlers.py` (`job`: the prepared file kept), `lex/lex_app/reflex/ui/workspace.py` (`Ending.file`, `still_staged`), `lex/lex_app/reflex/ui/results.py` (`Download.file`) |
+| Test file | `lex/test_project/tests/init/test_1gv_ui_export.py` |
+| Test classes | `TestCluster01gv_Export` (1.1333–1.1336) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, the files route through Starlette's test client |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1333 | The card as built | title, about, Prepare, Prepare again, Download with the job's key, Stop; plain job, action, empty title refused |
+| 1.1334 | Prepared, then downloaded by its person | nothing sent at the end; ending done with name and size; not stored; anna gets the bytes, bob 404 |
+| 1.1335 | A failure in words, then Prepare again | failed with the job's words and no file; then done with the file |
+| 1.1336 | A file that has gone | removed: no file, Download refused in words; area dropped: no ending |

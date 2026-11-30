@@ -4,6 +4,9 @@ description: "A handler for work that takes a while, which reports its progress 
 api:
   - "@ui.job"
   - "ui.lines"
+  - "@ui.queue"
+  - "ui.queue_table"
+  - "ui.follow"
 ---
 
 `@ui.job` marks a handler for work that takes longer than a click should: an export, a
@@ -322,6 +325,107 @@ South preview is shown.
 - A body that never yields cannot be stopped early; it runs to its end, and what it would write is discarded.
 - `latest=True` is refused with `exclusive=True`, `limit=1` or `claim=`: each keeps the newer run from starting
   while the older holds its place, so it could never take over.
+
+## Many rows, one at a time
+
+Some work is a list of separate pieces - read each uploaded file, send each letter, check each record - where
+each piece can succeed or fail on its own, and the person wants to see which ones are done, which failed and why,
+and try the failed ones again. Mark the function for one row with `@ui.queue`, and show its rows with
+`ui.queue_table`:
+
+```python exec
+import time
+
+from lex import ui
+from docs_site.sandbox.models import Commitment, Investor
+
+
+class Checks(ui.State):
+    @ui.rows
+    def commitments(self):
+        names = {one["id"]: one["name"] for one in self.api.all(Investor)}
+        return [{"id": row["id"], "investor": names[row["investor"]], "amount": row["amount"]}
+                for row in self.api.list(Commitment, ordering="signed_on")[:6]]
+
+    @ui.queue(rows="commitments")
+    def check_one(self, row):
+        time.sleep(0.6)                              # the work for one row
+        if row["amount"] > 60_000_000:
+            raise ui.Refuse("Above the single-commitment limit.")
+        return "Checked"
+```
+
+```python
+import time
+
+from lex import ui
+from myproject.models import Commitment, Investor
+
+
+class Checks(ui.State):
+    @ui.rows
+    def commitments(self):
+        names = {one["id"]: one["name"] for one in self.api.all(Investor)}
+        return [{"id": row["id"], "investor": names[row["investor"]], "amount": row["amount"]}
+                for row in self.api.list(Commitment, ordering="signed_on")[:6]]
+
+    @ui.queue(rows="commitments")
+    def check_one(self, row):
+        time.sleep(0.6)                              # the work for one row
+        if row["amount"] > 60_000_000:
+            raise ui.Refuse("Above the single-commitment limit.")
+        return "Checked"
+```
+
+```python demo
+ui.section(
+    "Commitments to check",
+    ui.queue_table(Checks.check_one, columns=["investor", ui.column("amount", kind="number")], start="Check all"),
+)
+```
+
+Click **Check all**: the rows go from Waiting to Running to Done, one after the other, and the large ones fail
+with their reason. **Stop** ends the run after the row in hand; the rows it did not reach say Stopped, and
+**Continue** runs them. A failed row has its own **Retry**; **Retry all failed** runs every failed row again.
+
+- The function takes `row`, the row as the rows handler gave it, and returns the row's result in words (or
+  `None`). `ui.Refuse("...")`, raised or returned, fails the row with that sentence; any other failure is logged
+  with a reference and the row says "Something went wrong. Reference: ...". The other rows go on.
+- `rows=` names the `@ui.rows` handler - its name on the queue's state, or another state's handler
+  (`rows=Uploads.files`). The rows are read when a run starts, as the person; `key=` names the field that tells
+  them apart (`"id"` by default).
+- The queue is a [job](#how-it-runs): it runs on the jobs pool, as the person, and one run goes per tab at a time -
+  a press while it runs is ignored. `workspace=`, `stop_on_leave=`, `exclusive=` and `on_end=` are a job's; with
+  `workspace=`, the run's end is recorded as an [outcome](/long-running-work/job-options) and `ui.outcome(Checks.check_one)`
+  shows it.
+- Each row's status is kept in the server's memory for the tab and the person, never in the stored state; the
+  rows reach the browser with the table's columns only. A queue runs at most 1,000 rows at a time.
+
+The way out: a `@ui.job` that loops over the rows itself and keeps their statuses in a field, shown by a
+`ui.table` over a `@ui.rows` handler that reads it.
+
+## A run going in another tab
+
+A person who starts a long export in one tab and opens the same page in another should see it running there too.
+The page's load returns `ui.follow(State.job)`:
+
+```python
+class Exports(ui.State):
+    @ui.job
+    def build(self):
+        ...
+
+    @ui.load
+    def open(self):
+        ...                                          # read what the page shows
+        return ui.follow(Exports.build)
+```
+
+When the person has a run of `Exports.build` going in another tab, this page shows it as its own: the job's
+button spins, a form's progress bar moves, `ui.running(Exports.build)` is true, and **Stop** stops it. lex-app's
+frame asks every two seconds while the tab is visible; when the run has ended, the page stops following it and its
+load runs again, so it shows what the run produced. With no such run, `ui.follow` does nothing. Only the person's
+own runs in this server process are followed - never another person's.
 
 ## Saying how it went
 

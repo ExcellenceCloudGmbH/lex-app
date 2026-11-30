@@ -342,3 +342,68 @@ def test_the_cards_example_switches_a_card():
             return [row["name"] for row in (await h._state(state)).page_rows if row["watched"]]
 
     assert asyncio.run(scenario()) == ["Cedar Venture III", "Northbridge Growth II"]
+
+
+
+def test_the_queue_example_checks_each_row_and_fails_the_large_ones(monkeypatch):
+    """The jobs page's queue example runs as written: every row is checked in order, the two commitments above the
+    limit fail with the example's sentence, and the rest are done."""
+    import asyncio
+    import sys
+    import time
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex import ui
+    from lex.lex_app.reflex.ui import testing
+    from lex.lex_app.reflex.ui.pages.parts import Build
+    from lex.lex_app.reflex.ui.pages.queueparts import QueueView
+
+    render_page(content.load("long-running-work/jobs"))
+    checks = sys.modules["docs_site.pages.long_running_work_jobs"].Checks
+    ui.queue_table(checks.check_one, columns=["investor"]).build(Build(page="checks", caption="Checks"))
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("queue"))) as h:
+            await h.open_tab()
+            await (await h.send(checks, "check_one")).wait_all()
+            return dict((await h._state(QueueView)).queues)["Checks.check_one"]
+
+    shown = asyncio.run(scenario())
+    assert (shown["done"], shown["failed"]) == (4, 2)
+    assert sorted(row["_words"] for row in shown["rows"] if row["_status"] == "failed") == \
+        ["Above the single-commitment limit."] * 2
+
+
+def test_the_export_example_prepares_then_offers_the_file(tmp_path, monkeypatch):
+    """The tools page's export example runs as written: Prepare stages the CSV, the file waits on the card, and
+    Download hands out a link to it."""
+    import asyncio
+    import sys
+    import time
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex.lex_app.reflex.ui import results, testing
+    from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
+
+    monkeypatch.setenv("LEX_UI_WORKSPACE_DIR", str(tmp_path))
+    render_page(content.load("long-running-work/tools"))
+    statements = sys.modules["docs_site.pages.long_running_work_tools"].Statements
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("export"))) as h:
+            await h.open_tab()
+            await (await h.send(statements, "build_csv")).wait_all()
+            sent = [one for one in h.results if isinstance(one, results.Download)]
+            await (await h.send(OutcomeView, "load", key="Statements.build_csv"))
+            ending = dict((await h._state(OutcomeView)).endings)["Statements.build_csv"]
+            await (await h.send(OutcomeView, "download", key="Statements.build_csv"))
+            return sent, ending, [one for one in h.results if isinstance(one, results.Download)]
+
+    sent, ending, downloads = asyncio.run(scenario())
+    assert sent == []
+    assert ending["status"] == "done" and ending["file"]["name"] == "commitments.csv"
+    assert [one.filename for one in downloads] == ["commitments.csv"]

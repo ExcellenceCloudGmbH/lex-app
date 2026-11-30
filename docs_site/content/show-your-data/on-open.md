@@ -191,6 +191,70 @@ with a reference. Where the message appears depends on the load:
 **Try again** runs that load once more, and only that one: a section's failure never reloads the
 page.
 
+## A part that stays current
+
+Some parts change while the page is open: a status board, the counters of a queue, an inbox. `live=10` on a
+section with a `load=` reads it again every 10 seconds, as long as the person is watching it:
+
+```python exec
+import datetime
+
+from lex import ui
+from docs_site.sandbox.models import Commitment
+
+
+class Board(ui.State):
+    commitments: int = 0
+    read_at: str = ""
+
+    @ui.load
+    def read(self):
+        self.commitments = len(self.api.all(Commitment))
+        self.read_at = datetime.datetime.now().strftime("%H:%M:%S")
+```
+
+```python
+import datetime
+
+from lex import ui
+from myproject.models import Commitment
+
+
+class Board(ui.State):
+    commitments: int = 0
+    read_at: str = ""
+
+    @ui.load
+    def read(self):
+        self.commitments = len(self.api.all(Commitment))
+        self.read_at = datetime.datetime.now().strftime("%H:%M:%S")
+```
+
+```python demo
+ui.section(
+    "Board",
+    ui.fact("Commitments", Board.commitments, kind="number"),
+    ui.fact("Read at", Board.read_at),
+    load=Board.read,
+    live=5,
+)
+```
+
+Watch **Read at**: it moves every five seconds. Switch on **Pause updates** and it stays.
+
+- It reads again only while the tab is visible and the section is on screen; a hidden tab, or a section scrolled
+  away, is not read.
+- A refresh shows no skeleton and resets nothing: the section keeps what it shows until the new data is in. A
+  refresh is skipped while the last one still reads.
+- A refresh that fails keeps the last data and says what failed above it, with **Try again**; the next refresh
+  that reads takes the line away.
+- **Pause updates** stops it until the person switches it off, or opens the page again.
+- `live=` is a whole number of seconds from 2 to 3600, and needs `load=`.
+
+A table over a `@ui.rows` handler takes `live=` itself, `ui.table(State.rows, columns=[...], live=10)`: its rows
+are read again the same way, with the same switch, and a failed read keeps the rows shown. A model table reads
+one page at a time and refuses it.
+
 ## When there is nothing to show
 
 A page about one thing - a fund, a report - whose thing is not there should look like an address
