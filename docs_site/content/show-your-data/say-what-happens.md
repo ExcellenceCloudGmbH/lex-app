@@ -116,7 +116,9 @@ field - for what the reader should know in passing.
 
 `help="..."` on `ui.fact`, `ui.button`, `ui.section` and `ui.stat` puts a "?" beside it that opens
 the explanation; screen readers hear "About" and the label. `ui.help("...")` is the same "?" on its
-own, where you place it. A form field's `help=` is the hint line under the field, as forms have it.
+own, where you place it. It holds more than a sentence: a list of lines (a paragraph each), a `ui.text` or
+`ui.note`, a `ui.each` over a list in the state - `ui.help(ui.each(ImportCheck.hints, lambda line: ui.text(line)))`
+- or a list mixing them. A fact or a button inside it is refused. A form field's `help=` is the hint line under the field, as forms have it.
 A button that the page shows in its "More actions" menu has no room for a "?": lex-app says so when
 the app starts.
 
@@ -126,7 +128,12 @@ the app starts.
 default), money (with `currency=`), percent, date, datetime, year or text, and a large number is
 shortened ("1.3M") with the exact value on hover. Stats that follow one another in a section stand
 in one row, RFDS's metrics bar; `ui.stats([...], label="Import figures")` makes such a row anywhere
-and names it. A row holds at most six. Use stats for the few numbers a page is about; everything
+and names it. A row holds at most six.
+
+`tone=` colours a figure with RFDS's status colour: `ui.stat("Rows without a date", ImportCheck.gaps, tone="warning")`.
+The tones are success, warning, danger and info; the value may come from the state
+(`tone=ImportCheck.gaps_tone`, `""` leaving the figure plain). The tone says how things stand for the system, not
+whether the number is good news. Use stats for the few numbers a page is about; everything
 else is a [fact](/show-your-data/one-record).
 
 ## When the parts are not enough

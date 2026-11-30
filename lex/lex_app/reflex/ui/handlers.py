@@ -1183,6 +1183,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
             pressed = runs.arg_key(args, kwargs)           # a table's button: the token it sent, its spinner's key
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
+            review_call = call                             # what the review's key is bound to (a table's rows, once given)
             token = EventContext.get().token
             # latest=True: no run is a repeat of another; the newest supersedes the others as it starts.
             claimed_as = f"{call}|{uuid.uuid4().hex}" if latest else "queue" if queued else call
@@ -1270,10 +1271,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 failure = busy = exc
                             except Exception as exc:  # noqa: BLE001 - reported below, classified with a reference
                                 failure = exc
+                        if failure is not None and review_key:
+                            review_pending = True         # the rows changed since the review: it ends with its key
+                        elif confirm is not None:
+                            review_call = runs.call_key(fn, args, kwargs)    # the review was of these very rows
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
-                                                call=call)
+                                                call=review_call)
                         if verdict == "spent":
                             return                        # a second press of a confirmed review: ignored
                         if verdict == "stale":
@@ -1318,7 +1323,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and confirm is not None:
                         # Spent once the run has its place and claim; a start refused before this ends the review.
                         verdict = reviews.spend(review_key, tab=session.tab, owner=session.user.id, job=place,
-                                                call=call)
+                                                call=review_call)
                         review_pending = verdict == "stale"   # spent: nothing left to end; stale: its snapshot
                         review_spent = verdict == "ok"        # this review is used up: a late refusal says so
                         if verdict == "spent":

@@ -35,7 +35,7 @@ from lex.lex_app.reflex.ui import private, review, testing, workspace
 from lex.lex_app.reflex.ui.pages import dialogs, rows_table
 from lex.lex_app.reflex.ui.pages import forms as page_forms
 from lex.lex_app.reflex.ui.pages.jobparts import ReviewView
-from lex.lex_app.reflex.ui.pages.parts import Build, PageError
+from lex.lex_app.reflex.ui.pages.parts import Build
 from lex.lex_app.reflex.ui.state import State
 
 pytestmark = pytest.mark.init
@@ -165,11 +165,10 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
         """
         Scenario 1.1347 (I-1): one refusal, written where the job is placed, at every place that runs it straight
         Given: reviewed jobs taking what each place gives
-        When: one is a ui.dialog's submit, a ui.form's submit, a ui.toast's button, a ui.toggle's handler, a
-              ui.table's group action; a table built with a ticked-rows action (needs=) running one
+        When: one is a ui.dialog's submit, a ui.form's submit, a ui.toast's button, a ui.toggle's handler
         Then: each is refused, naming the place and saying its review cannot open there, with what to write instead;
-              the group action never reaches a build where it would open a review with the table's token; a plain
-              ui.button running the same job builds its review dialog
+              a plain ui.button running the same job builds its review dialog (a table's ticked-rows or group
+              action opens it too since family G: scenario 1.1382)
         """
         places = {
             "ui.dialog('Send', submit=)": lambda: ui.dialog("Send", fields=[ui.field("note")], submit=Plans.send),
@@ -177,21 +176,12 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
             "ui.toast(action=ui.button('Undo', ...))": lambda: ui.toast("Changed.",
                                                                        action=ui.button("Undo", Plans.undo)),
             "ui.toggle('on', ...)": lambda: ui.toggle("on", Plans.turn),
-            "ui.table(group_actions=[ui.button('Approve all', ...)])": lambda: ui.table(
-                Plans.rows, columns=["name"], group_by="kind",
-                group_actions=[ui.button("Approve all", Plans.approve)]),
         }
         for where, make in places.items():
             with self.subTest(where=where), self.assertRaises(TypeError) as caught:
                 make()
             self.assertIn(f"{where} {REFUSED}", str(caught.exception))
             self.assertIn("ui.button", str(caught.exception), "what to write instead")
-        table = ui.table(Plans.rows, columns=["name"], select="many",
-                         actions=[ui.button("Send", Plans.send_rows, needs="many")])
-        with self.assertRaises(PageError) as caught:
-            table.build(Build(page="needs", route="/t1gx/needs"))
-        self.assertIn(f"the button `Send` with `needs=` {REFUSED}", str(caught.exception))
-        self.assertIn("the button's `confirm=`", str(caught.exception))
         page = str(ui.embed(ui.section("Plan", ui.button("Send", Plans.send_plan, "P-1")), name="plan"))
         self.assertIn("-review-", page, "a page's button opens the review")
 

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1381
+max_scenario: 1391
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3464,3 +3464,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-30 (lex.ui family F, fix round I17-I20). These tests fail when a raw page's guard, step gate or table hold is open until a tab opens that page in the process, a page that cannot be built lets what it held run, a grouped multi-select table gets a tick it did not ask for, a group's sum covers the page instead of the group, a group tick goes past the selection cap, on_leave runs without the address, a custom follow-up that takes no outcome is accepted, or a function's key changes with its file's path.
+  hf:
+    title: 'Family G: a reviewed job on a table''s rows or group, summary_writes, ui.stat(tone=), ui.help(parts)'
+    scenarios: '1.1382-1.1391'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family G, the gaps the second adoption pass found). These tests fail when a reviewed table action is refused at build, opens its review with the table's token, runs with other rows than the review showed, runs on a row that went, lets a key armed for one selection start another, writes state from a read-only summary or not from one declared to write, draws a stat's tone with a class name, or refuses a help made of lines, text or a state list.

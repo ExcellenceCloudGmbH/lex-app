@@ -398,17 +398,43 @@ class Help(Part):
     visible: Any = None
 
     def _render(self, ctx: Build) -> rx.Component:
-        return help_tip(None, self.sentence, **self.values)
+        import rfds
+
+        if isinstance(self.sentence, (str, rx.Var)):
+            return help_tip(None, self.sentence, **self.values)
+        lines = list(self.sentence) if isinstance(self.sentence, (list, tuple)) else [self.sentence]
+        body = [part.build(ctx) if isinstance(part, Part) else rx.el.p(say(part, **self.values)) for part in lines]
+        return rfds.toggletip(say("Help"), *body, icon="help")
+
+
+#: What ``ui.help`` shows besides a sentence: a ``ui.text``, a ``ui.note``, a ``ui.each`` over a state list.
+HELP_PARTS = ("Text", "Note", "Each")
 
 
 def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
     """A "?" that opens an explanation: RFDS's toggletip, for what a label or heading alone does not say.
 
-    ``ui.help("Net of fees, before carried interest.")`` sits where it is placed. Beside a fact, a button or a
-    section's heading, give that part ``help="..."`` instead: the "?" then names what it explains for screen
-    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``; for
-    a "?" with a title or links, ``rfds.toggletip(...)`` in a ``ui.custom_block``.
+    ``ui.help("Net of fees, before carried interest.")`` sits where it is placed. The explanation may be longer than
+    a sentence: a list of lines (``ui.help(["Rows without a date are skipped.", "Fix them in the file."])``, a
+    paragraph each), a ``ui.text`` or ``ui.note``, a ``ui.each`` over a list in the state
+    (``ui.help(ui.each(Check.hints, lambda line: ui.text(line)))``), or a list mixing them. Beside a fact, a button
+    or a section's heading, give that part ``help="..."`` instead: the "?" then names what it explains for screen
+    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``; for a
+    "?" with a title or links, ``rfds.toggletip(...)`` in a ``ui.custom_block``.
     """
+    if isinstance(sentence, (list, tuple)):
+        if not sentence:
+            raise ValueError("ui.help([...]) takes at least one line")
+        given = list(sentence)
+    else:
+        given = [sentence]
+    for one in given:
+        if isinstance(one, Part):
+            if type(one).__name__ not in HELP_PARTS:
+                raise TypeError(f"ui.help() shows sentences, ui.text, ui.note and ui.each over a list; got "
+                                f"{type(one).__name__}. A fact or a button goes in the page, beside the \"?\".")
+        elif not isinstance(one, (str, rx.Var)):
+            raise TypeError(f"ui.help() takes a sentence, a list of lines or ui.text / ui.note / ui.each; got {one!r}")
     return Help(sentence, values, visible)
 
 
@@ -419,6 +445,10 @@ _STAT_KINDS = {"number": "number", "money": "amount", "percent": "ratio", "date"
 MAX_STATS = 6
 
 
+#: What ``ui.stat(tone=)`` takes (RFDS's status tones, without neutral).
+STAT_TONES = ("success", "warning", "danger", "info")
+
+
 @dataclasses.dataclass(eq=False)
 class Stat(Part):
     label: Any
@@ -427,6 +457,7 @@ class Stat(Part):
     currency: Any = None
     help: Any = None
     visible: Any = None
+    tone: Any = None
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -435,11 +466,13 @@ class Stat(Part):
         extra: dict[str, Any] = {} if self.help is None else {"info": say(self.help)}
         if self.currency is not None:
             extra["currency"] = self.currency
+        if self.tone is not None:       # lex-app's stylesheet colours the tile's value with RFDS's tone token
+            extra["custom_attrs"] = {"data-lex-stat-tone": self.tone}
         return rfds.kpi_tile(label=say(self.label), value=self.value, kind=kind, **extra)
 
 
 def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, help: Any = None,  # noqa: A002
-         visible: Any = None) -> Stat:
+         visible: Any = None, tone: Any = None) -> Stat:
     """One key figure as RFDS's KPI tile: its label, its value large, ``help=`` behind a "?".
 
     For the few numbers a page is about ("Net asset value", "Open orders"); several in a row -- in a section,
@@ -449,14 +482,21 @@ def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, 
 
         ui.stat("Net asset value", FundState.nav, kind="money", currency="EUR", help="After fees.")
 
-    A detail among others is a ``ui.fact``; a tile RFDS draws otherwise (a trend line, a target) is
-    ``rfds.kpi_tile(...)`` in a ``ui.custom_block``.
+    ``tone=`` colours the figure with RFDS's status colour -- ``"success"``, ``"warning"``, ``"danger"`` or
+    ``"info"`` -- for a figure that says how things stand (``ui.stat("Rows without a date", 2, tone="warning")``).
+    It may be a state value (``tone=Check.gaps_tone``); a value that is no tone (``""``) leaves the figure plain.
+    The tones say how things stand for the system, not whether a number is good news. A detail among others is a
+    ``ui.fact``; a tile RFDS draws otherwise (a trend line, a target) is ``rfds.kpi_tile(...)`` in a
+    ``ui.custom_block``.
     """
     if kind not in _STAT_KINDS:
         raise ValueError(f"ui.stat(kind=) is one of {', '.join(_STAT_KINDS)}; got {kind!r}")
     if currency is not None and kind != "money":
         raise ValueError(f"ui.stat(currency=) goes with kind=\"money\"; got kind={kind!r}")
-    return Stat(label, value, kind, currency, help, visible)
+    if tone is not None and not isinstance(tone, rx.Var) and tone not in STAT_TONES:
+        raise ValueError(f"ui.stat(tone=) is one of {', '.join(STAT_TONES)} (or a state value holding one); "
+                         f"got {tone!r}")
+    return Stat(label, value, kind, currency, help, visible, tone)
 
 
 def stats_bar(ctx: Build, parts: list, label: Any) -> rx.Component:

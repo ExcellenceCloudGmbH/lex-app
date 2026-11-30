@@ -180,6 +180,26 @@ A `tone="danger"` button must have `confirm=` or `ask=`. A question is written s
 action and ends in `?`: "Are you sure?" stops the page with an error. More in
 [Buttons and links](/let-people-act/buttons-and-links).
 
+## A review that works something out
+
+A review's summary runs on the server when the review opens and only reads: what it assigns to `self` is thrown
+away. A summary that works something out the page should keep showing - a plan, a count - says so with
+`ui.review(..., summary_writes=True)`:
+
+```python
+@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary", summary_writes=True))
+def send(self, plan_id: str):
+    ...
+
+def _plan_summary(self, plan_id: str):
+    self.plan = build_plan(plan_id)             # the page shows self.plan
+    return [ui.fact("Units", len(self.plan))]
+```
+
+The fields the summary changed are written to the state once, as the review opens. A summary that fails, or a
+review closed while it ran, writes nothing. Only the job's own state can be written; a field a summary did not
+touch keeps the value the state has by then.
+
 ## Saying more before it runs, and after
 
 - [`confirm=ui.confirm(...)`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen) adds what

@@ -325,7 +325,7 @@ class ReviewView(RowsNotStored, rx.State):
         import contextlib
         import uuid
 
-        from lex.lex_app.reflex.ui import context, handlers, results, workcopy, workspace
+        from lex.lex_app.reflex.ui import context, handlers, results, table_actions, workcopy, workspace
         from lex.lex_app.reflex.ui import review as reviews
         from lex.lex_app.reflex.ui.pages.vocab import Fact
 
@@ -338,6 +338,7 @@ class ReviewView(RowsNotStored, rx.State):
             if not isinstance(wanted, reviews.Review):
                 raise LookupError(f"@ui.job {job} has no confirm=ui.review(...)")
             requirements = options.get("requires")
+            body = handler.fn.__ui_fn__
             session, failure = await handlers._session(self, requirements)    # refused now, as the job would be
             if failure is not None:
                 raise failure
@@ -348,13 +349,19 @@ class ReviewView(RowsNotStored, rx.State):
             inv = context.Invocation(handler=f"{job}.review", kind="load", session=session,
                                      loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
             inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
+            shown_args = args                         # what the summary and the key's call see
+            if table_actions.holds(body):             # a table's action: its rows in place of the table's token
+                async with self:                      # checked now against the rows the table holds
+                    _, given_kwargs = await table_actions.given(self, body, tuple(args), {})
+                shown_args = list(given_kwargs.values())    # the job's parameters in order: keys / key / group
             named = wanted.summary                    # a method of the job's own state, or a plain function
             fn = getattr(state_cls, named, None) if isinstance(named, str) else named
             fn = getattr(fn, "fn", fn)                # a public method's name: Reflex made it an event handler
             if not callable(fn):
                 raise TypeError(f"@ui.job {job}: ui.review(summary={named!r}) names no method of {state_cls.__name__}")
             answer = None
-            async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, tuple(args), {})) as steps:
+            async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, tuple(shown_args),
+                                                           {})) as steps:
                 async for step in steps:
                     if isinstance(step, handlers._Return):
                         answer = step.value
@@ -366,7 +373,7 @@ class ReviewView(RowsNotStored, rx.State):
             shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
                      if isinstance(one, Fact)]
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
-            key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=_call_of(handler, args),
+            key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=_call_of(handler, shown_args),
                                 boxes=len(wanted.acknowledge), word=wanted.type_word)
             if wanted.snapshot:
                 area = workspace.reach_for(options["workspace"], tab=session.tab, owner=session.user.id)
@@ -387,6 +394,8 @@ class ReviewView(RowsNotStored, rx.State):
             self.type_word, self.typed = wanted.type_word or "", ""
             self._key, self._job, self._args = key, job, args
             self._rows_dropped = False
+            if wanted.summary_writes:                 # what the summary wrote to its own state, now the review shows
+                workcopy.merge(await self.get_state(state_cls), draft)
 
     @rx.event
     def tick(self, index: int, value: bool):

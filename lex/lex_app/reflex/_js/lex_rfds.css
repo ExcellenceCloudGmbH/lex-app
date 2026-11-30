@@ -35,3 +35,13 @@
   color: var(--rfds-color-chrome-fg);
   background-color: var(--rfds-color-chrome-hover);
 }
+
+/* A key figure's tone (`ui.stat(tone=)`): RFDS's status colour on the tile's value. */
+.rfds-kpi-tile[data-lex-stat-tone="success"] .rfds-kpi-tile-value,
+.rfds-kpi-tile[data-lex-stat-tone="success"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-success-fg); }
+.rfds-kpi-tile[data-lex-stat-tone="warning"] .rfds-kpi-tile-value,
+.rfds-kpi-tile[data-lex-stat-tone="warning"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-warning-fg); }
+.rfds-kpi-tile[data-lex-stat-tone="danger"] .rfds-kpi-tile-value,
+.rfds-kpi-tile[data-lex-stat-tone="danger"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-danger-fg); }
+.rfds-kpi-tile[data-lex-stat-tone="info"] .rfds-kpi-tile-value,
+.rfds-kpi-tile[data-lex-stat-tone="info"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-info-fg); }

@@ -5455,3 +5455,33 @@ builds its table with `group_tick=True`; its other assertions are unchanged.
 | 1.1379 | A group's cells and tick follow every row, not the page, and the cap | page of two over a group of three: sum 35.00; the cap of one keeps the tick to one row, shown "some" |
 | 1.1380 | A leave passes `to` by name, a custom follow-up takes the outcome | `to=` the address, `""` without one; a `**kwargs` handler is not given `to`; `on_end=` a `@ui.custom` taking nothing refused |
 | 1.1381 | A function's key is its module and name, not its file's path | the same code from two paths: equal keys, no path in them; other code or another module differs |
+
+### Batch 1hf — Family G: the gaps the second adoption pass found ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1382 – 1.1391 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/jobparts.py` (`ReviewView.open`), `lex/lex_app/reflex/ui/handlers.py` (`job`: `review_call`), `lex/lex_app/reflex/ui/review.py` (`review(summary_writes=)`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`checked`, `rows_options`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Stat.tone`, `Help`), `lex/lex_app/reflex/_js/lex_rfds.css` |
+| Test file | `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py` |
+| Test classes | `TestCluster01hf_AdoptionGaps` (1.1382–1.1391) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, a rows table built per test, review keys cleared per test |
+| Tests landed | **10 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family G (2026-11-30; spec `2026-11-30-lex-ui-adoption-gaps-design.md`). No browser, no `reflex run`. Scenario
+1.1347 (batch 1gx) no longer expects a refusal for a group action or a `needs=` button with a reviewed job: it expects
+those two to build (1.1382).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1382 | A reviewed job builds as a table's ticked-rows and group action | three review dialogs, the click names the table; a dialog's submit still refused |
+| 1.1383 | The review shows facts for the ticked rows and never the token | summaries got ["1","2"], "3" and "x"; the facts show them |
+| 1.1384 | The job runs with exactly the reviewed keys | pay ["1","2"], pay_one "3", pay_group "y"; once each |
+| 1.1385 | A key armed for one selection cannot start another | selection changed while open, and a forged call with the old key: nothing runs, "no longer current" |
+| 1.1386 | A row gone between review and confirm is refused | "A row you chose is no longer in the table."; nothing runs; the key ended |
+| 1.1387 | A summary writes its state only when declared to | read-only writes nothing; summary_writes=True writes once as the review opens; a failed summary writes nothing |
+| 1.1388 | summary_writes is a boolean | a non-bool is a TypeError; default False |
+| 1.1389 | A stat takes a tone from RFDS's tokens | data attribute, state value bound, none without, bad tone refused, stylesheet uses the status tokens |
+| 1.1390 | A help takes lines, text and a list from the state | sentence, list, ui.text, ui.each over a state list, a mixed list |
+| 1.1391 | A help refuses what it cannot show | empty list, a button, a number |

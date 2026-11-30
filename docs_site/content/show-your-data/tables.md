@@ -483,6 +483,58 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   Give the other use a handler of its own, a method of a few lines calling the shared one.
 - A button without `needs=` in `actions=` is a plain toolbar button.
 
+### A reviewed job on ticked rows
+
+A write that changes another system is a [reviewed job](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces),
+and it may be a table's action: a `needs="many"` (or `"one"`) button, or a group's action. Pressing the button
+opens the review, and the summary is given what the server found for the ticked rows - `keys` (`key`, or `group`),
+under the names the job uses - never the table's token. The review's one-time key is bound to exactly those rows.
+
+```python exec
+class Payments(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": row["id"], "investor": row["name"]} for row in self.api.all(Investor)]
+
+    def _payment_summary(self, keys):
+        return [ui.fact("Investors", len(keys), kind="number")]
+
+    @ui.job(confirm=ui.review("Send the payments", summary="_payment_summary", acknowledge=["I checked them"]))
+    def pay(self, keys):
+        return ui.toast(f"{len(keys)} payments sent.", tone="success")
+```
+
+```python
+class Payments(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": row["id"], "investor": row["name"]} for row in self.api.all(Investor)]
+
+    def _payment_summary(self, keys):
+        return [ui.fact("Investors", len(keys), kind="number")]
+
+    @ui.job(confirm=ui.review("Send the payments", summary="_payment_summary", acknowledge=["I checked them"]))
+    def pay(self, keys):
+        return ui.toast(f"{len(keys)} payments sent.", tone="success")
+```
+
+```python demo
+ui.table(Payments.rows, columns=["investor"], select="many",
+         actions=[ui.button("Send payments", Payments.pay, needs="many")])
+```
+
+Tick two rows and press **Send payments**: the review lists "Investors 2", asks for the box, and **Confirm**
+starts the job with the same two keys. The job takes the rows from the table again as it starts, so:
+
+- **A key armed for one selection starts no other.** Change the ticks while the review is open and Confirm says
+  "This review is no longer current. Open it again."; the job does not run.
+- **A row that went meanwhile is refused**, as for any table action ("A row you chose is no longer in the table.
+  ..."), and the review ends with it.
+- A group action works the same way: the summary takes `group`, the group's value. The button gives the review
+  no question of its own: leave `confirm=` and `ask=` off it, the review asks.
+- A reviewed job is still refused where its review cannot open: a dialog's or form's `submit=`, a toast's button
+  and a card's switch.
+
 ## Rows in groups
 
 `group_by=` names the field that groups the rows: each group gets a row with its value and count,

@@ -3083,3 +3083,22 @@ These tests fail when a raw page's guard, step gate or table hold is open until 
 | 1.1381 | A function's key is its module and name, not its file's path | the same code from two paths: equal keys; other code or another module differs |
 
 **Scenario range:** 1.1375 – 1.1381. **Test file:** `lex/test_project/tests/init/test_1he_ui_family_f_fix_round.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1he](batches.md).
+
+### 1hf. Family G: reviewed table actions, summary_writes, stat tone, help parts ✅
+
+These tests fail when a reviewed table action is refused at build, opens its review with the table's token, runs with other rows than the review showed, lets a key armed for one selection start another, writes state from a read-only summary, draws a stat's tone with a class name, or refuses a help made of lines, text or a state list.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1382 | A reviewed job builds as a table's ticked-rows and group action | three review dialogs, the click names the table; a dialog's submit still refused |
+| 1.1383 | The review shows facts for the ticked rows and never the token | summaries got ["1","2"], "3" and "x"; the facts show them |
+| 1.1384 | The job runs with exactly the reviewed keys | pay ["1","2"], pay_one "3", pay_group "y"; once each |
+| 1.1385 | A key armed for one selection cannot start another | selection changed while open, and a forged call with the old key: nothing runs, "no longer current" |
+| 1.1386 | A row gone between review and confirm is refused | "A row you chose is no longer in the table."; nothing runs; the key ended |
+| 1.1387 | A summary writes its state only when declared to | read-only writes nothing; summary_writes=True writes once as the review opens; a failed summary writes nothing |
+| 1.1388 | summary_writes is a boolean | a non-bool is a TypeError; default False |
+| 1.1389 | A stat takes a tone from RFDS's tokens | data attribute, state value bound, none without, bad tone refused, stylesheet uses the status tokens |
+| 1.1390 | A help takes lines, text and a list from the state | sentence, list, ui.text, ui.each over a state list, a mixed list |
+| 1.1391 | A help refuses what it cannot show | empty list, a button, a number |
+
+**Scenario range:** 1.1382 – 1.1391. **Test file:** `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hf](batches.md).

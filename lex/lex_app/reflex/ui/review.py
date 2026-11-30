@@ -31,6 +31,7 @@ class Review:
     type_word: str | None = None
     snapshot: bool = False
     note: Any = None            # a ui.field the person writes a note in, handed to the job as note=
+    summary_writes: bool = False    # the summary may write fields of the job's own state (merged as the review opens)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -41,7 +42,7 @@ class Summary:
 
 
 def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_word: str | None = None,
-           snapshot: bool = False, note: Any = None) -> Review:
+           snapshot: bool = False, note: Any = None, summary_writes: bool = False) -> Review:
     """A review before a job runs: ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary"))``.
 
     ``summary`` is the name of a method of the job's own state (start it with ``_``: it is no handler), or a
@@ -57,6 +58,14 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     bank")`` asks for a note (a text field; ``required=True`` to insist): the server keeps it with the confirmed
     review and the job receives it as ``note=``, never what the browser sends with the job's event. A reviewed job
     may ``return ui.results(...)``: one line per item in a dialog after the run.
+
+    The summary only reads by default: what it assigns to ``self`` is thrown away. ``summary_writes=True`` lets it
+    write fields of the job's own state that the page shows (a plan it worked out, a count): they are written to
+    the live state when the review opens, and not at all when it fails or is cancelled while it is worked out.
+
+    A reviewed job may be a table's action (``ui.button(..., needs="many")``) or a group's action: the review
+    opens with the rows the table's server-side check accepts, the summary takes the job's parameters (``keys``,
+    ``key`` or ``group``) as the job does, and the job runs with the same rows, checked against the table again.
     """
     if not isinstance(title, str) or not title.strip():
         raise ValueError("ui.review() takes the review's title first: ui.review(\"Send the plan\", summary=...)")
@@ -78,7 +87,9 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
         if not isinstance(note, Field) or note.is_a != "text" or note.options is not None:
             raise TypeError(f"ui.review(note=) is a text field the person writes a note in: "
                             f"note=ui.field(\"note\", label=\"Note for the bank\"); got {note!r}")
-    return Review(title, summary, lines, type_word, bool(snapshot), note)
+    if not isinstance(summary_writes, bool):
+        raise TypeError(f"ui.review(summary_writes=) is True or False; got {summary_writes!r}")
+    return Review(title, summary, lines, type_word, bool(snapshot), note, summary_writes)
 
 
 def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = ()) -> Summary:
@@ -103,7 +114,7 @@ def no_review_here(handler: Any, where: str, instead: str) -> tuple[str, str] | 
     """What is wrong with placing the reviewed job ``handler`` at ``where``, where its review cannot open, and what to
     write ``instead``; ``None`` when ``handler`` is no reviewed job. Only a ``ui.button`` (or a menu entry) of a page
     opens a review; every other place that runs a handler (a dialog's or a form's submit, a toast's button, a card's
-    toggle, a table's group or ticked-rows action) runs it straight, so a reviewed job is refused there."""
+    toggle) runs it straight, so a reviewed job is refused there. A table's ticked-rows or group action opens it."""
     if not is_reviewed(handler):
         return None
     return (f"{where} runs a reviewed job (`@ui.job(confirm=ui.review(...))`), and its review cannot open there.",
