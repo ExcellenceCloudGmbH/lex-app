@@ -45,6 +45,7 @@ from starlette.testclient import TestClient
 from lex.authentication.dashboards import handoff
 from lex.authentication.models import DashboardBinding
 from lex.lex_app.reflex import session
+from lex.lex_app.reflex.ui import state as _ui_state  # noqa: F401 - defined before any state tree, as session.install does
 from lex.lex_app.tests.auth import sign_in
 
 pytestmark = pytest.mark.init
@@ -263,7 +264,8 @@ class TestCluster01bx_Middleware(_HandoffCase):
                is found at the next check, its binding revoked, and the session goes through
                the hand-off again; a failed read is anonymous, never an error; after two
                hand-offs the page goes to /auth/blocked instead of looping; once signed in,
-               the grants' load event takes the counter off the address bar.
+               the counter is taken off the address bar (since B1 by the session layer, on the
+               page load: 1.1419).
         """
         from lex.lex_app.reflex.access import LexAccessState
 
@@ -475,11 +477,12 @@ class TestCluster01bx_SignOut(_HandoffCase):
         Given: a signed-in dashboard.
         When:  the user signs out (RFDS's user menu opens /logout, whose load event is
                LexUser.sign_out).
-        Then:  sign_out loads <backend>/auth/logout; it revokes the binding (`logout`), forgets
-               it, deletes the cookie and sends the browser to lex-app's total logout, which
-               comes back to the dashboard; the next event of that session is anonymous; and the
-               user's `ui.private` values in this process are dropped there too (a project whose
-               own sign-out page loads /auth/logout without LexUser.sign_out loses nothing).
+        Then:  sign_out posts to <backend>/auth/logout (a GET of it ends nothing: B1, R3); the
+               post from the dashboard's page revokes the binding (`logout`), forgets it, deletes
+               the cookie and sends the browser to lex-app's total logout, which comes back to the
+               dashboard; the next event of that session is anonymous; and the user's
+               `ui.private` values in this process are dropped there too (a project whose own
+               sign-out page posts to /auth/logout without LexUser.sign_out loses nothing).
         """
         from lex.lex_app.reflex.auth import LexUser
         from lex.lex_app.reflex.ui import context, private
@@ -493,11 +496,15 @@ class TestCluster01bx_SignOut(_HandoffCase):
         spec = LexUser.sign_out.fn(root.get_substate(LexUser.get_full_name().split(".")))
         self.assertIn("http://localhost:8503/auth/logout", json.dumps(spec.payload if hasattr(spec, "payload")
                                                                     else str(spec)) + str(spec))
+        self.assertIn("f.submit()", str(spec), "the page posts to the sign-out")
 
         now = private._now()
         private._STORE[("tab-x", "Reports", "_report")] = private._Entry(
             owner=owner, stamp="s", value={"secret": 1}, written=now, used=now, field=private.private())
-        out = self.dash.get("/auth/logout")
+        looked = self.dash.get("/auth/logout")
+        self.assertEqual(looked.status_code, 200)
+        self.assertFalse(DashboardBinding.objects.get().revoke_reason, "a GET signs nobody out")
+        out = self.dash.post("/auth/logout", headers={"origin": FRONTEND})    # the /logout page, on the frontend
         self.assertEqual(out.status_code, 303)
         self.assertEqual(out.headers["location"], APP + "/oidc/total_logout?next=http%3A%2F%2Flocalhost%3A8502%2F")
         self.assertTrue(any(line.startswith("lex_rdash=;") for line in _cookie_lines(out)))

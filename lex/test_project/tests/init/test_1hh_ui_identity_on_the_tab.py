@@ -565,6 +565,8 @@ class TestCluster01hh_IdentityOnTheTab(SimpleTestCase):
         async def sign_out():
             async with _tab() as (h, events):
                 _stand(ADA_D, "ada", 1)
+                await (await _send(h, rx.State, "hydrate", "/logout", ADA_D))
+                events.clear()
                 await (await _send(h, LexUser, "sign_out", "/logout", ADA_D))
                 return _text(events)
 

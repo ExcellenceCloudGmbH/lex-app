@@ -17,7 +17,8 @@ sign-out or a back-channel logout ends the sign-in, so the binding stops answeri
 Three pieces put that into Reflex:
 
 * :func:`transformer` -- an ASGI layer outermost on the backend. It answers the hand-off routes
-  (``/auth/start``, ``/auth/handoff``, ``/auth/logout``, ``/auth/blocked``), and on the event
+  (``/auth/start``, ``/auth/handoff``, ``/auth/logout``, ``/auth/blocked``) -- each answer with its
+  own security headers (:func:`_secured`), since no layer inside it sees them -- and on the event
   socket (``/_event``) it removes every cookie and adds ``X-Lex-Binding``: the SHA-256 of the
   handle, the form the database stores it in. Reflex copies the socket's request headers into
   state and sends them to the browser, so a cookie on that socket would be readable by page
@@ -171,10 +172,16 @@ def _cookie(headers: Mapping[str, str], name: str, secure: bool) -> str:
     return cookie_parser(_header(headers, "cookie")).get(dash_cookies.cookie_name(name, secure), "")
 
 
+#: Characters an address to come back to never holds: it is echoed into the hand-off's pages.
+_NOT_IN_NEXT = ("\\", "<", ">", '"')
+
+
 def _safe_next(raw: str | None) -> str:
-    """A same-origin path and query to come back to; ``/`` for anything else."""
+    """A same-origin path and query to come back to; ``/`` for anything else -- an address holding a backslash,
+    ``<``, ``>`` or ``"`` included (a page's own links never carry them unencoded)."""
     parts = urlsplit(raw or "/")
-    if parts.scheme or parts.netloc or not (parts.path or "/").startswith("/") or "\\" in (raw or ""):
+    if parts.scheme or parts.netloc or not (parts.path or "/").startswith("/") or \
+            any(c in (raw or "") for c in _NOT_IN_NEXT):
         return "/"
     path = parts.path or "/"
     if path.startswith("//"):
@@ -410,7 +417,8 @@ def sign_in_url(state: Any) -> str:
 
 
 def sign_out_url(state: Any) -> str:
-    """The backend's sign-out for ``state``'s session (see ``/auth/logout``)."""
+    """The backend's sign-out for ``state``'s session (see ``/auth/logout``): it signs out on a POST from the
+    dashboard's own page only -- ``navigate(sign_out_url(state), post=True)``."""
     return f"{_backend_origin_of(state)}{LOGOUT_PATH}"
 
 
@@ -419,15 +427,22 @@ def sign_out_url(state: Any) -> str:
 TAB_TOKEN_KEY = "token"
 
 
-def navigate(url: str, *, new_tab_token: bool = False) -> Any:
+def navigate(url: str, *, new_tab_token: bool = False, post: bool = False) -> Any:
     """An event that loads ``url`` as a whole page, in the frame the dashboard is in.
 
     ``new_tab_token``: the tab forgets its client token first, so the page loaded next starts with a new
-    one -- and with new states: nothing a state held for the user signing out is there for the next.
+    one -- and with new states (the server also starts a tab over for another person, see
+    :class:`LexSessionMiddleware`). ``post``: the page is asked for by an empty form's POST, as the
+    backend's sign-out (:func:`sign_out_url`) takes it, instead of a GET.
     """
     import reflex as rx
 
-    script = f"window.location.assign({json.dumps(url)})"
+    target = json.dumps(url)
+    if post:
+        script = (f"var f=document.createElement('form');f.method='post';f.action={target};"
+                  f"document.body.appendChild(f);f.submit()")
+    else:
+        script = f"window.location.assign({target})"
     if new_tab_token:
         script = f"window.sessionStorage.removeItem({json.dumps(TAB_TOKEN_KEY)}); {script}"
     return rx.call_script(script)
@@ -538,21 +553,58 @@ async def _clean_address(state: Any) -> None:
 # -- the hand-off routes -----------------------------------------------------------------
 
 
-def _no_store(response: Any) -> Any:
+def _for_script(value: Any) -> str:
+    """``value`` as JSON that may stand inside a ``<script>`` element: nothing in it can end the element, open
+    markup or a comment, or end a line of the script."""
+    return (json.dumps(value).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+
+
+def _policy(nonce: str = "") -> str:
+    """The Content-Security-Policy of an ``/auth/*`` answer: nothing loads, only the page's own script runs (by its
+    nonce), forms post only here, and only lex-app's origins may frame it."""
+    from lex.lex_app.reflex.design import frame_ancestors
+
+    scripts = f"'nonce-{nonce}'" if nonce else "'none'"
+    return (f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; form-action 'self'; "
+            f"base-uri 'none'; {frame_ancestors()}")
+
+
+def _secured(response: Any, nonce: str = "") -> Any:
+    """The headers of every ``/auth/*`` answer, set here: :func:`transformer` is the outermost layer, so lex-app's
+    framing policy and RFDS's security headers never reach these answers. Never cached, no referrer, the type as
+    sent (``nosniff``), and :func:`_policy`."""
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = _policy(nonce)
     return response
 
 
-def _page(status: int, title: str, *paragraphs: str, script: str = "") -> Any:
+def _redirect(target: str) -> Any:
+    from starlette.responses import RedirectResponse
+
+    return _secured(RedirectResponse(target, status_code=303))
+
+
+def _page(status: int, title: str, *paragraphs: str, script: str = "", data: Any = None) -> Any:
+    """The one way an ``/auth/*`` page is written.
+
+    ``paragraphs`` are HTML the caller built, every value in it escaped (``html.escape``). ``script`` is the page's
+    own code, a constant: what it works on arrives as ``data``, written as JSON that cannot end the script element
+    (:func:`_for_script`) and read as ``d``. The script runs by the page's nonce only.
+    """
     from starlette.responses import HTMLResponse
 
+    nonce = secrets.token_urlsafe(18) if script else ""
+    code = (f"<script nonce=\"{nonce}\">(function(){{var d={_for_script(data)};{script}}})();</script>"
+            if script else "")
     body = "".join(f"<p>{p}</p>" for p in paragraphs)
-    return _no_store(HTMLResponse(
+    return _secured(HTMLResponse(
         f"<!doctype html><html><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title></head>"
-        f"<body><div style=\"{_PAGE_STYLE}\">{body}</div>{script}</body></html>",
+        f"<body><div style=\"{_PAGE_STYLE}\">{body}</div>{code}</body></html>",
         status_code=status,
-    ))
+    ), nonce)
 
 
 def _message_targets() -> list[str]:
@@ -578,20 +630,17 @@ def _required_page(reason: str, next_path: str, origin: str) -> Any:
     app_origin = sites.pick_app_origin(urlsplit(origin).netloc)
     sign_in = f"{app_origin}/oidc/authenticate?{urlencode({'next': page_url})}" if app_origin else page_url
     message = {"type": "lex-auth", "v": 2, "event": "required", "surface": "reflex", "reason": reason}
-    data = json.dumps({"m": message, "t": _message_targets()}).replace("<", "\\u003c")
     script = (
-        "<script>(function(){var d=" + data + ";"
         "try{window.sessionStorage.setItem('lex.reflex.authRequired','1');}catch(e){}"
         "if(window.parent&&window.parent!==window){"
         "document.getElementById('framed').hidden=false;document.getElementById('standalone').hidden=true;"
         "d.m.at=Date.now();for(var i=0;i<d.t.length;i++){try{window.parent.postMessage(d.m,d.t[i]);}catch(e){}}}"
-        "})();</script>"
     )
     return _page(
         401, "Sign-in required", "Your sign-in for this dashboard has ended.",
         f"<span id=\"framed\" hidden><a href=\"{html.escape(page_url, quote=True)}\">Reload the dashboard</a></span>"
         f"<span id=\"standalone\"><a href=\"{html.escape(sign_in, quote=True)}\" target=\"_top\">Sign in again</a></span>",
-        script=script,
+        script=script, data={"m": message, "t": _message_targets()},
     )
 
 
@@ -633,8 +682,6 @@ def _store_nonces(response: Any, nonces: list[str], secure: bool) -> None:
 
 async def _start(scope: Mapping[str, Any]) -> Any:
     """``/auth/start?next=<path>``: a nonce, then the browser goes to lex-app's hand-off."""
-    from starlette.responses import RedirectResponse
-
     origin = request_origin(scope)
     if origin is None:
         return _page(400, "Not a dashboard", "This address is not one of this instance's dashboards.")
@@ -648,7 +695,7 @@ async def _start(scope: Mapping[str, Any]) -> Any:
     nonce = secrets.token_urlsafe(24)
     back = origin + with_marker(next_path, _attempts(next_path) + 1)
     target = f"{app_origin}/oidc/handoff?" + urlencode({"aud": AUD, "return": back, "state": nonce})
-    response = _no_store(RedirectResponse(target, status_code=303))
+    response = _redirect(target)
     pending = [nonce] + dash_cookies.pending_nonces(_cookie(headers, NONCE_COOKIE, secure))
     _store_nonces(response, pending, secure)
     return response
@@ -656,8 +703,6 @@ async def _start(scope: Mapping[str, Any]) -> Any:
 
 async def _handoff(scope: Mapping[str, Any]) -> Any:
     """``/auth/handoff``: where lex-app sends the browser back with a code (or an error)."""
-    from starlette.responses import RedirectResponse
-
     from lex.lex_app.reflex.django_orm import run_orm
 
     origin = request_origin(scope)
@@ -684,13 +729,13 @@ async def _handoff(scope: Mapping[str, Any]) -> Any:
         # No nonce of ours (cookies blocked, or a code meant for another browser): never
         # redeemed here. The page's counter decides between one more hand-off and the
         # blocked-cookie page.
-        return _no_store(RedirectResponse(page, status_code=303))
+        return _redirect(page)
     try:
         handle, failure = await run_orm(_redeem, code, origin, state)
     except Exception:  # noqa: BLE001 - the database could not be asked
         logger.warning("Reflex dashboard hand-off could not be redeemed; retrying", exc_info=True)
         response = _page(503, "Temporarily unavailable", "Sign-in is temporarily unavailable. Retrying...",
-                         script=f"<script>setTimeout(function(){{window.location.assign({json.dumps(page)});}},5000);</script>")
+                         script="setTimeout(function(){window.location.assign(d);},5000);", data=page)
         response.headers["Retry-After"] = "5"
         return response
     if not handle:
@@ -699,22 +744,39 @@ async def _handoff(scope: Mapping[str, Any]) -> Any:
                                   next_path, origin)
         _store_nonces(response, remaining, secure)
         return response
-    response = _no_store(RedirectResponse(page, status_code=303))
+    response = _redirect(page)
     _set_cookie(response, HANDLE_COOKIE, handle, dash_cookies.HANDLE_MAX_AGE, secure)
     _store_nonces(response, remaining, secure)
     return response
 
 
-async def _logout(scope: Mapping[str, Any]) -> Any:
-    """``/auth/logout``: the binding is revoked, then lex-app signs the user out (Keycloak too)."""
-    from starlette.responses import RedirectResponse
+def _posted_here(scope: Mapping[str, Any], origin: str) -> bool:
+    """Whether a POST came from the dashboard's own page: its ``Origin`` is this backend's, or the frontend's that
+    this backend serves (a development run on two ports). A browser always sends ``Origin`` with a POST."""
+    sent = sites.normalize_origin(_header(_scope_headers(scope), "origin"))
+    return bool(sent) and sent in (origin, sites.normalize_origin(frontend_origin(origin)))
 
+
+async def _logout_page(scope: Mapping[str, Any]) -> Any:
+    """``GET /auth/logout``: nothing ends; a button that posts here does (a link or a prefetch never signs out)."""
+    if request_origin(scope) is None:
+        return _page(400, "Not a dashboard", "This address is not one of this instance's dashboards.")
+    return _page(200, "Sign out", "Sign out of the dashboards and lex-app?",
+                 f"<form method=\"post\" action=\"{html.escape(LOGOUT_PATH, quote=True)}\">"
+                 f"<button type=\"submit\">Sign out</button></form>")
+
+
+async def _logout(scope: Mapping[str, Any]) -> Any:
+    """``POST /auth/logout`` from the dashboard's own page: the binding is revoked, then lex-app signs the user out
+    (Keycloak too). A POST from any other origin ends nothing (403)."""
     from lex.authentication.dashboards.handoff import digest as digest_of
     from lex.lex_app.reflex.django_orm import run_orm
 
     origin = request_origin(scope)
     if origin is None:
         return _page(400, "Not a dashboard", "This address is not one of this instance's dashboards.")
+    if not _posted_here(scope, origin):
+        return _page(403, "Not signed out", "A sign-out is taken only from the dashboard's own page.")
     secure = _secure(origin)
     handle = _cookie(_scope_headers(scope), HANDLE_COOKIE, secure)
     if handle:
@@ -727,7 +789,7 @@ async def _logout(scope: Mapping[str, Any]) -> Any:
     back = frontend_origin(origin) + "/"
     app_origin = sites.pick_app_origin(urlsplit(origin).netloc)
     target = f"{app_origin}/oidc/total_logout?{urlencode({'next': back})}" if app_origin else back
-    response = _no_store(RedirectResponse(target, status_code=303))
+    response = _redirect(target)
     _delete_cookie(response, HANDLE_COOKIE, secure)
     return response
 
@@ -758,7 +820,8 @@ async def _blocked(scope: Mapping[str, Any]) -> Any:
     )
 
 
-_ROUTES = {START_PATH: _start, HANDOFF_PATH: _handoff, LOGOUT_PATH: _logout, BLOCKED_PATH: _blocked}
+#: The hand-off routes a GET (or HEAD) asks for; the sign-out itself is a POST (:func:`_logout`).
+_ROUTES = {START_PATH: _start, HANDOFF_PATH: _handoff, LOGOUT_PATH: _logout_page, BLOCKED_PATH: _blocked}
 
 
 def _guarded(scope: Mapping[str, Any]) -> dict[str, Any]:
@@ -789,6 +852,10 @@ def transformer(app: Any) -> Any:
         path = scope.get("path") or ""
         if kind == "http" and path in _ROUTES and scope.get("method") in ("GET", "HEAD"):
             response = await _ROUTES[path](scope)
+            await response(scope, receive, send)
+            return
+        if kind == "http" and path == LOGOUT_PATH and scope.get("method") == "POST":
+            response = await _logout(scope)
             await response(scope, receive, send)
             return
         if kind == "http" and path.startswith(workspace.FILES_PREFIX) and scope.get("method") in ("GET", "HEAD"):
@@ -845,6 +912,9 @@ def install(app: Any) -> None:
     """
     from rfds.auth import set_identity_resolver
     from rfds.platform.tickets import set_principal_resolvers
+
+    # The state that records whom a tab's states were filled for (``ui.tabs``) exists before any tab's tree does.
+    from lex.lex_app.reflex.ui import state as _ui_state  # noqa: F401
 
     transformers = list(app.api_transformer or [])
     if not any(getattr(t, "__name__", "") == "transformer" and t is transformer for t in transformers):
