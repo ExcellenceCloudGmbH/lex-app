@@ -260,8 +260,11 @@ only from its dialog - an `on_click=Desk.rename(1, {...})` written by hand runs 
 button's in lex-app's checks, so the same handler cannot be guarded in one place and plain in another.
 
 Call them while lex-app builds the page: inside a `lex_page` function, a `@ui.page` function (in a
-`ui.custom_block`) or a `@ui.dashboard`, or a function those call - lex-app places the dialogs beside that page,
-and registers them in every server process that serves it. Called at module level, or in a page lex-app does not
+`ui.custom_block`) or a `@ui.dashboard`, or a function those call - lex-app places the dialogs beside that page.
+As the app starts, in every server process, lex-app builds each raw `lex_page` once to learn it, so a handler the
+page guards (a dialog's check, a confirmation's ticks), gates by a locked step or hands to a table runs only from
+there before any tab has opened the page. A raw page that cannot be built is logged once as a warning, and a handler
+it had guarded, gated or handed to a table before it failed is refused rather than run. Called at module level, or in a page lex-app does not
 build, they are refused with a message saying so: there, put a `ui.button` in `ui.embed(...)`.
 
 ## Linking to a raw page
@@ -294,8 +297,7 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
   return it as it is, or among its other events.
 - **On a `ui.State`**, mark a raw handler `@ui.custom`. It behaves exactly like `@rx.event`
   (`@ui.custom(background=True)` is passed on), and `lex reflex check` lists every one for review.
-  An unmarked `@rx.event` on a `ui.State` fails the check. Use it for what lex.ui handlers do not
-  return, such as `rx.call_script(...)`.
+  An unmarked `@rx.event` on a `ui.State` fails the check.
 - **The other way round**, a lex.ui handler can hand on to a raw state: it may return another
   state's handler, `Orders.reload` or `Picker.pick("closed")`, among its results, and the browser
   runs it after the handler. Reflex's own events - `rx.call_script(...)`, `rx.set_clipboard(...)`,
@@ -304,7 +306,9 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
 - **A script** the browser runs after a handler is `ui.script(...)`: `return ui.script("window.print()")`.
   `callback=` hands the script's value to a handler of a state, raw or lex.ui:
   `ui.script("window.innerWidth", callback=Layout.set_width)`. The value comes from the browser, so the
-  handler checks it.
+  handler checks it. The text is code the browser runs: never join a person's value, or one from the database, into
+  it (`f"alert('{name}')"` runs whatever the value says). Write a value in with `json.dumps`:
+  `ui.script(f"navigator.clipboard.writeText({json.dumps(text)})")`.
 - **A job's end** can be followed by a raw handler: `@ui.job(workspace=SYNC, on_end=SyncTool.write_ended)`
   (a raw state's `@rx.event` taking the outcome), or `on_end="after"` naming a `@ui.custom` handler of the job's
   state. See [job options](/long-running-work/job-options).

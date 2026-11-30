@@ -768,8 +768,10 @@ def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kw
     """A handler a dialog or a confirmation guards (``ui.dialog(check=)``, ``ui.confirm(acknowledge=)``) spends
     the key armed for its values: ``"ok"``, ``"spent"`` (a second press: ignore it), ``"stale"`` (refuse); ``"ok"``
     for a handler nothing guards."""
-    from lex.lex_app.reflex.ui import review
+    from lex.lex_app.reflex.ui import leave, review
 
+    if leave.unlearned(fn):                   # a raw page that could not be built held it: refuse, run nothing
+        return "stale"
     if not review.guarded(fn):
         return "ok"
     try:
@@ -965,8 +967,13 @@ def _follows_up(found: Any) -> bool:
         return True
     if kind not in ("custom", ""):
         return False
+    return _takes_outcome(found.fn)
+
+
+def _takes_outcome(fn: Any) -> bool:
+    """Whether the raw handler ``fn`` (``self`` first) takes a value after ``self``: the job's outcome."""
     try:
-        params = list(inspect.signature(found.fn).parameters.values())[1:]
+        params = list(inspect.signature(fn).parameters.values())[1:]
     except (TypeError, ValueError):
         return True
     return any(one.kind in (one.POSITIONAL_ONLY, one.POSITIONAL_OR_KEYWORD, one.VAR_POSITIONAL) for one in params)
@@ -1001,11 +1008,11 @@ def check_on_end(cls: Any) -> None:
             found = cls.__dict__.get(on_end) or getattr(cls, on_end, None)
             fn = getattr(found, "fn", found)
             kind = getattr(fn, "__ui_kind__", "")
-            if kind not in ("action", "custom") or (kind == "custom" and not callable(fn)):
+            if kind not in ("action", "custom") or (kind == "custom" and not _takes_outcome(fn)):
                 raise TypeError(f"{cls.__name__}.{name}: @ui.job(on_end={on_end!r}) names no @ui.action or "
-                                f"@ui.custom handler of {cls.__name__}. on_end is a @ui.action, a @ui.custom handler "
-                                f"or a raw state's handler (or the name of one of the job's state): it runs after the "
-                                f"job ends, with the outcome.")
+                                f"@ui.custom handler of {cls.__name__} taking the outcome. on_end is a @ui.action, a "
+                                f"@ui.custom handler or a raw state's handler (or the name of one of the job's state): "
+                                f"it runs after the job ends, with the outcome.")
 
 
 def _done_words(value: Any) -> str:

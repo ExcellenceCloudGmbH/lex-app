@@ -227,7 +227,7 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
                             area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
                             ``ui.private`` rules, never while a claim holds it or a job pins it
-``ui.area_of/              a workspace's area from raw code: ``ui.area_of(SYNC, self)`` in a raw
+``ui.area_of/               a workspace's area from raw code: ``ui.area_of(SYNC, self)`` in a raw
 area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`` in a raw route
                             (lex-app's session cookie and the tab's token; ``None`` when nothing)
 ``ui.StagedFile``           what ``area.stage_file(name, data)`` returns, and what a file field

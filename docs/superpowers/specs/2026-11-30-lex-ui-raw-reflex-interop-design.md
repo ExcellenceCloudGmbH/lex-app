@@ -43,7 +43,7 @@ handler) next to lex.ui results; `ui.script(js, callback=None)` is the documente
 a handler of the group's rows), a two-line label (`group_label=lambda group: ...` from the group's first row), and a
 tick for the whole group when `select="many"` (ticks every selectable row of the group, checked on the server).
 `ui.column(..., hidden=True)` starts a column hidden (the person may show it with choose_columns), and `visible=State.flag`
-makes a column follow a state switch.
+makes a column follow a state switch. *(The group tick is opt-in: see I18.)*
 
 ## Tests and docs
 
@@ -68,9 +68,12 @@ F-1:
 - I3. **A rebuilt page forgets before its function runs** (`forget_built` moved ahead of the page function, for
   pages and `main()`), since raw parts register as the function runs. A raw `lex_page` forgets nothing (its ids
   are re-registered as they are).
-- I4. **Production.** A production backend never compiles a raw page; lex-app learns it on a tab's first open
-  (leave.py). That learning now runs the page function under its raw build (`raw.page_body`), so a raw page's
-  dialogs are registered in every process that serves it.
+- I4. **Production.** A production backend never compiles a raw page. *(Corrected by I17: the first version learned
+  a raw page on a tab's first open, which left a raw page's guards, step gates and table holds open until a tab
+  opened that page in that process.)* lex-app now learns every registered raw page (`leave._RAW`) eagerly, in
+  `declare.install(app)` after `finalize()`, in every process, and again on the reconnect path of `ui_open`. The
+  learning runs the page function under its raw build (`raw.page_body`), so the dialogs, guards, step gates and table
+  holds of a raw page are registered in every process before any tab opens it.
 
 F-2:
 - I5. `ui.embed` takes every `Part` and a `ui.form` (a `Kind` that stands on its own); `ui.record`, `ui.list`,
@@ -115,8 +118,8 @@ F-5:
   cell only when `group_cells=` is given (else one spanning cell, as before). `group_label=` is a function of the
   group's first row returning `ui.text`/`ui.status`/`ui.link` (its fields recorded as `show=`'s are), shown as a
   muted second line. Both need `group_by=`; a sum needs a numeric column; the first column holds the name.
-- I16. **Group tick**: with `select="many"` every group row gets a tick (the spec's "when select=many": no option;
-  a grouped multi-select table now has it). `tick_group(value)` ticks every tickable row of the group the table
+- I16. **Group tick** *(now opt-in with `group_tick=True`: I18)*: with `select="many"` every group row got a tick
+  (the spec's "when select=many": no option; a grouped multi-select table had it). `tick_group(value)` ticks every tickable row of the group the table
   holds now (or unticks them when all are), bounded by `max_selected`; the tick's look (`group_ticks`: all/some) is
   worked out on the server after every selection change and read; a group row carries how many of its rows may be
   ticked (`_tickable`), and its tick is disabled at 0. `ui.column(hidden=True)` needs `choose_columns=True` (else
@@ -126,3 +129,26 @@ F-5:
 Also in this round (final re-review, commit 724eb1c2): C-1 process-stable `data.stable` and digests, M-1 two
 dialogs behind the same words (actions-and-dialogs spec, "Final re-review rulings").
 
+## Fix round (I17-I20; batch 1he, scenarios 1.1375-1.1380)
+
+- I17. **A raw page is learned in every process at start (rules I-1).** Probe: a guarded handler used through
+  `ui.asks` on a raw `lex_page` ran when its event was sent straight, in a process where no tab had opened the page.
+  `declare.install(app)` calls `leave.learn_all_raw()` after `finalize()`, and `ui_open`'s reconnect path calls it
+  too; each page is built once, with try/log. A page that fails to build is logged once at WARNING and unknown; the
+  handlers it had guarded (`review._GUARDED`), gated by a step (`steps._GATED`) or handed to a table
+  (`table_actions._HELD`) before it failed are kept in `leave._UNKNOWN_USES`, and `_spend_guard` (every handler
+  passes it, before its step gate) and `table_actions.given` refuse them rather than run. Cost: the page function runs once more at start for pages
+  Reflex compiles anyway (a page function that registers something for the process runs twice, as the I3 note says
+  for rebuilds).
+- I18. **The group tick is opt-in (rules I-2).** `ui.table(..., group_tick=True)` puts a tick on each group row. It
+  needs `select="many"` and `group_by=`; without them the page is refused naming the missing option. A grouped
+  `select="many"` table without `group_tick=` renders exactly as before this family (no tick, no `_tickable`). This
+  reverses the F-5 sentence that gave every grouped `select="many"` table the tick.
+- I19. **Smaller rulings.** `on_leave` is called with `to` as a keyword and must accept `to` by name or `**kwargs`; a
+  leave with no known address passes `""`, never the route pattern. `ui.area_for_request(...)`'s test hook is
+  `_principal` (not public). `check_on_end` checks that a `@ui.custom` handler named by `on_end=` takes the outcome
+  (the check `_follows_up` makes), and the unreachable `kind == "custom" and not callable(fn)` clause is gone.
+  `ui.script`'s docstring and the docs warn against joining a person's or the database's values into its code
+  (`json.dumps`).
+- I20. **`data.stable` keys a function by module and qualified name**, never `co_filename` (an absolute path that
+  differs per checkout); a nested code object by its qualified name and first line.

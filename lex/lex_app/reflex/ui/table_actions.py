@@ -104,6 +104,10 @@ async def given(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple, 
     """
     import inspect
 
+    from lex.lex_app.reflex.ui import leave
+
+    if leave.unlearned(fn):                 # held by a raw page that could not be built: only that page's table knows
+        raise refuse("elsewhere", "This action works on the rows of its table: use it from there.")
     held = _HELD.get(f"{fn.__module__}.{fn.__qualname__}")
     if not held:
         return args, kwargs

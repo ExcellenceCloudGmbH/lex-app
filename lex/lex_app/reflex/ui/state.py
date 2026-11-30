@@ -409,6 +409,9 @@ class State(rx.State, metaclass=_StateMeta):
             self._ui_page, self._ui_location)
         self._ui_connection, self._ui_location = connection, location
         if again:
+            from lex.lex_app.reflex.ui import leave
+
+            leave.learn_all_raw()                   # a process that started after the tab's visit: guards known again
             started = await self._ui_start(page, again=True)
             moved = await steps.follow(self, page, location, moved=True)
             return [*(started or []), *moved] if moved else started

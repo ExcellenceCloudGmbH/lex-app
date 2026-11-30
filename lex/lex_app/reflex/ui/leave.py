@@ -18,9 +18,11 @@ site-packages); ``ui.keep(SomeState)`` keeps any state. lex-app's, RFDS's and Re
 nor the tables' states: a table forgets its rows on every new visit already. ``@ui.page(on_leave=Handler)`` runs that
 action once on the leave, before the reset. A reload or a reconnect of the same page, and the same route opened
 again, is no leave. Only a page declared with ``@ui.page`` drops what it showed; a raw page (``lex_page``) is
-learned only so that a state it shares with a lex.ui page is kept: from its function, the first time a tab opens it
-in this process (a production server does not compile the pages). A raw page that cannot be built so is unknown, and
-a leave for it resets nothing.
+learned so that a state it shares with a lex.ui page is kept, and so that what it guards, gates by a step or hands to a
+table is known: from its function, as the app starts (``declare.install``), in every process (a production server
+does not compile the pages), and again on a tab's reconnect. A raw page that cannot be built so is logged once and
+unknown: a leave for it resets nothing, and a handler it had guarded, gated or handed to a table before it failed
+runs only from where it is known.
 
 Each leave is noted with a number of the tab's (``_ui_leaving``) and reset by the ``ui_left`` carrying that number,
 after the left page's own ``on_leave``: a second page opened before the first leave's events ran is a leave of its
@@ -60,6 +62,10 @@ _KEEP: set = set()
 _RAW: dict[str, Any] = {}
 #: The raw pages whose function could not be built: what they show is unknown, a leave for them resets nothing.
 _UNKNOWN: set[str] = set()
+#: The handlers a raw page that could not be built had guarded (a dialog's check, a confirmation's ticks), gated by a
+#: step or handed to a table before it failed: what else it holds is unknown, so they run only from where they are
+#: known (:func:`unlearned`).
+_UNKNOWN_USES: set[str] = set()
 #: The most leaves a tab keeps waiting for their reset; an older one is dropped without its reset (fail safe).
 MAX_LEAVES = 8
 
@@ -110,14 +116,38 @@ def page(route: str) -> PageStates | None:
         return None
     found = _PAGES.get(route)
     if found is None and route in _RAW and route not in _UNKNOWN:
+        before = _protected()
         try:
             learn_raw(route, _RAW[route]())
         except Exception as exc:  # noqa: BLE001 - unknown: a leave for it resets nothing
             _UNKNOWN.add(route)
+            _UNKNOWN_USES.update(_protected() - before)
             logger.warning("lex.ui: the raw page %s could not be built to learn the states it shows (%s); a leave "
                            "for it resets nothing", route, type(exc).__name__)
         found = _PAGES.get(route)
     return found
+
+
+def _protected() -> set[str]:
+    """The handlers a page's build has guarded, gated by a step or handed to a table so far."""
+    from lex.lex_app.reflex.ui import review, table_actions
+    from lex.lex_app.reflex.ui.pages import steps
+
+    return {*review._GUARDED, *steps._GATED, *table_actions._HELD}
+
+
+def learn_all_raw() -> None:
+    """Learn every registered raw page now, each once: what a page guards, gates by a step or hands to a table is
+    known in this process before any tab opens the page (``declare.install``, and a tab's reconnect). A page that
+    cannot be built is logged once and unknown (see :func:`page`)."""
+    for route in list(_RAW):
+        page(route)
+
+
+def unlearned(fn: Any) -> bool:
+    """Whether the handler whose body is ``fn`` was guarded, gated or held by a raw page that could not be built:
+    it runs only from where it is known."""
+    return f"{fn.__module__}.{fn.__qualname__}" in _UNKNOWN_USES
 
 
 def raw_page(route: str, page_fn: Any) -> None:
@@ -318,7 +348,8 @@ def _kept_fields(cls: Any) -> tuple:
 
 
 def takes_to(handler: Any) -> bool:
-    """Whether the ``on_leave`` action ``handler`` takes ``to``: the address the tab went to."""
+    """Whether the ``on_leave`` action ``handler`` takes ``to`` by name: the address the tab went to, passed as a
+    keyword. (Reflex builds an event from the names a handler declares: a ``**kwargs`` one cannot be given ``to``.)"""
     import inspect
 
     body = getattr(getattr(handler, "fn", None), "__ui_fn__", None)
@@ -349,7 +380,7 @@ def on_open(state: Any, previous: str, page_route: str, to: str = "") -> list:
     state._ui_leave_seq = number
     # At most MAX_LEAVES wait: an older one is dropped, and its ui_left then resets nothing (fail safe).
     state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]][-MAX_LEAVES:]
-    leaving = [] if left.on_leave is None else [left.on_leave(str(to or page_route)[:2000])] \
+    leaving = [] if left.on_leave is None else [left.on_leave(to=str(to or "")[:2000])] \
         if takes_to(left.on_leave) else [left.on_leave]
     return [*leaving, State.ui_left(number)]
 

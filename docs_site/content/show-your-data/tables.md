@@ -542,7 +542,7 @@ ui.table(
 ### What a group row shows
 
 A group row can say more than its name and count: cells of its own under the columns, a second line under its
-name, and a tick that picks the whole group.
+name, and, when you ask for it, a tick that picks the whole group.
 
 ```python exec
 def earliest(rows):
@@ -599,6 +599,7 @@ ui.table(
     group_cells={"amount": "sum", "signed_on": earliest},
     group_label=lambda row: ui.text("Vintage {year}", year=row["vintage"]),
     select="many",
+    group_tick=True,
     actions=[ui.button("Remind", ByFundTotals.remind, needs="many")],
 )
 ```
@@ -610,7 +611,8 @@ ui.table(
   rows with the fields the table uses. The first column holds the group's name.
 - **`group_label=`** is a second line under the group's name, from the group's first row: a function returning
   `ui.text`, `ui.status` or `ui.link`, as a column's `show=`.
-- **With `select="many"`** each group row has a tick. It ticks every row of the group the person may tick
+- **`group_tick=True`** (needs `select="many"` and `group_by=`) gives each group row a tick; a grouped
+  `select="many"` table without it has none. It ticks every row of the group the person may tick
   (`select_if=` is respected), or, when they all are, unticks them; it shows half-ticked when some are. The rows
   are the server's: the browser names only the group.
 

@@ -753,17 +753,21 @@ def stable(value: Any, depth: int = 0) -> Any:
                       if _filled(cell))
         bound = getattr(value, "__self__", None)
         owner = None if bound is None else (type(bound).__module__, type(bound).__qualname__)
-        return ("fn", getattr(value, "__qualname__", ""), _stable_code(code, depth), cells, owner)
+        return ("fn", getattr(value, "__module__", "") or "", getattr(value, "__qualname__", ""),
+                _stable_code(code, depth), cells, owner)
     return _ADDRESS.sub("", repr(value))
 
 
 def _stable_code(code: Any, depth: int) -> tuple:
-    """A code object as a key: its place, bytecode and names, and its constants encoded by :func:`stable` (a
+    """A code object as a key: its qualified name and first line (never the file's absolute path, which differs per
+    checkout: a function is keyed by its module and qualname, as :func:`stable` does), its bytecode and names, and its
+    constants encoded by :func:`stable` (a
     ``frozenset`` constant -- what ``x in {"a", "b"}`` compiles to -- in a fixed order; a nested function's code as
     code). ``depth`` bounds the nesting, as :func:`stable` does."""
     consts = tuple(_stable_code(one, depth + 1) if isinstance(one, types.CodeType) and depth < 6
                    else stable(one, depth + 1) for one in code.co_consts)
-    return ("code", code.co_filename, code.co_firstlineno, code.co_code, code.co_names, consts)
+    name = getattr(code, "co_qualname", None) or code.co_name
+    return ("code", name, code.co_firstlineno, code.co_code, code.co_names, consts)
 
 
 def _filled(cell: Any) -> bool:

@@ -3067,3 +3067,19 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1374 | A column starts hidden or follows a switch | the default list without the hidden column; the switched column filtered by the flag; a table without them as before; five refusals |
 
 **Scenario range:** 1.1372 – 1.1374. **Test file:** `lex/test_project/tests/init/test_1hd_ui_group_cells_columns.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hd](batches.md).
+
+### 1he. Family F fix round: raw pages learned in every process, opt-in group tick, small rulings ✅
+
+These tests fail when a raw page's guard, step gate or table hold is open until a tab opens that page, a page that cannot be built lets what it held run, a grouped multi-select table gets an unasked tick, a group's sum covers the page, a group tick passes the cap, on_leave runs without the address, or a function's key follows its file's path.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1375 | A raw page's guard holds before any tab opens the page | nothing guarded before the start; `declare.install` learns the page; the guarded handler sent straight runs nothing |
+| 1.1376 | A raw page's step gate and table hold hold before any tab opens it | a locked step's handler refused with its reason, a table's action refused as working on its table's rows; nothing runs |
+| 1.1377 | A raw page that cannot be built is logged once and what it held runs nowhere | one warning for two starts and a reconnect; the page unknown; the guarded handler and an open step's handler refused |
+| 1.1378 | A group tick is something a table asks for | no tick, no `_tickable`, no `tick_group` without `group_tick=True`; the tick with it; wrong combinations refused |
+| 1.1379 | A group's cells and tick follow every row, not the page, and the cap | page of two over a group of three: sum 35.00; the cap of one keeps the tick to one row, shown "some" |
+| 1.1380 | A leave passes `to` by name, a custom follow-up takes the outcome | `to=` the address, `""` without one; `on_end=` a `@ui.custom` taking nothing refused |
+| 1.1381 | A function's key is its module and name, not its file's path | the same code from two paths: equal keys; other code or another module differs |
+
+**Scenario range:** 1.1375 – 1.1381. **Test file:** `lex/test_project/tests/init/test_1he_ui_family_f_fix_round.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1he](batches.md).

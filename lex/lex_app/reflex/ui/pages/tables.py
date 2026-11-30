@@ -199,6 +199,7 @@ class Table(Part):
     #: line of its label (a function of the group's first row).
     group_cells: tuple = ()
     group_label: Any = None
+    group_tick: bool = False
     expand: Any = None
     expand_columns: tuple = ()
     views: tuple = ()
@@ -235,7 +236,8 @@ class Table(Part):
                            "The first column names the row and is always shown: hide another column.")
         if any(c.hidden for c in cols) and not self.choose_columns:
             hidden = next(c.key for c in cols if c.hidden)
-            raise ctx.fail(f"the column `{hidden}` has `hidden=True`, and the table has no \"Columns\" menu to show it.",
+            raise ctx.fail(f"the column `{hidden}` has `hidden=True`, and the table has no \"Columns\" menu to "
+                           "show it.",
                            "Give the table `choose_columns=True`, or follow a state value with `visible=State.flag`.")
         if first.kind in _DRAWN or first.show is not None or first.open is not None or first_kind in ("status",):
             what = ("a `show=` column" if first.show else "an `open=` column" if first.open
@@ -859,7 +861,7 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
           select: str | None = None, select_if: str | None = None, actions: Any = (), group_by: str | None = None,
           group_actions: Any = (), more_after: int | None = None, expand: Any = None, expand_columns: Any = (),
           remember: str | None = None, total_row: Any = None, sticky_header: bool = True, live: Any = None,
-          group_cells: dict | None = None, group_label: Any = None) -> Table:
+          group_cells: dict | None = None, group_label: Any = None, group_tick: bool = False) -> Table:
     """Rows from a model, or from a ``@ui.rows`` handler, paged on the server and read as the user.
 
     Where the rows come from:
@@ -896,12 +898,14 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       ``group_actions=[ui.button("Approve all", State.approve)]`` on each group row, the handler
       taking ``group`` (the value, checked likewise; a handler a table holds -- a toolbar or group action, a
       card's switch -- runs only from that table: used elsewhere too, the page is refused when built);
-      ``more_after=5`` the first rows of a group and
-      "Show N more". ``group_cells={"amount": "sum", "files": "count", "due": first_due}`` the group row's own
-      cells under those columns -- a sum, a count of rows, or a function of the group's rows (as the table holds
-      them: the fields it uses) returning the value -- worked out on the server; ``group_label=lambda row:
-      ui.text(row["path"])`` a second line under the group's name, from the group's first row. With
-      ``select="many"`` each group row has a tick for every row of the group it may tick (checked on the server). ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
+      ``more_after=5`` the first rows of a group and "Show N more".
+      ``group_cells={"amount": "sum", "files": "count", "due": first_due}`` the group row's own
+      cells under those columns -- a sum, a count of rows, or a function of the group's rows (as the
+      table holds them: the fields it uses) returning the value -- worked out on the server;
+      ``group_label=lambda row: ui.text(row["path"])`` a second line under the group's name, from the
+      group's first row; ``group_tick=True`` (with ``select="many"``) a tick on each group row for
+      every row of the group the person may tick (checked on the server).
+      ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
       ``expand=State.lines`` (a ``@ui.rows`` taking ``key``) with ``expand_columns=[...]``: read on
       the server when the row opens. ``filters=`` may also hold ``ui.chips`` and
       ``ui.switch_filter``, whose values the rows handler takes as ``view``; ``remember="browser"``
@@ -949,7 +953,7 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
                                group_actions=group_actions, more_after=more_after, expand=expand,
                                expand_columns=expand_columns, remember=remember, total_row=total_row,
                                sticky_header=sticky_header, views=views, group_cells=group_cells,
-                               group_label=group_label)
+                               group_label=group_label, group_tick=group_tick)
     from lex.lex_app.reflex.ui.pages.live import seconds_of
 
     return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),

@@ -146,7 +146,7 @@ GROUP_CELLS = ("sum", "count")
 
 def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_actions: Any, more_after: Any,
             expand: Any, expand_columns: Any, remember: Any, total_row: Any, sticky_header: Any,
-            views: tuple, group_cells: Any = None, group_label: Any = None) -> dict:
+            views: tuple, group_cells: Any = None, group_label: Any = None, group_tick: Any = False) -> dict:
     """``ui.table``'s family C options, each checked on its own; how they fit the table is checked when it is built."""
     from lex.lex_app.reflex.ui import review
     from lex.lex_app.reflex.ui.pages import vocab
@@ -189,6 +189,8 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
             if how not in GROUP_CELLS and not (callable(how) and not hasattr(how, "fn")):
                 raise TypeError(f"ui.table(group_cells={{{name!r}: ...}}) is \"sum\", \"count\" or a function of the "
                                 f"group's rows returning the value (lambda rows: ...); got {called(how)}")
+    if not isinstance(group_tick, bool):
+        raise TypeError(f"ui.table(group_tick=) is True or False: a tick on each group row; got {group_tick!r}")
     if group_label is not None and not (callable(group_label) and not hasattr(group_label, "fn")):
         raise TypeError(f"ui.table(group_label=) is a function of the group's first row returning ui.text, ui.status "
                         f"or ui.link: group_label=lambda row: ui.text(row[\"path\"]); got {called(group_label)}")
@@ -199,7 +201,8 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
     return {"select": select, "select_if": select_if, "actions": acts, "group_by": group_by,
             "group_actions": grouped, "more_after": more_after, "expand": expand, "expand_columns": cols,
             "views": tuple(views), "remember": remember, "total_row": total_row, "sticky_header": sticky_header,
-            "group_cells": tuple(dict(group_cells or {}).items()), "group_label": group_label}
+            "group_cells": tuple(dict(group_cells or {}).items()), "group_label": group_label,
+            "group_tick": group_tick}
 
 
 def model_refusals(ctx: Build, table: Any) -> None:
@@ -280,11 +283,17 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
                                "`ui.status(...)` or `ui.link(...)`.")
             out["group_first"] = tuple(sorted(seen))
             fields |= {*seen, "_first"}
-        if table.select == "many":
+        if table.group_tick:
+            if table.select != "many":
+                raise ctx.fail("`group_tick=True` and the table's rows cannot be ticked several at once.",
+                               "A group's tick ticks all its rows: give the table `select=\"many\"`.")
+            out["group_tick"] = True
             fields.add("_tickable")
-    elif table.group_actions or table.more_after or table.group_cells or table.group_label is not None:
+    elif table.group_actions or table.more_after or table.group_cells or table.group_label is not None \
+            or table.group_tick:
         given = ("group_actions=" if table.group_actions else "more_after=" if table.more_after
-                 else "group_cells=" if table.group_cells else "group_label=")
+                 else "group_cells=" if table.group_cells else "group_label=" if table.group_label is not None
+                 else "group_tick=")
         raise ctx.fail(f"`{given}` without `group_by=`.",
                        "Name the field that groups the rows: `group_by=\"folder\"`.")
     if table.expand is not None:
@@ -551,7 +560,7 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
     tokens = [table_actions.hold(ctx, one.handler, state, "group") for one in table.group_actions]
     at = dataclasses.replace(ctx.at("group_actions", "row"), table_held=True)
 
-    ticks = table.select == "many"             # a tick for the whole group
+    ticks = table.group_tick                    # a tick for the whole group (group_tick=True)
     cells_of = dict(table.group_cells)          # the group row's own cells, under their columns
 
     def group_tick(value: Any, words: Any, row: Any) -> rx.Component:

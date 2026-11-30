@@ -120,14 +120,15 @@ class TestCluster01hd_GroupCellsColumns(SimpleTestCase):
     def test_02_1373_a_group_tick_ticks_the_groups_rows_on_the_server(self):
         """
         Scenario 1.1373: the group tick under select="many"
-        Given: the grouped table with select="many", select_if="can_send" (Contract 3 may not be ticked)
+        Given: the grouped table with select="many", select_if="can_send" and group_tick=True (Contract 3 may not be
+               ticked)
         When: Contracts is ticked; Contract 1 is unticked; Contracts is ticked again, and again; a group the table
               does not hold is ticked; the ticks are cleared
         Then: Contracts' two tickable rows are ticked ("all", Contract 3 never); one unticked: "some"; ticked again:
               both, then none; the made-up group changes nothing; cleared: no group ticked; the group rows carry how
               many rows may be ticked; a select="one" table has no group tick
         """
-        table = grouped(select="many", select_if="can_send")
+        table = grouped(select="many", select_if="can_send", group_tick=True)
         text = str(table.build(Build(page="docs", route="/t1hd/ticks", caption="Documents")))
         self.assertIn("data-lex-group-tick", text)
         state = rows_table._CACHE_BY_TABLE[table]
@@ -162,7 +163,7 @@ class TestCluster01hd_GroupCellsColumns(SimpleTestCase):
         self.assertEqual(tickable, {"Contracts": 2, "Invoices": 2})
         self.assertEqual(seen, [(["1", "2"], {"Contracts": "all"}), (["2"], {"Contracts": "some"}),
                                 (["1", "2"], {"Contracts": "all"}), ([], {}), ([], {}), ([], {})])
-        one = grouped(select="one")
+        one = grouped(select="one")  # no group_tick=: no tick (a tick needs select="many" and group_tick=True)
         self.assertNotIn("data-lex-group-tick", str(one.build(Build(page="docs", route="/t1hd/one",
                                                                      caption="Documents"))))
 

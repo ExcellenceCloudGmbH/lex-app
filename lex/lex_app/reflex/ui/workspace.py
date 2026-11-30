@@ -618,7 +618,7 @@ TAB_HEADER = "X-Reflex-Client-Token"
 TAB_PARAM = "lex_tab"
 
 
-async def area_for_request(ws: Workspace, request: Any, *, principal: Any = None) -> Area | None:
+async def area_for_request(ws: Workspace, request: Any, *, _principal: Any = None) -> Area | None:
     """The area of ``ws`` for a request to a raw route of the backend -- an RFDS grid's block route, an API route the
     page calls -- or ``None``::
 
@@ -638,7 +638,7 @@ async def area_for_request(ws: Workspace, request: Any, *, principal: Any = None
         raise TypeError(f"ui.area_for_request() takes a ui.workspace declared at module level, then the request; "
                         f"got {ws!r}")
     try:
-        who = str(await (principal or session._request_principal)(request) or "")
+        who = str(await (_principal or session._request_principal)(request) or "")
     except Exception:  # noqa: BLE001 - nobody known
         return None
     headers = getattr(request, "headers", {}) or {}

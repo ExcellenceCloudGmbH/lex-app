@@ -136,7 +136,7 @@ class TestCluster01hb_ServerPiecesFromRaw(SimpleTestCase):
         """
         mine = workspace.reach_for(TOOL, tab="tab-a", owner="anna")
         mine["rows"] = [{"id": 1}]
-        ask = lambda request, who: asyncio.run(ui.area_for_request(TOOL, request, principal=_as(who)))  # noqa: E731
+        ask = lambda request, who: asyncio.run(ui.area_for_request(TOOL, request, _principal=_as(who)))  # noqa: E731
         self.assertIs(ask(_request("tab-a"), "anna"), mine)
         self.assertIs(ask(_request(query="lex_tab=tab-a"), "anna"), mine)
         before = len(workspace._AREAS)

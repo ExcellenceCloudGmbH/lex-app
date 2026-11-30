@@ -5429,3 +5429,29 @@ lex.ui family F (2026-11-30, raw Reflex and lex.ui working together). No browser
 | 1.1372 | A group row shows its own cells and a second line | cells and label drawn; 35.00 EUR, 3 rows, 2026-01-15 and the path from all rows; two currencies: no sum; five declarations refused |
 | 1.1373 | A group tick ticks the group's rows on the server | two tickable rows ticked (all), one unticked (some), all, none; a made-up group nothing; cleared; tickable counts; no tick for select=one |
 | 1.1374 | A column starts hidden or follows a switch | the default list without the hidden column; the switched column filtered by the flag; a table without them as before; five refusals |
+
+### Batch 1he — Family F fix round ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1375 – 1.1381 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/leave.py` (`learn_all_raw`, `page`, `unlearned`, `on_open`, `takes_to`), `lex/lex_app/reflex/ui/pages/declare.py` (`install`), `lex/lex_app/reflex/ui/handlers.py` (`_spend_guard`, `check_on_end`, `_takes_outcome`), `lex/lex_app/reflex/ui/table_actions.py` (`given`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`checked`, `rows_options`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`TickGroups`, `tick_group`), `lex/lex_app/reflex/data.py` (`stable`) |
+| Test file | `lex/test_project/tests/init/test_1he_ui_family_f_fix_round.py` |
+| Test classes | `TestCluster01he_FamilyFFixRound` (1.1375–1.1381) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, raw `lex_page`s registered and never compiled, registries cleared per test |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+lex.ui family F fix round (2026-11-30; spec I17-I20). No browser, no `reflex run`. Scenario 1.1373 (batch 1hd) now
+builds its table with `group_tick=True`; its other assertions are unchanged.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1375 | A raw page's guard holds before any tab opens the page | nothing guarded before the start; `declare.install` learns the page; the guarded handler sent straight runs nothing |
+| 1.1376 | A raw page's step gate and table hold hold before any tab opens it | a locked step's handler refused with its reason, a table's action refused as working on its table's rows; nothing runs |
+| 1.1377 | A raw page that cannot be built is logged once and what it held runs nowhere | one warning for two starts and a reconnect; the page unknown; the guarded handler and an open step's handler refused |
+| 1.1378 | A group tick is something a table asks for | no tick, no `_tickable`, no `tick_group` without `group_tick=True`; the tick with it; `select="one"`, none and no `group_by=` refused; a non-bool refused |
+| 1.1379 | A group's cells and tick follow every row, not the page, and the cap | page of two over a group of three: sum 35.00; the cap of one keeps the tick to one row, shown "some" |
+| 1.1380 | A leave passes `to` by name, a custom follow-up takes the outcome | `to=` the address, `""` without one; a `**kwargs` handler is not given `to`; `on_end=` a `@ui.custom` taking nothing refused |
+| 1.1381 | A function's key is its module and name, not its file's path | the same code from two paths: equal keys, no path in them; other code or another module differs |

@@ -107,7 +107,9 @@ def script(code: str, callback: Any = None) -> Script:
     ``callback=State.got_size`` the script's value is handed to that handler of a state (a raw ``@rx.event``, a
     ``@ui.custom``, or a lex.ui ``@ui.action`` taking it): ``ui.script("window.innerWidth", callback=Layout.width)``.
     The value comes back from the browser: the handler checks it. It is Reflex's ``rx.call_script``, which a lex.ui
-    handler may also return as it is; a script never decides what is allowed.
+    handler may also return as it is; a script never decides what is allowed. The text is code the browser runs: never
+    put a person's value or one from the database into it by joining text (``f"alert('{name}')"`` runs what the value
+    says). Write a value in with ``json.dumps``: ``ui.script(f"navigator.clipboard.writeText({json.dumps(text)})")``.
     """
     if not isinstance(code, str) or not code.strip():
         raise TypeError(f"ui.script() takes the script to run, as text: ui.script(\"window.print()\"); got {code!r}")

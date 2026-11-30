@@ -377,7 +377,9 @@ def install(app: Any) -> None:
     """lex.ui's part of lex-app's app (``create_app``): the declared ``@ui.page`` pages, the page a
     failed load goes to (``/ui-error``), the clock that ends abandoned jobs (once), and the route check.
 
-    Called by ``create_app`` once the project's module is loaded; a project does not call it.
+    Called by ``create_app`` once the project's module is loaded; a project does not call it. It also learns every
+    raw ``lex_page`` -- builds it once -- so what the page guards, gates by a step or hands to a table is known in
+    this process before a tab opens it; a page that cannot be built is logged once, as a warning.
     """
     import rfds
 
@@ -390,6 +392,9 @@ def install(app: Any) -> None:
         app.register_lifespan_task(runs.heartbeat)
         app._lex_ui_installed = True
     finalize()                                     # the project's @ui.page pages
+    from lex.lex_app.reflex.ui import leave
+
+    leave.learn_all_raw()                          # the raw pages' guards, step gates and table holds: every process
     app.add_page(error_page, route=ERROR_ROUTE, title="This page could not be opened",
                  on_load=[LexAccessState.load])
     check_app_routes(app)
