@@ -326,7 +326,7 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_private: dict[str, str] = {}
 
     #: The ``exclusive=True`` handler running on the page this tab shows: ``{"key", "words", "working"}`` (``working``
-    #: is "yes" once it has run a second); ``{}`` when none does. The page's other buttons say "Please wait" from it.
+    #: is "yes" once it has run a second); ``{}`` when none does. The page's other buttons say "... is running" from it.
     ui_exclusive: dict[str, str] = {}
     #: Page -> the exclusive run holding it in this tab, ``{"key", "words", "working"}``; each page has its own.
     #: ``ui_open`` shows the opened page's as ``ui_exclusive``; the handlers refuse other presses on that page.
@@ -437,12 +437,21 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
         self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = "", []
-        runs.lines_clear_all(self)                  # the lines a handler said belong to the visit that pressed
+        from lex.lex_app.reflex.ui.pages.jobparts import ReviewView
+
+        reviewing = await self.get_state(ReviewView)    # a review open (or opening) belonged to the last visit
+        if reviewing.asking or reviewing._key or reviewing._opening:
+            reviewing._close(await context.resolve(self))
+        runs.lines_clear_all(self)                 # the lines a handler said belong to the visit that pressed
         if self.ui_revealed:                        # a hidden section is hidden again on a new visit
             self.ui_revealed = []
         if self.ui_paused:                          # a live part is live again on a new visit
             self.ui_paused = []
-        # A refresh that never began, and the runs followed, belonged to the last visit: this one starts clean.
+        # A refresh that never began, and the runs followed, belonged to the last visit: this one starts clean. A
+        # followed run's marks (running, its progress) go with it, unless this tab runs that job itself.
+        from lex.lex_app.reflex.ui import follow
+
+        follow.leave_all(self, str(self.router.session.client_token or ""))
         self._ui_refreshing, self._ui_following = [], {}
         if self.ui_following:
             self.ui_following = []

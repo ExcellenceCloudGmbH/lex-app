@@ -14,7 +14,7 @@ import reflex as rx
 
 from lex.lex_app.reflex.ui import forms as rules
 from lex.lex_app.reflex.ui import runs
-from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, slug, take
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, take
 
 
 @dataclasses.dataclass(eq=False)
@@ -31,6 +31,14 @@ class Dialog:
 
 #: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
 _OPENED: dict[str, Dialog] = {}
+#: Where a dialog was built (a route, or ``part:<name>``) -> its ids: a page or part built again forgets them first.
+_BUILT_ON: dict[str, set[str]] = {}
+
+
+def forget(where: str) -> None:
+    """The page or part ``where`` is about to be built again: the dialogs its last build registered go."""
+    for ident in _BUILT_ON.pop(str(where or ""), ()):
+        _OPENED.pop(ident, None)
 
 
 def registered(ident: str) -> Dialog | None:
@@ -94,6 +102,9 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
                         f"got {called(check)}")
     from lex.lex_app.reflex.ui import review
 
+    review.refuse_unreviewed(submit, f"ui.dialog({title!r}, submit=)",
+                             "A dialog sends its fields straight to its submit; put the job on a ui.button of the page "
+                             "-- its review asks before it runs -- or give the dialog an @ui.action of its own.")
     if submit is not None and check is not None:     # its submit runs only from this dialog, after the check again
         review.guard(submit, "dialog", check)
     elif submit is not None:
@@ -133,7 +144,7 @@ def opened(ctx: Build, button: Any) -> list:
     if written in ctx.asked:
         return ctx.asked[written]
     at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
-    ident = f"{slug(ctx.page)}-dialog-{next(forms._DIALOGS)}"
+    ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:])
     is_open = State.ui_asking == ident
     body = _body(at, declared.body)
     resets: list = []
@@ -162,8 +173,20 @@ def opened(ctx: Build, button: Any) -> list:
                                                 title=say(declared.title)))
     ctx.overlays.append(shown)
     _OPENED[ident] = declared
+    from lex.lex_app.reflex.ui import table_actions
+
+    _BUILT_ON.setdefault(table_actions.where(ctx), set()).add(ident)
     ctx.asked[written] = [*resets, State.ui_dialog(ident, list(button.args))]
     return ctx.asked[written]
+
+
+def _named(handler: Any) -> str:
+    """A dialog's handler by its module-qualified name ('' for none): part of the dialog's id."""
+    if handler is None:
+        return ""
+    fn = getattr(handler, "fn", handler)
+    body = getattr(fn, "__ui_fn__", fn)
+    return f"{body.__module__}.{body.__qualname__}"
 
 
 def exclusive_reason(ctx: Build, handler: Any) -> dict:

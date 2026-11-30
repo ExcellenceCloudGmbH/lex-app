@@ -90,6 +90,14 @@ def _unmark(state: Any, key: str) -> None:
             setattr(state, name, values)
 
 
+def leave_all(state: Any, token: str) -> None:
+    """A new visit: each followed run's marks go -- except where this tab runs that job itself (its marks are then its
+    own run's). The caller then forgets what was followed. Hold the tab's lock."""
+    for key in dict(state._ui_following):
+        if not _own(state, key, token):
+            _unmark(state, key)
+
+
 def start(state: Any, item: Any, ident: str, session: Any, load: Any) -> None:
     """A load (``ident``, the handler ``load``) returned ``ui.follow``: show the person's run going in another tab, if
     one goes; nothing when none does. Hold the tab's lock."""

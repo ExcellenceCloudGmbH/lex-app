@@ -10,7 +10,6 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import inspect
-import itertools
 from typing import Any, ClassVar
 
 import reflex as rx
@@ -18,7 +17,7 @@ import reflex as rx
 from lex.lex_app.reflex.ui import forms as rules
 from lex.lex_app.reflex.ui import rows, runs
 from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
-from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, shown, slug, take
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, shown, slug, take
 
 #: Up to this many fixed options are a dropdown (several: boxes to tick); more, or options from the
 #: state, a box to type in (several: RFDS's multi-select). RFDS draws the line at the same number.
@@ -26,7 +25,6 @@ DROPDOWN_OPTIONS = 12
 _CHOICES = ("choice", "choices")
 
 _FIELD = "`ui.field(key, label=, kind=, options=, required=, help=, value=, currency=, lines=)`"
-_DIALOGS = itertools.count(1)
 #: The kinds whose value the browser holds while the user edits (RFDS's controlled inputs): another field may show
 #: by it (``visible_when=``), and a searched choice may narrow by it.
 _HELD_KINDS = ("choice", "choices", "bool")
@@ -1139,6 +1137,9 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
     if getattr(getattr(submit, "fn", None), "__ui_kind__", "") in ("action", "job"):
         from lex.lex_app.reflex.ui import review
 
+        review.refuse_unreviewed(submit, "ui.form(submit=)",
+                                 "A form sends what was entered straight to its submit; give the form an @ui.action "
+                                 "or a plain @ui.job, and put the reviewed job on a ui.button of the page.")
         review.plain(submit, "a ui.form's submit=")
     return Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result), kinds._many(actions),
                 tabs, keep, workspace, guard)
@@ -1168,7 +1169,7 @@ def dialog(ctx: Build, button: Any) -> Any:
                            "and ask= would be two forms in one dialog.",
                            "Ask for the values and the ticks in one place: give `ask=` a required box, "
                            "`ui.field(\"told\", kind=\"bool\", required=True, label=\"I told the customer\")`.")
-    ident = f"{slug(ctx.page)}-ask-{next(_DIALOGS)}"
+    ident = dialog_id(ctx, "ask", *written)
     is_open = State.ui_asking == ident
     passed = [State.ui_asking_args[index] for index in range(len(button.args))]
     opening: list = []
@@ -1216,6 +1217,14 @@ def dialog(ctx: Build, button: Any) -> Any:
 #: Dialog id -> (the button's handler, how many boxes it asks to tick): a ``ui.confirm(acknowledge=)`` dialog's,
 #: as the page was built. The browser names the id; the server counts the ticks and hands the handler on.
 _ACKNOWLEDGED: dict[str, tuple] = {}
+#: Where such a dialog was built (a route, or ``part:<name>``) -> its ids: forgotten when it is built again.
+_ACKNOWLEDGED_ON: dict[str, set[str]] = {}
+
+
+def forget(where: str) -> None:
+    """The page or part ``where`` is about to be built again: the confirmations its last build registered go."""
+    for ident in _ACKNOWLEDGED_ON.pop(str(where or ""), ()):
+        _ACKNOWLEDGED.pop(ident, None)
 
 
 def acknowledged(ident: str) -> tuple | None:
@@ -1248,5 +1257,8 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
                                                         title=question))
     ctx.overlays.append(shown_dialog)
     _ACKNOWLEDGED[ident] = (handler, len(boxes))
+    from lex.lex_app.reflex.ui import table_actions
+
+    _ACKNOWLEDGED_ON.setdefault(table_actions.where(ctx), set()).add(ident)
     ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
     return ctx.asked[written]

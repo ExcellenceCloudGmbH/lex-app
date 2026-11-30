@@ -7,7 +7,6 @@ page -- cut down to the fields the table uses -- in the state the browser receiv
 
 from __future__ import annotations
 
-import itertools
 import re
 import json
 import weakref
@@ -37,7 +36,8 @@ _CACHE: dict[tuple, type] = {}
 #: A built ui.table part -> the state class built for it (for ``ui.testing.rows(table=...)``). Weak: a part
 #: that is dropped leaves it, and a new part is never taken for an old one that had its address.
 _CACHE_BY_TABLE: "weakref.WeakKeyDictionary[Any, type]" = weakref.WeakKeyDictionary()
-_COUNTER = itertools.count(1)
+#: A table state's class name -> the table it was made for (:func:`_class_name`).
+_NAMES: dict[str, tuple] = {}
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 #: The most rows a table shows open with their details at once (``expand=`` a rows handler).
@@ -930,7 +930,7 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     if cls is not None:
         return cls
     owner = handler.state
-    name = f"RowsTable_{owner.__name__}_{handler.fn.__name__}_{next(_COUNTER)}"
+    name = _class_name(owner, handler, key)
     page_size = int(config.pop("page_size", 25))
     classvars = {"owner": owner, "handler_name": handler.fn.__name__, "table_columns": tuple(columns),
                  "page_size_options": tuple(sorted({25, 50, 100, 200, page_size})),
@@ -966,6 +966,20 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     _BY_HANDLER.setdefault(handler_key(handler), []).append(cls)
     _BY_OWNER.setdefault(owner.get_full_name(), []).append(cls)
     return cls
+
+
+def _class_name(owner: type, handler: Any, key: tuple) -> str:
+    """A table state's class name: the rows handler and a digest of the table as declared -- the same in every
+    process, whatever order its pages are built in (Reflex finds a state by its name; the browser names it)."""
+    from lex.lex_app.reflex.ui.pages.parts import digest
+
+    base = f"RowsTable_{owner.__name__}_{handler.fn.__name__}_{digest(*key)}"
+    name, count = base, 1
+    while name in _NAMES and _NAMES[name] != key:      # two tables with one digest: told apart in build order
+        count += 1
+        name = f"{base}_{count}"
+    _NAMES[name] = key
+    return name
 
 
 def remembered_name(handler: Any, columns: Sequence[Mapping[str, Any]], config: Mapping[str, Any]) -> str:

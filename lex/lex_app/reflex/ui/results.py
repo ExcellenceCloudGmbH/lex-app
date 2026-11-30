@@ -258,6 +258,9 @@ def _toast_action(button: Any) -> tuple:
         raise TypeError(f"ui.toast(action=): the button's words are a sentence; got {button.label!r}")
     from lex.lex_app.reflex.ui import review
 
+    review.refuse_unreviewed(button.handler, f"ui.toast(action=ui.button({button.label!r}, ...))",
+                             "A toast's button runs at once; put the job on a ui.button of the page, where its review "
+                             "asks before it runs.")
     review.plain(button.handler, "a toast's action=")
     return (button.label, button.handler, tuple(button.args))
 

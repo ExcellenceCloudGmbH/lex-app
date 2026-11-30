@@ -122,6 +122,11 @@ def toggle(field: str, handler: Any, *, label: Any = None) -> Toggle:
         raise TypeError(f"ui.toggle({field!r}, handler) runs a @ui.action (or a @ui.job) taking `key` and `on`; "
                         f"got {called(handler)}")
     _takes(handler, ("key", "on"), f"ui.toggle({field!r}, ...)")
+    from lex.lex_app.reflex.ui import review
+
+    review.refuse_unreviewed(handler, f"ui.toggle({field!r}, ...)",
+                             "A card's switch runs its handler as it is turned; put the job on a ui.button of the "
+                             "card's actions, where its review asks before it runs.")
     return Toggle(field, handler, label)
 
 
@@ -139,6 +144,7 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
             expand: Any, expand_columns: Any, remember: Any, total_row: Any, sticky_header: Any,
             views: tuple) -> dict:
     """``ui.table``'s family C options, each checked on its own; how they fit the table is checked when it is built."""
+    from lex.lex_app.reflex.ui import review
     from lex.lex_app.reflex.ui.pages import vocab
 
     if select is not None and select not in SELECT:
@@ -157,6 +163,9 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
             raise TypeError("ui.table(group_actions=) holds ui.button(label, State.handler)s; the handler takes "
                             f"`group`, the group's value; got {called(one)}")
         _takes(one.handler, ("group",), f"ui.table(group_actions=[ui.button({one.label!r}, ...)])")
+        review.refuse_unreviewed(one.handler, f"ui.table(group_actions=[ui.button({one.label!r}, ...)])",
+                                 "A group's action gives its handler the group's rows; ask before it runs with the "
+                                 "button's `confirm=`.")
     if more_after is not None and (isinstance(more_after, bool) or not isinstance(more_after, int)
                                    or not 1 <= more_after <= MOST_AFTER):
         raise ValueError(f"ui.table(more_after=) is how many rows a group shows before \"Show N more\": 1 to "
@@ -210,6 +219,7 @@ def unasked(ctx: Build, handler: Any, *, views: bool) -> None:
 def rows_options(ctx: Build, table: Any, cols: list) -> dict:
     """The table state's configuration for the family C options, checked against the table; ``"fields"``: the row
     fields they read (sent to the browser with each row)."""
+    from lex.lex_app.reflex.ui import review
     from lex.lex_app.reflex.ui import rows as rows_mod
     from lex.lex_app.reflex.ui.pages import tables, vocab
 
@@ -232,10 +242,11 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
     for one in needing:
         _takes(one.handler, ("keys",) if one.needs == "many" else ("key",),
                f"ui.button({one.label!r}, ..., needs={one.needs!r})")
-        if getattr(one.handler.fn, "__ui_options__", {}).get("confirm") is not None:
-            raise ctx.fail(f"the button `{one.label}` with `needs=` runs a reviewed job.",
-                           "A table's action gives its handler the ticked rows; ask before it runs with the "
-                           "button's `confirm=`.")
+        refused = review.no_review_here(one.handler, f"the button `{one.label}` with `needs=`",
+                                        "A table's action gives its handler the ticked rows; ask before it runs with "
+                                        "the button's `confirm=`.")
+        if refused is not None:
+            raise ctx.fail(*refused)
     if table.group_by:
         out["group_by"] = table.group_by
         out["more_after"] = int(table.more_after or 0)

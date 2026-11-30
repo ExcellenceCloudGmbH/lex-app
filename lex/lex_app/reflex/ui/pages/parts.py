@@ -46,7 +46,7 @@ class Build:
     anchors: list = dataclasses.field(default_factory=list)
     #: How many seconds a load or a table here reads before it says it takes longer than usual (``slow_after=``).
     slow_after: float = SLOW_AFTER_SECONDS
-    #: The page holds a handler declared ``exclusive=True``: its action and job buttons say "Please wait" while
+    #: The page holds a handler declared ``exclusive=True``: its action and job buttons say "... is running" while
     #: another runs, and its header has the working line. ``False``: built as without it.
     exclusive: bool = False
     #: Built inside a page step's body (``ui.steps``): (the page's route, the step's index); ``()`` elsewhere.
@@ -169,6 +169,37 @@ def slug(text: str) -> str:
     """``text`` as an id: its letters without accents, in lower case, joined by dashes."""
     plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^0-9a-z]+", "-", plain.lower()).strip("-") or "part"
+
+
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+
+
+def _as_text(written: tuple) -> str:
+    return _ADDRESS.sub("", repr(tuple(str(one) for one in written)))
+
+
+def digest(*written: Any) -> str:
+    """A short digest of ``written`` as text: the same in every process (no addresses, no Python ``hash``)."""
+    import hashlib
+
+    return hashlib.sha1(_as_text(written).encode()).hexdigest()[:10]
+
+
+def dialog_id(ctx: Build, kind: str, *written: Any) -> str:
+    """The id of a dialog a page builds (``kind``: "dialog", "ask", "review"): the page's (or the part's) name, then a
+    digest of its route, the slot it is built in and what it is as written (its button's words and values, its
+    title, its handler). The same in every process, whatever order its pages are built in: the browser names the
+    dialog by it, and the server finds the dialog's registration by it. Two different dialogs of one page that
+    would share one get ``-2``, ``-3`` in the order the page builds them."""
+    text = _as_text((ctx.route or "", ctx.page, ctx.slot, kind, *written))
+    ident = f"{slug(ctx.page)}-{kind}-{digest(text)}"
+    taken = ctx.asked.setdefault(("ids",), {})
+    base, count = ident, 1
+    while taken.get(ident, text) != text:
+        count += 1
+        ident = f"{base}-{count}"
+    taken[ident] = text
+    return ident
 
 
 def called(value: Any) -> str:

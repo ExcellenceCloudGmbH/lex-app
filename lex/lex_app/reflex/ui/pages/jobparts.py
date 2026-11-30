@@ -489,8 +489,7 @@ def review_dialog(ctx: Build, button: Any) -> list:
 
     from lex.lex_app.reflex.ui import handlers, runs
     from lex.lex_app.reflex.ui.pages import kinds
-    from lex.lex_app.reflex.ui.pages.forms import _DIALOGS
-    from lex.lex_app.reflex.ui.pages.parts import say, slug
+    from lex.lex_app.reflex.ui.pages.parts import dialog_id, say
     from lex.lex_app.reflex.ui.pages.tables import restorer
 
     handler = button.handler
@@ -510,7 +509,7 @@ def review_dialog(ctx: Build, button: Any) -> list:
                            f"`summary=\"{wanted.summary}\"`, which is no method of `{state_cls.__name__}`.",
                            "Name the method that returns the facts to review: `ui.review(\"...\", "
                            "summary=\"_plan_summary\")`, a method whose name starts with `_`.")
-    ident = f"{slug(ctx.page)}-review-{next(_DIALOGS)}"
+    ident = dialog_id(ctx, "review", *written[1:])
     facts = rfds.key_value(rx.foreach(ReviewView.facts, lambda fact: rfds.kv_item(fact["label"], fact["value"])))
     boxes = rx.foreach(ReviewView.acknowledge, lambda line, index: rfds.checkbox(
         checked=ReviewView.ticked[index], on_change=lambda value: ReviewView.tick(index, value),

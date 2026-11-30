@@ -7,6 +7,7 @@ the word typed (checked here, on the server). The job starts only with an armed,
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import inspect
 import secrets
@@ -92,6 +93,30 @@ def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = ()) -> Sum
     return Summary(tuple(parts), value, left)
 
 
+def is_reviewed(handler: Any) -> bool:
+    """Whether ``handler`` is a reviewed job (``@ui.job(confirm=ui.review(...))``)."""
+    options = getattr(getattr(handler, "fn", None), "__ui_options__", None) or {}
+    return isinstance(options.get("confirm"), Review)
+
+
+def no_review_here(handler: Any, where: str, instead: str) -> tuple[str, str] | None:
+    """What is wrong with placing the reviewed job ``handler`` at ``where``, where its review cannot open, and what to
+    write ``instead``; ``None`` when ``handler`` is no reviewed job. Only a ``ui.button`` (or a menu entry) of a page
+    opens a review; every other place that runs a handler (a dialog's or a form's submit, a toast's button, a card's
+    toggle, a table's group or ticked-rows action) runs it straight, so a reviewed job is refused there."""
+    if not is_reviewed(handler):
+        return None
+    return (f"{where} runs a reviewed job (`@ui.job(confirm=ui.review(...))`), and its review cannot open there.",
+            instead)
+
+
+def refuse_unreviewed(handler: Any, where: str, instead: str) -> None:
+    """:func:`no_review_here` as a ``TypeError``, for a place checked where it is written."""
+    found = no_review_here(handler, where, instead)
+    if found is not None:
+        raise TypeError(" ".join(found))
+
+
 @dataclasses.dataclass
 class _Key:
     tab: str
@@ -104,23 +129,48 @@ class _Key:
     note: str = ""                      # the note confirmed with the review (``note=``)
 
 
-_KEYS: dict[str, _Key] = {}
+#: The most keys this process keeps; past it the oldest go first (each is small, but a page sending reviews in a
+#: loop must not fill the memory).
+MOST_KEYS = 20000
+
+#: Key -> what it is for, the oldest first.
+_KEYS: "collections.OrderedDict[str, _Key]" = collections.OrderedDict()
+#: (tab, person) -> their keys: what :func:`spend_bound` and :func:`arm_for` look through.
+_BY_TAB: dict[tuple[str, str], set[str]] = {}
 _LOCK = threading.Lock()
 
 
+def _drop(key: str) -> None:
+    held = _KEYS.pop(key, None)
+    if held is not None:
+        mine = _BY_TAB.get((held.tab, held.owner))
+        if mine is not None:
+            mine.discard(key)
+            if not mine:
+                _BY_TAB.pop((held.tab, held.owner), None)
+
+
 def _prune(now: float) -> None:
-    for key, held in list(_KEYS.items()):
-        if now - held.issued > KEY_SECONDS:
-            del _KEYS[key]
+    """The keys past their time go (they were issued in order: the oldest are first), then the oldest past
+    :data:`MOST_KEYS`."""
+    while _KEYS:
+        key, held = next(iter(_KEYS.items()))
+        if now - held.issued <= KEY_SECONDS and len(_KEYS) < MOST_KEYS:
+            break
+        _drop(key)
+
+
+def _add(key: str, held: _Key) -> None:
+    _prune(held.issued)
+    _KEYS[key] = held
+    _BY_TAB.setdefault((held.tab, held.owner), set()).add(key)
 
 
 def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: str | None = None) -> str:
     """A new key for the review of ``job`` called with ``call`` (``runs.call_key``), on ``tab``, for ``owner``."""
     key = secrets.token_urlsafe(32)
     with _LOCK:
-        now = _now()
-        _prune(now)
-        _KEYS[key] = _Key(tab, owner, job, call, now, (boxes, word))
+        _add(key, _Key(tab, owner, job, call, _now(), (boxes, word)))
     return key
 
 
@@ -159,7 +209,7 @@ def live(key: str, *, tab: str, owner: str) -> bool:
 
 def cancel(key: str) -> None:
     with _LOCK:
-        _KEYS.pop(key or "", None)
+        _drop(key or "")
 
 
 # -- handlers a dialog or a confirmation guards (ui.dialog(check=), ui.confirm(acknowledge=)) ----------------
@@ -245,10 +295,26 @@ def named_args(fn: Any, args: Any) -> dict:
     return dict(zip(names, list(args)))
 
 
+def _bound(tab: str, owner: str, job: str, call: str, now: float) -> list[tuple[str, _Key]]:
+    """The tab's and person's keys for ``job`` called with ``call``, still in their time. Hold the lock."""
+    found = []
+    for key in _BY_TAB.get((tab, owner), ()):
+        held = _KEYS[key]
+        if (held.job, held.call) == (job, call) and now - held.issued <= KEY_SECONDS:
+            found.append((key, held))
+    return found
+
+
 def arm_for(*, tab: str, owner: str, job: str, call: str) -> str:
-    """A key armed at once for ``job`` called with ``call``: the server's checks have just passed."""
-    key = issue(tab=tab, owner=owner, job=job, call=call)
-    arm(key, tab=tab, owner=owner, ticked=0, typed="")
+    """A key armed at once for ``job`` called with ``call``: the server's checks have just passed. It replaces an
+    armed key for the same call not yet spent: a dialog sent twice before its handler started runs it once."""
+    key = secrets.token_urlsafe(32)
+    with _LOCK:
+        now = _now()
+        for old, held in _bound(tab, owner, job, call, now):
+            if held.state == "armed":
+                _drop(old)
+        _add(key, _Key(tab, owner, job, call, now, (0, None), state="armed"))
     return key
 
 
@@ -256,9 +322,7 @@ def spend_bound(*, tab: str, owner: str, job: str, call: str) -> str:
     """Spend the armed key for ``job`` called with ``call``: ``"ok"``; ``"spent"`` when only a spent one is there (a
     second press: ignore it); ``"stale"`` without one (refuse)."""
     with _LOCK:
-        now = _now()
-        found = [held for held in _KEYS.values() if (held.tab, held.owner, held.job, held.call) == (tab, owner, job, call)
-                 and now - held.issued <= KEY_SECONDS]
+        found = [held for _, held in _bound(tab, owner, job, call, _now())]
         for held in found:
             if held.state == "armed":
                 held.state = "spent"
@@ -296,3 +360,4 @@ def spend(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
 def clear() -> None:
     with _LOCK:
         _KEYS.clear()
+        _BY_TAB.clear()
