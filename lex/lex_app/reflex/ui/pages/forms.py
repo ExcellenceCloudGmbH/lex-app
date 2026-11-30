@@ -1072,7 +1072,7 @@ def _guard(form_id: str, handler: Any) -> rx.Component:
 
 def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), submit: Any = None,
          result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False, workspace: Any = None,
-         guard: bool = False) -> Form:
+         guard: bool = False, overlays: Any = ()) -> Form:
     """Entering something, at once or in steps. A tool is a form with a ``result=``.
 
     ``fields=`` is a list of ``ui.field``; ``steps=[ui.step("Details", fields=[...]), ...]`` makes
@@ -1120,7 +1120,8 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
     finds them there; they stay until the area goes or the handler removes them); without it they go to
     lex-app's own area for forms and are deleted once the handler has finished with them. ``guard=True`` asks
     "Leave without sending?" before the page is left -- a reload, the tab closed, a link, another step --
-    while the form holds what was not sent.
+    while the form holds what was not sent. ``overlays=[...]`` are raw components drawn beside the page (a raw
+    dialog), as on ``ui.record``.
     """
     if not isinstance(tabs, bool):
         raise TypeError(f"ui.form(tabs=) takes True or False; got {tabs!r}. `tabs=True` shows the result's sections "
@@ -1141,8 +1142,8 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
                                  "A form sends what was entered straight to its submit; give the form an @ui.action "
                                  "or a plain @ui.job, and put the reviewed job on a ui.button of the page.")
         review.plain(submit, "a ui.form's submit=")
-    return Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result), kinds._many(actions),
-                tabs, keep, workspace, guard)
+    return kinds.overlaid(Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result),
+                               kinds._many(actions), tabs, keep, workspace, guard), overlays)
 
 
 def dialog(ctx: Build, button: Any) -> Any:

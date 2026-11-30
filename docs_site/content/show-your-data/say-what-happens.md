@@ -122,6 +122,14 @@ own, where you place it. It holds more than a sentence: a list of lines (a parag
 A button that the page shows in its "More actions" menu has no room for a "?": lex-app says so when
 the app starts.
 
+**Bold and code in a sentence.** A sentence you write in `ui.text`, `ui.help` (and `help=`) may carry
+`**bold**` and `` `code` ``: `ui.help("Use **Retry** or `--force` to run it again.")` draws "Retry" in
+RFDS's semibold and `--force` in its monospace type. Only these two marks: a pair of `**` round at least one
+character, a pair of backticks too, they do not nest, and an unpaired mark stays as written. Everything
+else is plain text, never markup: `<b>`, `&` or a link written in a sentence show as typed. A state value is
+shown as it is, so what a user typed into a field cannot bold anything. Each piece between the marks is a
+sentence of its own for the translation, so keep a marked piece to a word or a name.
+
 ## Key figures
 
 `ui.stat(label, value, kind=...)` is one key figure, large, as RFDS's KPI tile: `kind` is number (the

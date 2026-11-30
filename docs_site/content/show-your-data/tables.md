@@ -150,10 +150,15 @@ ui.column("signed_on", label="Signed", kind="date")
 ```
 
 - **`kind=`** says what the values are: `text`, `number`, `money`, `percent`, `date`, `datetime`,
-  `status` (a word with a tone), `tag` (one label), `tags` (a list of labels), `name` (a person's
+  `status` (a word with a tone), `tag` (one label), `tags` (a list of labels), `progress` (a share from
+  0 to 1, drawn as a progress bar), `name` (a person's
   or a company's name, given room) or `code` (a short identifier such as an order number, kept
   narrow). There is no width argument: `name` and `code` set the room, and any other column takes
   the room its values need.
+- **`progress`** shows `0.4` as a bar named by the column's heading ("40%"); a value outside 0 to 1 is
+  cut to it and an empty cell shows the empty mark. The first column cannot be one. A group row's
+  cell may be one too: `group_cells={"done": lambda rows: sum(r["done"] for r in rows) / len(rows)}`
+  gives the group's share, worked out from all its rows. An export holds the share as a ratio.
 - **`label=`** is the column's heading; by default it is the field name with spaces for
   underscores, capitalized (`signed_on` becomes "Signed on").
 - **`tones=`** goes with `kind="status"`: which tone each word gets.
@@ -482,6 +487,16 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   well (a plain button, a form, a dialog) stops the page when it is built, whichever comes first.
   Give the other use a handler of its own, a method of a few lines calling the shared one.
 - A button without `needs=` in `actions=` is a plain toolbar button.
+- **A job started from the table shows its progress in the toolbar.** A `@ui.job` behind a toolbar
+  button (`needs=` or plain) or a group action shows its progress bar and **Stop** beside the buttons
+  while it runs, as a page's button does under it; the progress is the job's own (`yield
+  ui.progress(...)`), and a job that reports nothing shows an unfinished bar. An `@ui.action` shows none.
+- **An action may take `view`**: what the person chose with the table's chips and switches
+  (`view["scope"]`), read from the server when the button is pressed, never from the browser. The
+  toolbar action, the group action and the review of one (the summary takes it too, in the job's
+  parameter order) all see it, so an action whose meaning depends on the chip can use chips. A reviewed job's key
+  binds to it: if the chip changes while the review is open, the review is no longer current. A table
+  without chips or switches refuses a handler that takes `view`.
 
 ### A reviewed job on ticked rows
 
@@ -782,6 +797,7 @@ above, choose "Dollar" and reload the page.
   signed in, and another person in the same browser starts afresh. Signing out clears nothing in the
   browser, but the entry no longer applies. The digest is made with the server's `SECRET_KEY`: a new
   key starts every person afresh, once.
+- A table's own toolbar and group actions may take `view` too (see "Rows people tick and act on").
 - A handler that takes `view` belongs to a table with chips or switches, and one that takes `key`
   to `expand=`: given anywhere else, the page is refused when built.
 - The search is not kept, and nothing is kept on the server: another browser starts afresh.

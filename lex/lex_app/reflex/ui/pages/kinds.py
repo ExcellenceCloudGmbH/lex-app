@@ -501,12 +501,26 @@ def _section_ids(titles: list) -> list:
     return ids
 
 
+def overlaid(kind: Any, overlays: Any) -> Any:
+    """``kind`` with its ``overlays=`` (raw components drawn beside the page) checked and set; returns ``kind``."""
+    items = _many(overlays)
+    for item in items:
+        if not isinstance(item, rx.Component):
+            raise TypeError(f"overlays= holds raw Reflex components drawn beside the page -- a dialog "
+                            f"(`rfds.dialog(...)`) with a grid or a PDF frame in it; got {called(item)}. A part "
+                            f"of the page belongs in `sections=`, a dialog lex.ui draws in `ui.dialog(...)`.")
+    kind.overlays = items
+    return kind
+
+
 class Kind:
     """A filled page: what `@ui.page` and `@ui.dashboard` functions return."""
 
     title: Any
     load: Any = None
     actions: tuple = ()
+    #: Raw components drawn beside the page (``overlays=``): dialogs, never counted as the page's tables.
+    overlays: tuple = ()
 
     def loads(self) -> tuple[list, list]:
         """(the page's load, the loads of its parts)."""
@@ -517,7 +531,8 @@ class Kind:
         vocab.page_built(ctx)                       # a page lex.ui knows: lines without a place there are toasts
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
-        return with_overlays(ctx, self._page(ctx))
+        page = with_overlays(ctx, self._page(ctx))
+        return rx.fragment(page, *self.overlays) if self.overlays else page
 
     def _page(self, ctx: Build) -> rx.Component:
         raise NotImplementedError
@@ -675,7 +690,7 @@ class Record(Kind):
 
 
 def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (), sections: Any = (),
-           tabs: bool = False, actions: Any = ()) -> Record:
+           tabs: bool = False, actions: Any = (), overlays: Any = ()) -> Record:
     """One thing: its key facts, then its parts.
 
     ``title`` is a sentence or a state value. ``load=`` is the ``@ui.load`` that fills the page;
@@ -686,8 +701,12 @@ def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (),
     action is a button, and two or more further actions go into a "More actions" menu. To open a
     page from ``actions=``, use ``ui.button(label, to=page)``. ``tabs=True`` shows one section at
     a time.
+
+    ``overlays=[...]`` are raw components drawn beside the page, outside every section: a raw dialog
+    (``rfds.dialog(...)``) holding a grid or a PDF frame, opened by a ``ui.opens`` or a raw button. They are
+    not part of any section, so their grids are not counted among the page's tables (RFDS allows four).
     """
-    return Record(title, load, status, _many(facts), _many(sections), bool(tabs), _many(actions))
+    return overlaid(Record(title, load, status, _many(facts), _many(sections), bool(tabs), _many(actions)), overlays)
 
 
 @dataclasses.dataclass(eq=False)
@@ -715,6 +734,8 @@ class List(Kind):
         return states(ctx, self.load, page, "table")
 
 
-def list_(*, title: Any, load: Any = None, table: Any = None, actions: Any = ()) -> List:
-    """Finding things: a table to search, sort and open from. ``actions`` are placed as on a record page."""
-    return List(title, load, table, _many(actions))
+def list_(*, title: Any, load: Any = None, table: Any = None, actions: Any = (), overlays: Any = ()) -> List:
+    """Finding things: a table to search, sort and open from. ``actions`` are placed as on a record page.
+
+    ``overlays=[...]`` are raw components drawn beside the page (a raw dialog), as on ``ui.record``."""
+    return overlaid(List(title, load, table, _many(actions)), overlays)

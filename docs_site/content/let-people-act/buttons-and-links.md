@@ -120,6 +120,19 @@ A field holding the reason works per row: a row whose field is `""` gets a butto
 pressed. `disabled=True`, or a yes/no field of the state, is refused with an error asking for the
 reason as text.
 
+A button that is off while a state value holds - the current choice of a row of buttons - takes the
+value with its reason, as a pair:
+
+```python
+ui.button("For me", Inbox.show, "mine", disabled=(Inbox.scope == "mine", "This is shown."))
+ui.button("My uploads", Inbox.show, "uploads", disabled=(Inbox.scope == "uploads", "This is shown."))
+ui.button("All", Inbox.show, "all", disabled=(Inbox.scope == "all", "This is shown."))
+```
+
+The button of the shown choice is greyed and says "This is shown."; the others can be pressed. The
+first of the pair is a state value (a comparison on a field is one), the second a sentence; anything
+else is refused. For a choice inside a table, `ui.chips` does this itself.
+
 ## A question that says what will happen
 
 `confirm=ui.confirm(...)` is the longer form of `confirm="..."`: the question, then what will happen, whether it

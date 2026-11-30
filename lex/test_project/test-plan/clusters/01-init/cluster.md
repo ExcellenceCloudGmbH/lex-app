@@ -3110,3 +3110,24 @@ These tests fail when a reviewed table action is refused at build, opens its rev
 | 1.1399 | A button inside a help's each is refused at build | ui.text builds; ui.button names the help |
 
 **Scenario range:** 1.1382 – 1.1399. **Test file:** `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hf](batches.md).
+
+### 1hg. Family H: overlays, table job progress, choice buttons, chips for table actions, emphasis, summary hand-on, raw_build, progress cell ✅
+
+These tests fail when an overlay's grid counts as a page table, a table's job shows no progress, a choice button cannot grey itself from a state value, a table action takes `view` from the browser or a review ignores a changed chip, a sentence reads HTML as markup, a handed-on event runs for a refused review, a hand-registered raw page has no dialogs, or a progress cell is not drawn.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1400 | Overlays sit beside a page and are not page tables | a record with four tables and a raw dialog holding a table compiles; a fifth table in a section is still refused; a part given as an overlay is refused |
+| 1.1401 | Every page kind takes overlays and places them once | list, form and record: the marker once; none without; calculation takes overlays= |
+| 1.1402 | A job started from a table shows its progress in the toolbar | the toolbar's and the group's job each show a bar and Stop bound to its own key; an action-only table shows none |
+| 1.1403 | A choice button greys itself while a state value holds | disabled=(state value, reason) says the reason; other forms as before; four wrong pairs and a bool refused |
+| 1.1404 | A toolbar and group action read the chips from the server | view is what the server holds; a forged view is overwritten; a handler without view gets its rows only |
+| 1.1405 | A review summary and its key see the chips | the summary got the chip; a chip changed while it was open ends the review (nothing ran); the same chip runs with it |
+| 1.1406 | view needs a table with chips | a table action taking view on a table without chips is refused naming ui.chips |
+| 1.1407 | A sentence carries bold and code and nothing else | strong and code elements with data attributes in ui.text and ui.help; HTML, `&`, a link and a script are text; stylesheet styles both |
+| 1.1408 | Marks are read in written sentences only | a state value is never parsed; an unpaired and an empty pair stay as written; a sentence without marks builds as before |
+| 1.1409 | A summary hands events on only once the review is open | the raw state's handler ran once and holds the plan; a read-only review is refused and a failing summary tells and nothing ran; a wrong then= is refused |
+| 1.1410 | A hand-registered raw page uses asks and opens | called as it is: refused; through ui.raw_build the dialog is placed and the page learned; wrong arguments refused |
+| 1.1411 | A progress column draws a bar in rows and group cells | bar cut to 0..100 in the cells; the group row's share is 0.5 on the server; the first column refused; export kind ratio |
+
+**Scenario range:** 1.1400 – 1.1411. **Test file:** `lex/test_project/tests/init/test_1hg_ui_adoption_gaps_2.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hg](batches.md).

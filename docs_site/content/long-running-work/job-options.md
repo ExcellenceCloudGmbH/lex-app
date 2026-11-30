@@ -76,6 +76,12 @@ def sync():
 
 The pieces, one at a time.
 
+## A job a table starts
+
+A job behind a table's toolbar button (`needs=` or plain) or a group action shows its progress and **Stop**
+in the table's toolbar while it runs, like a page button's job; see
+[Tables](/show-your-data/tables#rows-people-tick-and-act-on).
+
 ## `workspace=`: the job's area
 
 `workspace=SYNC` pins the job's area while it runs, so it is not dropped halfway, even at sign-out. Inside the

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1399
+max_scenario: 1411
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3474,3 +3474,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-30 (lex.ui family G, the gaps the second adoption pass found). These tests fail when a reviewed table action is refused at build, opens its review with the table's token, runs with other rows than the review showed, runs on a row that went, lets a key armed for one selection start another, writes state from a read-only summary or not from one declared to write, draws a stat's tone with a class name, refuses a help made of lines, text or a state list, accepts a button inside a help's each, binds the key to tick order or to another table, or lets a forged group, a missing key, a spent key or a summary's write to lex.ui's own fields through.
+  hg:
+    title: 'Family H: overlays=, table job progress, disabled=(state, reason), view for table actions, bold/code markup, summary then=, ui.raw_build, progress column'
+    scenarios: '1.1400-1.1411'
+    status: complete
+    tests:
+      pass: 12
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family H, the gaps the third adoption pass found). These tests fail when an overlay's grid counts as a page table, a table's job shows no progress, a choice button cannot grey itself from a state value, a table action takes view from the browser or a review ignores a changed chip, a sentence reads HTML as markup, a handed-on event runs for a refused review, a hand-registered raw page has no dialogs, or a progress cell is not drawn.

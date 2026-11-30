@@ -440,6 +440,40 @@ def embed(part: Any, *, name: str = "embedded") -> Any:
     return with_overlays(ctx, built)
 
 
+def raw_build(fn: Callable[[], Any], *, route: str) -> Callable[[], Any]:
+    """A raw page registered by hand, built as lex-app builds a raw ``lex_page``, so ``ui.asks`` and ``ui.opens`` work.
+
+    ``app.add_page(fn, route="/tools")`` is Reflex's own: lex-app does not build ``fn``, and a ``ui.asks`` or
+    ``ui.opens`` in it has no page to place its dialog on. Hand ``add_page`` the page through this instead, and
+    ``fn`` stays as it was::
+
+        app.add_page(ui.raw_build(tools_page, route="/tools"), route="/tools")
+
+    lex-app runs ``fn`` under a raw build -- the dialogs its ``ui.asks`` / ``ui.opens`` make are placed after what it
+    returns -- every time the page is built, and learns the page in every process (what it guards, gates or hands to a
+    table), as for a ``lex_page``. The page's access, chrome and navigation stay yours: only the building is lex-app's.
+    A page that is not hand-registered is a ``@ui.page`` with a ``ui.custom_block`` or a ``lex_page``.
+    """
+    if not callable(fn):
+        raise TypeError(f"ui.raw_build() takes the page function, then route=: "
+                        f"`app.add_page(ui.raw_build(tools_page, route=\"/tools\"), route=\"/tools\")`; got {fn!r}")
+    if not (isinstance(route, str) and route.startswith("/")):
+        raise ValueError(f"ui.raw_build(route=) is the page's route, starting with '/', as add_page's; got {route!r}")
+    from lex.lex_app.reflex.ui import leave
+    from lex.lex_app.reflex.ui.pages import raw
+
+    def page() -> Any:
+        body = raw.page_body(fn, route)
+        leave.learn_raw(route, body)            # a state it shares with a lex.ui page is kept on a leave
+        return body
+
+    page.__name__ = getattr(fn, "__name__", "page")
+    page.__qualname__ = getattr(fn, "__qualname__", page.__name__)
+    page.__doc__ = getattr(fn, "__doc__", None)
+    leave.raw_page(route, lambda: raw.page_body(fn, route))     # learned when a tab first opens it, as a lex_page is
+    return page
+
+
 def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
     """Mark a page that is not a route: the project's ``main()``, or a model's dashboard hook.
 

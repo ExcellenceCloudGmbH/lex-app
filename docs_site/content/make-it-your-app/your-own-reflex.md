@@ -267,6 +267,22 @@ there before any tab has opened the page. A raw page that cannot be built is log
 it had guarded, gated or handed to a table before it failed is refused rather than run. Called at module level, or in a page lex-app does not
 build, they are refused with a message saying so: there, put a `ui.button` in `ui.embed(...)`.
 
+## A page you register by hand
+
+A page added with Reflex's own `app.add_page(fn, route="/tools")` is not built by lex-app, so a `ui.asks` or
+`ui.opens` in it has no page to place its dialog on (only `ui.embed` works there). Hand `add_page` the page through
+`ui.raw_build` and its function stays as it is:
+
+```python
+app.add_page(ui.raw_build(tools_page, route="/tools"), route="/tools")
+```
+
+lex-app then runs `tools_page` the way it runs a `lex_page`: under a raw build, the dialogs its `ui.asks` and
+`ui.opens` make placed after what it returns, built again for every compile and learned in every server process
+(the handlers it guards, gates or hands to a table run only from there). Access, the page's chrome and navigation
+stay yours; `route=` is the same route as `add_page`'s. A page that lex-app builds needs none of this: a
+`lex_page`, or a `@ui.page` with a `ui.custom_block`.
+
 ## Linking to a raw page
 
 lex.ui links name pages, never addresses typed as text. To let a lex.ui link, button or table

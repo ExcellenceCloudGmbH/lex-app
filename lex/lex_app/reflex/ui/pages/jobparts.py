@@ -375,6 +375,10 @@ class ReviewView(RowsNotStored, rx.State):
                 if own:
                     raise TypeError(f"{job}'s summary writes {own[0]}, a field of lex.ui itself: with "
                                     f"summary_writes=True it may write the fields the state declares.")
+            then = list(answer.then) if isinstance(answer, reviews.Summary) else []
+            if then and not wanted.summary_writes:
+                raise TypeError(f"{job}'s summary hands on events (ui.summary(then=)); that needs "
+                                f"ui.review(..., summary_writes=True).")
             parts = answer.facts if isinstance(answer, reviews.Summary) else tuple(answer or ())
             skipped = [dict(one) for one in answer.skipped] if isinstance(answer, reviews.Summary) else []
             shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
@@ -404,6 +408,8 @@ class ReviewView(RowsNotStored, rx.State):
             self._rows_dropped = False
             if wanted.summary_writes:                 # what the summary wrote to its own state, now the review shows
                 workcopy.merge(await self.get_state(state_cls), draft)
+        for event in results.to_events(then):         # the raw events it handed on, only now the review is open
+            yield event
 
     @rx.event
     def tick(self, index: int, value: bool):

@@ -207,6 +207,26 @@ ui.record(title=FundPage.name, load=FundPage.open, tabs=True, sections=[
 ])
 ```
 
+## A dialog beside the page, not in a section
+
+`overlays=[...]` holds raw components drawn beside the page, outside every section: a raw dialog
+(`rfds.dialog(...)`) with an AG-Grid or a PDF frame in it, opened by a raw button or `ui.opens`. They
+are no part of any section, so the grids inside them are not counted among the page's four tables.
+`ui.list`, `ui.form` and `ui.calculation` take `overlays=` too.
+
+```python
+@ui.page("/funds/[key]", requires=ui.read(Fund))
+def fund():
+    return ui.record(
+        title=FundState.name,
+        sections=[ui.section("Documents", ui.custom_block(documents_button(), reason="opens the viewer"))],
+        overlays=[viewer_dialog()],        # a raw rfds.dialog holding a PDF frame, never counted as a table
+    )
+```
+
+It must be a raw Reflex component; a lex.ui part belongs in a section, and a dialog lex.ui draws is a
+`ui.dialog`. A section that holds the raw dialog instead counts its grids.
+
 ## At most four tables
 
 A record page shows at most four tables, counted over all its sections, with `tabs=True` too.

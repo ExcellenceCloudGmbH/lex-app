@@ -4,7 +4,8 @@ A table's toolbar action that needs a selection (``ui.button(..., needs="many")`
 (``ui.table(group_actions=[...])``) and a card's toggle (``ui.cards(toggle=ui.toggle(...))``) run a lex.ui handler
 for rows the person chose in the browser. The browser never names those rows to the handler: the click names the
 table (a token), and the server takes the rows from the table's own state -- its selection, a group value or a key
--- and checks them against the rows the table holds now. A row the table does not hold, or a call that does not come
+-- and checks them against the rows the table holds now. A handler that also takes ``view`` is given what the person
+-- chose with the table's chips and switches, read from the same state. A row the table does not hold, or a call that does not come
 from its table, is refused before the handler runs.
 """
 
@@ -152,4 +153,9 @@ async def given(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple, 
             bound[names[1]] = bool(bound.get(names[1]))
     bound[first] = value
     bound.pop(next(iter(inspect.signature(fn).parameters)), None)       # self
+    if how != "toggle" and "view" in names[1:]:
+        # What the person chose with the table's chips and switches, as the server holds it: never what the browser
+        # sent. In the parameter's own place, so a review's summary and its key see it as the job does.
+        bound["view"] = table._view()
+        bound = {name: bound[name] for name in names if name in bound}
     return (), dict(bound)

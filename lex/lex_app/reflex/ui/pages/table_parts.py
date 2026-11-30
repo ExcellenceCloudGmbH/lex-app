@@ -139,6 +139,17 @@ def _takes(handler: Any, names: tuple, where: str) -> None:
                         f"checked on the server; it takes {', '.join(given) or 'nothing'}.")
 
 
+def _view_only_with_views(ctx: Build, table: Any, button: Any) -> None:
+    """A table's action that takes ``view`` -- what the person chose with the table's chips and switches -- needs a
+    table that has some: otherwise ``view`` is always empty, which is a mistake in the handler or the table."""
+    body = getattr(button.handler.fn, "__ui_fn__", button.handler.fn)
+    if "view" in list(inspect.signature(body).parameters)[1:] and not table.views:
+        raise ctx.fail(f"`{body.__qualname__}` takes `view`, and the table has no `ui.chips(...)` or "
+                       f"`ui.switch_filter(...)`.",
+                       "`view` is what the person chose with the table's chips and switches: add "
+                       "`filters=[ui.chips(\"scope\", {...})]` to the table, or take no `view`.")
+
+
 # -- ui.table(...)'s new options, checked where they are written --------------------------------------------
 #: What a group row's cell may be (``group_cells=``), besides a function of the group's rows.
 GROUP_CELLS = ("sum", "count")
@@ -258,6 +269,8 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
     for one in needing:
         _takes(one.handler, ("keys",) if one.needs == "many" else ("key",),
                f"ui.button({one.label!r}, ..., needs={one.needs!r})")
+    for one in (*needing, *table.group_actions):
+        _view_only_with_views(ctx, table, one)
     if table.group_by:
         out["group_by"] = table.group_by
         out["more_after"] = int(table.more_after or 0)
@@ -404,7 +417,23 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
             out.append(dataclasses.replace(one, args=(token,), disabled=reason.to(str)).build(held))
             continue
         out.append(one.build(at))
-    return out
+    return [*out, *_job_progress(table)]
+
+
+def _job_progress(table: Any) -> list:
+    """The progress, with Stop, of each job the table's toolbar or group rows start, while it runs: a job started
+    from the table shows its progress in the table's toolbar as a page button's job does under its button. A job
+    that reports nothing shows the bar as unfinished work ("Working")."""
+    from lex.lex_app.reflex.ui import runs
+    from lex.lex_app.reflex.ui.pages import vocab
+    from lex.lex_app.reflex.ui.pages.forms import job_progress
+
+    shown: dict[str, Any] = {}
+    for one in (*table.actions, *table.group_actions):
+        handler = getattr(one, "handler", None) if isinstance(one, vocab.Button) else None
+        if getattr(getattr(handler, "fn", None), "__ui_kind__", "") == "job":
+            shown.setdefault(runs.key_of(handler), handler)
+    return [job_progress(handler) for handler in shown.values()]
 
 
 def views_bar(ctx: Build, state: Any, views: tuple) -> rx.Component:

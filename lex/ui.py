@@ -250,6 +250,10 @@ area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`
 ``ui.opens/asks``           the events a raw component's ``on_click`` takes to open a ``ui.dialog``
                             or ask before a handler (``confirm=``, ``ask=``, a job's review): the
                             dialog drawn by lex.ui, the server's rules a ``ui.button``'s
+``ui.raw_build``            a raw page registered by hand (``app.add_page``), built as a ``lex_page``
+                            is, so ``ui.opens/asks`` work in it: its function stays as written
+``overlays=``               on ``ui.record/list/form/calculation``: raw components (a raw dialog with
+                            a grid in it) drawn beside the page, not counted as its tables
 ``ui.PageError``            a page declared wrongly: says the page, the slot, what to write
 ==========================  =====================================================
 
@@ -263,7 +267,7 @@ from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
 from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.cards import cards
-from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
+from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page, raw_build
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.exportparts import export
 from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
@@ -297,8 +301,8 @@ __all__ = [
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed",
     "export", "fact", "failed", "field", "follow", "form", "frame", "goto", "job", "keep", "line", "lines",
     "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "opens", "outcome",
-    "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table", "read", "record",
-    "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
+    "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table", "raw_build", "read",
+    "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
     "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary", "switch",
     "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

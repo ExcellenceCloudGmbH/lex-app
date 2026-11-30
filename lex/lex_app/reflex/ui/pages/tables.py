@@ -18,11 +18,13 @@ from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say
 
 #: What a column's kind is called in RFDS's column spec; status, tag and tags are drawn by lex-app.
 _RFDS_KIND = {"text": "text", "number": "number", "money": "money", "percent": "percent", "date": "date",
-              "datetime": "instant", "status": "text", "tag": "text", "tags": "text", "name": "entity", "code": "id"}
+              "datetime": "instant", "status": "text", "tag": "text", "tags": "text", "name": "entity", "code": "id",
+              "progress": "number"}
 #: A column's kind as an exported cell's type (RFDS's semantic types).
-_EXPORT_KIND = {"number": "number", "money": "amount", "percent": "ratio", "date": "date", "datetime": "instant"}
+_EXPORT_KIND = {"number": "number", "money": "amount", "percent": "ratio", "date": "date", "datetime": "instant",
+                 "progress": "ratio"}
 KINDS = tuple(_RFDS_KIND)
-_DRAWN = ("status", "tag", "tags")
+_DRAWN = ("status", "tag", "tags", "progress")
 _NUMERIC = ("number", "money", "percent")
 _TEXTUAL = (None, "text", "status", "tag", "tags", "name", "code")
 _CODE = re.compile(r"[A-Z]{3}")
@@ -73,7 +75,8 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
 
     ``kind`` says what the values are, and each kind is drawn the same way on every page: text,
     number, money, percent, date, datetime; ``status`` (a word with a tone), ``tag`` (one label),
-    ``tags`` (a list of labels); ``name`` (a person's or a company's name: given room, RFDS's
+    ``tags`` (a list of labels); ``progress`` (a share from 0 to 1, ``0.4``, drawn as RFDS's progress bar, in a
+    group row's cell too: ``group_cells={"done": lambda rows: ...}``); ``name`` (a person's or a company's name: given room, RFDS's
     wide field width), ``code`` (a short identifier such as an order number: RFDS's identifier
     type, narrow).
 
@@ -323,7 +326,7 @@ class Table(Part):
             if render is not None:
                 options["render"] = render
             if c.kind in _DRAWN or c.show is not None:
-                options["sortable"] = c.kind in ("status", "tag")
+                options["sortable"] = c.kind in ("status", "tag", "progress")
             field = (given or {}).get("field", c.key)       # a model's foreign key: its related record's name
             specs.append(rfds_column(field, header, kind=_RFDS_KIND[c.kind or "text"], **options))
         return specs
@@ -830,6 +833,18 @@ def _is_model(source: Any) -> bool:
     return isinstance(source, type) and hasattr(source, "_meta")
 
 
+def _share_bar(share: Any, label: Any) -> rx.Component:
+    """RFDS's progress bar for a share from 0 to 1 (a value outside is cut to it); an empty cell shows RFDS's mark."""
+    import rfds
+
+    data = share._get_all_var_data()
+    given = rx.Var(_js_expr=f"(({share!s}) !== null && ({share!s}) !== undefined && ({share!s}) !== '')",
+                   _var_type=bool, _var_data=data)
+    percent = rx.Var(_js_expr=f"Math.max(0, Math.min(100, Math.round((Number({share!s}) || 0) * 100)))",
+                     _var_type=int, _var_data=data)
+    return rx.cond(given, rfds.progress_bar(percent, label=label), rfds.empty_value())
+
+
 def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
     """How lex-app draws a cell RFDS has no kind for: a toned status, tags, a link, or ``show=``."""
     import rfds
@@ -847,6 +862,8 @@ def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
         tones, words = dict(c.tones), dict(c.words)
         # The one rule of a status from a value, as ui.status(tones=) has it; an empty cell shows RFDS's empty mark.
         return lambda row: toned(row[field].to(str), tones, words, empty=rfds.empty_value())
+    if c.kind == "progress":
+        return lambda row: _share_bar(row[field], say(_plain_label(c)))
     if c.kind == "tag":
         return lambda row: rx.cond(row[field].to(str) != "", rfds.tag(row[field].to(str)), rx.fragment())
     if c.kind == "tags":

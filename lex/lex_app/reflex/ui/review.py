@@ -39,6 +39,7 @@ class Summary:
     facts: tuple                # the parts shown: facts, texts, notes, messages, stats
     value: Any
     skipped: tuple = ()         # ({"label", "reason"}, ...): what the job leaves out, behind a closed fold
+    then: tuple = ()            # events handed on once the review is open (summary_writes=True only)
 
 
 def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_word: str | None = None,
@@ -62,6 +63,8 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     The summary only reads by default: what it assigns to ``self`` is thrown away. ``summary_writes=True`` lets it
     write fields of the job's own state that the page shows (a plan it worked out, a count): they are written to
     the live state when the review opens, and not at all when it fails or is cancelled while it is worked out.
+    To re-plan into another state (a raw ``rx.State`` of a tool page), return ``ui.summary(*facts,
+    then=[Tool.replan(key)])``: those events run once the review is open, never when it is refused or cancelled.
 
     A reviewed job may be a table's action (``ui.button(..., needs="many")``) or a group's action: the review
     opens with the rows the table's server-side check accepts, the summary takes the job's parameters (``keys``,
@@ -92,16 +95,31 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     return Review(title, summary, lines, type_word, bool(snapshot), note, summary_writes)
 
 
-def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = ()) -> Summary:
+def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = (), then: Any = ()) -> Summary:
     """What a review shows (``parts``: facts, texts, notes, messages, stats), the value the job receives as
     ``reviewed=`` (``snapshot=True``), and ``skipped=``: ``{"label", "reason"}`` for each thing the job leaves out,
-    shown behind a closed "Show the N skipped"."""
+    shown behind a closed "Show the N skipped".
+
+    ``then=[PlanTool.replan(key)]`` hands events on once the review is open, for a summary that must re-plan into
+    another state -- a raw ``rx.State``'s handler, an ``@ui.action`` of another state, or one of Reflex's own
+    events, as a lex.ui handler hands them on. Only with ``ui.review(summary_writes=True)``; they run after the
+    review has opened and never when it fails, is refused or is cancelled while the summary works. A summary
+    itself writes only the job's own state; another state is written by the handler it hands on."""
     left = tuple(dict(one) for one in skipped if isinstance(one, dict)) if isinstance(skipped, (list, tuple)) else ()
     if not isinstance(skipped, (list, tuple)) or len(left) != len(skipped) or not all(
             isinstance(one.get("label"), str) and isinstance(one.get("reason"), str) for one in left):
         raise TypeError(f"ui.summary(skipped=) is a list of {{\"label\": ..., \"reason\": ...}}, one for each thing "
                         f"the job leaves out; got {skipped!r}")
-    return Summary(tuple(parts), value, left)
+    handed = () if then is None else tuple(then) if isinstance(then, (list, tuple)) else (then,)
+    from lex.lex_app.reflex.ui import results
+
+    for one in handed:
+        if not (results._is_state_handler(one) or results._is_reflex_event(one)):
+            raise TypeError(f"ui.summary(then=) hands on a state's handler (`PlanTool.replan(key)`) or one of "
+                            f"Reflex's own events; got {one!r}")
+        if results._is_state_handler(one):
+            results._check_hand_on(one, handler="ui.summary(then=)", state=None)
+    return Summary(tuple(parts), value, left, handed)
 
 
 def is_reviewed(handler: Any) -> bool:

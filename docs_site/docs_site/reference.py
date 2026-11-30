@@ -5,7 +5,7 @@ import inspect
 from lex import ui
 
 GROUPS: dict[str, tuple[str, ...]] = {
-    "pages": ("page", "dashboard", "reflex_page", "embed", "opens", "asks", "frame", "record", "list", "form",
+    "pages": ("page", "dashboard", "reflex_page", "embed", "raw_build", "opens", "asks", "frame", "record", "list", "form",
               "calculation", "field", "step", "repeat", "steps"),
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",

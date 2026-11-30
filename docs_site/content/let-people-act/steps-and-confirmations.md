@@ -200,6 +200,19 @@ The fields the summary changed are written to the state once, as the review open
 review closed while it ran, writes nothing. Only the job's own state can be written; a field a summary did not
 touch keeps the value the state has by then.
 
+A summary that must re-plan into *another* state - a raw `rx.State` of a tool page - hands on events instead
+of writing it: `ui.summary(*facts, then=[PlanTool.replan(plan_id)])`, with `summary_writes=True`.
+
+```python
+def _plan_summary(self, plan_id: str):
+    return ui.summary(ui.fact("Units", count_units(plan_id)), then=[PlanTool.replan(plan_id)])
+```
+
+`then=` holds a raw state's handler, an `@ui.action` of another state or one of Reflex's own events, handed on as a
+lex.ui handler hands them on. They run once the review is open, after its facts are shown, and never when the
+summary fails, the review is refused (a summary that hands on events without `summary_writes=True` is refused
+and nothing runs) or it is closed while the summary works. A summary itself writes only the job's own state.
+
 ## Saying more before it runs, and after
 
 - [`confirm=ui.confirm(...)`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen) adds what

@@ -45,3 +45,7 @@
 .rfds-kpi-tile[data-lex-stat-tone="danger"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-danger-fg); }
 .rfds-kpi-tile[data-lex-stat-tone="info"] .rfds-kpi-tile-value,
 .rfds-kpi-tile[data-lex-stat-tone="info"] .rfds-kpi-tile-value * { color: var(--rfds-color-status-info-fg); }
+
+/* Emphasis in a written sentence (`ui.text`, `ui.help`: **bold** and `code`): RFDS's semibold and mono type tokens. */
+[data-lex-strong] { font-weight: var(--rfds-font-weight-semibold); }
+[data-lex-code] { font-family: var(--rfds-font-family-mono); font-size: var(--rfds-text-code-font-size, 0.9em); }

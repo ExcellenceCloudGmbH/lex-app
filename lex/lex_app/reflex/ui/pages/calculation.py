@@ -301,7 +301,7 @@ class Calculation(kinds.Kind):
 
 
 def calculation(model: Any, *, title: Any, fields: Any = (), steps: Any = (), result: Any = (), history: Any = None,
-                actions: Any = ()) -> Calculation:
+                actions: Any = (), overlays: Any = ()) -> Calculation:
     """The page of a lex-app calculation model: a form for a run's inputs, the run while it goes, its result.
 
     ::
@@ -327,6 +327,7 @@ def calculation(model: Any, *, title: Any, fields: Any = (), steps: Any = (), re
     page's ``requires=`` -- its permissions and a project's ``@ui.rule`` -- is theirs too: a user the
     page refuses cannot send its events either. It is a page of its own: built anywhere but a
     ``@ui.page`` (a ``@ui.dashboard``) it is refused, for its handlers would guard nothing there.
+    ``overlays=[...]`` are raw components drawn beside the page (a raw dialog), as on ``ui.record``.
     """
     from django.db import models
 
@@ -342,5 +343,5 @@ def calculation(model: Any, *, title: Any, fields: Any = (), steps: Any = (), re
     if bool(kinds._many(fields)) == bool(kinds._many(steps)):
         raise TypeError(f"ui.calculation({model.__name__}) takes `fields=[ui.field(...)]`, or `steps=[ui.step(...)]` for a "
                         "wizard: one of them.")
-    return Calculation(model, title, kinds._many(fields), kinds._many(steps), kinds._many(result), history,
-                       kinds._many(actions))
+    return kinds.overlaid(Calculation(model, title, kinds._many(fields), kinds._many(steps), kinds._many(result),
+                                      history, kinds._many(actions)), overlays)

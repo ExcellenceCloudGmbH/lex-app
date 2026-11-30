@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from typing import Any, Callable
 
 import reflex as rx
@@ -62,7 +63,7 @@ def help_tip(subject: Any, sentence: Any, **values: Any) -> rx.Component:
     import rfds
 
     about = say("Help") if subject is None else say("About {subject}", subject=say(subject))
-    return rfds.toggletip(about, rx.el.p(say(sentence, **values)), icon="help")
+    return rfds.toggletip(about, rx.el.p(marked(sentence, **values)), icon="help")
 
 
 def toned(value: Any, tones: dict, words: dict, empty: Any = None) -> rx.Component:
@@ -98,16 +99,46 @@ class Text(Part):
     visible: Any = None
 
     def _render(self, ctx: Build) -> rx.Component:
-        return rx.text(say(self.sentence, **self.values))
+        return rx.text(marked(self.sentence, **self.values))
 
 
 def text(sentence: Any, *, visible: Any = None, **values: Any) -> Text:
     """A sentence or a paragraph, written in English; it is translated for the user.
 
     ``{name}`` in it is filled from ``values`` (a value cannot be called ``visible``). A state
-    value is shown as it is.
+    value is shown as it is. ``**bold**`` and `` `code` `` in a written sentence are drawn bold and as code (see
+    :func:`marked`); every other character is text, and a state value is never read for them.
     """
     return Text(sentence, values, visible)
+
+
+_MARKED = re.compile(r"\*\*([^*\n]+)\*\*|`([^`\n]+)`")
+
+
+def marked(sentence: Any, **values: Any) -> Any:
+    """A written sentence with its emphasis drawn: ``**bold**`` as RFDS's semibold and `` `code` `` in its mono face.
+
+    The minimal markup of ``ui.text`` and ``ui.help``, and only these two marks: a pair of ``**`` round at least
+    one character, a pair of backticks too, no nesting; an unpaired mark stays as written. Everything else -- ``<``,
+    ``&``, a link -- is plain text, never markup. Each piece between the marks is a sentence of its own for the
+    translation (keep a marked piece to a word or a name), and ``{name}`` is filled in each. A state value is shown
+    as it is: its characters are never read as markup. A sentence without a mark is :func:`say`'s, unchanged.
+    """
+    if not isinstance(sentence, str) or not _MARKED.search(sentence):
+        return say(sentence, **values)
+    pieces: list = []
+    at = 0
+    for found in _MARKED.finditer(sentence):
+        if found.start() > at:
+            pieces.append(say(sentence[at:found.start()], **values))
+        if found.group(1) is not None:
+            pieces.append(rx.el.strong(say(found.group(1), **values), custom_attrs={"data-lex-strong": "true"}))
+        else:
+            pieces.append(rx.el.code(say(found.group(2), **values), custom_attrs={"data-lex-code": "true"}))
+        at = found.end()
+    if at < len(sentence):
+        pieces.append(say(sentence[at:], **values))
+    return rx.fragment(*pieces)
 
 
 @dataclasses.dataclass(eq=False)
@@ -403,7 +434,7 @@ class Help(Part):
         if isinstance(self.sentence, (str, rx.Var)):
             return help_tip(None, self.sentence, **self.values)
         lines = list(self.sentence) if isinstance(self.sentence, (list, tuple)) else [self.sentence]
-        body = [_help_part(ctx, part) if isinstance(part, Part) else rx.el.p(say(part, **self.values))
+        body = [_help_part(ctx, part) if isinstance(part, Part) else rx.el.p(marked(part, **self.values))
                 for part in lines]
         return rfds.toggletip(say("Help"), *body, icon="help")
 
@@ -437,7 +468,8 @@ def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
     paragraph each), a ``ui.text`` or ``ui.note``, a ``ui.each`` over a list in the state
     (``ui.help(ui.each(Check.hints, lambda line: ui.text(line)))``), or a list mixing them. Beside a fact, a button
     or a section's heading, give that part ``help="..."`` instead: the "?" then names what it explains for screen
-    readers. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``; for a
+    readers. A line may carry ``**bold**`` and `` `code` `` (``ui.help("Use **Retry** or `--force`.")``), drawn in
+    RFDS's text styles; anything else in it is plain text. A form field's ``help=`` is the hint line under it. For text that is always shown, ``ui.note``; for a
     "?" with a title or links, ``rfds.toggletip(...)`` in a ``ui.custom_block``.
     """
     if isinstance(sentence, (list, tuple)):
@@ -749,6 +781,10 @@ class Button(Part):
 
     def _why_not(self, ctx: Build) -> dict[str, Any]:
         """RFDS's ``disabled`` and ``disabled_reason`` for ``disabled=``: nothing while it can be pressed."""
+        if isinstance(self.disabled, tuple):            # (state value, reason): greyed while the value holds
+            flag, reason = self.disabled
+            return exclusive_why_not(ctx, self.runs_handler,
+                                     {"disabled": flag, "disabled_reason": rx.cond(flag, say(reason), None)})
         if isinstance(self.disabled, rx.Var):           # a reason per row, or from the state; "" lets it be pressed
             if self.disabled._var_type in (bool, int, float):
                 raise ctx.fail(f"a button's `disabled=` is a {self.disabled._var_type.__name__} from the state.",
@@ -806,8 +842,10 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
 
     ``disabled=`` says why it cannot be pressed now: the button stays in its place, greyed, and
     shows the reason when pointed at or focused. Give the sentence, or a field holding it -
-    ``disabled=row["blocked"]``, where ``""`` lets that row's button be pressed. Like ``visible=``,
-    it decides what is shown: the handler still checks.
+    ``disabled=row["blocked"]``, where ``""`` lets that row's button be pressed -- or, while a state value
+    holds, a pair: ``disabled=(Mine.scope == "mine", "This is shown.")`` greys the button while the value is
+    true (the current choice of a row of buttons). Like ``visible=``, it decides what is shown: the handler
+    still checks.
 
     ``help="Sends the plan to the bank; it cannot be taken back."`` puts a "?" beside the button that opens the
     sentence. A button shown as an entry of a "More actions" menu has no room for it.
@@ -819,6 +857,7 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     ``ui.table(select=..., actions=[...])``: greyed until rows are ticked, its handler taking ``keys``
     (``"one"``: ``key``), checked on the server against the table's rows.
     """
+    disabled = _disabled(disabled)
     if needs is not None:
         if needs not in ("one", "many"):
             raise ValueError(f"ui.button(needs=) is \"one\" or \"many\": how many ticked rows the action takes; "
@@ -855,9 +894,6 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
                          "or `ui.button(\"New fund\", to=new_fund)`.")
     if values and to is None:
         raise ValueError(f"ui.button(): {', '.join(values)} can only be given with to=, as the page's parameters.")
-    if disabled is not None and not isinstance(disabled, (str, rx.Var)):
-        raise TypeError(f"ui.button(disabled=) takes why it cannot be pressed (a sentence, or a field holding one); "
-                        f"got {disabled!r}")
     asked = () if ask is None else tuple(ask) if isinstance(ask, (list, tuple)) else (ask,)
     if (confirm is not None or asked) and handler is None:
         raise ValueError("ui.button(): confirm= and ask= come before a handler runs; a button with to= opens a page.")
@@ -874,6 +910,18 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
             review.plain(handler, "a ui.button" + (" with ask=" if asked else ""))
     return Button(label, handler, to, values, _tone(tone), icon, visible, False, tuple(args),
                   disabled if isinstance(disabled, rx.Var) else (disabled or None), confirm, asked, help, needs=needs)
+
+
+def _disabled(disabled: Any) -> Any:
+    """``ui.button(disabled=)`` checked: a sentence, a state value holding one, or ``(state value, sentence)``."""
+    if disabled is None or isinstance(disabled, (str, rx.Var)):
+        return disabled
+    if isinstance(disabled, tuple) and len(disabled) == 2 and isinstance(disabled[0], rx.Var) \
+            and isinstance(disabled[1], str) and disabled[1].strip():
+        return disabled
+    raise TypeError(f"ui.button(disabled=) takes why it cannot be pressed: a sentence, a field holding one, or a "
+                    f"state value with the sentence -- `disabled=(Mine.scope == \"mine\", \"This is shown.\")`; "
+                    f"got {disabled!r}")
 
 
 @dataclasses.dataclass(frozen=True)
