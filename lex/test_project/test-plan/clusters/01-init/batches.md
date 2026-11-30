@@ -2075,7 +2075,7 @@ threads, now has to apply it itself.
 | Test file | `lex/test_project/tests/init/test_1bj_initial_data_load_restart.py` |
 | Test classes | `TestCluster01bj_StartupEntryPoint` (1.609, 1.613), `TestCluster01bj_OneProcessAtATime` (1.610–1.612, 1.617), `TestCluster01bj_RecordedOutcome` (1.615, 1.616, 1.618), `TestCluster01bj_ProcessExit` (1.614) |
 | Fixtures | `SimpleItem` (E2E table); `_Seed`, a `ProcessAdminTestCase` naming `SimpleItem`; `_FakeLoad` in place of `load_data` (the seed body is 1f/1i's); `_OtherProcess`, a second database session holding the real advisory lock and either releasing it or dying with it |
-| Tests landed | **10 pass / 0 fail**; 1av, 1c/1f/1i and 8j unchanged (55 pass / 1 skip together) |
+| Tests landed | **18 pass / 0 fail**; 1av, 1c/1f/1i and 8j unchanged (55 pass / 1 skip together) |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -2444,7 +2444,7 @@ test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenari
 | Test file | `lex/test_project/tests/init/test_1bu_reflex_model_data.py` |
 | Test classes | `TestCluster01bu_TheApi` (1.707–1.709), `TestCluster01bu_WireAndColumns` (1.710, 1.712, 1.713), `TestCluster01bu_RowsFromAQueryset` (1.711), `TestCluster01bu_TablesGridsAndRecords` (1.714–1.716) |
 | Fixtures | a recording HTTP client standing in for lex-app's API; two `Group` rows for 1.711 |
-| Tests landed | **10 pass / 0 fail** |
+| Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete |
 
 | Scenario | Title | Asserts |
@@ -3548,7 +3548,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1dv_ui_private.py` |
 | Test classes | `TestCluster01dv_Private` (1.920–1.926, 1.911, 1.913, 1.938) |
 | Fixtures | a neutral payroll state (a report not kept, a draft kept) |
-| Tests landed | **10 pass / 0 fail** |
+| Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete |
 
 `ui.private` for personal data in a tool's result. What building settled is section 6.11 of `docs/superpowers/specs/2026-11-23-reflex-ui-action-state-layer-design.md`. Test 1.783 follows: `ui.private` is a public name.
@@ -5258,7 +5258,7 @@ Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). No browser, no `refle
 | Test file | `lex/test_project/tests/init/test_1gw_ui_long_work_review_fixes.py` |
 | Test classes | `TestCluster01gw_LongWorkReviewFixes` (1.1337–1.1346) |
 | Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, a temporary workspace folder |
-| Tests landed | **10 pass / 0 fail** |
+| Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). No browser, no `reflex run`.
@@ -5460,13 +5460,13 @@ builds its table with `group_tick=True`; its other assertions are unchanged.
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.1382 – 1.1391 |
+| Scenario range | 1.1382 – 1.1399 |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/ui/pages/jobparts.py` (`ReviewView.open`), `lex/lex_app/reflex/ui/handlers.py` (`job`: `review_call`), `lex/lex_app/reflex/ui/review.py` (`review(summary_writes=)`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`checked`, `rows_options`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Stat.tone`, `Help`), `lex/lex_app/reflex/_js/lex_rfds.css` |
 | Test file | `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py` |
-| Test classes | `TestCluster01hf_AdoptionGaps` (1.1382–1.1391) |
+| Test classes | `TestCluster01hf_AdoptionGaps` (1.1382–1.1399) |
 | Fixtures | `SimpleTestCase`, `testing.Harness`, a rows table built per test, review keys cleared per test |
-| Tests landed | **10 pass / 0 fail** |
+| Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete |
 
 lex.ui family G (2026-11-30; spec `2026-11-30-lex-ui-adoption-gaps-design.md`). No browser, no `reflex run`. Scenario
@@ -5485,3 +5485,11 @@ those two to build (1.1382).
 | 1.1389 | A stat takes a tone from RFDS's tokens | data attribute, state value bound, none without, bad tone refused, stylesheet uses the status tokens |
 | 1.1390 | A help takes lines, text and a list from the state | sentence, list, ui.text, ui.each over a state list, a mixed list |
 | 1.1391 | A help refuses what it cannot show | empty list, a button, a number |
+| 1.1392 | The same rows ticked in another order are one review | keys sorted; summary and job got ["1","2"] |
+| 1.1393 | Another table's selection cannot spend the key | refused as no longer current; the review ended |
+| 1.1394 | A forged or vanished group is refused | no review for "nope"; a vanished group runs nothing and ends its review |
+| 1.1395 | A start without a key or from no table runs nothing | no key, a made-up key and a token naming no table: refused |
+| 1.1396 | needs="one" with two ticked opens no review | "Choose one row."; the summary never ran |
+| 1.1397 | A spent key started again runs nothing | pay ran once |
+| 1.1398 | A summary may not write lex.ui's own fields | ui_ field: a toast, no review, nothing written |
+| 1.1399 | A button inside a help's each is refused at build | ui.text builds; ui.button names the help |

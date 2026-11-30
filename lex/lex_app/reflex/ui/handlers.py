@@ -1261,6 +1261,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 return                    # the holder pressed again: ignored, as a repeat is
                             failure = busy = _exclusive_refusal(self, key)
                     held_by_table = table_actions.holds(fn)
+                    sent_from = table_actions.sent_table(fn, args, kwargs) if held_by_table else ""
                     if failure is None and held_by_table:
                         # A table's rows in place of the token its button sent, checked now under the state's lock;
                         # a refusal is a toast about the press, a failed read is reported like the body's failure.
@@ -1274,7 +1275,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         if failure is not None and review_key:
                             review_pending = True         # the rows changed since the review: it ends with its key
                         elif confirm is not None:
-                            review_call = runs.call_key(fn, args, kwargs)    # the review was of these very rows
+                            # the review was of these very rows of this very table
+                            review_call = runs.call_key(fn, args, kwargs) + "@" + sent_from
                     if failure is None and confirm is not None:
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,

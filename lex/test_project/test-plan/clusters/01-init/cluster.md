@@ -3100,5 +3100,13 @@ These tests fail when a reviewed table action is refused at build, opens its rev
 | 1.1389 | A stat takes a tone from RFDS's tokens | data attribute, state value bound, none without, bad tone refused, stylesheet uses the status tokens |
 | 1.1390 | A help takes lines, text and a list from the state | sentence, list, ui.text, ui.each over a state list, a mixed list |
 | 1.1391 | A help refuses what it cannot show | empty list, a button, a number |
+| 1.1392 | The same rows ticked in another order are one review | keys sorted; summary and job got ["1","2"] |
+| 1.1393 | Another table's selection cannot spend the key | refused as no longer current; the review ended |
+| 1.1394 | A forged or vanished group is refused | no review for "nope"; a vanished group runs nothing and ends its review |
+| 1.1395 | A start without a key or from no table runs nothing | no key, a made-up key and a token naming no table: refused |
+| 1.1396 | needs="one" with two ticked opens no review | "Choose one row."; the summary never ran |
+| 1.1397 | A spent key started again runs nothing | pay ran once |
+| 1.1398 | A summary may not write lex.ui's own fields | ui_ field: a toast, no review, nothing written |
+| 1.1399 | A button inside a help's each is refused at build | ui.text builds; ui.button names the help |
 
-**Scenario range:** 1.1382 – 1.1391. **Test file:** `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hf](batches.md).
+**Scenario range:** 1.1382 – 1.1399. **Test file:** `lex/test_project/tests/init/test_1hf_ui_adoption_gaps.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1hf](batches.md).

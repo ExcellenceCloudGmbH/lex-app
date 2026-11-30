@@ -263,7 +263,7 @@ def _drop_key(session: Any, key: str, job: str) -> None:
     from lex.lex_app.reflex.ui import handlers, results, workspace
     from lex.lex_app.reflex.ui import review as reviews
 
-    reviews.cancel(key)
+    reviews.cancel(key, tab=session.tab, owner=session.user.id)
     try:
         space = handlers.job_handler(job)[1].fn.__ui_options__.get("workspace")
     except LookupError:
@@ -350,10 +350,12 @@ class ReviewView(RowsNotStored, rx.State):
                                      loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
             inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
             shown_args = args                         # what the summary and the key's call see
+            sent_from = ""
             if table_actions.holds(body):             # a table's action: its rows in place of the table's token
                 async with self:                      # checked now against the rows the table holds
                     _, given_kwargs = await table_actions.given(self, body, tuple(args), {})
                 shown_args = list(given_kwargs.values())    # the job's parameters in order: keys / key / group
+                sent_from = table_actions.sent_table(body, tuple(args), {})
             named = wanted.summary                    # a method of the job's own state, or a plain function
             fn = getattr(state_cls, named, None) if isinstance(named, str) else named
             fn = getattr(fn, "fn", fn)                # a public method's name: Reflex made it an event handler
@@ -368,12 +370,18 @@ class ReviewView(RowsNotStored, rx.State):
             if wanted.snapshot and not isinstance(answer, reviews.Summary):
                 raise TypeError(f"{job}'s summary returns ui.summary(*facts, value=...) with snapshot=True; "
                                 f"got {type(answer).__name__}")
+            if wanted.summary_writes:                 # only the project's own fields: lex.ui's (ui_*) are its own
+                own = sorted(name for name in draft.changed() if name.lstrip("_").startswith("ui_"))
+                if own:
+                    raise TypeError(f"{job}'s summary writes {own[0]}, a field of lex.ui itself: with "
+                                    f"summary_writes=True it may write the fields the state declares.")
             parts = answer.facts if isinstance(answer, reviews.Summary) else tuple(answer or ())
             skipped = [dict(one) for one in answer.skipped] if isinstance(answer, reviews.Summary) else []
             shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
                      if isinstance(one, Fact)]
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
-            key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=_call_of(handler, shown_args),
+            call = _call_of(handler, shown_args) + ("@" + sent_from if sent_from else "")   # the rows of this table
+            key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=call,
                                 boxes=len(wanted.acknowledge), word=wanted.type_word)
             if wanted.snapshot:
                 area = workspace.reach_for(options["workspace"], tab=session.tab, owner=session.user.id)

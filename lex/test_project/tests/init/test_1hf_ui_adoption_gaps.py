@@ -9,7 +9,7 @@ that the page shows when asked to (summary_writes=True) and never otherwise. ui.
 state value too; ui.help takes lines, ui.text, ui.note and ui.each over a state list. A regression opens the review
 with the table's token, lets a key armed for one selection start another, runs the job on a row that went, writes
 state from a read-only summary, or draws a tone with a raw class name.
-Cluster 1hf -- scenarios 1.1382-1.1391. Type: U.
+Cluster 1hf -- scenarios 1.1382-1.1399. Type: U.
 Covers: lex/lex_app/reflex/ui/pages/jobparts.py (ReviewView.open), lex/lex_app/reflex/ui/handlers.py (job: the review's
 call after the table's rows are given), lex/lex_app/reflex/ui/review.py (review(summary_writes=)),
 lex/lex_app/reflex/ui/pages/table_parts.py (reviewed jobs allowed), lex/lex_app/reflex/ui/pages/vocab.py (stat tone,
@@ -135,6 +135,10 @@ async def _open(h, job, args):
     return await h._state(jobparts.ReviewView)
 
 
+async def _open_job(h, job_id, args):
+    await (await h.send(jobparts.ReviewView, "open", dialog=DIALOG, job=job_id, args=args)).wait_all()
+
+
 async def _confirm(h, ticks=1):
     for index in range(ticks):
         await (await h.send(jobparts.ReviewView, "tick", index=index, value=True))
@@ -239,14 +243,16 @@ class TestCluster01hf_AdoptionGaps(SimpleTestCase):
             held = view._key
             await _tick(h, state, "2")
             await _confirm(h)
+            first = _told(h).count(STALE)
             await (await h.send(state, "clear_selection"))
             await _tick(h, state, "1", "3")                     # another selection, the key of the first review
             await (await h.send(SendState, "pay", keys=_token(state), ui_review=held)).wait_all()
-            return _told(h)
+            return first, _told(h).count(STALE)
 
-        told = _session(state, steps)
+        first, second = _session(state, steps)
         self.assertEqual(SENT, [])
-        self.assertIn(STALE, told)
+        self.assertGreaterEqual(first, 1, "the changed selection was told")
+        self.assertGreater(second, first, "the forged start with the old key was told again")
 
     def test_05_1386_a_row_gone_between_review_and_confirm_is_refused(self):
         """
@@ -265,13 +271,18 @@ class TestCluster01hf_AdoptionGaps(SimpleTestCase):
             HIDDEN.add(2)
             rows_table._KEPT.clear()
             await _confirm(h)
+            gone = list(_told(h))
+            HIDDEN.clear()                                      # the row is back: only the ended key can refuse
+            rows_table._KEPT.clear()
+            await _tick(h, state, "2")
             await (await h.send(SendState, "pay", keys=_token(state), ui_review=held)).wait_all()
-            return _told(h), review.check(held, tab=h.token, owner="anna", job=f"{JOB}.pay", call="x")
+            return gone, _told(h), held in review._KEYS
 
-        told, verdict = _session(state, steps)
-        self.assertEqual(SENT, [])
-        self.assertTrue(any(one.startswith("A row you chose is no longer in the table.") for one in told), told)
-        self.assertEqual(verdict, "stale", "the review's key ended with the refusal")
+        gone, after, alive = _session(state, steps)
+        self.assertEqual(SENT, [], "the review's key ended with the refusal: it starts nothing even with the row back")
+        self.assertTrue(any(one.startswith("A row you chose is no longer in the table.") for one in gone), gone)
+        self.assertGreater(after.count(STALE), gone.count(STALE), "the old key is refused as no longer current")
+        self.assertFalse(alive)
 
     def test_06_1387_a_summary_writes_its_state_only_when_declared_to(self):
         """
@@ -381,3 +392,178 @@ class TestCluster01hf_AdoptionGaps(SimpleTestCase):
             with self.subTest(word=word), self.assertRaises((TypeError, ValueError)) as caught:
                 make()
             self.assertIn(word, str(caught.exception))
+
+    def test_11_1392_the_same_rows_ticked_in_another_order_are_one_review(self):
+        """
+        Scenario 1.1392: the key is bound to the rows, not to the order they were ticked in
+        Given: Grace then Ada ticked, the review of pay open
+        When: the ticks are cleared and the same two rows ticked as Ada then Grace, and Confirm pressed
+        Then: the summary got ["1", "2"], and pay ran once with ["1", "2"]
+        """
+        _, state = _built()
+
+        async def steps(h):
+            await _tick(h, state, "2", "1")
+            await _open(h, "pay", [_token(state)])
+            await (await h.send(state, "clear_selection"))
+            await _tick(h, state, "1", "2")
+            await _confirm(h)
+
+        _session(state, steps)
+        self.assertEqual(SEEN, [("keys", ["1", "2"])])
+        self.assertEqual(SENT, [("pay", ["1", "2"])])
+
+    def test_12_1393_another_tables_selection_cannot_spend_the_key(self):
+        """
+        Scenario 1.1393: the key is bound to the table as well as the rows
+        Given: two tables holding the job pay, Ada ticked in each; the review of pay opened from the first
+        When: pay is sent with the second table's token and the first review's key; then with the first's
+        Then: the first is refused as no longer current and runs nothing; the refusal ended the review, so the second
+              runs nothing either
+        """
+        _, state = _built()
+        other = people_table()
+        other.build(Build(page="pay2", route="/pay2", caption="Pay"))
+        second = rows_table._CACHE_BY_TABLE[other]
+
+        async def steps(h):
+            await _tick(h, state, "1")
+            await (await h.send(second, "open"))
+            await _tick(h, second, "1")
+            held = (await _open(h, "pay", [_token(state)]))._key
+            await (await h.send(SendState, "pay", keys=_token(second), ui_review=held)).wait_all()
+            refused = _told(h)
+            await (await h.send(SendState, "pay", keys=_token(state), ui_review=held)).wait_all()
+            return refused
+
+        refused = _session(state, steps)
+        self.assertIn(STALE, refused)
+        self.assertEqual(SENT, [], "refused, and the refusal ended the review: the first table's start runs nothing")
+
+    def test_13_1394_a_group_that_is_forged_or_has_vanished_is_refused(self):
+        """
+        Scenario 1.1394: a group's value is checked against the groups the table holds
+        Given: the table with folders x (Ada, Grace) and y (Alan)
+        When: the review of pay_group opens for the folder "nope"; then for "x", the rows of x leave, Confirm pressed
+        Then: the first opens no review and tells the person; the second runs nothing and ends its review
+        """
+        _, state = _built()
+
+        async def steps(h):
+            forged = await _open(h, "pay_group", [_token(state, "|nope")])
+            asking = forged.asking
+            told = list(_told(h))
+            view = await _open(h, "pay_group", [_token(state, "|x")])
+            held = view._key
+            HIDDEN.update({1, 2})
+            rows_table._KEPT.clear()
+            await _confirm(h, ticks=0)
+            return asking, told, held in review._KEYS
+
+        asking, told, alive = _session(state, steps)
+        self.assertEqual(asking, "", "no review opened for a group the table does not hold")
+        self.assertTrue(told, "the person was told")
+        self.assertEqual(SENT, [])
+        self.assertFalse(alive, "the refused start ended the review")
+
+    def test_14_1395_a_start_without_a_key_or_from_no_table_runs_nothing(self):
+        """
+        Scenario 1.1395: the job's event sent straight
+        Given: Ada ticked
+        When: pay is sent with the table's token and no key; with a token naming no table and a made-up key
+        Then: neither runs; each is refused
+        """
+        _, state = _built()
+
+        async def steps(h):
+            await _tick(h, state, "1")
+            await (await h.send(SendState, "pay", keys=_token(state))).wait_all()
+            await (await h.send(SendState, "pay", keys=table_actions.TOKEN + "no.such.table",
+                                ui_review="made-up")).wait_all()
+            return _told(h)
+
+        told = _session(state, steps)
+        self.assertEqual(SENT, [])
+        self.assertTrue(len(told) >= 2, told)
+
+    def test_15_1396_needs_one_with_two_ticked_is_refused_and_no_review_opens(self):
+        """
+        Scenario 1.1396: needs="one" takes one row
+        Given: Ada and Grace ticked
+        When: the review of pay_one opens
+        Then: no review opens and "Choose one row." is told; the summary never ran
+        """
+        _, state = _built()
+
+        async def steps(h):
+            await _tick(h, state, "1", "2")
+            view = await _open(h, "pay_one", [_token(state)])
+            return view.asking, _told(h)
+
+        asking, told = _session(state, steps)
+        self.assertEqual(asking, "")
+        self.assertIn("Choose one row.", told)
+        self.assertEqual(SEEN, [])
+
+    def test_16_1397_a_spent_key_started_again_runs_nothing(self):
+        """
+        Scenario 1.1397: a confirmed review runs once
+        Given: Ada ticked, the review of pay confirmed, the job run
+        When: the job's event is sent again with the same key
+        Then: it runs nothing more
+        """
+        _, state = _built()
+
+        async def steps(h):
+            await _tick(h, state, "1")
+            held = (await _open(h, "pay", [_token(state)]))._key
+            await _confirm(h)
+            await (await h.send(SendState, "pay", keys=_token(state), ui_review=held)).wait_all()
+
+        _session(state, steps)
+        self.assertEqual(SENT, [("pay", ["1"])])
+
+    def test_17_1398_a_summary_may_not_write_lex_uis_own_fields(self):
+        """
+        Scenario 1.1398: summary_writes=True merges the project's fields only
+        Given: a state declaring a ui_ prefixed field and a summary that sets it
+        When: the review opens
+        Then: it fails as a toast, the review stays closed and the field is not written
+        """
+        class Own(ui.State):
+            ui_mine: str = ""
+
+            def _own_summary(self, ident: str):
+                self.ui_mine = "taken"
+                return [ui.fact("Plan", ident)]
+
+            @ui.job(confirm=ui.review("Send own", summary="_own_summary", summary_writes=True))
+            def send_own(self, ident: str):
+                SENT.append(("own", ident))
+
+        async def scenario():
+            async with testing.Harness(user="anna") as h:
+                await h.open_tab("/")
+                await _open_job(h, f"{__name__}.Own.send_own", ["A"])
+                shown = await h._state(jobparts.ReviewView)
+                return shown.asking, (await h._state(Own)).ui_mine, _told(h)
+
+        asking, written, told = asyncio.run(scenario())
+        self.assertEqual(asking, "")
+        self.assertEqual(written, "")
+        self.assertTrue(told)
+
+    def test_18_1399_a_button_inside_a_help_each_is_refused_at_build(self):
+        """
+        Scenario 1.1399: ui.help checks the parts a ui.each makes
+        When: ui.help(ui.each(...)) whose function returns a ui.text, then a ui.button, is built
+        Then: the text builds; the button stops the page naming a help
+        """
+        class Lines(ui.State):
+            hints: list[str] = ["One."]
+
+        build = lambda part: part.build(Build(page="h", route="/h"))  # noqa: E731
+        build(ui.help(ui.each(Lines.hints, lambda line: ui.text(line))))
+        with self.assertRaises(Exception) as caught:
+            build(ui.help(ui.each(Lines.hints, lambda line: ui.button("Go", SendState.pay_one, "1"))))
+        self.assertIn("inside a `ui.help`", str(caught.exception))

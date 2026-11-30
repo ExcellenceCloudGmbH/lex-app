@@ -94,6 +94,20 @@ def refuse(key: str, sentence: str) -> Exception:
     return results.Refuse(results.message(f"lex.ui.table.{key}", sentence))
 
 
+def sent_table(fn: Any, args: tuple, kwargs: dict) -> str:
+    """The table named by the token a table's button sent as the handler's first value ('' when it names none)."""
+    import inspect
+
+    try:
+        bound = inspect.signature(fn).bind_partial(None, *args, **kwargs).arguments
+    except TypeError:
+        return ""
+    names = list(inspect.signature(fn).parameters)[1:]
+    token = bound.get(names[0]) if names else None
+    sent = token[len(TOKEN):] if isinstance(token, str) and token.startswith(TOKEN) else ""
+    return sent.partition("|")[0]
+
+
 async def given(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple, dict]:
     """The values the handler whose body is ``fn`` runs with: the table's rows in place of the token.
 
@@ -128,6 +142,8 @@ async def given(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple, 
     table = workcopy.raw(await state.get_state(_TABLES[name]))     # a job's state is behind its proxy
     if how in ("keys", "key"):
         value: Any = await table.chosen_keys(one=how == "key")
+        if how == "keys":
+            value = sorted(value)           # the same rows are the same call, whatever order they were ticked in
     elif how == "group":
         value = await table.group_value(rest)
     else:

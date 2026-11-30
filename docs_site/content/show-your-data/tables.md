@@ -487,8 +487,10 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
 
 A write that changes another system is a [reviewed job](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces),
 and it may be a table's action: a `needs="many"` (or `"one"`) button, or a group's action. Pressing the button
-opens the review, and the summary is given what the server found for the ticked rows - `keys` (`key`, or `group`),
-under the names the job uses - never the table's token. The review's one-time key is bound to exactly those rows.
+opens the review, and the summary is given what the server found for the ticked rows - `keys` (`key`, or `group`) -
+never the table's token. The summary takes the job's parameters positionally, in the job's order, whatever it
+calls them. The keys come sorted, so the order the rows were ticked in never matters, and the review's key is bound to
+the rows and to the table: another table's selection cannot spend it. The review's one-time key is bound to exactly those rows.
 
 ```python exec
 class Payments(ui.State):

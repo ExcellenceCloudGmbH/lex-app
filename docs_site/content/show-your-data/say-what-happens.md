@@ -118,7 +118,7 @@ field - for what the reader should know in passing.
 the explanation; screen readers hear "About" and the label. `ui.help("...")` is the same "?" on its
 own, where you place it. It holds more than a sentence: a list of lines (a paragraph each), a `ui.text` or
 `ui.note`, a `ui.each` over a list in the state - `ui.help(ui.each(ImportCheck.hints, lambda line: ui.text(line)))`
-- or a list mixing them. A fact or a button inside it is refused. A form field's `help=` is the hint line under the field, as forms have it.
+- or a list mixing them. A fact or a button inside it - also one a `ui.each` makes - is refused when the page is built. A form field's `help=` is the hint line under the field, as forms have it.
 A button that the page shows in its "More actions" menu has no room for a "?": lex-app says so when
 the app starts.
 

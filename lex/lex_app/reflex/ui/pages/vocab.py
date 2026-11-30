@@ -403,12 +403,30 @@ class Help(Part):
         if isinstance(self.sentence, (str, rx.Var)):
             return help_tip(None, self.sentence, **self.values)
         lines = list(self.sentence) if isinstance(self.sentence, (list, tuple)) else [self.sentence]
-        body = [part.build(ctx) if isinstance(part, Part) else rx.el.p(say(part, **self.values)) for part in lines]
+        body = [_help_part(ctx, part) if isinstance(part, Part) else rx.el.p(say(part, **self.values))
+                for part in lines]
         return rfds.toggletip(say("Help"), *body, icon="help")
 
 
-#: What ``ui.help`` shows besides a sentence: a ``ui.text``, a ``ui.note``, a ``ui.each`` over a state list.
-HELP_PARTS = ("Text", "Note", "Each")
+def _help_parts() -> tuple:
+    """What ``ui.help`` shows besides a sentence: a ``ui.text``, a ``ui.note``, a ``ui.each`` over a state list."""
+    return (Text, Note, Each)
+
+
+def _help_part(ctx: Build, part: Part) -> rx.Component:
+    """A help's part, built; a ``ui.each`` is built with its function's parts checked as it makes them."""
+    if isinstance(part, Each):
+        inner = part
+
+        def render(item: Any) -> Part:
+            made = inner.render(item)
+            if not isinstance(made, _help_parts()):
+                raise ctx.fail(f"the function given to `ui.each` inside a `ui.help` returned {called(made)}.",
+                               "A help shows sentences: return `ui.text(...)` or `ui.note(...)`.")
+            return made
+
+        part = Each(part.items, render, part.visible)
+    return part.build(ctx)
 
 
 def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
@@ -430,7 +448,7 @@ def help_(sentence: Any, *, visible: Any = None, **values: Any) -> Help:
         given = [sentence]
     for one in given:
         if isinstance(one, Part):
-            if type(one).__name__ not in HELP_PARTS:
+            if not isinstance(one, _help_parts()):
                 raise TypeError(f"ui.help() shows sentences, ui.text, ui.note and ui.each over a list; got "
                                 f"{type(one).__name__}. A fact or a button goes in the page, beside the \"?\".")
         elif not isinstance(one, (str, rx.Var)):

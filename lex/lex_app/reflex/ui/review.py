@@ -218,9 +218,12 @@ def live(key: str, *, tab: str, owner: str) -> bool:
             and _now() - held.issued <= KEY_SECONDS
 
 
-def cancel(key: str) -> None:
+def cancel(key: str, *, tab: str | None = None, owner: str | None = None) -> None:
+    """End ``key``; with ``tab`` and ``owner``, only when the key is that tab's and person's."""
     with _LOCK:
-        _drop(key or "")
+        held = _KEYS.get(key or "")
+        if held is not None and (tab is None or (held.tab, held.owner) == (tab, owner)):
+            _drop(key)
 
 
 # -- handlers a dialog or a confirmation guards (ui.dialog(check=), ui.confirm(acknowledge=)) ----------------
