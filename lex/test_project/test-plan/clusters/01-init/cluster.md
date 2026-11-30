@@ -2951,10 +2951,10 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | Scenario | Title | Asserts |
 | --- | --- | --- |
 | 1.1337 | Two ticks queued are one refresh | one extra read; never shown as loading |
-| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left |
-| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done |
+| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left; a followed run's marks gone and the left page reset (final review) |
+| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done; a held row seen Running (final review) |
 | 1.1340 | A queue table guarded per page | refused on the guarded page; read on the other |
-| 1.1341 | A failed run leaves no row running | done, failed, stopped; the run an error |
+| 1.1341 | A failed run leaves no row running | a wrong return fails its row only (final review); a broken run: done, failed, stopped, an error |
 | 1.1342 | A running entry kept, a finished one trimmed | late put returns the run's entry; key and name only after |
 | 1.1343 | What a queue refuses | 1,001 rows in words; two keys with a reference; job options; a second module |
 | 1.1344 | Another state's rows and a mixin queue | Source's rows taken; MixedA.handle its own |
@@ -2962,3 +2962,35 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1346 | Another person's run is not followed | bob's tab follows nothing, marks nothing |
 
 **Scenario range:** 1.1337 – 1.1346. **Test file:** `lex/test_project/tests/init/test_1gw_ui_long_work_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gw](batches.md).
+
+### 1gx. The final review, dialogs and reviews: a reviewed job only where its review opens, dialog ids the same in every process, a dialog sent twice runs once, a new visit closes a review ✅
+
+**What it tests:** a reviewed job at each place that would run it straight, dialog ids and table state names across build orders and processes, a dialog sent twice, a review left open across visits.
+
+**Why a regression matters:** A reviewed write runs unreviewed, another process opens the wrong dialog or none, a guarded write runs twice, or a review's key outlives the visit.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1347 | A reviewed job is refused where its review cannot open | dialog/form submit, toast action, toggle, group action refused when written; `needs=` at build; a page's button opens the review |
+| 1.1348 | Dialog ids are the same in every process | two build orders and a second process give the same ids and table names; the dialog and the confirmation found by them |
+| 1.1349 | A dialog sent twice runs once | saved once; of two keys armed for one call, one spend is ok, the next spent |
+| 1.1350 | A new visit closes an open review | nothing asked, no facts, the key no longer live |
+
+**Scenario range:** 1.1347 – 1.1350. **Test file:** `lex/test_project/tests/init/test_1gx_ui_final_review_dialogs.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gx](batches.md).
+
+### 1gy. The final review, long work and bookkeeping: a queue table asks first and retries only failed rows, a wrong row fails alone, bounded memory, a mixin queue on its own, a rebuilt part forgets, one busy wording ✅
+
+**What it tests:** a queue table's question and Retry all failed, a wrong row return, review keys and queue entries bounded, a mixin queue alone, main() built again, the busy wording.
+
+**Why a regression matters:** A queue runs unasked or reruns rows that did not fail, one row ends the run, memory grows without bound or a running queue is dropped, a rebuilt part is refused, or a busy job is worded three ways.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1351 | A queue table asks first and retries only failed rows | 4 questions; straight runs nothing, confirmed runs every row; only the failed row reruns; the queue's refusal points at the table |
+| 1.1352 | Review keys bounded and found by tab | 5 of 8 kept, the oldest gone; a spend reads only the tab's keys |
+| 1.1353 | Queue memory keeps running runs; a wrong row fails alone | the running entry kept; done, failed with a reference, done; 2 of 3 done, 1 failed |
+| 1.1354 | A queue from a mixin works on its own | each state's rows under its own key, done in the mixin's words |
+| 1.1355 | The main() dashboard built again forgets its last build | no refusal for the handler the table held; the old dialog unregistered; an embed under a reused name forgets nothing |
+| 1.1356 | One wording for a busy job | limit 1 and 2, claims here and in another tab, exclusive refusal, greyed reason and working line |
+
+**Scenario range:** 1.1351 – 1.1356. **Test file:** `lex/test_project/tests/init/test_1gy_ui_final_review_long_work.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gy](batches.md).

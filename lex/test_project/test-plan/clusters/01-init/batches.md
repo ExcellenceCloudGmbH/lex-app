@@ -5266,12 +5266,58 @@ Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). No browser, no `reflex 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
 | 1.1337 | Two ticks queued are one refresh | one extra read; never shown as loading |
-| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left |
-| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done |
+| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left; a followed run's marks gone and the left page reset (final review) |
+| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done; a held row seen Running (final review) |
 | 1.1340 | A queue table guarded per page | refused on the guarded page; read on the other |
-| 1.1341 | A failed run leaves no row running | done, failed, stopped; the run an error |
+| 1.1341 | A failed run leaves no row running | a wrong return fails its row only (final review); a broken run: done, failed, stopped, an error |
 | 1.1342 | A running entry kept, a finished one trimmed | late put returns the run's entry; key and name only after |
 | 1.1343 | What a queue refuses | 1,001 rows in words; two keys with a reference; job options; a second module |
 | 1.1344 | Another state's rows and a mixin queue | Source's rows taken; MixedA.handle its own |
 | 1.1345 | A fresh link per press | two Downloads, two links |
 | 1.1346 | Another person's run is not followed | bob's tab follows nothing, marks nothing |
+
+### Batch 1gx — The final review, dialogs and reviews: a reviewed job only where its review opens, dialog ids the same in every process, a dialog sent twice runs once, a new visit closes a review ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1347 – 1.1350 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/review.py` (`no_review_here`, `refuse_unreviewed`, `arm_for`, `spend_bound`), `lex/lex_app/reflex/ui/pages/parts.py` (`dialog_id`), `lex/lex_app/reflex/ui/pages/dialogs.py`, `lex/lex_app/reflex/ui/pages/forms.py`, `lex/lex_app/reflex/ui/pages/jobparts.py`, `lex/lex_app/reflex/ui/pages/table_parts.py`, `lex/lex_app/reflex/ui/results.py` (`toast`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`state_for`), `lex/lex_app/reflex/ui/state.py` (`ui_open`) |
+| Test file | `lex/test_project/tests/init/test_1gx_ui_final_review_dialogs.py` |
+| Test classes | `TestCluster01gx_FinalReviewDialogs` (1.1347–1.1350) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, a second Python process |
+| Tests landed | **4 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Final cross-family review of lex.ui (2026-11-30; I-1, I-3, M1, M2). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1347 | A reviewed job is refused where its review cannot open | dialog/form submit, toast action, toggle, group action refused when written; `needs=` at build; a page's button opens the review |
+| 1.1348 | Dialog ids are the same in every process | two build orders and a second process give the same ids and table names; the dialog and the confirmation found by them |
+| 1.1349 | A dialog sent twice runs once | saved once; of two keys armed for one call, one spend is ok, the next spent |
+| 1.1350 | A new visit closes an open review | nothing asked, no facts, the key no longer live |
+
+### Batch 1gy — The final review, long work and bookkeeping: a queue table asks first and retries only failed rows, a wrong row fails alone, bounded memory, a mixin queue on its own, a rebuilt part forgets, one busy wording ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1351 – 1.1356 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/queueparts.py` (`queue_table`), `lex/lex_app/reflex/ui/queues.py` (`targets`, `_one`, `put`, `queue`), `lex/lex_app/reflex/ui/review.py` (`MOST_KEYS`), `lex/lex_app/reflex/ui/pages/declare.py` (`forget_built`, `embed`), `lex/lex_app/reflex/ui/handlers.py` (`_limit_message`, `_exclusive_refusal`), `lex/lex_app/reflex/ui/workspace.py` (`busy_message`), `lex/lex_app/reflex/ui/pages/vocab.py`, `lex/lex_app/reflex/ui/pages/kinds.py` |
+| Test file | `lex/test_project/tests/init/test_1gy_ui_final_review_long_work.py` |
+| Test classes | `TestCluster01gy_FinalReviewLongWork` (1.1351–1.1356) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds |
+| Tests landed | **6 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Final cross-family review of lex.ui (2026-11-30; M3, M4, M9, M10, the mixin queue). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1351 | A queue table asks first and retries only failed rows | 4 questions; straight runs nothing, confirmed runs every row; only the failed row reruns; the queue's refusal points at the table |
+| 1.1352 | Review keys bounded and found by tab | 5 of 8 kept, the oldest gone; a spend reads only the tab's keys |
+| 1.1353 | Queue memory keeps running runs; a wrong row fails alone | the running entry kept; done, failed with a reference, done; 2 of 3 done, 1 failed |
+| 1.1354 | A queue from a mixin works on its own | each state's rows under its own key, done in the mixin's words |
+| 1.1355 | The main() dashboard built again forgets its last build | no refusal for the handler the table held; the old dialog unregistered; an embed under a reused name forgets nothing |
+| 1.1356 | One wording for a busy job | limit 1 and 2, claims here and in another tab, exclusive refusal, greyed reason and working line |

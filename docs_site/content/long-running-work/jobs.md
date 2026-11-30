@@ -182,12 +182,12 @@ def export(self, region):
     ...
 ```
 
-A press beyond the limit is refused at once, not queued: "Export is already running 2 times. Try
-again in a moment." (with `limit=1`, "Export is already running. Try again in a moment."), as a
+A press beyond the limit is refused at once, not queued: "Export is running 2 times. Try again
+when one has finished." (with `limit=1`, "Export is running. Try again when it has finished."), as a
 toast and in `ui.failed`, also for a form's job, since it is about the press and not about what
 was entered. Nothing else on the page changes; for a form's job no field gets a message and the
 last result stays. The job is named as its button says it: the words of the first `ui.button`
-that runs it ("Export to CSV is already running 2 times."), else as a form's submit button is
+that runs it ("Export to CSV is running 2 times."), else as a form's submit button is
 named, so `export` reads "Export".
 
 - The runs are counted per job, in each server process, from the start of a run to its end,
@@ -204,7 +204,8 @@ once.
 
 `@ui.job(exclusive=True)` (or `@ui.action(exclusive=True)`) makes a run the only one on its page. While it goes,
 every other button and menu entry of the page that runs an action or a job is greyed, and says why when pointed
-at: "Please wait: Send statements is running." - the job named as its button says it. A press sent anyway is
+at: "Send statements is running. Try again when it has finished." - the job named as its button says it, in
+the words every busy refusal uses (`limit=`, a claim). A press sent anyway is
 refused on the server in the same words, as a toast. After a second, a line under the page's header says so too.
 
 ```python exec
@@ -386,20 +387,27 @@ ui.section(
 
 Click **Check all**: the rows go from Waiting to Running to Done, one after the other, and the large ones fail
 with their reason. **Stop** ends the run after the row in hand; the rows it did not reach say Stopped, and
-**Continue** runs them. A failed row has its own **Retry**; **Retry all failed** runs every failed row again.
+**Continue** runs every row not done. A failed row has its own **Retry**; **Retry all failed** runs the failed
+rows again, and only those.
+
+A queue that changes something asks first: `ui.queue_table(Letters.send_one, columns=["name"],
+confirm="Send every letter?")` asks before **Start**, **Continue** and each **Retry**, as a button's
+[`confirm=`](/let-people-act/steps-and-confirmations) does; `confirm=ui.confirm(..., acknowledge=[...])` adds boxes
+the server counts.
 
 - The function takes `row`, the row as the rows handler gave it, and returns the row's result in words (or
-  `None`). `ui.Refuse("...")`, raised or returned, fails the row with that sentence; any other failure is logged
-  with a reference and the row says "Something went wrong. Reference: ...". The other rows go on.
+  `None`). `ui.Refuse("...")`, raised or returned, fails the row with that sentence; any other failure - returning
+  something that is not a sentence included - is logged with a reference and the row says "Something went wrong.
+  Reference: ...". The other rows go on.
 - `rows=` names the `@ui.rows` handler - its name on the queue's state, or another state's handler
   (`rows=Uploads.files`). The rows are read when a run starts, as the person; `key=` names the field that tells
   them apart (`"id"` by default).
 - The queue is a [job](#how-it-runs): it runs on the jobs pool, as the person, and one run goes per tab at a time -
-  a press while it runs is ignored, and `latest=`, `limit=`, `claim=` and `confirm=` are refused. The page hears
-  about the rows at most twice a second, and always at the end. `workspace=`, `stop_on_leave=`, `exclusive=` and
-  `on_end=` are a job's; with
-  `workspace=`, the run's end is recorded as an [outcome](/long-running-work/job-options) and `ui.outcome(Checks.check_one)`
-  shows it.
+  a press while it runs is ignored, and `latest=`, `limit=`, `claim=` and `confirm=` are refused (its table's
+  `confirm=` asks instead). The page hears about the rows at most twice a second, and always at the end; the row
+  about to run is marked Running before each of those updates, so a row that takes long is seen Running.
+  `workspace=`, `stop_on_leave=`, `exclusive=` and `on_end=` are a job's; with `workspace=`, the run's end is
+  recorded as an [outcome](/long-running-work/job-options) and `ui.outcome(Checks.check_one)` shows it.
 - Each row's status is kept in the server's memory for the tab and the person, never in the stored state; the
   rows reach the browser with the table's columns only. A queue runs at most 1,000 rows at a time.
 

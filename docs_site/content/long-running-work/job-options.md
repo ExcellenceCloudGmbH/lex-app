@@ -102,6 +102,11 @@ as `one_at_a_time`. The default scope of `area.claim` is the tab.
 `ui.review(title, summary=, acknowledge=, type_word=, snapshot=)` makes every button that runs the job open a
 review first. A button that has its own `confirm=` text is not allowed on such a job.
 
+Only a page's `ui.button` (or a menu entry) opens a review. Every other place that runs a handler runs it
+straight, so a reviewed job is refused there when it is written: a `ui.dialog`'s or a `ui.form`'s `submit=`, a
+toast's button (`ui.toast(action=)`), a card's switch (`ui.toggle`), and a table's group action or ticked-rows
+action (`needs=`) - "... runs a reviewed job, and its review cannot open there.", with what to write instead.
+
 - `summary=` is the name of a method of the job's own state, or a plain function. Start the method's name with
   an underscore (`"_plan_summary"`) so that it is not something the browser can call. A handler is refused.
   It runs on the server, as the person, when the review opens, and only reads. It returns the facts to show, as

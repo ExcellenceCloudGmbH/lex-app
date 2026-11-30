@@ -152,3 +152,9 @@ Review rulings (batch 1gr, 1.1308-1.1316):
   secret -- Django's `SECRET_KEY`, lex-app's; a process without one uses a random key of its own, so kept filters then
   last for that process -- cut to 12 characters as before. Only the server can make it; entries kept under the old
   bare SHA-256 digest no longer match and simply stop applying (1.1319).
+
+## 6. Final cross-family review (batch 1gx 1.1348)
+
+- A rows table's state class is named by the rows handler and a digest of the table as declared, never a counter:
+  the same name in every process whatever order its pages are built in (actions-and-dialogs spec, F2).
+- Docs: a new `SECRET_KEY` makes every kept-filters entry start afresh once (the person digest is keyed with it).

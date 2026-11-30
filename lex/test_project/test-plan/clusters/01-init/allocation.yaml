@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1346
+max_scenario: 1356
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3384,3 +3384,23 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). These tests fail when a second tick turns a refresh into a full load, a stale refresh or follow outlives the visit, a fast queue floods the page, a queue's rows are read for a page that refuses the person, a broken run leaves rows running, or a documented refusal is lost.
+  gx:
+    title: 'The final review, dialogs and reviews: a reviewed job only where its review opens, dialog ids the same in every process, a dialog sent twice runs once, a new visit closes a review'
+    scenarios: '1.1347-1.1350'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Final cross-family review of lex.ui (2026-11-30, I-1, I-3, M1, M2). These tests fail when a reviewed job is placed where it would run unreviewed, a dialog's id or a table state's name depends on build order or process, a dialog sent twice runs its handler twice, or a review stays open across visits.
+  gy:
+    title: 'The final review, long work and bookkeeping: a queue table asks first and retries only failed rows, a wrong row fails alone, bounded memory, a mixin queue on its own, a rebuilt part forgets, one busy wording'
+    scenarios: '1.1351-1.1356'
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      Final cross-family review of lex.ui (2026-11-30, M3, M4, M9, M10). These tests fail when a queue runs unasked or reruns rows that did not fail, one row's wrong return ends the run, review keys or queue entries grow without bound or a running queue is dropped, a rebuilt main() dashboard is refused for its last build, or a busy refusal is worded otherwise.

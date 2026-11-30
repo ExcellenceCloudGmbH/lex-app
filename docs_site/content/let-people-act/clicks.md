@@ -119,6 +119,7 @@ An action returns nothing, or one or a list of these:
 | `ui.download(data=..., filename="x.csv")` | the user gets a file, or `ui.download(url=...)` for one at an address; the file's name tells the browser what it is (`report.pdf` is a PDF) |
 | `ui.refresh(Other.rows)` | the tables over another state's `@ui.rows` handler read again ([Keep other tables up to date](/let-people-act/keep-tables-current)) |
 | `ui.scroll_to("Errors found")`, `ui.scroll_to(State.rows)` | the section with that title, or the table over that `@ui.rows` handler, comes into view ([Bringing a part into view](/long-running-work/tools#bringing-a-part-into-view)) |
+| `ui.lines(ui.line("3 sent.", tone="success"), ui.line("2 had no address.", tone="warning"))` | how the run went, a sentence each: all success is one toast, anything else shows above the section of the button that ran it ([Saying how it went](/long-running-work/jobs#saying-how-it-went)) |
 | `Other.reload`, `Other.open(key)` | another state's handler, which the browser runs next |
 
 Results in a list happen in the order written. Anything else - including Reflex's own events
@@ -148,6 +149,14 @@ def export(self, region):
 - A success or info toast with a button stays open 10 seconds, so there is time to press it.
 - The toast's button is always shown: `visible=` on its link is refused. What it opens should
   also be reachable on the page, for a user who misses the toast.
+
+## One at a time on a page
+
+`@ui.action(exclusive=True)` makes the action the only thing running on its page while it goes: the page's other
+buttons that run an action or a job are greyed - "Save the plan is running. Try again when it has finished." - and
+a press sent anyway is refused on the server in those words. It is for an action that must not overlap another
+change on the same page; [One at a time on a page](/long-running-work/jobs#one-at-a-time-on-a-page) has the
+details, with jobs.
 
 ## Seeing it run
 

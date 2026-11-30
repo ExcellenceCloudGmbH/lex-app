@@ -172,7 +172,9 @@ def yearly():
     )
 ```
 
-`slow_after=` is a number of seconds above 0; a section's wins over its page's.
+`slow_after=` is a number of seconds above 0; a section's wins over its page's. One load placed in two parts
+with different `slow_after=` values waits as long as the part built last says, on every page: give such a load
+one value, or each part a load of its own.
 
 ## When it fails
 
@@ -298,8 +300,10 @@ write nothing for it. Some things stay:
 | everything of a page declared `@ui.page(..., keep=True)` | the page shows the last visit's data on return |
 | a field a load keeps, `@ui.load(keep=("filter_text",))`, and a `ui.private(keep=True)` value | they say so |
 | the result of a [kept form](/long-running-work/private-results#a-result-that-waits-for-the-user) | it waits for the user |
-| a state whose `@ui.job` is still running | it is reset when the job ends, if the tab is still elsewhere |
+| a state whose `@ui.job` is still running | it is reset when the job ends, if the tab is still elsewhere (a run the tab only [follows](/long-running-work/jobs#a-run-going-in-another-tab) from another tab does not count) |
 | a [workspace](/long-running-work/workspace) | it has its own rules |
+| a [queue](/long-running-work/jobs#many-rows-one-at-a-time)'s rows and their statuses | they are kept in the server's memory for the tab and the person, never in the state: the queue's table shows what the last run left |
+| a table's own state | it is lex-app's: its rows are read again on every visit and its [ticks](/show-your-data/tables#rows-people-tick-and-act-on) belong to one visit; its filters come back only when it [keeps them in the browser](/show-your-data/tables#keep-the-filters-for-the-next-visit) |
 
 `ui.keep` works on any state, a raw Reflex one too, as a call or above the class:
 

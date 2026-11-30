@@ -149,3 +149,21 @@ F1-F3 in batch 1gs (tables spec section 5).
 - **R9 (M10)** `ui.queue_table`'s docstring has an example; `@ui.queue` refuses `latest=`, `limit=`, `claim=` and
   `confirm=` in lex.ui's words; the progress part a form and an export card share is `forms.job_progress` (the old
   private name stays as an alias).
+
+### Final cross-family review rulings (batch 1gy 1.1351-1.1354, 1gw 1.1338/1.1339/1.1341 extended)
+
+- **F1 (I-2) A follow leaves no marks.** Before `ui_open` forgets what the tab followed, each followed key this tab
+  does not run itself is unmarked (`follow.leave_all`: `ui_running`, `ui_progress`, `ui_progress_message`), so a
+  leave no longer waits for a run the tab never ran (`leave._job_running` saw a phantom run).
+- **F2 (I-4) Running is shown.** The row about to run is marked Running before each update the run sends (the
+  start's and every throttled one), so a row that takes long is seen Running; a run that breaks off fails only
+  its row in hand (`queues.ended(in_hand=)`), a row marked ahead is Stopped.
+- **F3 (M3) A queue table asks.** `ui.queue_table(confirm=)` -- a question or `ui.confirm(...)` -- asks before Start,
+  Continue, Retry all failed and each row's Retry; Start passes `""` (every row) as its value. "Retry all failed"
+  runs only the failed rows (`only="failed"`); Continue keeps running every row not done. `@ui.queue(confirm=)`'s
+  refusal points at `ui.queue_table(..., confirm=...)`.
+- **F4 (M10) Bounded, row by row.** A queue row's function returning anything but a sentence, `ui.Refuse` or
+  `None` fails that row with a reference (logged); the others go on. The `queues.TABS` eviction never drops an
+  entry whose run is going (when every entry is running, none is dropped).
+- **F5 (review) A queue from a mixin works on its own**: two states taking one mixin's queue, with no table built,
+  each keep their rows under their own key (1.1354).

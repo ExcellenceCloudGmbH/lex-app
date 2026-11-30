@@ -233,3 +233,11 @@ state's own `@ui.load` keeps them too, not only a leave.
 **Accepted as they are:** a state read only inside an `rx.memo` body is not learned (use `ui.keep` for it); `ui.note`
 uses RFDS's field-hint class; the tests use lex.ui's private helpers where no public entry exists; built parts are
 asserted on Reflex's rendered output.
+
+### Final cross-family review (2026-11-30; tests 1gx 1.1350, 1gw 1.1338)
+
+- A new visit closes an open job review and clears the marks of a run the tab only followed (actions-and-dialogs
+  spec F4, long-work spec F1). `lex/ui.py`'s docstring table is grouped: handlers and returns; page structure;
+  parts; forms, dialogs, confirm, steps; tables and cards; long work; ways out (lines still at most 110 wide).
+- Docs: the "Stays" table on on-open.md lists a queue's statuses and a table's own state (ticks per visit, kept
+  filters); one load in two parts with two `slow_after=` values waits as the part built last says.

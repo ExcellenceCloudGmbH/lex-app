@@ -33,6 +33,8 @@
             actions=[ui.button("Export", FundState.export)],
         )
 
+**Handlers and returns**
+
 ==========================  =====================================================
 ``ui.State``                base class of a page state: ``self.user`` (``.permissions``), ``self.api``,
                             ``self.tab_id`` (the browser tab, for a project's per-tab store),
@@ -41,14 +43,7 @@
                             (the one part of ``self`` safe there)
 ``@ui.load``                fills the page when it opens
 ``@ui.action``              a short handler, under about a second
-``@ui.job``                 long work with progress; the user keeps working. ``limit=2``: at
-                            most two runs at once in each server process, for all users (one
-                            user may hold both); a further press is refused. ``exclusive=True``
-                            (also on an action): one at a time on its page, the other buttons
-                            greyed "Please wait: ... is running."; ``latest=True``: a new start
-                            stops the running one, and only the newest writes
 ``@ui.rows``                a table's rows, as a list of dicts; read-only, read as the user
-``@ui.custom``              a raw Reflex handler, marked for review
 ``ui.goto/toast/download``  what a handler returns; ``ui.download(file=area.stage_file(...))``
                             offers a staged file; ``ui.toast(link=ui.link(...))`` offers to
                             open something; ``ui.refresh(State.rows)`` makes the tables of
@@ -59,38 +54,11 @@
                             lines show under the button's section until its next run or visit
 ``ui.results``              what happened to each item of a run, in a dialog after it (and with a
                             ``@ui.job(workspace=)``'s outcome)
-``ui.progress``             what a job yields
-``@ui.queue``               one function run for each row of a ``@ui.rows`` source, a row at a time,
-                            each row's status kept (Waiting, Running, Done, Failed in words, Stopped)
-                            outside the stored state; ``ui.queue_table`` shows them with Start, Stop and Retry
-``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
-                            reference), stopped (with the job's words) or interrupted by a restart
-``ui.export``               a card that prepares a file with a ``@ui.job(workspace=)`` and offers it: Prepare,
-                            progress, Download (the staged file, its person only), Prepare again
-``ui.review/summary``       ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary",
-                            acknowledge=[...], type_word="SEND", snapshot=True))``: the job's
-                            buttons open a review of facts the server computed; Confirm runs it
-                            exactly once, with ``reviewed=`` what was shown; nothing starts it
-                            without a confirmed review. ``summary=`` is the name of a method of the
-                            job's own state, or a plain function; never a handler. It may return
-                            any value parts and ``skipped=``; ``note=ui.field(...)`` asks a note
-``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
-                            to record what was not reached, then return a sentence or re-raise
-``ui.private``              a state field kept in the server's memory only, for its user, for a
-                            while: ``_report: dict = ui.private()``; a ``@ui.rows`` handler reads
-                            it, a computed var may not
-``ui.workspace``            a tool's working data on the server, for one tab and person:
-                            ``SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)``
-                            at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
-                            area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
-                            ``ui.private`` rules, never while a claim holds it or a job pins it
-``ui.StagedFile``           what ``area.stage_file(name, data)`` returns, and what a file field
-                            hands the handler: ``.name``, ``.size``, ``.staged``, ``.area``,
-                            ``.open()``, ``.read()``
 ``ui.Refuse``               an expected refusal, shown in its own words (``title=`` heads it): in
                             a form above its submit button, elsewhere as a toast
 ``ui.ApiError``             lex-app's API refused a call (``.status``, ``.denied``,
                             ``.detail``); uncaught, it is shown to the user
+``ui.NotFound``             raised in a load: lex-app's not-found page for that address
 ``self.api``                lex-app's API as the user: ``list/get/create/update/delete``;
                             ``all(Model, filters=)`` every record, page after page (at most
                             10,000; more is refused in words), for a ``@ui.rows`` table; and for
@@ -106,11 +74,17 @@
 ``ui.running/failed/        a handler's status, for views; ``ui.cancel`` is the
 progress_of/cancel``        event of a Cancel button
 ``ui.loaded``               whether a load has finished since the page opened
-``ui.follow``               what a ``@ui.load`` returns to show the person's run of a job going in another
-                            tab (running, progress, Stop) until it ends; then the load runs again
+``ui.private``              a state field kept in the server's memory only, for its user, for a
+                            while: ``_report: dict = ui.private()``; a ``@ui.rows`` handler reads
+                            it, a computed var may not
 ``ui.testing``              run a handler in a unit test: ``run``, ``rows`` (a table's rows),
                             ``search`` (what a searched field offers), ``GONE`` (a private value
                             gone), ``lex_api(client)`` (``self.api`` answered by lex-app's views)
+==========================  =====================================================
+
+**Page structure**
+
+==========================  =====================================================
 ``@ui.page``                where a page lives: its route, its area of the navigation (``nav=``),
                             who may see it. lex-app's frame heads it with its breadcrumbs: the
                             area, the listed page that opens it, the page. The navigation lists
@@ -133,31 +107,11 @@ progress_of/cancel``        event of a Cancel button
 ``@ui.dashboard``           a page that is not a route (the project's ``main()``)
 ``ui.record/list/form``     the page kinds: named slots, placed by lex-app (``ui.list`` is
                             left out of ``import *``, which would hide Python's ``list``)
-``ui.form(keep=True)``      the result is still there when the user comes back: what its
-                            state and its tables' states hold stays across visits
 ``ui.calculation``          the page of a lex-app calculation model: a form for a run's inputs
                             (created and started as the user), the run while it goes, its
                             result, the past runs; ``?run=<key>`` is one run. A field of the run
                             is written as the model's: ``RegionReport.orders``. The page's
                             ``requires=`` guards its handlers too
-``ui.field/step``           a form's inputs, and a wizard's steps; the handler gets ``values``.
-                            ``options=`` a ``@ui.rows`` handler searches on the server as the user
-                            types (taking ``values``, narrowed by the form's choices).
-                            ``ui.button(confirm=, ask=)`` asks before its handler runs.
-                            ``kind="file"`` (``accept=``, ``max_mb=``, ``max_files=``, ``check=``):
-                            sent in chunks into a workspace area, the handler gets ``ui.StagedFile``;
-                            ``visible_when=("reason", "other")``; ``allow_new=True`` keeps what was
-                            typed. ``ui.form(guard=True)`` asks before unsent input is left;
-                            ``ui.form(workspace=)`` is where its files go
-``ui.repeat``               rows of the same fields, added and removed: a list of dicts
-``ui.preview``              a staged PDF or image in the page, to its owner only
-``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
-                            locked=)``, the open one in the address (``?step=``), a locked one
-                            refused on the server; a sticky bar with the next action
-``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
-                            acknowledge=[...])``: what will happen, and boxes the server counts
-``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
-                            ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``
 ``ui.section``              a titled part of a page (a sentence, or a state value where it has a
                             heading of its own); ``load=`` makes it load on its own; ``actions=``
                             buttons in its heading; ``collapsed=True`` closes it until the user
@@ -165,9 +119,12 @@ progress_of/cancel``        event of a Cancel button
                             on ``ui.record`` or a ``ui.form``'s result shows one section at a time;
                             ``hidden=True`` keeps it off the page until ``ui.reveal(title)``; ``live=10``
                             reads its load again every 10 s while watched ("Pause updates")
-``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
-                            hidden section and scrolls to it
-``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
+``ui.address``              a page's address, for a row that leads to a page of its own
+==========================  =====================================================
+
+**Parts**
+
+==========================  =====================================================
 ``ui.text/fact/status/      what fills the slots; none takes a styling argument. In lex-app's
 message/column/             frame a ``ui.link`` is an entry: ``icon=``, ``badge=`` (a count),
 button/link``               ``requires=`` (drawn only for users who meet it, decided on the
@@ -179,9 +136,41 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             fact, a button, a section or a stat puts it beside them; ``ui.help``
                             is left out of ``import *``, which would hide Python's ``help``)
 ``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar
-``ui.NotFound``             raised in a load: lex-app's not-found page for that address
 ``ui.each/switch``          repetition and choice; ``visible=`` on every component
                             decides what is shown, never what is allowed
+``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
+                            hidden section and scrolls to it
+``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
+``ui.preview``              a staged PDF or image in the page, to its owner only
+==========================  =====================================================
+
+**Forms, dialogs, confirm, steps**
+
+==========================  =====================================================
+``ui.form(keep=True)``      the result is still there when the user comes back: what its
+                            state and its tables' states hold stays across visits
+``ui.field/step``           a form's inputs, and a wizard's steps; the handler gets ``values``.
+                            ``options=`` a ``@ui.rows`` handler searches on the server as the user
+                            types (taking ``values``, narrowed by the form's choices).
+                            ``ui.button(confirm=, ask=)`` asks before its handler runs.
+                            ``kind="file"`` (``accept=``, ``max_mb=``, ``max_files=``, ``check=``):
+                            sent in chunks into a workspace area, the handler gets ``ui.StagedFile``;
+                            ``visible_when=("reason", "other")``; ``allow_new=True`` keeps what was
+                            typed. ``ui.form(guard=True)`` asks before unsent input is left;
+                            ``ui.form(workspace=)`` is where its files go
+``ui.repeat``               rows of the same fields, added and removed: a list of dicts
+``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
+                            acknowledge=[...])``: what will happen, and boxes the server counts
+``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
+                            ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``
+``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
+                            locked=)``, the open one in the address (``?step=``), a locked one
+                            refused on the server; a sticky bar with the next action
+==========================  =====================================================
+
+**Tables and cards**
+
+==========================  =====================================================
 ``ui.table``                rows from a model (``where=``) or a ``@ui.rows`` handler; ``search=``,
                             ``filters=``, ``export=``, ``totals=`` (``totals_of_all=True``: of
                             every row, whatever the search leaves), ``row_actions=``,
@@ -195,12 +184,56 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
                             read and paged on the server like a table's rows
-``ui.address``              a page's address, for a row that leads to a page of its own
+==========================  =====================================================
+
+**Long work**
+
+==========================  =====================================================
+``@ui.job``                 long work with progress; the user keeps working. ``limit=2``: at
+                            most two runs at once in each server process, for all users (one
+                            user may hold both); a further press is refused. ``exclusive=True``
+                            (also on an action): one at a time on its page, the other buttons
+                            greyed "... is running."; ``latest=True``: a new start
+                            stops the running one, and only the newest writes
+``ui.progress``             what a job yields
+``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
+                            to record what was not reached, then return a sentence or re-raise
+``ui.review/summary``       ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary",
+                            acknowledge=[...], type_word="SEND", snapshot=True))``: the job's
+                            buttons open a review of facts the server computed; Confirm runs it
+                            exactly once, with ``reviewed=`` what was shown; nothing starts it
+                            without a confirmed review. ``summary=`` is the name of a method of the
+                            job's own state, or a plain function; never a handler. It may return
+                            any value parts and ``skipped=``; ``note=ui.field(...)`` asks a note
+``@ui.queue``               one function run for each row of a ``@ui.rows`` source, a row at a time,
+                            each row's status kept (Waiting, Running, Done, Failed in words, Stopped)
+                            outside the stored state; ``ui.queue_table`` shows them with Start, Stop and
+                            Retry (``confirm=`` asks first)
+``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
+                            reference), stopped (with the job's words) or interrupted by a restart
+``ui.export``               a card that prepares a file with a ``@ui.job(workspace=)`` and offers it: Prepare,
+                            progress, Download (the staged file, its person only), Prepare again
+``ui.follow``               what a ``@ui.load`` returns to show the person's run of a job going in another
+                            tab (running, progress, Stop) until it ends; then the load runs again
+``ui.workspace``            a tool's working data on the server, for one tab and person:
+                            ``SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)``
+                            at module level; ``self.workspace(SYNC)`` in any handler is a dict-like
+                            area (``.get``, ``.drop()``, ``.claim(name)``, ``.stage_file``); gone on the
+                            ``ui.private`` rules, never while a claim holds it or a job pins it
+``ui.StagedFile``           what ``area.stage_file(name, data)`` returns, and what a file field
+                            hands the handler: ``.name``, ``.size``, ``.staged``, ``.area``,
+                            ``.open()``, ``.read()``
+==========================  =====================================================
+
+**Ways out**
+
+==========================  =====================================================
+``@ui.custom``              a raw Reflex handler, marked for review
+``ui.custom_block``         a raw component, marked for review with its reason
 ``ui.reflex_page``          a page written in raw Reflex, as somewhere a link may lead;
                             ``nav=``, ``title=`` list it in an area of the navigation, ``visible=``
                             (a permission or a rule) shows that entry only to users who meet it --
                             lex-app does not guard a raw page
-``ui.custom_block``         a raw component, marked for review with its reason
 ``ui.embed``                the other way round: one lex.ui part inside a raw Reflex page,
                             for moving a project a table at a time
 ``ui.PageError``            a page declared wrongly: says the page, the slot, what to write

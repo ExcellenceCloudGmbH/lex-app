@@ -238,3 +238,37 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - S6. Tests: batch 1ga, scenarios 1.1248-1.1250, each failing on the code before this fix. The docs' confirm demo
   drops its ticks (its handler is the plain demo's too) and shows the ticked form on a handler of its own; on
   this docs site (raw pages) a demo's lines are toasts.
+
+### Final cross-family review rulings (binding; F1-F7, batch 1gx 1.1347-1.1350 and 1gy 1.1355-1.1356)
+
+- F1 (I-1). Only a page's `ui.button` (or menu entry) opens a job's review. Every other place that runs a handler
+  runs it straight, so a reviewed job (`@ui.job(confirm=ui.review(...))`) is refused where it is written, through
+  one helper (`review.no_review_here` / `refuse_unreviewed`) with one sentence -- "<place> runs a reviewed job
+  (`@ui.job(confirm=ui.review(...))`), and its review cannot open there." and what to write instead: a
+  `ui.dialog(submit=)`, a `ui.form(submit=)`, `ui.toast(action=)`, `ui.toggle`, `ui.table(group_actions=)` (in
+  `table_parts.checked`, at declaration) and a toolbar button with `needs=` (at build). A group action can never
+  open a review with the table's token as its argument.
+- F2 (I-3). A dialog's id (`ui.dialog`'s, a button's `confirm=`/`ask=` dialog, a job's review) is the page's or
+  part's name, the kind and a SHA-1 digest of the route, the slot, and what it is as written (its button's words
+  and values, its title or question, its handlers by module-qualified name; addresses stripped): the same in
+  every process whatever order its pages are built in. Two different dialogs of one page with one digest get
+  `-2`, `-3` in build order. A rows table's state class is named the same way (`RowsTable_<State>_<rows>_<digest
+  of the table as declared>`), since Reflex and the table token find it by that name. File fields and queue
+  tables were already keyed by their handler (checked, unchanged).
+- F3 (M1). `review.arm_for` replaces an armed, unspent key for the same tab, person, job and call: a dialog with
+  `check=` sent twice before its handler started runs the handler once.
+- F4 (M2). A new visit (`ui_open`) closes an open review: nothing asked, its facts gone, its key cancelled (an
+  opening still under way drops its key when it ends).
+- F5 (M4). One wording for a busy refusal: "{name} is running. Try again when it has finished." for `limit=1`,
+  a claim held in this tab and `exclusive=` (the refusal, the greyed button's reason and the working line);
+  `limit=2`: "{name} is running 2 times. Try again when one has finished."; a claim held in another of the
+  person's tabs keeps "... is running in another of your tabs. ..."; a reviewed job refused late: "{name} is
+  running. Open the review again when it has finished."
+- F6 (M9). A page built again forgets what its last build recorded -- its steps, the handlers its tables held, and
+  now its dialogs and confirmations (`declare.forget_built`). The same holds for `part:main`-style parts: the
+  project's `main()` dashboard built again forgets its last build first. A `ui.embed` and a model's dashboard hook
+  forget nothing: their name is not theirs alone (two raw pages may embed parts under one name, and every model's
+  hook may be called `dashboard`), so a rebuild cannot be told from another part -- and forgetting another part's
+  held handler would hand that handler the table's token unchecked. The docs ask for a distinct `name=` per embed.
+- F7 (M10). Review keys are capped by count (`review.MOST_KEYS`, 20,000; the oldest go first, expired ones too) and
+  indexed by (tab, person): `spend_bound` and `arm_for` read only that person's keys in that tab.

@@ -123,6 +123,14 @@ An embedded table reads its rows again by itself after a reconnect, as on a lex.
 no page `requires=` to follow, as a table on a `@ui.page` has: what guards its rows is the rows
 handler's own `requires=` and lex-app's API, which acts as the user.
 
+A part in `ui.embed` has no page around it, so it lacks what a `@ui.page` places for its parts: the dialog that
+lists `ui.results` after a run, the working line under the header while an `exclusive=True` handler runs, and a
+place for `ui.lines` - each line is a toast instead.
+
+Give every embedded part a `name=` of its own. What lex-app records for the part - the handlers its tables hold,
+its steps - is kept under that name, so two parts under one name are checked as one: a handler one of them's
+table holds may not be a plain button in the other, and a message about either names the same part.
+
 ## Linking to a raw page
 
 lex.ui links name pages, never addresses typed as text. To let a lex.ui link, button or table

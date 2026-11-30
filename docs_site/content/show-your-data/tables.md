@@ -578,7 +578,8 @@ above, choose "Dollar" and reload the page.
   table does not filter, a value a chip does not offer, a switch that is not on or off is dropped.
 - The entry applies only to the person it was kept for: it carries a short digest of who was
   signed in, and another person in the same browser starts afresh. Signing out clears nothing in the
-  browser, but the entry no longer applies.
+  browser, but the entry no longer applies. The digest is made with the server's `SECRET_KEY`: a new
+  key starts every person afresh, once.
 - A handler that takes `view` belongs to a table with chips or switches, and one that takes `key`
   to `expand=`: given anywhere else, the page is refused when built.
 - The search is not kept, and nothing is kept on the server: another browser starts afresh.

@@ -80,8 +80,9 @@ def tidy(self):
 ```
 
 Claims with the same name exclude each other; claims with different names do not. If the claim is still held
-after `wait` seconds (the default is 0), the person sees "Another operation is running in this tab. Try again
-when it has finished." Nothing is queued. With `scope="user"` the claim also excludes the same name in the
+after `wait` seconds (the default is 0), the person sees "Another operation is running. Try again when it
+has finished." (held in another of the person's tabs: "... is running in another of your tabs. ..."). Nothing is
+queued. With `scope="user"` the claim also excludes the same name in the
 person's other tabs. An operation that holds a claim may take it again, for example in a helper it calls.
 
 A job can take its claim for you: see [job options](/long-running-work/job-options).
