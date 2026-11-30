@@ -401,6 +401,31 @@ def _theirs(state: Any, session: context.Session | None) -> bool:
     return not held or session is None or held == session.user.id
 
 
+def _keeps_tab(state: Any, session: context.Session | None, run: Any = None) -> bool:
+    """The one guard every write, mark, word and hand-on of a run passes before it reaches the tab.
+
+    ``False`` once another person signed in on the tab (:func:`_theirs`), or once ``run`` was forgotten there
+    (``tabs.forget_tab`` in this process); a run found so is marked forgotten and superseded from then on, so it
+    writes, says, records and hands on nothing more -- in whichever backend process it runs. Call holding the tab's
+    lock; :func:`_reaches_tab` takes it.
+    """
+    if run is not None and run.forgotten:
+        return False
+    if _theirs(state, session):
+        return True
+    if run is not None:
+        run.forgotten = run.superseded = run.cancel = True
+    return False
+
+
+async def _reaches_tab(state: Any, session: context.Session | None, run: Any = None) -> bool:
+    """:func:`_keeps_tab`, taking the tab's lock first: asked right before something leaves for the browser."""
+    if run is not None and run.forgotten:
+        return False
+    async with state:
+        return _keeps_tab(state, session, run)
+
+
 async def _shielded(wind_up: Any) -> Any:
     """Run the coroutine ``wind_up`` to its end even if the caller is cancelled meanwhile.
 
@@ -1227,7 +1252,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     async with self:
                         from lex.lex_app.reflex.ui import follow as follows
 
-                        if run.forgotten or not _theirs(self, session):
+                        if not _keeps_tab(self, session, run):
                             # Another person signed in on the tab: the run leaves no mark there (the tab started over).
                             if started:
                                 follows.ended(_user_id(session), key, token)
@@ -1421,8 +1446,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                          if not (isinstance(item, results.Download) and item.file is not None)]
                             async with self:
                                 left = self.ui_visit != visit
-                                if not _theirs(self, session):    # another person signed in on the tab
-                                    run.forgotten = run.superseded = run.cancel = True
+                                _keeps_tab(self, session, run)    # another person on the tab: superseded
                                 # Once stopped, what the body changed since its last merge is discarded for good.
                                 # A superseded run (latest=True) writes nothing more, its end included.
                                 discard = stopped or run.superseded or (run.cancel and not final) or \
@@ -1442,11 +1466,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                     found, shown = await _shown(self, key, found)   # ui.results, ui.lines
                                     if shown is not None:
                                         shown_items = shown.items
-                            if not discard and not run.superseded:    # superseded meanwhile: it says nothing
+                            # Results, lines' toasts, hand-ons: only while the tab is still the starter's.
+                            if not discard and found and await _reaches_tab(self, session, run):
                                 for event in results.to_events(found):
                                     yield event
-                    if run.superseded:                    # a newer run took over: it says what happened
-                        return
+                    if run.superseded or not await _reaches_tab(self, session, run):
+                        return                            # a newer run took over, or the tab is another person's
                     if stopped and stopped_with and job_workspace is None:   # the stopped body's own sentence
                         for event in results.to_events([results.toast(stopped_with)]):
                             yield event
@@ -1459,11 +1484,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     outcome = _classify(key, exc, user=_user_id(session))   # logged, also for a superseded run
                     if run.superseded:
                         return
-                    message = outcome.message
+                    message = outcome.message             # recorded by the wind-up, which runs even if cancelled
                     ended_outcome = outcome
+                    if not await _reaches_tab(self, session, run):
+                        return                            # no toast, no refusal, no ending, no on_end for the tab
                     if _in_place(outcome, receives, "job") and exc is not busy:
                         async with self:
-                            forms.refused(self, key, outcome.title, outcome.message)
+                            if _keeps_tab(self, session, run):
+                                forms.refused(self, key, outcome.title, outcome.message)
                     else:
                         for event in results.to_events([_toast(outcome)]):
                             yield event
@@ -1489,6 +1517,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     follow_up.insert(0, queueparts.QueueView.load(key))
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
+            if follow_up and not await _reaches_tab(self, session, run):
+                return                                    # the outcome's card and on_end are the starter's only
             for event in follow_up:                       # after the wind-up: a follow-up finds the claim released
                 yield event
 
@@ -1679,7 +1709,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
 
             def is_current() -> bool:
                 """Whether this run's results still belong on the page. Call inside ``async with self``."""
-                if not entered or not _theirs(self, session):   # another person on the tab: never theirs
+                if not entered or not _keeps_tab(self, session):   # another person on the tab: never theirs
                     return False
                 if by_opener:                             # this visit's, and not replaced by a Try again
                     return self.ui_visit == visit and self._ui_load_runs.get(ident) == run_token
@@ -1697,7 +1727,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                 async with self:
                     current = is_current()
                     message = outcome.message if outcome is not None and current else ""
-                    if started and _theirs(self, session):    # the tab started over for another person: no mark
+                    if started and _keeps_tab(self, session):    # the tab started over for another person: no mark
                         runs.mark_finished(self, key, arg, error=message)
                     if current and key in self.ui_slow:   # it ended: no longer "taking longer than usual"
                         self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}

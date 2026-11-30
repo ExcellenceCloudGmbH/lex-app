@@ -20,6 +20,15 @@ Without the variable (older platform releases, local runs) the hosts come from t
 that existed before it: ``DOMAIN_HOSTED`` (app), ``STREAMLIT_URL`` and ``REFLEX_URL``. A
 surface the variable leaves out falls back the same way.
 
+The per-surface lists the instance module writes when a custom domain is attached --
+``LEX_APP_HOSTS``, ``LEX_STREAMLIT_HOSTS`` and ``LEX_REFLEX_HOSTS``, comma-separated, canonical
+first (:data:`LIST_VARS`) -- are merged in as more hosts of their surface (the first one is the
+canonical host only when nothing else names one). A current platform writes both from the same
+data, so the merge changes nothing there; an instance applied before ``LEX_INSTANCE_HOSTS``
+existed keeps every host it lists. This one merged view is what every reader uses: the sign-in
+hand-off, the Reflex event socket's origins, who may frame a dashboard, Django's hosts and
+``lex.hosts.public_hosts``.
+
 Nothing here raises on a malformed value: the module is read while Django's settings load,
 where an exception means a crash-looping pod. Unusable values are dropped with a warning.
 
@@ -45,6 +54,9 @@ ROLES = ("app", "streamlit", "reflex")
 
 #: The pre-``LEX_INSTANCE_HOSTS`` variable each surface falls back to.
 FALLBACK_VARS = {"app": "DOMAIN_HOSTED", "streamlit": "STREAMLIT_URL", "reflex": "REFLEX_URL"}
+
+#: The per-surface host lists merged in as more hosts of their surface (comma-separated, canonical first).
+LIST_VARS = {"app": "LEX_APP_HOSTS", "streamlit": "LEX_STREAMLIT_HOSTS", "reflex": "LEX_REFLEX_HOSTS"}
 
 
 @dataclass(frozen=True)
@@ -177,11 +189,13 @@ def parse_instance_hosts(
     domain_hosted: Optional[str] = None,
     streamlit_url: Optional[str] = None,
     reflex_url: Optional[str] = None,
+    lists: Optional[Mapping[str, Optional[str]]] = None,
 ) -> InstanceHosts:
     """Parse a ``LEX_INSTANCE_HOSTS`` value; surfaces it does not name fall back to the old variables.
 
-    Never raises: invalid JSON, or a value that is not an object, is logged and treated as
-    absent.
+    ``lists``: role -> the value of its ``LIST_VARS`` variable, merged in as more hosts of the
+    surface (see the module). Never raises: invalid JSON, or a value that is not an object, is
+    logged and treated as absent; an unusable list entry is dropped.
     """
     fallback = {"app": domain_hosted, "streamlit": streamlit_url, "reflex": reflex_url}
     parsed: Mapping[str, object] = {}
@@ -205,6 +219,14 @@ def parse_instance_hosts(
         else:
             endpoint = parse_endpoint(fallback[role])
             surface = SurfaceHosts(role=role, canonical=endpoint) if endpoint is not None else None
+        listed = tuple(e for e in (parse_endpoint(part) for part in ((lists or {}).get(role) or "").split(","))
+                       if e is not None)
+        if listed:
+            if surface is None:
+                surface = SurfaceHosts(role=role, canonical=listed[0], extra=listed[1:])
+            else:
+                surface = SurfaceHosts(role=role, canonical=surface.canonical or listed[0],
+                                       extra=(*surface.extra, *listed), platform=surface.platform)
         if surface is not None:
             surfaces[role] = surface
     return InstanceHosts(surfaces=surfaces, source=ENV_VAR if used_variable else "fallback")
@@ -218,6 +240,7 @@ def instance_hosts(environ: Optional[Mapping[str, str]] = None) -> InstanceHosts
         domain_hosted=env.get(FALLBACK_VARS["app"]),
         streamlit_url=env.get(FALLBACK_VARS["streamlit"]),
         reflex_url=env.get(FALLBACK_VARS["reflex"]),
+        lists={role: env.get(name) for role, name in LIST_VARS.items()},
     )
 
 
@@ -226,6 +249,7 @@ __all__ = [
     "Endpoint",
     "FALLBACK_VARS",
     "InstanceHosts",
+    "LIST_VARS",
     "ROLES",
     "SurfaceHosts",
     "instance_hosts",

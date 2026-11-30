@@ -27,9 +27,10 @@ Three pieces put that into Reflex:
 * :class:`LexSessionMiddleware` -- before every event, the binding's standing, read off the event
   loop and cached per process for :data:`CHECK_SECONDS`. An anonymous session -- no binding, or
   one whose sign-in ended -- is sent through the hand-off, by a full page load (``rx.redirect``
-  would route a same-host URL inside the frontend and never reach the backend); its page load
-  gets no state at all. A signed-in event of another person than the one the tab's states were
-  filled for starts the tab's whole state tree over first (``ui.tabs.hand_over``).
+  would route a same-host URL inside the frontend and never reach the backend); none of its
+  events runs, Reflex's own included, so no state reaches it at all. A signed-in event of another
+  person than the one the tab's states were filled for starts the tab's whole state tree over
+  first (``ui.tabs.hand_over``).
 * :func:`identity` -- the user as RFDS sees it (``rfds.auth.set_identity_resolver``), read from
   that cache, so ``can()``, the navigation and ``PolicyMiddleware`` work as before.
 
@@ -81,10 +82,6 @@ TOKEN_MIN_TTL = 60
 #: Hand-offs in a row after which a page that still has no binding stops trying: the browser is
 #: not keeping the cookie (a frame where third-party cookies are blocked).
 ATTEMPTS_BEFORE_BLOCKED = 2
-
-#: Module prefixes of the states whose events an anonymous session may still send: Reflex's own
-#: (hydrate, on-load dispatch) and RFDS's -- the same rule as ``rfds.auth.PolicyMiddleware``.
-FRAMEWORK_PREFIXES = ("reflex.", "reflex_base.", "reflex_components", "rfds.")
 
 _PAGE_STYLE = "font:16px system-ui,Arial,sans-serif;padding:24px;text-align:center"
 _TRUTHY = {"1", "true", "yes", "y", "on"}
@@ -293,6 +290,9 @@ def _load_standing(digest: str) -> Standing:
         handoff.revoke(binding, problem)
         return Standing(now, binding.pk, reason=problem)
     profile = handoff.identity(binding)
+    if not profile.get("sub"):
+        # Nobody to tell apart from the next person on a tab: never signed in (``ui.tabs``).
+        return Standing(now, binding.pk, reason="no_subject")
     identity = Identity(
         sub=profile["sub"], issuer=_issuer(binding), email=profile["email"] or None,
         name=profile["name"] or None, roles=frozenset(), groups=frozenset(), auth_time=None,
@@ -435,19 +435,26 @@ def sign_out_url(state: Any) -> str:
 TAB_TOKEN_KEY = "token"
 
 
-def navigate(url: str, *, new_tab_token: bool = False, post: bool = False) -> Any:
+def navigate(url: str, *, new_tab_token: bool = False, post: bool = False,
+             fields: Mapping[str, str] | None = None) -> Any:
     """An event that loads ``url`` as a whole page, in the frame the dashboard is in.
 
     ``new_tab_token``: the tab forgets its client token first, so the page loaded next starts with a new
     one -- and with new states (the server also starts a tab over for another person, see
-    :class:`LexSessionMiddleware`). ``post``: the page is asked for by an empty form's POST, as the
-    backend's sign-out (:func:`sign_out_url`) takes it, instead of a GET.
+    :class:`LexSessionMiddleware`). ``post``: the page is asked for by a form's POST, as the backend's
+    sign-out (:func:`sign_out_url`) takes it, instead of a GET; ``fields`` are the form's hidden values
+    (the sign-out's ``token``, :func:`sign_out_token`).
     """
     import reflex as rx
 
     target = json.dumps(url)
     if post:
-        script = (f"var f=document.createElement('form');f.method='post';f.action={target};"
+        inputs = "".join(
+            f"var i=document.createElement('input');i.type='hidden';i.name={json.dumps(str(name))};"
+            f"i.value={json.dumps(str(value))};f.appendChild(i);"
+            for name, value in (fields or {}).items()
+        )
+        script = (f"var f=document.createElement('form');f.method='post';f.action={target};{inputs}"
                   f"document.body.appendChild(f);f.submit()")
     else:
         script = f"window.location.assign({target})"
@@ -471,13 +478,6 @@ def marker_cleanup(state: Any) -> Any:
 
     clean = with_marker(page, None)
     return rx.call_script(f"window.history.replaceState(window.history.state, '', {json.dumps(clean)})")
-
-
-def _is_framework_event(event: Any) -> bool:
-    try:
-        return event.state_cls.__module__.startswith(FRAMEWORK_PREFIXES)
-    except Exception:  # noqa: BLE001 - an unknown state: let Reflex report it
-        return True
 
 
 def _is_page_load(state: Any, event: Any) -> bool:
@@ -514,9 +514,10 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
     Runs before RFDS's ``PolicyMiddleware`` (``create_app`` adds it first), so RFDS reads an
     identity that is at most :data:`CHECK_SECONDS` old.
 
-    * **Anonymous.** The page load (Reflex's hydrate) gets no state at all -- whatever the tab's
-      states hold stays on the server -- and is sent through the hand-off. Other framework events
-      (dispatching the page's load events) pass; every other event is replaced by the hand-off.
+    * **Anonymous** -- no binding, one whose sign-in ended, or an identity without a subject.
+      Every event, Reflex's own included (the page load, dispatching its loads, client storage),
+      is replaced by the hand-off and runs nothing: no field of any state, nor any uncached
+      computed var, reaches the browser before the user is signed in.
     * **Signed in.** The tab's states record the person they were filled for; under another person
       the whole tree starts over and everything this process keeps for the tab ends before the
       event runs (``ui.tabs.hand_over``): whoever signs in next on a tab never sees the last
@@ -531,15 +532,14 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
         except Exception:  # noqa: BLE001 - the database could not be asked: no one, this time
             logger.warning("Reflex dashboard: the sign-in could not be checked", exc_info=True)
             known = None
-        page_load = _is_page_load(state, event)
-        if known is not None and known.identity is not None:
+        who = known.identity if known is not None else None
+        person = str(getattr(who, "sub", "") or "") if who is not None else ""
+        if person:
             from lex.lex_app.reflex.ui import tabs
 
-            await tabs.hand_over(state._get_root_state(), str(known.identity.sub), _tab_tokens(state))
-            if page_load:
+            await tabs.hand_over(state._get_root_state(), person, _tab_tokens(state))
+            if _is_page_load(state, event):
                 await _clean_address(state)
-            return None
-        if _is_framework_event(event) and not page_load:
             return None
         from reflex.event import Event
         from reflex.state import StateUpdate
@@ -568,26 +568,56 @@ def _for_script(value: Any) -> str:
             .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
-def _policy(nonce: str = "") -> str:
+def _identity_provider_origin() -> str | None:
+    """The origin of the identity provider (Keycloak) lex-app signs in with: its sign-out is a hop of ours."""
+    issuer = None
+    try:
+        from django.conf import settings
+
+        issuer = getattr(settings, "OIDC_OP_ISSUER", None)
+    except Exception:  # noqa: BLE001 - Django not set up
+        pass
+    if not issuer:
+        from lex.lex_app.reflex.auth import lex_oidc_setting
+
+        issuer = lex_oidc_setting("issuer_uri")
+    return sites.origin_of(issuer) if issuer else None
+
+
+def sign_out_hops(origin: str | None = None) -> list[str]:
+    """Where the browser goes after posting the sign-out: lex-app's sign-out (its app origins, and lex-app's
+    development origin when not deployed), the identity provider's end of session, and back to the dashboard's
+    pages. A ``form-action`` policy is checked against every one of them, redirects included: an enforcing policy on
+    a page that signs out must allow them all."""
+    hops = [*_message_targets()]
+    provider = _identity_provider_origin()
+    if provider:
+        hops.append(provider)
+    if origin:
+        hops.append(sites.normalize_origin(frontend_origin(origin)) or "")
+    return [one for one in dict.fromkeys(hops) if one]
+
+
+def _policy(nonce: str = "", origin: str | None = None) -> str:
     """The Content-Security-Policy of an ``/auth/*`` answer: nothing loads, only the page's own script runs (by its
-    nonce), a form posts only here (and the sign-out it posts may go on to lex-app's sign-out, which browsers
-    check against ``form-action`` too), and only lex-app's origins may frame it."""
+    nonce), a form posts only here -- and the sign-out it posts goes on through :func:`sign_out_hops`, which
+    browsers check against ``form-action`` too -- and only lex-app's origins may frame it."""
     from lex.lex_app.reflex.design import frame_ancestors
 
     scripts = f"'nonce-{nonce}'" if nonce else "'none'"
-    forms = " ".join(["'self'", *_message_targets()])
+    forms = " ".join(["'self'", *sign_out_hops(origin)])
     return (f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; form-action {forms}; "
             f"base-uri 'none'; {frame_ancestors()}")
 
 
-def _secured(response: Any, nonce: str = "") -> Any:
+def _secured(response: Any, nonce: str = "", origin: str | None = None) -> Any:
     """The headers of every ``/auth/*`` answer, set here: :func:`transformer` is the outermost layer, so lex-app's
     framing policy and RFDS's security headers never reach these answers. Never cached, no referrer, the type as
     sent (``nosniff``), and :func:`_policy`."""
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Content-Security-Policy"] = _policy(nonce)
+    response.headers["Content-Security-Policy"] = _policy(nonce, origin)
     return response
 
 
@@ -597,7 +627,8 @@ def _redirect(target: str) -> Any:
     return _secured(RedirectResponse(target, status_code=303))
 
 
-def _page(status: int, title: str, *paragraphs: str, script: str = "", data: Any = None) -> Any:
+def _page(status: int, title: str, *paragraphs: str, script: str = "", data: Any = None,
+          origin: str | None = None) -> Any:
     """The one way an ``/auth/*`` page is written.
 
     ``paragraphs`` are HTML the caller built, every value in it escaped (``html.escape``). ``script`` is the page's
@@ -614,7 +645,7 @@ def _page(status: int, title: str, *paragraphs: str, script: str = "", data: Any
         f"<!doctype html><html><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title></head>"
         f"<body><div style=\"{_PAGE_STYLE}\">{body}</div>{code}</body></html>",
         status_code=status,
-    ), nonce)
+    ), nonce, origin)
 
 
 def _message_targets() -> list[str]:
@@ -760,35 +791,87 @@ async def _handoff(scope: Mapping[str, Any]) -> Any:
     return response
 
 
-def _posted_here(scope: Mapping[str, Any], origin: str) -> bool:
-    """Whether a POST came from the dashboard's own page: its ``Origin`` is this backend's, or the frontend's that
-    this backend serves (a development run on two ports). A browser always sends ``Origin`` with a POST."""
-    sent = sites.normalize_origin(_header(_scope_headers(scope), "origin"))
-    return bool(sent) and sent in (origin, sites.normalize_origin(frontend_origin(origin)))
+#: What the sign-out form's token is an HMAC under (with the project's ``SECRET_KEY``).
+_SIGN_OUT_SALT = "lex.reflex.session.sign-out"
+#: The most a sign-out POST's body is read (it holds one token).
+_SIGN_OUT_BODY_LIMIT = 4096
+
+
+def sign_out_token(digest: str) -> str:
+    """The sign-out form's token for the session whose binding digest is ``digest`` (``X-Lex-Binding``): an HMAC of
+    it under the project's ``SECRET_KEY`` (Django's ``salted_hmac``). Only a page of this dashboard's session can
+    know it; ``""`` without a session."""
+    if not digest:
+        return ""
+    from django.utils.crypto import salted_hmac
+
+    return salted_hmac(_SIGN_OUT_SALT, digest, algorithm="sha256").hexdigest()
+
+
+def _sent_origin(scope: Mapping[str, Any]) -> str | None:
+    """The POST's ``Origin``, normalized; ``None`` when absent or ``null`` (a page sent without a referrer)."""
+    return sites.normalize_origin(_header(_scope_headers(scope), "origin"))
+
+
+def _own_origins(origin: str) -> tuple[str, ...]:
+    """This backend's origin, and the frontend's it serves (a development run on two ports)."""
+    return tuple(one for one in (origin, sites.normalize_origin(frontend_origin(origin))) if one)
 
 
 async def _logout_page(scope: Mapping[str, Any]) -> Any:
-    """``GET /auth/logout``: nothing ends; a button that posts here does (a link or a prefetch never signs out)."""
-    if request_origin(scope) is None:
+    """``GET /auth/logout``: nothing ends; a button that posts here, with the session's token, does (a link or a
+    prefetch never signs out)."""
+    from lex.authentication.dashboards.handoff import digest as digest_of
+
+    origin = request_origin(scope)
+    if origin is None:
         return _page(400, "Not a dashboard", "This address is not one of this instance's dashboards.")
+    handle = _cookie(_scope_headers(scope), HANDLE_COOKIE, _secure(origin))
+    if not handle:
+        return _page(200, "Not signed in", "This browser holds no sign-in for the dashboards.", origin=origin)
+    token = sign_out_token(digest_of(handle))
     return _page(200, "Sign out", "Sign out of the dashboards and lex-app?",
                  f"<form method=\"post\" action=\"{html.escape(LOGOUT_PATH, quote=True)}\">"
-                 f"<button type=\"submit\">Sign out</button></form>")
+                 f"<input type=\"hidden\" name=\"token\" value=\"{html.escape(token, quote=True)}\">"
+                 f"<button type=\"submit\">Sign out</button></form>", origin=origin)
 
 
-async def _logout(scope: Mapping[str, Any]) -> Any:
-    """``POST /auth/logout`` from the dashboard's own page: the binding is revoked, then lex-app signs the user out
-    (Keycloak too). A POST from any other origin ends nothing (403)."""
+async def _read_body(receive: Any, limit: int) -> bytes:
+    """A request's body, at most ``limit`` bytes (``b""`` past it)."""
+    body = b""
+    while True:
+        message = await receive()
+        if message.get("type") != "http.request":
+            return b""
+        body += message.get("body", b"")
+        if len(body) > limit:
+            return b""
+        if not message.get("more_body"):
+            return body
+
+
+async def _logout(scope: Mapping[str, Any], body: bytes = b"") -> Any:
+    """``POST /auth/logout``: the binding is revoked, then lex-app signs the user out, and Keycloak with it.
+
+    Taken from the dashboard's own page only: a POST from another origin ends nothing (403); one whose ``Origin`` is
+    missing or ``null`` -- a page sent without a referrer, such as the ``GET`` page's button -- needs the session's
+    token (:func:`sign_out_token`) in its form, and so does any POST that carries one.
+    """
     from lex.authentication.dashboards.handoff import digest as digest_of
     from lex.lex_app.reflex.django_orm import run_orm
 
     origin = request_origin(scope)
     if origin is None:
         return _page(400, "Not a dashboard", "This address is not one of this instance's dashboards.")
-    if not _posted_here(scope, origin):
-        return _page(403, "Not signed out", "A sign-out is taken only from the dashboard's own page.")
     secure = _secure(origin)
     handle = _cookie(_scope_headers(scope), HANDLE_COOKIE, secure)
+    sent = _sent_origin(scope)
+    token = dict(parse_qsl(body.decode("latin-1"))).get("token", "")
+    expected = sign_out_token(digest_of(handle)) if handle else ""
+    token_ok = bool(token) and bool(expected) and secrets.compare_digest(token, expected)
+    if (sent is not None and sent not in _own_origins(origin)) or (token and not token_ok) or \
+            (sent is None and not token_ok):
+        return _page(403, "Not signed out", "A sign-out is taken only from the dashboard's own page.", origin=origin)
     if handle:
         try:
             await run_orm(_revoke_handle, handle, "logout")
@@ -799,7 +882,7 @@ async def _logout(scope: Mapping[str, Any]) -> Any:
     back = frontend_origin(origin) + "/"
     app_origin = sites.pick_app_origin(urlsplit(origin).netloc)
     target = f"{app_origin}/oidc/total_logout?{urlencode({'next': back})}" if app_origin else back
-    response = _redirect(target)
+    response = _secured(_redirect(target), origin=origin)
     _delete_cookie(response, HANDLE_COOKIE, secure)
     return response
 
@@ -865,7 +948,7 @@ def transformer(app: Any) -> Any:
             await response(scope, receive, send)
             return
         if kind == "http" and path == LOGOUT_PATH and scope.get("method") == "POST":
-            response = await _logout(scope)
+            response = await _logout(scope, await _read_body(receive, _SIGN_OUT_BODY_LIMIT))
             await response(scope, receive, send)
             return
         if kind == "http" and path.startswith(workspace.FILES_PREFIX) and scope.get("method") in ("GET", "HEAD"):
@@ -955,6 +1038,8 @@ __all__ = [
     "proxy_auth",
     "request_origin",
     "sign_in_url",
+    "sign_out_hops",
+    "sign_out_token",
     "sign_out_url",
     "standing",
     "transformer",

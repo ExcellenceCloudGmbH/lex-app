@@ -392,11 +392,14 @@ class ReviewView(RowsNotStored, rx.State):
                 area[("review", key)] = answer.value
         except Exception as exc:  # noqa: BLE001 - told as a toast; the dialog stays closed
             outcome = handlers._classify(f"{job}.review", exc, user=handlers._user_id(session))
+            if not await handlers._reaches_tab(self, session):
+                return                                # another person signed in on the tab meanwhile: nothing
             for event in results.to_events([handlers._toast(outcome)]):
                 yield event
             return
         async with self:
-            if self._opening != opening:              # cancelled (or opened again) while the summary ran
+            # cancelled (or opened again) while the summary ran, or another person signed in on the tab
+            if self._opening != opening or not handlers._keeps_tab(self, session):
                 _drop_key(session, key, job)
                 return
             self._opening = ""

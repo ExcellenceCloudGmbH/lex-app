@@ -260,7 +260,8 @@ class TestCluster01bx_Middleware(_HandoffCase):
         When:  an event arrives (a dashboard's own, or Reflex's hydrate).
         Then:  signed in: it passes, and the identity is the user's (sub, e-mail, name,
                issuer), cached for a minute; anonymous: it is replaced by a page load of
-               <backend>/auth/start?next=<page> -- Reflex's own events pass; the ended sign-in
+               <backend>/auth/start?next=<page> -- Reflex's own events too (lex.ui review B1,
+               fix round 1: an anonymous session runs no event and gets no state); the ended sign-in
                is found at the next check, its binding revoked, and the session goes through
                the hand-off again; a failed read is anonymous, never an error; after two
                hand-offs the page goes to /auth/blocked instead of looping; once signed in,
@@ -282,8 +283,9 @@ class TestCluster01bx_Middleware(_HandoffCase):
         script = json.dumps(update.events[0].payload)
         self.assertIn("window.location.assign", script)
         self.assertIn("http://localhost:8503/auth/start?next=%2Fcashflows", script)
-        self.assertIsNone(_run(middleware.preprocess(None, _state(), _event("reflex.state"))),
-                          "Reflex's own events (hydrating the page) pass")
+        update = _run(middleware.preprocess(None, _state(), _event("reflex.state")))
+        self.assertIn("/auth/start", json.dumps(update.events[0].payload),
+                      "Reflex's own events go through the hand-off too: no state before the sign-in")
 
         from django.utils import timezone
 

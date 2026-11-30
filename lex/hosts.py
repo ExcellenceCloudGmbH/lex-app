@@ -26,11 +26,13 @@ dashboard is served on, the one that shares a registrable domain with the host
 the shell is being served from -- so a customer on their own domain gets
 ``streamlit.app.customer.com`` and stays first-party.
 
-The environment is written by the lex-instance terraform module
+The ``LEX_<ROLE>_HOSTS`` lists are written by the lex-instance terraform module
 (``locals.computed.tf``), which lists the canonical host first and the attached
-customer-owned ones after it. The variables are absent entirely for an instance
-with no custom domain, and every function here falls back to the single
-canonical URL -- which is what such an instance, and an older image, both see.
+customer-owned ones after it; the same module writes ``LEX_INSTANCE_HOSTS`` from the
+same data. Both are read through one registry, :mod:`lex.core.instance_hosts`, which
+merges the lists into the surfaces of ``LEX_INSTANCE_HOSTS`` -- so this module, the
+sign-in, the Reflex dashboards' event socket and their framing policy always agree.
+With neither, every function here falls back to the single canonical URL.
 """
 
 from __future__ import annotations
@@ -91,14 +93,18 @@ def host_of(url_or_host: str) -> str:
 def public_hosts(role: str) -> list:
     """Every hostname ``role`` is served on, canonical first, no duplicates.
 
-    Falls back to the single canonical host when the list is not configured,
-    which is both the no-custom-domain case and what an instance deployed by an
-    older terraform module looks like.
+    Read from the one host registry, :func:`lex.core.instance_hosts.instance_hosts`: the
+    surface's hosts in ``LEX_INSTANCE_HOSTS`` (else its ``*_URL`` variable) with this module's
+    ``LEX_<ROLE>_HOSTS`` list merged in -- the same hosts the sign-in, the Reflex event socket
+    and the dashboards' framing policy use. Hostnames only, without ports. With nothing
+    configured, the local default (``lex streamlit``'s and ``lex reflex``'s ports).
     """
-    list_var, url_var = _ROLE_ENV[role]
-    configured = [host_of(part) for part in (os.getenv(list_var) or "").split(",")]
-    hosts = [host for host in configured if host]
+    from lex.core.instance_hosts import instance_hosts
+
+    hosts = [host_of(host) for host in instance_hosts().surface(role).hosts]
+    hosts = [host for host in hosts if host]
     if not hosts:
+        _list_var, url_var = _ROLE_ENV[role]
         canonical = host_of(os.getenv(url_var) or _LOCAL_DEFAULT[role])
         hosts = [canonical] if canonical else []
     # dict.fromkeys rather than set(): the canonical host must stay first, as

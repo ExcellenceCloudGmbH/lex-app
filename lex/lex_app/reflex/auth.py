@@ -246,7 +246,8 @@ class LexUser(rx.State):
         from lex.lex_app.reflex.ui import context, private
 
         private.forget(context.user_id_of(self))
-        return session.navigate(session.sign_out_url(self), new_tab_token=True, post=True)
+        return session.navigate(session.sign_out_url(self), new_tab_token=True, post=True,
+                                fields={"token": session.sign_out_token(session.binding_digest(self))})
 
 
 __all__ = [

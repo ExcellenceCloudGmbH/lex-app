@@ -7,13 +7,15 @@ answer, not the browser. The tab's states record the person they were filled for
 an event of another person runs, lex-app's session middleware calls :func:`hand_over`:
 
 * the tab's whole state tree goes back to its defaults -- lex.ui's states and the project's own raw ``rx.State``
-  fields alike (Reflex's shared states, ``rx.SharedState``, are shared by design and are left alone);
+  fields alike; its links to Reflex's shared states end (the shared states themselves, ``rx.SharedState``, are
+  shared by design and are left alone);
 * :func:`forget_tab` ends what this process keeps for the tab: every run is stopped and superseded, so a job still
   running writes, says and marks nothing more there and runs no ``on_end``; its private values, workspace areas,
   review keys, followed runs, queue rows, lines and kept table rows go.
 
-A run checks the tab's person again each time it writes (``handlers._theirs``), so a run in another backend process,
-whose stores this process cannot reach, writes nothing either. A lex.ui opener that meets another person on the tab
+A run checks the tab's person again before everything that reaches the tab (``handlers._keeps_tab``: its writes,
+progress, lines, results, toasts, refusals, ending and ``on_end``), so a run in another backend process, whose stores
+this process cannot reach, writes and says nothing either. A lex.ui opener that meets another person on the tab
 (``state._answers_for``, for a resolver of the project's own) calls :func:`forget_tab` and starts a new visit.
 """
 
@@ -50,13 +52,11 @@ def _shared_base() -> Any:
     return SharedStateBaseInternal
 
 
-async def start_over(root: Any) -> None:
-    """Put every state of the tab's tree back to its defaults (call holding the tab's lock).
+async def _own_states(root: Any) -> list:
+    """Every state of the tab's tree but the root and the shared ones, loaded (call holding the tab's lock).
 
-    Each state is loaded first (a state manager that keeps a tab's states apart, Redis, holds only those an event
-    used), then reset. The root state's own fields (whether the page is hydrated, its links to shared states) and
-    every ``rx.SharedState`` -- shared between tabs by design -- are left as they are. A state that cannot be loaded
-    or reset is logged and skipped: the others still start over.
+    A state manager that keeps a tab's states apart (Redis) holds only those an event used: each is loaded first. One
+    that cannot be loaded is logged and skipped.
     """
     shared = _shared_base()
 
@@ -69,33 +69,108 @@ async def start_over(root: Any) -> None:
                 yield sub
                 yield from below(sub)
 
+    found = []
     for cls in below(type(root)):
         try:
-            await root.get_state(cls)
-        except Exception:  # noqa: BLE001 - logged; the rest of the tree still starts over
-            logger.exception("lex.ui: the state %s could not be loaded to start over", cls.__name__)
-    for child in list(root.substates.values()):
-        if not own(type(child)):
+            found.append(await root.get_state(cls))
+        except Exception:  # noqa: BLE001 - logged; the rest of the tree still counts
+            logger.exception("lex.ui: the state %s of a tab could not be loaded", cls.__name__)
+    return found
+
+
+def _at_defaults(state: Any) -> bool:
+    """Whether ``state``'s own fields all hold their defaults (the router's aside)."""
+    from reflex_base.constants import ROUTER_VARS
+
+    fields = state.get_fields()
+    for name in state.base_vars:
+        if name in ROUTER_VARS:
             continue
+        field = fields[name]
+        default = field.default_factory() if field.default_factory else field.default
+        if getattr(state, name) != default:
+            return False
+    for name, default in type(state).backend_vars.items():
+        if name not in state.inherited_backend_vars and state._backend_vars.get(name, default) != default:
+            return False
+    return True
+
+
+async def holds_data(root: Any) -> bool:
+    """Whether any state of the tab's tree holds something other than its defaults (call holding the tab's lock)."""
+    return not all(_at_defaults(one) for one in await _own_states(root))
+
+
+async def start_over(root: Any) -> None:
+    """Put every state of the tab's tree back to its defaults (call holding the tab's lock).
+
+    The root state's own fields (whether the page is hydrated) and every ``rx.SharedState`` -- shared between tabs by
+    design, so resetting it would reset it for everyone -- are left as they are; the tab's links to shared states are
+    dropped first (:func:`_unlink_shared`). A state that cannot be reset is logged and skipped: the others still
+    start over.
+    """
+    await _unlink_shared(root)
+    for state in await _own_states(root):
         try:
-            child.reset()
+            _reset_one(state)                       # each on its own: its substates are in the list too
         except Exception:  # noqa: BLE001
-            logger.exception("lex.ui: the state %s could not start over", type(child).__name__)
+            logger.exception("lex.ui: the state %s could not start over", type(state).__name__)
+
+
+def _reset_one(state: Any) -> None:
+    """``state``'s own fields back to their defaults, as Reflex's ``reset`` does, without its substates."""
+    import copy
+
+    from reflex_base.constants import ROUTER_VARS
+
+    fields = state.get_fields()
+    for name in state.base_vars:
+        if name in ROUTER_VARS:
+            continue
+        field = fields[name]
+        setattr(state, name, field.default_factory() if field.default_factory else copy.deepcopy(field.default))
+    for name, value in type(state).backend_vars.items():
+        if name not in state.inherited_backend_vars:
+            setattr(state, name, copy.deepcopy(value))
+
+
+async def _unlink_shared(root: Any) -> None:
+    """The tab's links to shared states (``rx.SharedState._link_to``) end: the shared state stops sending its changes
+    to this tab, and the tab's own copy is shown again. A project links again in a handler of the new person."""
+    links = dict(getattr(root, "_reflex_internal_links", None) or {})
+    for name in links:
+        try:
+            linked = await root.get_state(root.get_class_substate(name))
+            await linked._unlink()
+        except Exception:  # noqa: BLE001 - logged; the link goes all the same
+            logger.exception("lex.ui: the tab's link to the shared state %s could not be ended", name)
+            (getattr(root, "_reflex_internal_links", None) or {}).pop(name, None)
 
 
 async def hand_over(root: Any, person: str, tokens: Any) -> bool:
     """The tab of ``root`` is ``person``'s from now on (lex-app's session middleware, before the event runs).
 
-    When its states were filled for anybody else -- or for nobody known, a tree from before this was recorded -- the
-    whole tree starts over and :func:`forget_tab` runs for each of ``tokens`` (the tab's client token as the event and
-    as the router know it). Returns whether it did. Call holding the tab's lock.
+    The tab's states record whom they were filled for (``ui.State._ui_for``). The record is written again by every
+    event of that person, so it lives exactly as long as the tree it describes: a state manager that expires each
+    state on its own (Redis: one key and one time-to-live per state, renewed when an event writes it) renews the
+    record with every event, so it is always the last of the tree's keys to expire -- a quiet hour never takes the
+    record and leaves the person's states.
+
+    Another person: the whole tree starts over and :func:`forget_tab` runs for each of ``tokens`` (the tab's client
+    token as the event and as the router know it). No record (a new tab, or one whose states all expired): the tree is
+    taken as the person's only when every state holds its defaults -- nobody's data is in it -- and starts over
+    otherwise (a record lost on its own, as an eviction under memory pressure can); what this process keeps for the tab
+    is forgotten either way. Returns whether the tab changed hands. Call holding the tab's lock.
     """
     from lex.lex_app.reflex.ui.state import State as UiState
 
     base = await root.get_state(UiState)
-    if str(base._ui_for or "") == person:
+    held = str(base._ui_for or "")
+    if held == person:
+        base._ui_for = person                   # written again: the record's lifetime is the tree's
         return False
-    await start_over(root)
+    if held or await holds_data(root):
+        await start_over(root)
     for token in {str(one) for one in tokens if one}:
         forget_tab(token)
     (await root.get_state(UiState))._ui_for = person
