@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 198 | 1336 | 1226 | 3 | 0 |
+| 1. Init — Project Bootstrap | 199 | 1346 | 1236 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -225,6 +225,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1gt | @ui.queue and ui.queue_table: a function per row of a @ui.rows source, one at a time, each row's status kept outside the stored state, Stop, Retry | 1.1320-1.1326 | complete | 7 | 0 | 0 | Spec 2026-11-30 (lex.ui family E, E-1, refinements Q1-Q12). These tests fail when rows are stored, an exception's text is shown, two runs go at once, a row that did not fail is retried, or rows a stop did not reach are lost. |
 | 1gu | ui.section(live=), ui.table(live=) and ui.follow: a part read again while watched, Pause updates, the last data kept on a failure, a run followed from another tab | 1.1327-1.1332 | complete | 6 | 0 | 0 | Spec 2026-11-30 (lex.ui family E, E-2, refinements L1-L7). These tests fail when a refresh blanks or resets a part, a failure loses the data, a paused part refreshes, another person's run is followed, or a followed run stays marked after it ended. |
 | 1gv | ui.export: Prepare, progress, Download and Prepare again, from the job's outcome and the staged file | 1.1333-1.1336 | complete | 4 | 0 | 0 | Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). These tests fail when the file is sent unasked, a gone file is offered, the card's state is stored, or one person's file reaches another. |
+| 1gw | Family E as reviewed: piled refreshes stay refreshes, a visit starts clean, a queue hands on a few times a second, guarded per page, a broken run marks its rows | 1.1337-1.1346 | complete | 10 | 0 | 0 | Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). These tests fail when a second tick turns a refresh into a full load, a stale refresh or follow outlives the visit, a fast queue floods the page, a queue's rows are read for a page that refuses the person, a broken run leaves rows running, or a documented refusal is lost. |
 | 1h |  | 1.47-1.50 | complete | 15 | 0 | 0 | `requests.get` patched, network-free |
 | 1i | rebase_incident_datetimes — re-anchor datetimes corrupted by the TIME_ZONE incident | 1.195-1.200 | complete | 6 | 0 | 0 | management command that surgically re-anchors user-entered datetimes mis-stored after the rc212 TIME_ZONE flip (f622c9c); dry-run by default, PER-INSTANCE window [--cutoff, --until) (--cutoff required, no global default — too-early corrupts good data; --until defaults to now), excludes app-stamped created_at/edited_at. Correction is DST-aware (AT TIME ZONE per value's own date — winter −1h vs summer −2h); the ~2 transition hours/year are flagged for review. 1.197 late-upgrader safety, 1.198 post-fix bound, 1.199 DST-aware winter shift, 1.200 transition-flag. Ships with the USE_TZ=True cutover. |
 | 1j |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |

@@ -124,3 +124,28 @@ F1-F3 in batch 1gs (tables spec section 5).
   `OutcomeView.download(key)` -- only for a prepared job -- issues a fresh owner-only link at the press, or says "The
   file is no longer there. Prepare it again."
 - **X5** An export job's `on_end` ending carries `file` (`{name, size}`) too.
+
+### Review rulings (batch 1gw, 1.1337-1.1346)
+
+- **R1 (I-1) Piled ticks stay one refresh.** `handlers.rerun` returns nothing while the load's id is already in
+  `_ui_refreshing` (asked, not begun): a second tick no longer finds the id gone and starts a full load (reset and
+  skeleton). `ui_open` clears `_ui_refreshing`, `_ui_following` and `ui_following` on a new visit, so a refresh that
+  never began cannot make the next visit's first load a refresh, and a follow does not outlive its page (minor 7).
+  A refresh never calls the frame's `opened()`.
+- **R2 (I-2) Few hand-ons.** A row being run hands nothing on (its Running shows with the next update); done rows
+  hand `QueueView.load` on at most once per 0.5 s (`queues.SHOW_EVERY`); the run's end hands it on always, so the last
+  statuses arrive. Each row still yields (progress), so Stop takes effect between rows.
+- **R3 (M3)** A queue table's `requires=` is kept per queue and page route; `QueueView.open` asks the requirements of
+  the page the tab shows, and on a page lex.ui did not build it for, every page's together.
+- **R4 (M4)** A run that breaks off (a failure) marks its row in hand Failed ("The run failed on this row.") and the
+  rows it did not reach Stopped, in a `finally` (`queues.ended`).
+- **R5 (M5)** `queues.put` keeps an entry whose run is going: a table's late read never replaces the run's rows.
+- **R6 (M6)** After a run (and for a table's read) each row keeps only its key and its tables' fields; whole rows
+  are kept only while a run needs them.
+- **R7 (M8)** The kept filters' person digest is Django's `salted_hmac("lex.ui.remember", user id)` (SHA-256, keyed
+  with the server's secret).
+- **R8 (M9)** Tested: the 1,000-row refusal, two rows of one key, a wrong return type, `rows=Other.handler`, a mixin
+  queue, the two-module refusal, a fresh link per Download, another person's run from bob's own tab; 1gu's Covers.
+- **R9 (M10)** `ui.queue_table`'s docstring has an example; `@ui.queue` refuses `latest=`, `limit=`, `claim=` and
+  `confirm=` in lex.ui's words; the progress part a form and an export card share is `forms.job_progress` (the old
+  private name stays as an alias).

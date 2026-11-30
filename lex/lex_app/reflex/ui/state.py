@@ -442,6 +442,10 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_revealed = []
         if self.ui_paused:                          # a live part is live again on a new visit
             self.ui_paused = []
+        # A refresh that never began, and the runs followed, belonged to the last visit: this one starts clean.
+        self._ui_refreshing, self._ui_following = [], {}
+        if self.ui_following:
+            self.ui_following = []
         if self.ui_slow:                            # an earlier page's loads are no longer shown
             self.ui_slow = {}
         from lex.lex_app.reflex.ui import leave

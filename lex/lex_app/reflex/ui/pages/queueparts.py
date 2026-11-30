@@ -11,8 +11,9 @@ from reflex_base.vars.base import VarData
 from lex.lex_app.reflex.data import RowsNotStored
 from lex.lex_app.reflex.ui.pages.parts import Build, Part, say
 
-#: Queue key -> what its tables show: ``{"handler", "fields", "requires"}``, recorded when a ``ui.queue_table`` is
-#: built. The browser names a queue by its key; only a queue a table was built for is read.
+#: Queue key -> what its tables show: ``{"handler", "fields", "requires"}`` -- ``requires`` per page route (``""``: a
+#: part built without one) -- recorded when a ``ui.queue_table`` is built. The browser names a queue by its key; only
+#: a queue a table was built for is read, under the requirements of the page the tab shows.
 _TABLES: dict[str, dict] = {}
 
 
@@ -61,15 +62,16 @@ class QueueView(RowsNotStored, rx.State):
         if not queues.running(session.tab, session.user.id, key):
             handler = table["handler"]
             try:
-                if table["requires"]:                         # the page's: asked before its rows are read
-                    session_failure = (await handlers._session(self, tuple(table["requires"])))[1]
+                requires = await _requires_here(self, table["requires"])
+                if requires:                                  # the page's: asked before its rows are read
+                    session_failure = (await handlers._session(self, requires))[1]
                     if session_failure is not None:
                         raise session_failure
                 options = handler.fn.__ui_options__["queue"]
                 source = queues.source_of(handler.state, options["source"])
                 owner = await self.get_state(source.state)
                 read = await rows.read(source, owner, draft=rows.copy_of(owner))
-                queues.put(session.tab, session.user.id, key, read, options["key"])
+                queues.put(session.tab, session.user.id, key, read, options["key"], fields=table["fields"])
             except Exception as exc:  # noqa: BLE001 - said in the table's place, with a reference when unexpected
                 message = handlers._classify(key, exc, user=session.user.id).message
                 self.queues = {**dict(self.queues), key: {"rows": [], "total": 0, "error": message}}
@@ -83,6 +85,17 @@ class QueueView(RowsNotStored, rx.State):
             self._keys = [*self._keys, key]
         await self._show()
         yield          # an async generator, as RowsNotStored.restore reads it (``async for _ in self.load()``)
+
+
+async def _requires_here(state: Any, by_route: dict) -> tuple:
+    """The requirements of the queue's table on the page the tab shows; on a page lex.ui did not build it for, every
+    page's requirements together (the strictest reading)."""
+    from lex.lex_app.reflex.ui.state import State
+
+    page = (await state.get_state(State))._ui_page
+    if page in by_route:
+        return tuple(by_route[page])
+    return tuple(dict.fromkeys(one for found in by_route.values() for one in found))
 
 
 _TONE = {"waiting": "neutral", "running": "info", "done": "success", "failed": "danger", "stopped": "warning"}
@@ -119,10 +132,9 @@ class QueueTable(Part):
         specs = table_parts._detail_specs(dataclasses.replace(tables.Table(None), expand_columns=tuple(cols)))
         fields = tuple(dict.fromkeys([c.key for c in cols] + [c.currency for c in cols
                                                                 if c.currency and not tables._CODE.fullmatch(c.currency)]))
-        previous = _TABLES.get(key)
-        _TABLES[key] = {"handler": self.handler,
-                        "fields": tuple(dict.fromkeys([*(previous["fields"] if previous else ()), *fields])),
-                        "requires": tuple(ctx.requires or ())}
+        previous = _TABLES.get(key) or {"fields": (), "requires": {}}
+        _TABLES[key] = {"handler": self.handler, "fields": tuple(dict.fromkeys([*previous["fields"], *fields])),
+                        "requires": {**previous["requires"], ctx.route or "": tuple(ctx.requires or ())}}
         entry = QueueView.queues.get(key, {})
         rows = entry["rows"].to(list[dict])
         total, done = entry["total"].to(int), entry["done"].to(int)
@@ -190,6 +202,11 @@ def queue_table(queue: Any, *, columns: Any, start: str = "Start", empty: Any = 
     default), Stop while it runs, "3 of 12 done" and how many failed, Retry all failed, and Continue after a stop; a
     progress bar while it runs. A failed row has its own Retry. The rows are read when the table appears and when a
     run starts, as the person; they reach the browser and are never stored with the state.
+
+    ::
+
+        ui.section("Files", ui.queue_table(Reader.read_one, columns=["name", ui.column("size", kind="number")],
+                                           start="Read all"))
 
     Use it with ``@ui.queue`` only; a plain list of rows is a ``ui.table``. The table has no search, filters or
     paging: a queue holds at most 1,000 rows. The way out: a ``ui.table`` over a ``@ui.rows`` of your own that reads

@@ -22,7 +22,7 @@ class Export(Part):
 
         from lex.lex_app.reflex.ui import runs
         from lex.lex_app.reflex.ui.pages import vocab
-        from lex.lex_app.reflex.ui.pages.forms import _progress
+        from lex.lex_app.reflex.ui.pages.forms import job_progress
         from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
         from lex.lex_app.reflex.ui.pages.tables import restorer
 
@@ -48,7 +48,7 @@ class Export(Part):
                      ("interrupted", rfds.inline_message(message, tone="warning")),
                      rx.text(message)),
             rfds.cluster(again, gap="2"), gap="2")
-        shown = rx.cond(runs.running(self.prepare), _progress(self.prepare),
+        shown = rx.cond(runs.running(self.prepare), job_progress(self.prepare),
                         rx.cond(offered, ready, rx.cond(known, ended, rfds.cluster(prepare, gap="2"))))
         about = rx.el.p(say(self.about), class_name="rfds-field-hint") if self.about is not None else rx.fragment()
         card = rfds.card(rfds.stack(about, shown, gap="3"), title=say(self.title))

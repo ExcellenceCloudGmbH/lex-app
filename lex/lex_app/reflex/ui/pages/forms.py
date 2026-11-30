@@ -806,8 +806,8 @@ def _refusal(handler: Any) -> rx.Component:
         rfds.inline_message(message, tone="warning", role="alert")))
 
 
-def _progress(handler: Any) -> rx.Component:
-    """A job's progress while it runs, with a way to stop it."""
+def job_progress(handler: Any) -> rx.Component:
+    """A job's progress while it runs, with a way to stop it: a form's submit and a ``ui.export`` card show it."""
     import rfds
 
     from lex.lex_app.reflex.ui.state import State
@@ -819,6 +819,10 @@ def _progress(handler: Any) -> rx.Component:
                      _var_data=fraction._get_all_var_data())
     bar = rfds.progress_bar(percent, label=rx.cond(message != "", message, say("Working")), indeterminate=fraction <= 0)
     return rx.cond(runs.running(handler), rfds.stack(bar, rfds.button(say("Stop"), on_click=runs.cancel(handler))))
+
+
+#: The earlier name of :func:`job_progress`.
+_progress = job_progress
 
 
 @dataclasses.dataclass(eq=False)
@@ -990,7 +994,7 @@ class Form(kinds.Kind):
         # An exclusive run's working line above the form; what the submit and the actions said (ui.lines) under it.
         entry: list = [*kinds.working_line(ctx), form, *self._notices(ctx, also=[handler], working=False)]
         if handler.fn.__ui_kind__ == "job":
-            entry.append(_progress(handler))
+            entry.append(job_progress(handler))
         if self.keep:       # the user may have been away when its failure was toasted, or its result went
             # A refusal is already above the submit button, with its title (and kept across visits): not twice.
             problem = runs.failed(handler)

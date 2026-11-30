@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1336
+max_scenario: 1346
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3374,3 +3374,13 @@ letters:
       xfail: 0
     note: >-
       Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). These tests fail when the file is sent unasked, a gone file is offered, the card's state is stored, or one person's file reaches another.
+  gw:
+    title: 'Family E as reviewed: piled refreshes stay refreshes, a visit starts clean, a queue hands on a few times a second, guarded per page, a broken run marks its rows'
+    scenarios: '1.1337-1.1346'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). These tests fail when a second tick turns a refresh into a full load, a stale refresh or follow outlives the visit, a fast queue floods the page, a queue's rows are read for a page that refuses the person, a broken run leaves rows running, or a documented refusal is lost.

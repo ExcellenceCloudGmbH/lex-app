@@ -193,8 +193,8 @@ async def rerun(state: Any, ident: str, load: Any) -> Any:
     A load of the page the tab shows is started as its opener starts it (the page's permissions and rules asked
     again); any other (a dashboard's, started on mount) as its mount starts it. Hold the tab's lock.
     """
-    if dict(state.ui_running).get(runs.key_of(load)):
-        return None                                 # the last read has not ended: this one is skipped
+    if dict(state.ui_running).get(runs.key_of(load)) or ident in state._ui_refreshing:
+        return None                                 # the last read has not ended, or not begun: this one is skipped
     entry = page_of(state._ui_page)
     if entry is not None and any(load_id(one) == ident for one in (*entry.required, *entry.optional)):
         from lex.lex_app.reflex.ui.state import _page_permitted, _page_refusal
@@ -1657,7 +1657,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     elif current and succeeded and page_bound:
                         pending = [other for other in self._ui_pending_loads if other != ident]
                         self._ui_pending_loads = pending
-                        if not pending:           # the page is shown: the project's opened(), not awaited
+                        if not pending and not refreshing:    # the page is shown: the project's opened()
                             from lex.lex_app.reflex.ui.pages import frame
 
                             await frame.page_opened(self, self._ui_page, opened_on, session)

@@ -395,7 +395,9 @@ with their reason. **Stop** ends the run after the row in hand; the rows it did 
   (`rows=Uploads.files`). The rows are read when a run starts, as the person; `key=` names the field that tells
   them apart (`"id"` by default).
 - The queue is a [job](#how-it-runs): it runs on the jobs pool, as the person, and one run goes per tab at a time -
-  a press while it runs is ignored. `workspace=`, `stop_on_leave=`, `exclusive=` and `on_end=` are a job's; with
+  a press while it runs is ignored, and `latest=`, `limit=`, `claim=` and `confirm=` are refused. The page hears
+  about the rows at most twice a second, and always at the end. `workspace=`, `stop_on_leave=`, `exclusive=` and
+  `on_end=` are a job's; with
   `workspace=`, the run's end is recorded as an [outcome](/long-running-work/job-options) and `ui.outcome(Checks.check_one)`
   shows it.
 - Each row's status is kept in the server's memory for the tab and the person, never in the stored state; the

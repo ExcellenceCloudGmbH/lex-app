@@ -18,13 +18,12 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import hashlib
-import hmac
 import json
 import threading
 
 import pytest
-from django.conf import settings
 from django.test import SimpleTestCase, override_settings
+from django.utils.crypto import salted_hmac
 
 from lex import ui
 from lex.lex_app.reflex.ui import table_actions, testing
@@ -119,11 +118,11 @@ class TestCluster01gs_TablesFollowUps(SimpleTestCase):
 
     def test_03_1319_kept_filters_bind_their_person_with_the_servers_secret(self):
         """
-        Scenario 1.1319: RememberRows._who is an HMAC of the user id keyed with SECRET_KEY
+        Scenario 1.1319: RememberRows._who is salted_hmac("lex.ui.remember", user id), keyed with SECRET_KEY
         Given: a table whose filters are kept in the browser; anna chose kind "a"
         When: the entry's digest is read; it is worked out again under another secret; and an entry carrying the
               old bare SHA-256 digest comes back for anna
-        Then: the digest is HMAC-SHA256(SECRET_KEY, "anna") (shortened), never the bare hash; another secret gives
+        Then: the digest is Django's salted_hmac("lex.ui.remember", "anna") keyed with SECRET_KEY (shortened), never the bare hash; another secret gives
               another digest; the old entry does not apply (the table opens unfiltered)
         """
         table = ui.table(FollowUpState.items, columns=["name", "kind"], filters=["kind"], remember="browser")
@@ -135,7 +134,7 @@ class TestCluster01gs_TablesFollowUps(SimpleTestCase):
             return (await h._state(state)).remembered
 
         kept = json.loads(_session("/follow-kept", keeps))
-        keyed = hmac.new(settings.SECRET_KEY.encode(), b"anna", hashlib.sha256).hexdigest()
+        keyed = salted_hmac("lex.ui.remember", "anna", algorithm="sha256").hexdigest()
         self.assertTrue(keyed.startswith(kept["who"]) and len(kept["who"]) >= 12, kept["who"])
         self.assertNotEqual(kept["who"], hashlib.sha256(b"anna").hexdigest()[:len(kept["who"])])
 

@@ -832,15 +832,15 @@ class RememberRows(rx.State, mixin=True):
     def _who(self) -> str:
         """A short keyed digest of the signed-in person: kept filters apply only to whom they were kept for.
 
-        An HMAC of the user id keyed with the server's secret (:func:`_secret`), so only the server can make it;
-        entries kept under the earlier bare SHA-256 digest no longer match and simply stop applying.
+        Django's ``salted_hmac("lex.ui.remember", user id)``, keyed with the server's secret (:func:`_secret`), so only
+        the server can make it; entries kept under the earlier bare SHA-256 digest no longer match and stop applying.
         """
-        import hashlib
-        import hmac
+        from django.utils.crypto import salted_hmac
 
         from lex.lex_app.reflex.ui import context
 
-        return hmac.new(_secret(), str(context.user_id_of(self)).encode(), hashlib.sha256).hexdigest()[:12]
+        return salted_hmac("lex.ui.remember", str(context.user_id_of(self)), secret=_secret(),
+                           algorithm="sha256").hexdigest()[:12]
 
     def _recall(self) -> None:
         cls = type(self)

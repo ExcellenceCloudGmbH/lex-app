@@ -2941,3 +2941,24 @@ page shows is reset, a left page keeps its data in the stored state, or a late l
 | 1.1336 | A file that has gone | removed: no file, Download refused in words; area dropped: no ending |
 
 **Scenario range:** 1.1333 – 1.1336. **Test file:** `lex/test_project/tests/init/test_1gv_ui_export.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gv](batches.md).
+
+### 1gw. Family E as reviewed: piled refreshes stay refreshes, a visit starts clean, a queue hands on a few times a second, guarded per page, a broken run marks its rows ✅
+
+**What it tests:** piled live ticks, a stranded refresh and follow across a visit, a fast queue's hand-ons, a queue table's requirements per page, a broken run's rows, a running entry kept and finished rows trimmed, the queue's refusals, another state's rows and a mixin queue, a fresh link per press, another person's run.
+
+**Why a regression matters:** A live part blanks on a second tick, a page floods with updates, rows are read for a page that refuses the person, rows stay running forever, or one person sees another's run.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1337 | Two ticks queued are one refresh | one extra read; never shown as loading |
+| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left |
+| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done |
+| 1.1340 | A queue table guarded per page | refused on the guarded page; read on the other |
+| 1.1341 | A failed run leaves no row running | done, failed, stopped; the run an error |
+| 1.1342 | A running entry kept, a finished one trimmed | late put returns the run's entry; key and name only after |
+| 1.1343 | What a queue refuses | 1,001 rows in words; two keys with a reference; job options; a second module |
+| 1.1344 | Another state's rows and a mixin queue | Source's rows taken; MixedA.handle its own |
+| 1.1345 | A fresh link per press | two Downloads, two links |
+| 1.1346 | Another person's run is not followed | bob's tab follows nothing, marks nothing |
+
+**Scenario range:** 1.1337 – 1.1346. **Test file:** `lex/test_project/tests/init/test_1gw_ui_long_work_review_fixes.py`. **Type:** U. **Status:** ✅ Complete (2026-11-30). Batch: [1gw](batches.md).

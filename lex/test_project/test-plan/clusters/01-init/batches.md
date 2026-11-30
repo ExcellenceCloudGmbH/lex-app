@@ -5247,3 +5247,31 @@ Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). No browser, no `refle
 | 1.1334 | Prepared, then downloaded by its person | nothing sent at the end; ending done with name and size; not stored; anna gets the bytes, bob 404 |
 | 1.1335 | A failure in words, then Prepare again | failed with the job's words and no file; then done with the file |
 | 1.1336 | A file that has gone | removed: no file, Download refused in words; area dropped: no ending |
+
+### Batch 1gw — Family E as reviewed: piled refreshes stay refreshes, a visit starts clean, a queue hands on a few times a second, guarded per page, a broken run marks its rows ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1337 – 1.1346 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`rerun`, `load`), `lex/lex_app/reflex/ui/state.py` (`ui_open`), `lex/lex_app/reflex/ui/queues.py` (`queue`, `put`, `ended`, `_body`), `lex/lex_app/reflex/ui/pages/queueparts.py` (`QueueView.open`), `lex/lex_app/reflex/ui/pages/jobparts.py` (`OutcomeView.download`), `lex/lex_app/reflex/ui/follow.py`, `lex/lex_app/reflex/ui/pages/rows_table.py` (`RememberRows._who`) |
+| Test file | `lex/test_project/tests/init/test_1gw_ui_long_work_review_fixes.py` |
+| Test classes | `TestCluster01gw_LongWorkReviewFixes` (1.1337–1.1346) |
+| Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, a temporary workspace folder |
+| Tests landed | **10 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). No browser, no `reflex run`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1337 | Two ticks queued are one refresh | one extra read; never shown as loading |
+| 1.1338 | A visit starts clean | skeleton shown; no refresh or follow left |
+| 1.1339 | A fast queue hands on a few times | at most 3 hand-ons for 50 rows; all done |
+| 1.1340 | A queue table guarded per page | refused on the guarded page; read on the other |
+| 1.1341 | A failed run leaves no row running | done, failed, stopped; the run an error |
+| 1.1342 | A running entry kept, a finished one trimmed | late put returns the run's entry; key and name only after |
+| 1.1343 | What a queue refuses | 1,001 rows in words; two keys with a reference; job options; a second module |
+| 1.1344 | Another state's rows and a mixin queue | Source's rows taken; MixedA.handle its own |
+| 1.1345 | A fresh link per press | two Downloads, two links |
+| 1.1346 | Another person's run is not followed | bob's tab follows nothing, marks nothing |

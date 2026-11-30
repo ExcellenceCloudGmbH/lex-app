@@ -11,12 +11,16 @@ import dataclasses
 import inspect
 import re
 import threading
+import time
 from typing import Any, Callable
 
 #: The most rows one queue runs: each row's status reaches the browser, so a longer list is refused in words.
 MAX_ROWS = 1000
 #: The most (tab, queue) entries kept in this process; the oldest go first.
 TABS = 2000
+#: The shortest time between two updates a run sends its page, in seconds: a fast queue does not flood the browser;
+#: the last statuses always arrive with the run's end.
+SHOW_EVERY = 0.5
 #: A row's status, in the order a row goes through them.
 STATUSES = ("waiting", "running", "done", "failed", "stopped")
 
@@ -65,15 +69,27 @@ def _keys_of(qid: str, rows: list, key_field: str) -> list[str]:
     return keys
 
 
-def put(tab: str, owner: str, qid: str, rows: list, key_field: str) -> Rows:
-    """The rows the source gives now, each with the status the last run left it (a new row: waiting)."""
+def _trimmed(row: dict, key_field: str, fields: Any) -> dict:
+    """``row`` with only its key and ``fields`` (what a table shows); the whole row when ``fields`` is ``None``."""
+    if fields is None:
+        return dict(row)
+    return {name: row[name] for name in (key_field, *fields) if name in row}
+
+
+def put(tab: str, owner: str, qid: str, rows: list, key_field: str, *, fields: Any = None) -> Rows:
+    """The rows the source gives now, each with the status the last run left it (a new row: waiting).
+
+    ``fields``: keep only the key and these of each row (a table's open; a run keeps whole rows while it goes). A run
+    going for the same tab and person keeps its rows: a table's late read never replaces them.
+    """
     keys = _keys_of(qid, rows, key_field)
     with _LOCK:
         old = _STORE.get((tab, qid))
+        if old is not None and old.owner == owner and old.running:
+            return old
         kept = old.status if old is not None and old.owner == owner else {}
-        entry = Rows(owner, key_field, {key: dict(row) for key, row in zip(keys, rows)},
-                     {key: list(kept.get(key) or ["waiting", ""]) for key in keys},
-                     running=bool(old is not None and old.owner == owner and old.running))
+        entry = Rows(owner, key_field, {key: _trimmed(row, key_field, fields) for key, row in zip(keys, rows)},
+                     {key: list(kept.get(key) or ["waiting", ""]) for key in keys})
         _STORE[(tab, qid)] = entry
         _STORE.move_to_end((tab, qid))
         while len(_STORE) > TABS:
@@ -96,6 +112,26 @@ def running(tab: str, owner: str, qid: str) -> bool:
 def mark(entry: Rows, key: str, status: str, words: str = "") -> None:
     with _LOCK:
         entry.status[key] = [status, str(words or "")]
+
+
+def ended(entry: Rows, qid: str, chosen: list, broke: bool) -> None:
+    """A run ended: when it broke off (a failure), its row in hand failed and the rows it did not reach are stopped;
+    then each row keeps only its key and its tables' fields (the whole rows were for the run)."""
+    from lex.lex_app.reflex.ui import results
+    from lex.lex_app.reflex.ui.pages.queueparts import _TABLES
+
+    with _LOCK:
+        if broke:
+            for key in chosen:
+                status = entry.status[key][0]
+                if status == "running":
+                    entry.status[key] = ["failed", results.message("lex.ui.queue.broke",
+                                                                   "The run failed on this row.")]
+                elif status == "waiting":
+                    entry.status[key] = ["stopped", ""]
+        fields = (_TABLES.get(qid) or {}).get("fields", ())
+        entry.rows = {key: _trimmed(row, entry.key_field, fields) for key, row in entry.rows.items()}
+        entry.running = False
 
 
 def view(tab: str, owner: str, qid: str, fields: tuple) -> dict | None:
@@ -206,24 +242,31 @@ def _body(fn: Callable[..., Any], source: Any, key_field: str) -> Callable[..., 
             return results.toast(results.message("lex.ui.queue.none", "There are no rows to run."))
         total, finished, failed = len(chosen), 0, 0
         entry.running = True
+        broke = True                                      # until it ends as it should (done, or stopped)
         try:
             yield [results.progress(0, _counted(0, total)), QueueView.load(qid)]
+            shown_at = time.monotonic()
             for key in chosen:
-                mark(entry, key, "running")
-                yield QueueView.load(qid)
+                mark(entry, key, "running")               # shown with the next update, not one of its own
                 status, words = _one(fn, self, entry.rows[key], qid, owner)
                 mark(entry, key, status, words)
                 finished += 1
                 failed += status == "failed"
-                yield [results.progress(finished / total, _counted(finished, total)), QueueView.load(qid)]
+                step: list = [results.progress(finished / total, _counted(finished, total))]
+                if time.monotonic() - shown_at >= SHOW_EVERY:   # at most two a second; the end shows the rest
+                    step.append(QueueView.load(qid))
+                    shown_at = time.monotonic()
+                yield step                                # Stop takes effect here, between rows
+            broke = False
         except handlers.Stopped:
+            broke = False
             for key in chosen:
                 if entry.status[key][0] in ("waiting", "running"):
                     mark(entry, key, "stopped")
             return results.message("lex.ui.queue.stopped", "Stopped after {done} of {total}.", done=f"{finished:,}",
                                    total=f"{total:,}")
         finally:
-            entry.running = False
+            ended(entry, qid, chosen, broke)
         if failed:
             return results.toast(results.message("lex.ui.queue.failed", "{done} of {total} done, {failed} failed.",
                                                  done=f"{total - failed:,}", total=f"{total:,}",
@@ -242,7 +285,8 @@ _DECLARED_IN: dict[str, str] = {}
 
 
 def queue(fn: Callable[..., Any] | None = None, *, rows: Any, key: str = "id", workspace: Any = None,
-          requires: Any = None, stop_on_leave: bool = False, exclusive: bool = False, on_end: Any = None) -> Any:
+          requires: Any = None, stop_on_leave: bool = False, exclusive: bool = False, on_end: Any = None,
+          latest: Any = None, limit: Any = None, claim: Any = None, confirm: Any = None) -> Any:
     """One function run for each row of a ``@ui.rows`` source, in order, one row at a time; each row's status shown.
 
     Use it for work over many rows where each row can succeed or fail on its own -- read each uploaded file, send
@@ -280,6 +324,11 @@ def queue(fn: Callable[..., Any] | None = None, *, rows: Any, key: str = "id", w
     from lex.lex_app.reflex.ui import handlers
     from lex.lex_app.reflex.ui import rows as rows_mod
 
+    for name, given in (("latest", latest), ("limit", limit), ("claim", claim), ("confirm", confirm)):
+        if given is not None:
+            raise TypeError(f"@ui.queue({name}=...): a queue runs one run per tab, its rows one at a time, and takes "
+                            f"none of @ui.job's {name}=. Leave it out; for a review before it runs, put "
+                            f"ui.button(..., confirm=\"...\") on the button that starts it.")
     if not isinstance(rows, str) and not rows_mod.is_rows(rows) and \
             getattr(rows, "__ui_kind__", "") != "rows":
         raise TypeError(f"@ui.queue(rows=) takes a @ui.rows handler, or its name on the queue's state: "

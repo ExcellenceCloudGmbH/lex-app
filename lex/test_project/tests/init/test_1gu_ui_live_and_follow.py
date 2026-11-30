@@ -11,7 +11,7 @@ and then reads again. A regression blanks the part on each refresh, loses its da
 paused, follows another person's run, or keeps a run marked running after it ended.
 Cluster 1gu -- scenarios 1.1327-1.1332. Type: U.
 Covers: lex/lex_app/reflex/ui/pages/kinds.py (section live=, states), lex/lex_app/reflex/ui/pages/live.py (Ticker,
-live_bar), lex/lex_app/reflex/ui/state.py (ui_refresh, ui_pause, ui_follow_tick, ui_cancel),
+bar, follow_ticker), lex/lex_app/reflex/shell.py (the frame's follow ticker), lex/lex_app/reflex/ui/state.py (ui_refresh, ui_pause, ui_follow_tick, ui_cancel),
 lex/lex_app/reflex/ui/handlers.py (load: a refresh, ui.follow), lex/lex_app/reflex/ui/follow.py,
 lex/lex_app/reflex/ui/pages/rows_table.py (LiveRows), lex/lex_app/reflex/ui/pages/tables.py (table live=),
 lex/lex_app/reflex/ui/results.py (follow).
