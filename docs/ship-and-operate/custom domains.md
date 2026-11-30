@@ -58,9 +58,9 @@ The hosting platform writes three variables into the instance when, and only whe
 
 | Variable              | Read by                                                                                                                                                                                             |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LEX_APP_HOSTS`       | `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, so Django accepts the hostname instead of answering `400 Bad Request`; and the dashboard proxy, so a shell on any of them may renew a dashboard's token |
+| `LEX_APP_HOSTS`       | `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, so Django accepts the hostname instead of answering `400 Bad Request`; the dashboard proxy, so a shell on any of them may renew a dashboard's token; and the Reflex dashboards' `frame-ancestors`, so a shell on any of them may frame them |
 | `LEX_STREAMLIT_HOSTS` | The dashboard proxy, which builds its sign-in callback from the hostname the request arrived on — an allow-list, so a forged `Host` header cannot steer the redirect                                |
-| `LEX_REFLEX_HOSTS`    | Reflex's websocket CORS, and the frame's choice of dashboard hostname                                                                                                                               |
+| `LEX_REFLEX_HOSTS`    | Reflex's websocket CORS, the Reflex sign-in's allowed addresses, and the frame's choice of dashboard hostname (merged into `LEX_INSTANCE_HOSTS`'s reflex surface)                                  |
 
 Without them an instance only knows its canonical hostname, which is exactly the behaviour of an instance that has no custom domain. That is also why an instance has to run a recent enough infrastructure module before a domain can be attached to it: an older one routes the hostname without telling the processes behind it, and they reject what they have never heard of. The Instance Controller refuses the attach and says which version is needed.
 

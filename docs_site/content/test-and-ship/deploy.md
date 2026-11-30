@@ -53,8 +53,9 @@ Without it, the app's host comes from `DOMAIN_HOSTED` and the dashboards' from `
   site, and the sign-in picks the app host that shares a site with the dashboard's host.
 
 This one list decides everything about addresses: where the sign-in goes, which browsers the
-backend's event connection accepts, and who may frame the dashboards. The older per-surface
-variables `LEX_REFLEX_HOSTS` and `LEX_APP_HOSTS` are not read by the dashboards.
+backend's event connection accepts, and who may frame the dashboards. The older per-surface lists
+`LEX_APP_HOSTS` and `LEX_REFLEX_HOSTS` (comma-separated, canonical first) are merged into it as more
+hosts of their surface, so an instance that sets only those keeps every host it names.
 
 - The event connection accepts browsers from the origin of every dashboard host, canonical and
   extra, and from nowhere else. A deployed instance that names no dashboard host accepts none -
@@ -63,6 +64,10 @@ variables `LEX_REFLEX_HOSTS` and `LEX_APP_HOSTS` are not read by the dashboards.
   the browser reached them on, so one build serves every host.
 - Behind a proxy, the sign-in and sign-out addresses are built from the origin the page was
   reached on, never from a `Host` the proxy rewrote.
+- **Sign-out posts a form.** The browser's way out goes from the dashboard to `/auth/logout`, then
+  to lex-app's sign-out, then to Keycloak's end of session, then back to the dashboards. A page whose
+  Content-Security-Policy is enforced (RFDS ships it report-only) must allow all of them in
+  `form-action`: `session.sign_out_hops(origin)` from `lex.lex_app.reflex` lists them.
 
 ## Behind a proxy
 

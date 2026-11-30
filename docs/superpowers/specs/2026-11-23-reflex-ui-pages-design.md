@@ -1194,6 +1194,12 @@ lex-app's own header around the frame, or a sign-in that timed out. A different 
 visit, even at the same address (S3-DC1). The token renewal stays as depth. *Considered:* checking only
 in the job wrapper (covers runs, not raw fields or a hydrate); an unknown stamp (a tree from before)
 taken as nobody's -- it is reset like another person's, which costs one reset per new tab.
+*Review B1, round 1:* one guard (`handlers._keeps_tab`) covers every path a run reaches the tab by: writes,
+progress, results, lines, toasts, refusals, the ending card and `on_end`. An anonymous session runs no event,
+Reflex's own included. The record is written by every event of its person, so a store that expires each state on
+its own (Redis) renews it with the tree. A tree without a record is kept only when every state holds its defaults
+and is reset otherwise. The tab's links to shared states end with the person, and an identity without a `sub`
+counts as nobody.
 
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its

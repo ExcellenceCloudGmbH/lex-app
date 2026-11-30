@@ -79,8 +79,9 @@ reading `permissions` yourself. `self.user` works only inside a handler's body.
 ## How the sign-in works
 
 The first time a page loads, or sends an event, without a session, the dashboard sends the browser on a
-short round trip through lex-app and back. A page loaded without a session gets nothing from the server
-first: no field of any state reaches the browser before the user is signed in.
+short round trip through lex-app and back. Without a session no event runs at all, Reflex's own
+included: no field of any state, nor any computed value, reaches the browser before the user is
+signed in. A session whose identity names no user (no `sub`) counts as no session.
 
 ```text
  Browser                     Dashboard backend               lex-app
@@ -127,9 +128,12 @@ sign-out, which signs the user out of lex-app and Keycloak too. The browser then
 dashboard's home page, which sends it through sign-in again.
 
 `/auth/logout` signs out only on a POST from the dashboard's own page. Opened as an address (a
-link, a bookmark, a prefetch) it ends nothing: it shows a **Sign out** button that posts. A POST
-from any other site is refused. A link of your own to `/auth/logout` therefore no longer signs
-out: link to `/logout`, or return the event `LexUser.sign_out`.
+link, a bookmark, a prefetch) it ends nothing: it shows a **Sign out** button that posts. The form
+carries a token only the session's own pages know (`session.sign_out_token`), so the button works
+although the page sends no referrer; a POST from any other site, or with a missing or wrong token
+and no origin of its own, is refused. A link of your own to `/auth/logout` therefore no longer
+signs out: link to `/logout`, or return the event `LexUser.sign_out`. After the POST the browser
+goes on to lex-app's sign-out and Keycloak's end of session, which the page's policy allows.
 
 `/logout` also drops every [private value](/long-running-work/private-results) the user holds in the
 dashboard's server process, and gives the browser tab a fresh client token. A project can send
@@ -218,11 +222,14 @@ def profile_card() -> rx.Component:
 | `await current_access_token(state)` | the user's access token for lex-app's API, valid at least 60 seconds; `""` without a sign-in, or while Keycloak cannot be reached and no valid token is left |
 | `await session.access_token(state)` | the same token, from the `session` module |
 | `session.sign_out_url(state)` | the backend's `/auth/logout` address for this session; it signs out on a POST from the dashboard's page only |
-| `session.navigate(url, new_tab_token=False, post=False)` | an event that loads `url` as a whole page; with `new_tab_token=True` the tab forgets its client token first; with `post=True` the page is asked for by an empty form's POST |
+| `session.navigate(url, new_tab_token=False, post=False, fields=None)` | an event that loads `url` as a whole page; with `new_tab_token=True` the tab forgets its client token first; with `post=True` the page is asked for by a form's POST carrying `fields` as hidden values |
+| `session.sign_out_token(session.binding_digest(state))` | the token the sign-out's form carries |
+| `session.sign_out_hops(origin)` | every origin the sign-out passes through, for an enforced `form-action` |
 
 `session.sign_out_url` is a backend route that signs out on a POST, so it is loaded as a whole page
 by a form: `LexUser.sign_out` returns
-`session.navigate(session.sign_out_url(self), new_tab_token=True, post=True)`.
+`session.navigate(session.sign_out_url(self), new_tab_token=True, post=True, fields={"token": ...})`
+with the session's token.
 
 ### Building the app yourself
 

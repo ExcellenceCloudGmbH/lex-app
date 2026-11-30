@@ -3150,3 +3150,22 @@ These tests fail when an anonymous page load or another person's first event rec
 | 1.1421 | Sign-in and sign-out go to the origin the page was reached on | single-port behind a proxy: the listed Origin, never the rewritten Host; an unlisted Origin gives a path |
 
 **Scenario range:** 1.1412 – 1.1421. **Test file:** `lex/test_project/tests/init/test_1hh_ui_identity_on_the_tab.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hh](batches.md).
+
+### 1hi. Final review fix B1, fix round 1: every path of a run guarded, an anonymous session runs nothing, the sign-out token, the owner record's lifetime, shared links, one host registry with two sources ✅
+
+These tests fail when a failing or succeeding run of the last person in another backend process reaches the next person's tab, an anonymous framework event carries a computed value, the GET sign-out page's own button is refused or its way to Keycloak is blocked, the same person's tree is reset after a quiet hour, the last person's shared-state link survives, an empty subject switches the person check off, or the dashboards read another host list than lex-app.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1422 | A failing run of another worker reaches the next person by no path | forget_tab out of reach (another process): Ada's failing job with on_end leaves no toast, refusal, ending card, on_end or delta on Bob's tab |
+| 1.1423 | A succeeding run of another worker reaches the next person by no path | its progress, field, toast and line never reach Bob's tab; nothing shows it running |
+| 1.1424 | An anonymous session runs no event and gets no value | hydrate, set_is_hydrated and client storage each get the hand-off; no delta, not even an uncached computed var |
+| 1.1425 | The sign-out page's button works and goes on to the identity provider | Origin null + the page's token signs out (303 to total_logout); missing, forged or foreign: 403; form-action allows lex-app, Keycloak, the dashboard; LexUser.sign_out carries the token |
+| 1.1426 | The record of whose tab it is lives as long as the tab | an owner's event writes the record again; a lost record over data starts over; a fresh tree is taken as the person's without starting over |
+| 1.1427 | The last person's shared-state links end with the person | Bob's tab is linked to nothing; the room no longer sends to the tab; the room's value stays |
+| 1.1428 | A binding without a subject is nobody | a page load and an event under an identity with an empty sub go through sign-in; nothing of Ada's is sent |
+| 1.1429 | One registry reads both host sources | LEX_INSTANCE_HOSTS only, LEX_<ROLE>_HOSTS only, both, neither: sign-in, socket, framers and lex.hosts.public_hosts agree |
+| 1.1430 | The same-process failure says nothing to the next person | the supersede path and the per-write guard agree: no toast, no ending, no on_end |
+
+**Scenario range:** 1.1422 – 1.1430. **Test file:** `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hi](batches.md).
+

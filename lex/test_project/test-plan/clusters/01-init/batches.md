@@ -5555,3 +5555,30 @@ exists, as `session.install` now ensures), 1.645 and 1.698 (hosts named in `LEX_
 | 1.1420 | One host list decides socket origins and framers | LEX_INSTANCE_HOSTS alone, deployed: CORS = dashboard origins, framers = app origins; none named: a .invalid origin, never *, no framers; local: Reflex default, localhost framers |
 | 1.1421 | Sign-in and sign-out go to the origin the page was reached on | single-port behind a proxy: the listed Origin, never the rewritten Host; an unlisted Origin gives a path |
 
+### Batch 1hi — Final review fix B1, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1422 – 1.1430 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`_keeps_tab`, `_reaches_tab`: steps, results, post-loop, failure path, follow-ups, wind-up, loads), `ui/pages/jobparts.py` (`ReviewView.open`), `lex/lex_app/reflex/session.py` (anonymous sessions, `sign_out_token`, `sign_out_hops`, `/auth/logout`, `no_subject`), `lex/lex_app/reflex/auth.py`, `lex/lex_app/reflex/ui/tabs.py` (`hand_over` re-stamps, `holds_data`, `_unlink_shared`), `lex/core/instance_hosts.py` (`LIST_VARS` merged), `lex/hosts.py` (`public_hosts`) |
+| Test file | `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py` |
+| Test classes | `TestCluster01hi_IdentityFixRound` (1.1422–1.1430) |
+| Fixtures | the 1hh harness (`_tab`: the real `LexSessionMiddleware` in Reflex's processor), `tabs.forget_tab` patched out to stand for another worker, the session transformer over ASGI with form bodies, an `rx.SharedState`, environment patches per host source |
+| Tests landed | **9 pass / 0 fail** (7 failed at e703b1b2; 1.1423 and 1.1430 are guards that already passed; removing the per-write guard turns 1.1422 and 1.1423 red) |
+| Status | ✅ Complete |
+
+Review B1-1..B1-8 (2026-11-30). Test 1.730 now asserts that an anonymous session's Reflex events go through the hand-off too.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1422 | A failing run of another worker reaches the next person by no path | forget_tab out of reach (another process): Ada's failing job with on_end leaves no toast, refusal, ending card, on_end or delta on Bob's tab |
+| 1.1423 | A succeeding run of another worker reaches the next person by no path | its progress, field, toast and line never reach Bob's tab; nothing shows it running |
+| 1.1424 | An anonymous session runs no event and gets no value | hydrate, set_is_hydrated and client storage each get the hand-off; no delta, not even an uncached computed var |
+| 1.1425 | The sign-out page's button works and goes on to the identity provider | Origin null + the page's token signs out (303 to total_logout); missing, forged or foreign: 403; form-action allows lex-app, Keycloak, the dashboard; LexUser.sign_out carries the token |
+| 1.1426 | The record of whose tab it is lives as long as the tab | an owner's event writes the record again; a lost record over data starts over; a fresh tree is taken as the person's without starting over |
+| 1.1427 | The last person's shared-state links end with the person | Bob's tab is linked to nothing; the room no longer sends to the tab; the room's value stays |
+| 1.1428 | A binding without a subject is nobody | a page load and an event under an identity with an empty sub go through sign-in; nothing of Ada's is sent |
+| 1.1429 | One registry reads both host sources | LEX_INSTANCE_HOSTS only, LEX_<ROLE>_HOSTS only, both, neither: sign-in, socket, framers and lex.hosts.public_hosts agree |
+| 1.1430 | The same-process failure says nothing to the next person | the supersede path and the per-write guard agree: no toast, no ending, no on_end |
+
