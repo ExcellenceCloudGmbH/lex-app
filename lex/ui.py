@@ -60,8 +60,13 @@
 ``ui.results``              what happened to each item of a run, in a dialog after it (and with a
                             ``@ui.job(workspace=)``'s outcome)
 ``ui.progress``             what a job yields
+``@ui.queue``               one function run for each row of a ``@ui.rows`` source, a row at a time,
+                            each row's status kept (Waiting, Running, Done, Failed in words, Stopped)
+                            outside the stored state; ``ui.queue_table`` shows them with Start, Stop and Retry
 ``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
                             reference), stopped (with the job's words) or interrupted by a restart
+``ui.export``               a card that prepares a file with a ``@ui.job(workspace=)`` and offers it: Prepare,
+                            progress, Download (the staged file, its person only), Prepare again
 ``ui.review/summary``       ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary",
                             acknowledge=[...], type_word="SEND", snapshot=True))``: the job's
                             buttons open a review of facts the server computed; Confirm runs it
@@ -101,6 +106,8 @@
 ``ui.running/failed/        a handler's status, for views; ``ui.cancel`` is the
 progress_of/cancel``        event of a Cancel button
 ``ui.loaded``               whether a load has finished since the page opened
+``ui.follow``               what a ``@ui.load`` returns to show the person's run of a job going in another
+                            tab (running, progress, Stop) until it ends; then the load runs again
 ``ui.testing``              run a handler in a unit test: ``run``, ``rows`` (a table's rows),
                             ``search`` (what a searched field offers), ``GONE`` (a private value
                             gone), ``lex_api(client)`` (``self.api`` answered by lex-app's views)
@@ -156,7 +163,8 @@ progress_of/cancel``        event of a Cancel button
                             buttons in its heading; ``collapsed=True`` closes it until the user
                             opens it, and mounts what it holds then (a table reads at once); ``tabs=True``
                             on ``ui.record`` or a ``ui.form``'s result shows one section at a time;
-                            ``hidden=True`` keeps it off the page until ``ui.reveal(title)``
+                            ``hidden=True`` keeps it off the page until ``ui.reveal(title)``; ``live=10``
+                            reads its load again every 10 s while watched ("Pause updates")
 ``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
                             hidden section and scrolls to it
 ``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
@@ -182,7 +190,7 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             browser and are never stored with the state (Redis, disk).
                             ``select=`` ticks rows for ``actions=[ui.button(..., needs=)]`` (keys
                             checked on the server); ``group_by=``, ``expand=``, ``total_row=``,
-                            ``remember="browser"``, ``sticky_header=``
+                            ``remember="browser"``, ``sticky_header=``, ``live=10`` (read again while watched)
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
@@ -210,6 +218,7 @@ from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.cards import cards
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
+from lex.lex_app.reflex.ui.pages.exportparts import export
 from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
 from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
@@ -217,6 +226,7 @@ from lex.lex_app.reflex.ui.pages.links import address, reflex_page
 from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.list is the page kind
 from lex.lex_app.reflex.ui.pages.kinds import record, section
 from lex.lex_app.reflex.ui.pages.parts import PageError
+from lex.lex_app.reflex.ui.pages.queueparts import queue_table
 from lex.lex_app.reflex.ui.pages.steps import next_bar, steps
 from lex.lex_app.reflex.ui.pages.table_parts import chips, switch_filter, toggle
 from lex.lex_app.reflex.ui.pages.tables import column, table
@@ -224,8 +234,9 @@ from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.h
 from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, lines_of, link, menu, message,
                                                messages, note, preview, reveal, stat, stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
-from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, goto, line, lines, progress, refresh, results,
-                                          scroll_to, toast)
+from lex.lex_app.reflex.ui.queues import queue
+from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, progress, refresh,
+                                          results, scroll_to, toast)
 from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
@@ -233,12 +244,12 @@ from lex.lex_app.reflex.ui.state import State
 from lex.lex_app.reflex.ui.workspace import StagedFile, workspace
 
 __all__ = [
-    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
-    "button", "calculation", "cancel", "cards", "chips", "column", "confirm", "create", "custom", "custom_block",
-    "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "fact", "failed", "field", "form",
+    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address", "button",
+    "calculation", "cancel", "cards", "chips", "column", "confirm", "create", "custom", "custom_block", "dashboard",
+    "delete", "dialog", "download", "each", "edit", "embed", "export", "fact", "failed", "field", "follow", "form",
     "frame", "goto", "job", "keep", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
-    "messages", "next_bar", "note", "outcome", "page", "permission", "preview", "private", "progress",
-    "progress_of", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows",
-    "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary",
-    "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
+    "messages", "next_bar", "note", "outcome", "page", "permission", "preview", "private", "progress", "progress_of",
+    "queue", "queue_table", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review",
+    "rows", "rule", "running", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps",
+    "summary", "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

@@ -148,6 +148,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         """The table appeared: read the first page (on a list page, with the address's search)."""
         forget_rows(self)                       # what the handler gives now, not what it gave last time
         self.shown = True
+        if "live_error" in type(self).base_vars:     # live=: opened again, live again, nothing failed yet
+            self.live_error, self.live_paused = "", False
         self.page = 0
         self._totals_all_read = False
         self._new_visit()
@@ -777,6 +779,44 @@ class ViewRows(rx.State, mixin=True):
             pass
 
 
+class LiveRows(rx.State, mixin=True):
+    """``ui.table(live=)``: the rows read again while the table is watched, a failure said beside rows that stay.
+
+    ``live_refresh`` is sent by the table's ticker (``pages/live.py``); it reads as ``reread`` does but without the
+    loading state, and a failed read keeps the page of rows shown, saying what failed in ``live_error`` (the table's
+    own ``error`` would replace the rows). ``live_paused``: "Pause updates", until the table is opened again.
+    """
+
+    live_error: str = ""
+    live_paused: bool = False
+
+    @rx.event
+    async def live_refresh(self, asked: bool = False):
+        """Read the rows again (``asked``: Try again, also while paused); skipped while a read goes."""
+        from rfds.errors import RFDSUserError
+        from rfds.state.loading import now_iso
+
+        if not self.shown or self.loading or (self.live_paused and not asked):
+            return
+        forget_rows(self)
+        self._totals_all_read = False
+        try:
+            await self._load()
+        except RFDSUserError as exc:
+            self.live_error = str(exc)
+        except Exception:  # noqa: BLE001 - RFDS's own words for a read that failed unexpectedly
+            from rfds.i18n import translate
+
+            self.live_error = translate("en", "error.load", "The data could not be loaded. Try again.")
+        else:
+            self.live_error, self.error, self.loaded_at = "", "", now_iso()
+
+    @rx.event
+    def set_live_paused(self, value: bool):
+        """"Pause updates"."""
+        self.live_paused = bool(value)
+
+
 class RememberRows(rx.State, mixin=True):
     """``remember="browser"``: the table's dropdowns, ranges, chips and switches kept in the browser (its local
     storage, one entry per table), and checked like any value from the browser when the table opens again."""
@@ -908,6 +948,8 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     if classvars.get("view_spec"):
         mixins.append(ViewRows)
     fields: dict[str, Any] = {}
+    if classvars.get("live_seconds"):
+        mixins.append(LiveRows)
     if classvars.get("remember"):
         mixins.append(RememberRows)
         fields["remembered"] = rx.LocalStorage("", name=remembered_name(handler, columns, classvars), sync=False)

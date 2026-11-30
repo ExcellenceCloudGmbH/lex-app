@@ -66,6 +66,8 @@ class Download:
     filename: str | None = None
     data: Any = None
     media_type: str | None = None
+    #: ``ui.download(file=)``: the staged file's handle (a job a ``ui.export`` prepares keeps it with its outcome).
+    file: Any = None
 
 
 class Refresh(list):
@@ -88,6 +90,31 @@ class ScrollTo:
 class Progress:
     fraction: float
     message: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class Follow:
+    """What ``ui.follow`` returns: the job whose run, going in another tab, the page shows."""
+
+    key: str
+
+
+def follow(job: Any) -> Follow:
+    """What a ``@ui.load`` returns to show the person's run of ``job`` going in another tab, until it ends.
+
+    ``return ui.follow(Exports.build)``: when the person has a run of that ``@ui.job`` going in another tab of the
+    dashboards (this server process), this page shows it as its own -- the job's button spinning, a form's progress,
+    ``ui.running``/``ui.progress_of`` -- and Stop here stops it. lex-app's frame asks every two seconds; when the run
+    has ended the follow ends and the load runs again, so the page shows what the run produced. With no such run it
+    does nothing. Another person's runs are never shown. The way out: a ``@ui.custom`` that reads your own record of
+    the run.
+    """
+    fn = getattr(job, "fn", job)
+    if getattr(fn, "__ui_kind__", "") != "job":
+        raise TypeError(f"ui.follow() takes a @ui.job: return ui.follow(Exports.build) from a @ui.load; got {job!r}")
+    from lex.lex_app.reflex.ui import runs
+
+    return Follow(runs.key_of(job))
 
 
 def goto(path: str, *, replace: bool = False) -> Goto:
@@ -271,7 +298,7 @@ def download(*, url: str | None = None, filename: str | None = None, data: Any =
         inv = context.active()
         live = getattr(inv, "live", None)
         origin = session._backend_origin_of(workcopy.raw(live)) if live is not None else ""
-        return Download(origin + path, file.name, None, None)
+        return Download(origin + path, file.name, None, None, file)
     if url is None and data is None:
         raise ValueError("ui.download() needs url=, data= or file=")
     import mimetypes
@@ -335,7 +362,7 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
             continue
         if isinstance(item, Progress):
             report = item
-        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines)):
+        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines, Follow)):
             out.append(item)
         elif _is_state_handler(item):
             _check_hand_on(item, handler=handler, state=state)
@@ -424,6 +451,9 @@ def to_events(items: list) -> list:
         elif isinstance(item, Results):
             raise TypeError("ui.results() is what an action or a job returns at its end; a load shows what it read "
                             "in its page.")
+        elif isinstance(item, Follow):
+            raise TypeError("ui.follow() is what a @ui.load returns: the page then shows the person's run of the job "
+                            "going in another tab.")
         elif _is_state_handler(item):
             events.append(item)
         else:

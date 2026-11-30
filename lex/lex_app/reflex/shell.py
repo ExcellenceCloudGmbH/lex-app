@@ -687,6 +687,7 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         body = _decided(route, body, missing=True)
     from lex.lex_app.reflex.ui.pages import frame
     from lex.lex_app.reflex.ui.pages.jobparts import results_dialog
+    from lex.lex_app.reflex.ui.pages.live import follow_ticker
     from lex.lex_app.reflex.ui.state import State as UiState
 
     # What the frame shows this user is decided on the server whenever a page opens (on any page in
@@ -699,6 +700,8 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         log_dialog(),
         # One dialog per page for what a lex.ui run's ui.results says of each item.
         results_dialog(),
+        # A run of the person's going in another tab that this page follows (ui.follow): asked about every 2 s.
+        follow_ticker(),
         rfds.app_shell(
             header=header,
             side_nav=side,

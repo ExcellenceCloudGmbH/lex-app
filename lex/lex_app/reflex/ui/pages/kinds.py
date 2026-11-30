@@ -47,9 +47,12 @@ def slow_notice(again: Any) -> rx.Component:
     return rfds.inline_message(say("This is taking longer than usual."), tone="info", actions=[try_again(again)])
 
 
-def states(ctx: Build, load: Any, content: rx.Component, shape: str) -> rx.Component:
+def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int | None = None) -> rx.Component:
     """``content`` once ``load`` has finished; before that its skeleton -- and after ``ctx.slow_after`` seconds
-    "This is taking longer than usual." with Try again -- or its failure in place, with Try again."""
+    "This is taking longer than usual." with Try again -- or its failure in place, with Try again.
+
+    ``live``: seconds between two refreshes of the load while the part is watched (``ui.section(live=)``); the content
+    then has "Pause updates" above it, and a failed refresh's line with Try again (the data stays)."""
     import rfds
 
     from lex.lex_app.reflex.ui import handlers
@@ -67,6 +70,15 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str) -> rx.Compo
     slow = rx.cond(State.ui_slow.get(runs.key_of(load), False), slow_notice(again))
     waiting = rx.cond(problem != "", rfds.inline_message(problem, tone="danger", actions=[try_again(again)]),
                       rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
+    if live:
+        from lex.lex_app.reflex.ui.pages import live as lv
+
+        ident = handlers.load_id(load)
+        handlers.watch_live(load, live)
+        paused = State.ui_paused.contains(ident)
+        bar = lv.bar(paused, lambda on: State.ui_pause(ident, on), problem, State.ui_refresh(ident, True), ident)
+        content = rx.box(bar, content, lv.ticker(State.ui_refresh(ident), live, paused, lv.anchor(ident)),
+                         id=lv.anchor(ident), width="100%")
     whole = rx.cond(runs.loaded(load), content, waiting)
     return rx.box(whole, on_mount=load, width="100%") if ctx.mounts else whole
 
@@ -123,6 +135,7 @@ class Section(Part):
     slow_after: Any = None
     help: Any = None
     hidden: bool = False
+    live: Any = None
 
     def body(self, ctx: Build) -> rx.Component:
         """The section's content, under a heading its page draws (a record page's section, a tab).
@@ -243,7 +256,7 @@ class Section(Part):
         # What its buttons' handlers said (ui.lines), at its top: under its heading and its actions.
         said = vocab.lines_for([*self.actions, *parts], parts)
         if opened is None:
-            return states(ctx, self.load, rfds.stack(*_stacked(ctx, [*said, *parts])), shape), parts
+            return states(ctx, self.load, rfds.stack(*_stacked(ctx, [*said, *parts])), shape, self.live), parts
         built: list = [one.build(ctx) for one in said]
         group: list = []
 
@@ -259,7 +272,7 @@ class Section(Part):
             else:
                 group.append(part)
         close()
-        return states(ctx, self.load, rfds.stack(*built), shape), parts
+        return states(ctx, self.load, rfds.stack(*built), shape, self.live), parts
 
     def _render(self, ctx: Build) -> rx.Component:
         if self.collapsed or self.actions or self.help is not None or self.hidden:
@@ -269,7 +282,7 @@ class Section(Part):
 
 def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visible: Any = None,
             collapsed: bool = False, actions: Any = (), slow_after: Any = None,
-            help: Any = None, hidden: bool = False) -> Section:  # noqa: A002 - the design's word
+            help: Any = None, hidden: bool = False, live: Any = None) -> Section:  # noqa: A002 - the design's word
     """A titled part of the page. With ``load=`` it loads on its own and shows its own skeleton and failure.
 
     ``title`` is a sentence, or a state value (``ImportState.lines_title``, "Lines (12)") where the
@@ -292,6 +305,12 @@ def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visi
     (corrections, history). Its title is fixed words; a record page and tabs, which list their sections, refuse it.
 
     The lines (``ui.lines``) its buttons' handlers said show at its top, under its heading.
+
+    ``live=10`` (with ``load=``) reads the section again every 10 seconds while the person watches it -- the tab is
+    visible and the section on screen -- without its skeleton and without resetting what the page holds. A
+    "Pause updates" switch stops it until the next visit; a failed refresh keeps the last data and says what failed,
+    with Try again. For a part that changes while it is open (a status board, counters); a table over a ``@ui.rows``
+    handler takes ``live=`` itself.
     """
     if isinstance(title, str) and not title or not isinstance(title, (str, rx.Var)):
         raise TypeError(f"ui.section() takes its title first, a sentence or a state value; got {title!r}")
@@ -305,10 +324,16 @@ def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visi
         raise TypeError("ui.section(hidden=True) needs a fixed title: ui.reveal(title) finds the section by it.")
     if hidden and collapsed:
         raise TypeError("ui.section(): hidden=True shows the section when it is revealed, open; leave collapsed= out.")
+    from lex.lex_app.reflex.ui.pages.live import seconds_of
     from lex.lex_app.reflex.ui.pages.parts import wait_of
 
+    seconds = seconds_of("ui.section(..., ", live)
+    if seconds is not None and load is None:
+        raise TypeError("ui.section(live=) reads the section's load again while it is watched; give it load=: "
+                        "ui.section(\"Status\", ..., load=State.read, live=10). A table reads again with "
+                        "ui.table(..., live=10).")
     return Section(title, tuple(content), load, empty, visible, collapsed, _many(actions),
-                   wait_of("ui.section(...", slow_after), help, hidden)
+                   wait_of("ui.section(...", slow_after), help, hidden, seconds)
 
 
 #: An action RFDS treats as a Save: it wants a "last saved" time beside it, which a page header cannot give.

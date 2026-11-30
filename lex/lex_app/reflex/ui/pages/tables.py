@@ -184,6 +184,8 @@ class Table(Part):
     remember: str | None = None
     total_row: Any = None
     sticky_header: bool = True
+    #: Family E: seconds between two reads while the table is watched (``live=``); ``None``: not live.
+    live: int | None = None
 
     def build(self, ctx: Build) -> rx.Component:
         # A model table reads through the API as the user; without the grant it could only show an error.
@@ -575,7 +577,8 @@ class Table(Part):
                           if kinds_by_key.get(field) in _EXPORT_KIND},
             query_param="q" if (self.search and ctx.page_search and ctx.route) else "",
             searchable=bool(self.search), exportable=bool(self.export),
-            entity=self.source.fn.__name__.replace("_", " "), requires=tuple(ctx.requires or ()), **more)
+            entity=self.source.fn.__name__.replace("_", " "), requires=tuple(ctx.requires or ()), **more,
+            **({"live_seconds": self.live} if self.live else {}))
         rows_table._CACHE_BY_TABLE[self] = state
         if not ctx.under_load:          # under a load the table appears again after it, and reads then
             rows_table.on_route(ctx.route, state)
@@ -604,8 +607,16 @@ class Table(Part):
             _caption_unseen(table)
         from lex.lex_app.reflex.ui.pages.kinds import table_anchor
 
-        return rx.box(slow_notice(ctx, state), table, restorer(state), headers_level(), on_mount=state.open,
-                      on_unmount=state.close, width="100%", id=table_anchor(self.source))   # ui.scroll_to(State.rows)
+        anchor = table_anchor(self.source)
+        watched: list = []
+        if self.live:                   # live=: read again while watched; "Pause updates"; a failed refresh said
+            from lex.lex_app.reflex.ui.pages import live as lv
+
+            watched = [lv.bar(state.live_paused, state.set_live_paused, state.live_error, state.live_refresh(True),
+                              state.get_full_name()),
+                       lv.ticker(state.live_refresh(False), self.live, state.live_paused, anchor)]
+        return rx.box(slow_notice(ctx, state), *watched, table, restorer(state), headers_level(), on_mount=state.open,
+                      on_unmount=state.close, width="100%", id=anchor)   # ui.scroll_to(State.rows)
 
 
 def slow_notice(ctx: Build, state: Any) -> rx.Component:
@@ -790,7 +801,7 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
           page_size: int = 25, choose_columns: bool = False, totals_of_all: bool = False,
           select: str | None = None, select_if: str | None = None, actions: Any = (), group_by: str | None = None,
           group_actions: Any = (), more_after: int | None = None, expand: Any = None, expand_columns: Any = (),
-          remember: str | None = None, total_row: Any = None, sticky_header: bool = True) -> Table:
+          remember: str | None = None, total_row: Any = None, sticky_header: bool = True, live: Any = None) -> Table:
     """Rows from a model, or from a ``@ui.rows`` handler, paged on the server and read as the user.
 
     Where the rows come from:
@@ -837,6 +848,11 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       of ``totals=``. ``sticky_header=False`` lets a long table grow with the page instead of
       scrolling in its own region under a header that stays.
 
+    A table that changes while it is open (a status board, an inbox), over a ``@ui.rows`` handler:
+      ``live=10`` reads the rows again every 10 seconds while the person watches it -- the tab visible, the table
+      on screen -- without the loading state; a "Pause updates" switch stops it, and a failed read keeps the rows
+      shown and says what failed, with Try again.
+
     ``columns`` are field names or ``ui.column(...)``s; the first names the row and is plain text.
     ``key`` names the field that tells rows apart (a model: its primary key; rows: ``"id"``). Only
     the fields the table uses reach the browser. A model table is shown only to users who may read
@@ -871,5 +887,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
                                group_actions=group_actions, more_after=more_after, expand=expand,
                                expand_columns=expand_columns, remember=remember, total_row=total_row,
                                sticky_header=sticky_header, views=views)
+    from lex.lex_app.reflex.ui.pages.live import seconds_of
+
     return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),
-                 totals, row_actions, page_size, bool(choose_columns), totals_of_all, **more)
+                 totals, row_actions, page_size, bool(choose_columns), totals_of_all, **more,
+                 live=seconds_of("ui.table(", live))

@@ -39,14 +39,39 @@ class OutcomeView(RowsNotStored, rx.State):
         shown: dict[str, dict[str, str]] = {}
         for one in self._keys:
             name = handlers._JOB_WORKSPACE.get(one)
-            ending = workspace.ending_of(workspace.find(name, tab=tab, owner=owner) if name else None, one)
+            area = workspace.find(name, tab=tab, owner=owner) if name else None
+            ending = workspace.ending_of(area, one)
             if ending is not None:
                 shown[one] = ending.as_dict()
+                if ending.file is not None and not workspace.still_staged(area, ending.file):
+                    shown[one].pop("file", None)        # removed, or gone with its area: nothing to offer
             elif one in interrupted:
                 shown[one] = {"status": "interrupted", "message": interrupted[one], "reference": "", "ended": ""}
         self.endings = shown
         self._rows_dropped = False
         yield          # an async generator, as RowsNotStored.restore reads it (``async for _ in self.load()``)
+
+    @rx.event
+    async def download(self, key: str):
+        """Download on a ``ui.export`` card: a fresh link to the file the job ``key`` last prepared, for this tab's
+        person only (the route checks again). A file that has gone is refused in words."""
+        from lex.lex_app.reflex import session as sessions
+        from lex.lex_app.reflex.ui import context, handlers, private, results, workspace
+
+        who = await context.resolve(self)
+        name = handlers._JOB_WORKSPACE.get(str(key)) if str(key) in handlers._PREPARED else None
+        area = workspace.find(name, tab=who.tab, owner=who.user.id) if name else None
+        ending = workspace.ending_of(area, str(key))
+        handle = ending.file if ending is not None else None
+        try:
+            if handle is None:
+                raise private.Gone()
+            path = workspace.issue_link(handle)
+        except private.Gone:
+            return results.to_events([results.Toast(results.message(
+                "lex.ui.export.gone", "The file is no longer there. Prepare it again."), "warning")])
+        return results.to_events([results.Download(sessions._backend_origin_of(self) + path, handle.name, None,
+                                                   None, handle)])
 
 
 _TONE = {"done": "success", "failed": "danger", "stopped": "warning", "interrupted": "warning"}

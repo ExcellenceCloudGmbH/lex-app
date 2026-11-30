@@ -179,7 +179,8 @@ def model_refusals(ctx: Build, table: Any) -> None:
     """A model table reads one page at a time through the API: the options that need every row are refused."""
     used = [word for word, value in (("select=", table.select), ("group_by=", table.group_by),
                                      ("expand=", table.expand), ("total_row=", table.total_row),
-                                     ("remember=", table.remember), ("actions=", table.actions))
+                                     ("remember=", table.remember), ("actions=", table.actions),
+                                     ("live=", table.live))
             if value not in (None, ())]
     if table.views:
         used.append("ui.chips / ui.switch_filter")

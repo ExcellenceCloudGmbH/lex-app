@@ -659,6 +659,8 @@ class Button(Part):
             raise ctx.fail(f"the button `{self.label}` has `tone=\"danger\"` and no `confirm=`.",
                            "Ask before it runs, naming the action and its object: "
                            "`ui.button(\"Close order\", State.close, tone=\"danger\", confirm=\"Close this order?\")`.")
+        if not self.args and getattr(getattr(self.handler, "fn", None), "__ui_options__", {}).get("queue"):
+            return self.handler("")             # a queue's Start: every row (Reflex would hand it the click)
         return self.handler(*self.args) if self.args else self.handler
 
     def menu_entry(self, ctx: Build) -> rx.Component:
@@ -1160,8 +1162,12 @@ from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's
 
 from lex.lex_app.reflex.ui.pages.steps import Steps  # noqa: E402 - a page's steps sit where a section's content would
 
+from lex.lex_app.reflex.ui.pages.queueparts import QueueTable  # noqa: E402 - a queue's rows sit where a table would
+
+from lex.lex_app.reflex.ui.pages.exportparts import Export  # noqa: E402 - a prepared file's card sits in a section
+
 CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
-           Outcome, LinesOf, Menu, Reveal, Preview, Steps)
+           Outcome, LinesOf, Menu, Reveal, Preview, Steps, QueueTable, Export)
 
 
 def build_all(ctx: Build, parts: list) -> list:

@@ -350,6 +350,14 @@ class State(rx.State, metaclass=_StateMeta):
     ui_steps: dict[str, str] = {}
     #: Handler key -> how many times its form was sent with success: a guarded form is clean again after each.
     ui_sent: dict[str, int] = {}
+    #: The live parts (their load's id) the person paused in this visit (``ui.section(live=)``, "Pause updates").
+    ui_paused: list[str] = []
+    #: The loads ``ui_refresh`` (or a followed run's end) asked to read again as a refresh: no reset, no skeleton.
+    _ui_refreshing: list[str] = []
+    #: The jobs this tab follows (``ui.follow``), each running in another tab of the person; lex-app's frame ticks
+    #: while any is. ``_ui_following``: job key -> the id of the load that followed it (it runs again at the end).
+    ui_following: list[str] = []
+    _ui_following: dict[str, str] = {}
 
     def __getstate__(self):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
@@ -432,6 +440,8 @@ class State(rx.State, metaclass=_StateMeta):
         runs.lines_clear_all(self)                  # the lines a handler said belong to the visit that pressed
         if self.ui_revealed:                        # a hidden section is hidden again on a new visit
             self.ui_revealed = []
+        if self.ui_paused:                          # a live part is live again on a new visit
+            self.ui_paused = []
         if self.ui_slow:                            # an earlier page's loads are no longer shown
             self.ui_slow = {}
         from lex.lex_app.reflex.ui import leave
@@ -571,12 +581,47 @@ class State(rx.State, metaclass=_StateMeta):
 
     @rx.event
     def ui_cancel(self, key: str):
-        """A Cancel button: ask the handler's runs in this tab to stop at their next yield."""
+        """A Cancel button: ask the handler's runs in this tab to stop at their next yield -- and the person's run in
+        another tab that this tab follows (``ui.follow``)."""
         from reflex_base.event.context import EventContext
 
-        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui import follow, runs
 
         runs.request_cancel(EventContext.get().token, key)
+        follow.cancel(self, key)
+
+    @rx.event
+    async def ui_refresh(self, load: str, asked: bool = False):
+        """A live part's ticker (or its Try again, ``asked``): its load (by id) reads again, as a refresh.
+
+        Only a load of a live part (``ui.section(live=)``) the server built; not while it is paused (unless asked),
+        nor while its last read goes. A load of the page the tab shows is checked as Try again checks it.
+        """
+        from lex.lex_app.reflex.ui import handlers
+
+        found = handlers._LIVE.get(str(load))
+        if found is None or (str(load) in self.ui_paused and not asked):
+            return None
+        return await handlers.rerun(self, str(load), found)
+
+    @rx.event
+    def ui_pause(self, key: str, on: bool):
+        """"Pause updates" of the live part ``key`` (its load's id): no refresh until it is switched off, or the next
+        visit."""
+        from lex.lex_app.reflex.ui import handlers
+
+        if str(key) not in handlers._LIVE:
+            return
+        paused = [one for one in self.ui_paused if one != key]
+        self.ui_paused = [*paused, str(key)] if on else paused
+
+    @rx.event
+    async def ui_follow_tick(self):
+        """lex-app's frame, every two seconds while this tab follows a run (``ui.follow``): its progress again; once
+        it has ended, the load that followed it reads again."""
+        from lex.lex_app.reflex.ui import follow
+
+        return await follow.tick(self) or None
 
     @rx.event
     async def ui_ask(self, dialog: str, args: list):

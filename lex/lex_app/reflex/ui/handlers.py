@@ -176,6 +176,38 @@ def wait_before_slow(handler: Any, seconds: float) -> None:
     _SLOW_AFTER[load_id(handler)] = float(seconds)
 
 
+#: Load id -> the load, for the loads a live part reads again (``ui.section(live=)``), set when the part is built:
+#: ``ui_refresh`` and ``ui_pause`` take only these.
+_LIVE: dict[str, Any] = {}
+
+
+def watch_live(handler: Any, seconds: int) -> None:
+    """The load ``handler`` belongs to a live part: the browser may ask it to read again (``State.ui_refresh``)."""
+    _LIVE[load_id(handler)] = handler
+
+
+async def rerun(state: Any, ident: str, load: Any) -> Any:
+    """The event that runs the load ``ident`` (``load``) again as a refresh -- no reset, no skeleton, its data kept
+    until the new data is in -- or ``None`` while it still reads, or when the page it belongs to is refused now.
+
+    A load of the page the tab shows is started as its opener starts it (the page's permissions and rules asked
+    again); any other (a dashboard's, started on mount) as its mount starts it. Hold the tab's lock.
+    """
+    if dict(state.ui_running).get(runs.key_of(load)):
+        return None                                 # the last read has not ended: this one is skipped
+    entry = page_of(state._ui_page)
+    if entry is not None and any(load_id(one) == ident for one in (*entry.required, *entry.optional)):
+        from lex.lex_app.reflex.ui.state import _page_permitted, _page_refusal
+
+        if not await _page_permitted(state, entry.requires):
+            return None
+        if entry.rules and await _page_refusal(state, entry.rules) is not None:
+            return None
+        state._ui_started = [*state._ui_started, ident]
+    state._ui_refreshing = [*state._ui_refreshing, ident]
+    return load
+
+
 def _check_plain(fn: Callable[..., Any], decorator: str) -> None:
     if inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn):
         raise TypeError(
@@ -903,6 +935,9 @@ _JOB_WORKSPACE: dict[str, str] = {}
 #: Job key -> the module that declared it, for the jobs with ``workspace=``: its outcome is found again by that key
 #: alone (the area's name), so two modules may not share one. A review finds its job by the module-qualified id.
 _JOB_MODULE: dict[str, str] = {}
+#: The keys of the jobs a ``ui.export`` prepares: the file they hand over (``ui.download(file=)``) is kept with their
+#: outcome and offered by the card, not sent to the browser as the run ends.
+_PREPARED: set[str] = set()
 
 
 def _utcnow() -> datetime.datetime:
@@ -1091,6 +1126,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         if job_workspace is not None:
             _JOB_WORKSPACE[key] = job_workspace.name
             from lex.lex_app.reflex.ui.pages import jobparts  # noqa: F401 - OutcomeView exists before the app
+        #: A ``@ui.queue``'s job: one run per tab whatever was pressed (Start, Retry); its rows' view reads at its end.
+        queued = getattr(fn, "__ui_queue__", None) is not None
+        if queued:
+            from lex.lex_app.reflex.ui.pages import queueparts  # noqa: F401 - QueueView exists before the app
 
         @functools.wraps(fn)
         async def wrapper(self, *args: Any, **kwargs: Any):
@@ -1106,7 +1145,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
             token = EventContext.get().token
             # latest=True: no run is a repeat of another; the newest supersedes the others as it starts.
-            claimed_as = f"{call}|{uuid.uuid4().hex}" if latest else call
+            claimed_as = f"{call}|{uuid.uuid4().hex}" if latest else "queue" if queued else call
             run = runs.claim(token, key, claimed_as)
             if run is None:
                 return                                    # already running: a repeat is ignored
@@ -1126,6 +1165,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
             review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
+            prepared: Any = None                           # ui.export: the staged file the run handed over
             message = ""
             session: context.Session | None = None
 
@@ -1137,8 +1177,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             _exclusive_release(self, key, held)
                         if started:
                             runs.mark_finished(self, key, arg, error=message)
+                            from lex.lex_app.reflex.ui import follow as follows
                             from lex.lex_app.reflex.ui import leave
 
+                            follows.ended(_user_id(session), key, token)   # another tab following it sees it end
                             leave.after_job(self, type(workcopy.raw(self)))   # a reset that waited for the job
                         elif message:
                             self.ui_failed = {**dict(self.ui_failed), key: message}
@@ -1271,6 +1313,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                     held = _exclusive_take(self, key, fn)
                                 runs.mark_started(self, key, arg)
                                 started = True
+                                from lex.lex_app.reflex.ui import follow as follows
+
+                                follows.began(_user_id(session), key, token)   # the person's other tabs may follow it
                                 if receives is not None and not stop_on_leave:
                                     # Running now, past the last refusals, and leaving will not stop it: the
                                     # form's input is taken (a guarded form is clean again).
@@ -1303,6 +1348,13 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             else:
                                 found, report = ([], step.value) if only_progress else results.split(
                                     step.value, handler=key, state=self.get_full_name())
+                            if key in _PREPARED and any(isinstance(item, results.Download) and item.file is not None
+                                                        for item in found):
+                                # A ui.export's job: its file waits on the card, kept with the outcome.
+                                prepared = next(item.file for item in found
+                                                if isinstance(item, results.Download) and item.file is not None)
+                                found = [item for item in found
+                                         if not (isinstance(item, results.Download) and item.file is not None)]
                             async with self:
                                 left = self.ui_visit != visit
                                 # Once stopped, what the body changed since its last merge is discarded for good.
@@ -1318,6 +1370,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                         await _merge(inv, self)
                                     if report is not None:
                                         runs.mark_progress(self, key, report)
+                                        from lex.lex_app.reflex.ui import follow as follows
+
+                                        follows.progressed(_user_id(session), key, token, report)
                                     found, shown = await _shown(self, key, found)   # ui.results, ui.lines
                                     if shown is not None:
                                         shown_items = shown.items
@@ -1353,7 +1408,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         words = stopped_with or results.message("lex.ui.job.stopped", "Stopped.")
                         ending = workspaces.Ending("stopped", words, "", _utcnow())
                     else:
-                        ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items)
+                        ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items,
+                                                   file=prepared)
                     workspaces.record_ending(area, key, ending)
                     from lex.lex_app.reflex.ui.pages import jobparts
 
@@ -1361,6 +1417,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     follow = _on_end_handler(type(workcopy.raw(self)), on_end)
                     if follow is not None:
                         follow_up.append(follow(ending.as_dict()))
+                if started and queued:                    # a queue's rows as the run left them (stopped, failed)
+                    from lex.lex_app.reflex.ui.pages import queueparts
+
+                    follow_up.insert(0, queueparts.QueueView.load(key))
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
             for event in follow_up:                       # after the wind-up: a follow-up finds the claim released
@@ -1548,6 +1608,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
             started = False
             succeeded = False                             # the body ran to its end: no error, no cancellation
             outcome: Outcome | None = None
+            refreshing = False                            # a live part's refresh (``ui_refresh``): no reset, no skeleton
+            following: list = []                          # what the body returned ui.follow for
 
             def is_current() -> bool:
                 """Whether this run's results still belong on the page. Call inside ``async with self``."""
@@ -1575,6 +1637,13 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                         self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                     if current and succeeded:
                         self.ui_loaded = {**dict(self.ui_loaded), key: True}
+                        if refreshing and key in self.ui_failed:     # a refresh that read: its failure line goes
+                            self.ui_failed = {name: one for name, one in dict(self.ui_failed).items() if name != key}
+                        if following:                    # ui.follow: this tab shows the person's run going elsewhere
+                            from lex.lex_app.reflex.ui import follow as follows
+
+                            for one in following:
+                                follows.start(self, one, ident, session, getattr(own, fn.__name__, None))
                     elif message:
                         self.ui_failed = {**dict(self.ui_failed), key: message}
                     # Started on mount, or optional: the failure stays in place, in ui_failed.
@@ -1619,17 +1688,23 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                             listed.remove(ident)
                             self._ui_started = listed
                             opened_on = _location(self)
+                        refreshing = ident in self._ui_refreshing          # asked by ui_refresh: a live part's
+                        if refreshing:
+                            self._ui_refreshing = [one for one in self._ui_refreshing if one != ident]
                         self._ui_load_runs = {**dict(self._ui_load_runs), ident: run_token}
                         own = type(workcopy.raw(self))
                         name = own.get_full_name()
                         done = list(self._ui_reset)
                         # A kept form's result lives in this state: the load keeps all of it.
                         keeping = workcopy.fields_of(own) if forms.keeps(own) else kept
-                        if not by_opener:                 # on mount: every run starts from a clean state
+                        if refreshing:                    # the part keeps what it shows until the new data is in
+                            pass
+                        elif not by_opener:               # on mount: every run starts from a clean state
                             workcopy.reset(self, keep=keeping)
                         elif name not in done:            # once per visit: a sibling load's data stays
                             workcopy.reset(self, keep=keeping)
                             self._ui_reset = [*done, name]
+                        said = dict(self.ui_failed).get(key, "")   # a refresh keeps the last failure until it ends
                         if failure is None:
                             try:
                                 draft = workcopy.Draft(own, workcopy.snapshot(self))
@@ -1638,7 +1713,10 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                             else:
                                 runs.mark_started(self, key, arg)
                                 started = True
-                        self.ui_loaded = {**dict(self.ui_loaded), key: False}
+                        if refreshing and said:
+                            self.ui_failed = {**dict(self.ui_failed), key: said}
+                        if not refreshing:
+                            self.ui_loaded = {**dict(self.ui_loaded), key: False}
                         if key in self.ui_slow:           # a new run starts its wait anew
                             self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                         entry = page_of(self._ui_page) if by_opener else None
@@ -1661,6 +1739,9 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                                 continue
                             found, report = results.split(None if getattr(step, "stopped", False) else step.value,
                                                           handler=key, state=self.get_full_name())
+                            if any(isinstance(item, results.Follow) for item in found):
+                                following = [*following, *(item for item in found if isinstance(item, results.Follow))]
+                                found = [item for item in found if not isinstance(item, results.Follow)]
                             async with self:
                                 current = is_current()
                                 if current:

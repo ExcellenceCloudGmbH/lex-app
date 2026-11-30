@@ -498,15 +498,27 @@ class Ending:
     ended: datetime.datetime
     #: What the run's ``ui.results`` said of each item: ``({"label", "tone", "text"}, ...)``; ``()`` without it.
     items: tuple = ()
+    #: The file a job a ``ui.export`` prepares staged (``ui.download(file=)``): offered by the card; ``None`` without.
+    file: Any = None
 
     def as_dict(self) -> dict:
         """The ending as ``on_end`` and the page get it: ``ended`` in ISO 8601, UTC; ``items`` when the run returned
-        ``ui.results``."""
+        ``ui.results``; ``file`` (its name and size) when it prepared a file for a ``ui.export``."""
         shown: dict = {"status": self.status, "message": self.message, "reference": self.reference,
                        "ended": self.ended.isoformat()}
         if self.items:
             shown["items"] = [dict(one) for one in self.items]
+        if self.file is not None:
+            shown["file"] = {"name": self.file.name, "size": int(self.file.size)}
         return shown
+
+
+def still_staged(area: "Area | None", handle: Any) -> bool:
+    """Whether ``handle`` (a ``StagedFile``) is still in ``area``: neither removed nor gone with the area."""
+    if area is None or handle is None:
+        return False
+    with _LOCK:
+        return not area.dropped and area.ident == handle.area and handle.key in area._files
 
 
 def record_ending(area: Area, job_key: str, ending: Ending) -> None:
