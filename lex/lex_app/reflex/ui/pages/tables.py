@@ -682,9 +682,9 @@ class Table(Part):
         table = table_parts.data_table(ctx, self, state, columns=specs, caption=caption, **props)
         if not shown_caption:
             _caption_unseen(table)
-        from lex.lex_app.reflex.ui.pages.kinds import table_anchor
+        from lex.lex_app.reflex.ui.pages.kinds import table_id
 
-        anchor = table_anchor(self.source)
+        anchor = table_id(ctx, self.source)       # its own, beside another table over the same handler
         watched: list = []
         if self.live:                   # live=: read again while watched; "Pause updates"; a failed refresh said
             from lex.lex_app.reflex.ui.pages import live as lv
@@ -693,7 +693,7 @@ class Table(Part):
                               state.get_full_name()),
                        lv.ticker(state.live_refresh(False), self.live, state.live_paused, anchor)]
         return rx.box(slow_notice(ctx, state), *watched, table, restorer(state), headers_level(), on_mount=state.open,
-                      on_unmount=state.close, width="100%", id=anchor)   # ui.scroll_to(State.rows)
+                      on_unmount=state.close, width="100%", id=anchor)   # ui.scroll_to(State.rows): the first
 
 
 def slow_notice(ctx: Build, state: Any) -> rx.Component:
@@ -868,12 +868,13 @@ def _is_model(source: Any) -> bool:
 
 
 def _share_bar(share: Any, label: Any) -> rx.Component:
-    """RFDS's progress bar for a share from 0 to 1 (a value outside is cut to it); an empty cell shows RFDS's mark."""
+    """RFDS's progress bar for a share from 0 to 1 (a value outside is cut to it); an empty cell, or one holding no
+    number ("n/a", "50%"), shows RFDS's mark."""
     import rfds
 
     data = share._get_all_var_data()
-    given = rx.Var(_js_expr=f"(({share!s}) !== null && ({share!s}) !== undefined && ({share!s}) !== '')",
-                   _var_type=bool, _var_data=data)
+    given = rx.Var(_js_expr=f"(({share!s}) !== null && ({share!s}) !== undefined && ({share!s}) !== '' "
+                            f"&& !isNaN(Number({share!s})))", _var_type=bool, _var_data=data)
     percent = rx.Var(_js_expr=f"Math.max(0, Math.min(100, Math.round((Number({share!s}) || 0) * 100)))",
                      _var_type=int, _var_data=data)
     return rx.cond(given, rfds.progress_bar(percent, label=label), rfds.empty_value())

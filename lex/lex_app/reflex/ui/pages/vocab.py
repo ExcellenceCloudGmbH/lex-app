@@ -112,29 +112,62 @@ def text(sentence: Any, *, visible: Any = None, **values: Any) -> Text:
     return Text(sentence, values, visible)
 
 
-_MARKED = re.compile(r"\*\*([^*\n]+)\*\*|`([^`\n]+)`")
+#: ``**bold**`` -- its stars not touching a letter or digit outside (``2**10`` is a power), its words not starting or
+#: ending with a space -- or `` `code` ``.
+_MARKED = re.compile(r"(?<![\w*])\*\*(?=\S)([^*\n]*?[^*\s])\*\*(?![\w*])|`([^`\n]+)`")
+
+
+def _depths(sentence: str) -> list[int]:
+    """How deep inside ``{...}`` each character of ``sentence`` stands (an ICU argument, plural or select)."""
+    out, depth = [], 0
+    for char in sentence:
+        if char == "}":
+            depth = max(0, depth - 1)
+        out.append(depth)
+        if char == "{":
+            depth += 1
+    return out
+
+
+def _balanced(text: str) -> bool:
+    depth = 0
+    for char in text:
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth < 0:
+            return False
+    return depth == 0
 
 
 def marked(sentence: Any, **values: Any) -> Any:
     """A written sentence with its emphasis drawn: ``**bold**`` as RFDS's semibold and `` `code` `` in its mono face.
 
     The minimal markup of ``ui.text`` and ``ui.help``, and only these two marks: a pair of ``**`` round at least
-    one character, a pair of backticks too, no nesting; an unpaired mark stays as written. Everything else -- ``<``,
-    ``&``, a link -- is plain text, never markup. Each piece between the marks is a sentence of its own for the
-    translation (keep a marked piece to a word or a name), and ``{name}`` is filled in each. A state value is shown
-    as it is: its characters are never read as markup. A sentence without a mark is :func:`say`'s, unchanged.
+    one character (not starting or ending with a space, its stars not touching a letter or digit outside: ``2**10``
+    is a power), a pair of backticks too, no nesting; an unpaired mark stays as written. Marks are read only at the
+    sentence's own level, never inside ``{...}`` (a plural or a select stays one message, untouched). Everything
+    else -- ``<``, ``&``, a link -- is plain text, never markup. Each piece between the marks is a sentence of its
+    own for the translation (keep a marked piece to a word or a name), and ``{name}`` is filled in each; a code
+    piece is shown as written, never translated (``{name}`` in it is filled). A state value is shown as it is: its
+    characters are never read as markup. A sentence without a mark is :func:`say`'s, unchanged.
     """
     if not isinstance(sentence, str) or not _MARKED.search(sentence):
         return say(sentence, **values)
+    depths = _depths(sentence)
+    found_all = [found for found in _MARKED.finditer(sentence)
+                 if depths[found.start()] == 0 and _balanced(found.group(0))]
+    if not found_all:
+        return say(sentence, **values)
     pieces: list = []
     at = 0
-    for found in _MARKED.finditer(sentence):
+    for found in found_all:
         if found.start() > at:
             pieces.append(say(sentence[at:found.start()], **values))
         if found.group(1) is not None:
             pieces.append(rx.el.strong(say(found.group(1), **values), custom_attrs={"data-lex-strong": "true"}))
         else:
-            pieces.append(rx.el.code(say(found.group(2), **values), custom_attrs={"data-lex-code": "true"}))
+            code = found.group(2)
+            literal = say(code, **values) if "{" in code and values else code       # code is never translated
+            pieces.append(rx.el.code(literal, custom_attrs={"data-lex-code": "true"}))
         at = found.end()
     if at < len(sentence):
         pieces.append(say(sentence[at:], **values))
@@ -791,6 +824,13 @@ class Button(Part):
                            f"`*{spread.name}`: the browser hands each value to a parameter by its name, so "
                            f"`*{spread.name}` would get one value under its name and the call would fail.",
                            f"Name the parameters the values go to: `def {body.__name__}(self, key, note=\"\")`.")
+        only = [one for one in params if one.kind is inspect.Parameter.POSITIONAL_ONLY]
+        if only and (self.args or any(one.default is inspect.Parameter.empty for one in only)):
+            names = ", ".join(f"`{one.name}`" for one in only)
+            raise ctx.fail(f"the button `{self.label}` runs `{body.__name__}`, whose {names} come before `/` "
+                           f"(positional-only): the browser hands each value to a parameter by its name, so the "
+                           f"call would fail.",
+                           f"Take the values by name: drop the `/` from `def {body.__name__}(...)`.")
         # As Reflex hands a button's values on: in order, to the parameters by name -- keyword-only ones too.
         named = [one for one in params if one.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
                                                        inspect.Parameter.KEYWORD_ONLY)]
@@ -1147,10 +1187,12 @@ class Reveal(Part):
         return self.words if self.words is not None else self.title
 
     def click(self, ctx: Build) -> Any:
-        from lex.lex_app.reflex.ui.pages.kinds import section_anchor
+        from lex.lex_app.reflex.ui.pages.kinds import REVEALS, section_anchor
         from lex.lex_app.reflex.ui.state import State
 
-        return State.ui_reveal(section_anchor(self.title))
+        anchor = section_anchor(self.title)
+        ctx.asked.setdefault(REVEALS, {}).setdefault(anchor, self.title)     # checked against the page's hidden ones
+        return State.ui_reveal(anchor)
 
     def menu_entry(self, ctx: Build) -> rx.Component:
         return menu_entry(ctx, self.label, self.click(ctx), self.visible)
@@ -1174,7 +1216,8 @@ def reveal(title: str, *, label: Any = None, visible: Any = None) -> Reveal:
 
     ``ui.menu("More", [ui.button(...), ui.reveal("Corrections")])``, or on its own as a button, in a section or
     the page's ``actions=``. ``label=`` are its words when the title is not (the title by default). The section's
-    Close hides it again; a new visit starts with it hidden. Which sections are shown is lex.ui's own (per visit):
+    Close hides it again; a new visit starts with it hidden. A reveal naming no hidden section of its page, and a
+    hidden section nothing on the page reveals, stop the page when it is built. Which sections are shown is lex.ui's own (per visit):
     no flag in the project's state. For a section the user opens and closes in place, ``collapsed=True``. A panel
     shown otherwise: a field of your state, a ``@ui.action`` that sets it, and ``visible=State.field`` on the
     section (or raw Reflex's ``rx.cond`` in a ``ui.custom_block``).

@@ -145,8 +145,8 @@ again, from where the user left them: on a `@ui.page`, a `@ui.dashboard` and in
 - What a browser sends a table or a grid over a model (`ui.table(Model)`, and `lex_table` or
   `lex_grid` on a raw page) filters only on the model's own fields. lex-app alone sets the page,
   the page size and the order it asks its API for: a filter named `perPage`, `page`, `ordering`,
-  `as_of`, `serializer` or `pk_only` is refused, so no browser makes the server read every row at
-  once.
+  `as_of`, `serializer`, `pk_only`, `format` or `api_key` is refused, so no browser makes the server
+  read every row at once or answer in another form.
 
 ## Columns
 
@@ -167,7 +167,8 @@ ui.column("signed_on", label="Signed", kind="date")
   narrow). There is no width argument: `name` and `code` set the room, and any other column takes
   the room its values need.
 - **`progress`** shows `0.4` as a bar named by the column's heading ("40%"); a value outside 0 to 1 is
-  cut to it and an empty cell shows the empty mark. The first column cannot be one. A group row's
+  cut to it (a percent written `40` shows a full bar: give the share, `0.4`), and an empty cell - or
+  one that holds no number, such as "n/a" - shows the empty mark. The first column cannot be one. A group row's
   cell may be one too: `group_cells={"done": lambda rows: sum(r["done"] for r in rows) / len(rows)}`
   gives the group's share, worked out from all its rows. An export holds the share as a ratio.
 - **`label=`** is the column's heading; by default it is the field name with spaces for
@@ -512,9 +513,12 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   Give the other use a handler of its own, a method of a few lines calling the shared one.
 - A button without `needs=` in `actions=` is a plain toolbar button.
 - **A job started from the table shows its progress in the toolbar.** A `@ui.job` behind a toolbar
-  button (`needs=` or plain) or a group action shows its progress bar and **Stop** beside the buttons
-  while it runs, as a page's button does under it; the progress is the job's own (`yield
-  ui.progress(...)`), and a job that reports nothing shows an unfinished bar. An `@ui.action` shows none.
+  button (`needs=` or plain), a group action, or the dialog a toolbar button opens shows its progress
+  bar beside the buttons while it runs, as a form shows its submit's (a page's plain button shows
+  only its spinner). The progress is the job's own (`yield ui.progress(...)`); until it reports one
+  the bar is named after the job. **Stop**, named after the job for screen readers, shows only for
+  a job that can stop - one that yields, or calls `self.progress`: a body that does neither runs to
+  its end whatever is pressed. An `@ui.action` shows none.
 - **An action the table holds may take `view`**: what the person chose with the table's chips and switches
   (`view["scope"]`), read from the server when the button is pressed, never from the browser. A toolbar
   action with `needs=`, a group action and the review of one (the summary takes `view` by name too) all see
@@ -926,7 +930,9 @@ on this site. The demos here use `@ui.rows` tables over sample data.
 - **It cannot export or total**, because it reads one page at a time. `export=`, `totals=` or
   `totals_of_all=` on it stop the page with a sentence that says what to write instead: read the
   rows with `self.api.all` in a `@ui.rows` handler, and table that. The same holds for `select=`,
-  `group_by=`, `expand=`, chips and switches, `remember=` and `total_row=`, which need every row, and for `live=`.
+  `select_if=`, `actions=`, `group_by=` and every group option (`group_actions=`, `group_cells=`,
+  `group_label=`, `group_tick=`, `more_after=`), `expand=` and `expand_columns=`, chips and switches,
+  `remember=` and `total_row=`, which need every row, and for `live=`: none of them is ever ignored.
 
 ```python
 class FundCommitments(ui.State):

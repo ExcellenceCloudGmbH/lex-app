@@ -144,24 +144,42 @@ def _grants(grants: Any) -> list[dict]:
     return out
 
 
-def _route_of(path: str) -> str:
-    """The route a page at ``path`` is registered under (``/orders/[key]`` for ``/orders/7``), as Reflex's router names
-    it for every event; the path itself when no lex.ui or ``ui.reflex_page`` page matches it."""
+def _route_key_of(path: str) -> str | None:
+    """The key of the page ``path`` shows, as Reflex's router keys an app's pages (``orders/[key]`` for
+    ``/orders/7``, ``index`` for ``/``); ``None`` when no lex.ui or ``ui.reflex_page`` page matches it."""
     from reflex.route import get_router
 
     from lex.lex_app.reflex.ui.pages import declare, links
 
-    # Keyed as Reflex keys an app's pages: no slashes around them, "index" for "/".
-    routes = tuple(dict.fromkeys(links._route_key(str(route)) for route in
-                                 [*handlers._PAGES, *declare._DECLARED, *links._REFLEX_PAGES] if route))
-    if not routes:
-        return path
+    # Keyed as Reflex keys an app's pages: no slashes around them, "index" for "/" (every app has its index).
+    routes = tuple(dict.fromkeys(["index", *(links._route_key(str(route)) for route in
+                                             [*handlers._PAGES, *declare._DECLARED, *links._REFLEX_PAGES] if route)]))
     if _ROUTER[0] != routes:
         _ROUTER[:] = [routes, get_router(list(routes))]
-    found = _ROUTER[1](path)
-    if not found:
-        return path
-    return "/" if found == "index" else "/" + found.strip("/")
+    return _ROUTER[1](path) or None
+
+
+def _route_of(path: str) -> str:
+    """The page's route as Reflex's app writes it into every event's router data: ``/orders/[key]`` for ``/orders/7``,
+    ``/index`` for ``/``, and ``/404`` for a path no page matches."""
+    return "/" + (_route_key_of(path) or "404").strip("/")
+
+
+def _route_values(path: str) -> dict:
+    """The values a route's segments take from ``path`` (``{"key": "7"}`` for ``/orders/7`` on ``/orders/[key]``): the
+    browser sends them in the event's query, as Reflex's page does."""
+    found = _route_key_of(path)
+    if not found or found == "index":
+        return {}
+    shown = [one for one in path.strip("/").split("/") if one]
+    values: dict = {}
+    for index, segment in enumerate(found.strip("/").split("/")):
+        if segment.startswith("[[...") or segment.startswith("[..."):
+            values[segment.strip("[]").removeprefix("...")] = "/".join(shown[index:])
+            break
+        if segment.startswith("[") and index < len(shown):
+            values[segment.strip("[]")] = shown[index]
+    return values
 
 
 _ROUTER: list = [None, None]
@@ -173,7 +191,10 @@ def _router_data(url: str, token: str | None = None) -> dict:
     from urllib.parse import parse_qsl, urlsplit
 
     parts = urlsplit(url)
-    data = {"pathname": _route_of(parts.path or "/"), "asPath": url, "query": dict(parse_qsl(parts.query))}
+    # As the app's router data: the address's query and the route's values (they win), keys with "-" as "_".
+    query = {**dict(parse_qsl(parts.query)), **_route_values(parts.path or "/")}
+    data = {"pathname": _route_of(parts.path or "/"), "asPath": url,
+            "query": {str(key).replace("-", "_"): value for key, value in query.items()}}
     if token is not None:
         data["token"] = token
     return data
@@ -185,8 +206,8 @@ _tab_router_data = _router_data
 
 def _as_browser_sends(name: str, arguments: dict) -> dict:
     """``arguments`` as they reach the server from a browser: through JSON, as Reflex serializes them (a date as its
-    ISO text, a Decimal as a number, a dict's keys as text). A value Reflex cannot serialize is refused: no browser
-    can send it."""
+    ISO text, a Decimal as a number, a dict's keys as text, NaN and Infinity as ``None``). A value Reflex cannot
+    serialize is refused: no browser can send it."""
     import json
 
     from reflex_base.utils import serializers
@@ -200,7 +221,9 @@ def _as_browser_sends(name: str, arguments: dict) -> dict:
     picked = {}
     for key, value in arguments.items():
         try:
-            picked[key] = json.loads(json.dumps(value, default=default, ensure_ascii=False))
+            # NaN and Infinity reach the server as null, as a browser's JSON.stringify writes them.
+            picked[key] = json.loads(json.dumps(value, default=default, ensure_ascii=False),
+                                     parse_constant=lambda _constant: None)
         except (TypeError, ValueError) as wrong:
             raise TypeError(f"ui.testing: {name}({key}=...) holds a value a browser cannot send ({wrong}). An event "
                             "argument reaches the server as JSON: pass what the page sends -- text, numbers, lists, "

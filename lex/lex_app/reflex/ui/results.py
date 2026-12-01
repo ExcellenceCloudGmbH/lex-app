@@ -382,7 +382,8 @@ def scroll_to(part: Any) -> ScrollTo:
     or the table over a ``@ui.rows`` handler (``ui.scroll_to(OrdersState.lines)``).
 
     ``return ui.scroll_to("Errors")`` after a check found problems shows the section that lists them.
-    A part that is not on the page is not scrolled to, and nothing fails.
+    A part that is not on the page is not scrolled to, and nothing fails. Two sections of one title, or two tables
+    over one handler, on a page: the first is scrolled to.
     """
     from lex.lex_app.reflex.ui import rows
     from lex.lex_app.reflex.ui.pages.kinds import section_anchor, table_anchor

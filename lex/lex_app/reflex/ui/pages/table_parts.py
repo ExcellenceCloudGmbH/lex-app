@@ -242,8 +242,11 @@ def model_refusals(ctx: Build, table: Any) -> None:
     used = [word for word, value in (("select=", table.select), ("group_by=", table.group_by),
                                      ("expand=", table.expand), ("total_row=", table.total_row),
                                      ("remember=", table.remember), ("actions=", table.actions),
-                                     ("live=", table.live))
-            if value not in (None, ())]
+                                     ("live=", table.live), ("group_actions=", table.group_actions),
+                                     ("select_if=", table.select_if), ("more_after=", table.more_after),
+                                     ("group_tick=", table.group_tick), ("group_cells=", table.group_cells),
+                                     ("group_label=", table.group_label), ("expand_columns=", table.expand_columns))
+            if value is not False and value not in (None, ())]
     if table.views:
         used.append("ui.chips / ui.switch_filter")
     if used:
@@ -446,19 +449,19 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
 
 
 def _job_progress(table: Any) -> list:
-    """The progress, with Stop, of each job the table's toolbar or group rows start, while it runs: a job started
-    from the table shows its progress in the table's toolbar as a page button's job does under its button. A job
-    that reports nothing shows the bar as unfinished work ("Working")."""
+    """The progress of each job the table's toolbar or group rows start -- or the dialog a toolbar button opens --
+    while it runs, in the table's toolbar, as a form shows its submit's: a bar named after the job until it reports
+    a message, and a Stop named after it when the job can stop (it yields or calls ``self.progress``)."""
     from lex.lex_app.reflex.ui import runs
     from lex.lex_app.reflex.ui.pages import vocab
     from lex.lex_app.reflex.ui.pages.forms import job_progress
 
     shown: dict[str, Any] = {}
     for one in (*table.actions, *table.group_actions):
-        handler = getattr(one, "handler", None) if isinstance(one, vocab.Button) else None
+        handler = one.runs_handler if isinstance(one, vocab.Button) else None    # a dialog's submit too
         if getattr(getattr(handler, "fn", None), "__ui_kind__", "") == "job":
             shown.setdefault(runs.key_of(handler), handler)
-    return [job_progress(handler) for handler in shown.values()]
+    return [job_progress(handler, named=True) for handler in shown.values()]
 
 
 def views_bar(ctx: Build, state: Any, views: tuple) -> rx.Component:
@@ -506,7 +509,8 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     if table.expand is not None:
         props["expandable"] = _details(ctx, table, state) if served else _parts(ctx, table)
     if not (table.select_if or table.group_by or served):     # (group cells, labels and ticks need group_by=)
-        return rfds.data_table(state=state, **props)
+        with _SWAP:             # never while another thread's build has its builder swapped in
+            return rfds.data_table(state=state, **props)
     # One builder swapped in at a time, put back whatever happens -- and RFDS's own read under the same lock: read
     # while another thread's build has its builder swapped in, that one would be "put back" for good.
     with _SWAP:

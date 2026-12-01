@@ -245,6 +245,8 @@ Every table a section holds counts, wherever it sits:
 - each case of a `ui.switch` counts, shown or not, since every case is on the page;
 - a table that `ui.each` repeats counts as any number, so it stops the page on its own.
 
+A `ui.cards` part is not counted: RFDS's limit is on data tables, and cards draw none.
+
 The way out is a page of their own for the further tables, led to from a section of the record:
 
 ```python

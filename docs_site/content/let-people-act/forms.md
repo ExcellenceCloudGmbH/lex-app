@@ -318,7 +318,10 @@ the message is at that row's share.
 
 - **`min=`** rows are drawn at the start (at least one), and fewer filled in is refused; **`max=`**
   is the most (20 without it, at most 50). **Add a holder** stops there; **Remove** shows on every
-  row while there are more than `min=`.
+  row while there are more than `min=`. A `min=` above the rows drawn - more than 20 without
+  `max=` - is refused where it is written: such a form could never be sent.
+- Screen readers hear each row as a group, "Row 2", and its **Remove** as "Remove row 2" - the
+  row's place among the rows shown. A file field's **Remove** is named after its file.
 - **`grow=True`** adds an empty row as the user types into the last one, for a list typed in
   quickly.
 - **A row left empty is skipped**; every other row's fields are checked like any field.

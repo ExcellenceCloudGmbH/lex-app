@@ -10,7 +10,7 @@ import reflex as rx
 
 from lex.lex_app.reflex.ui import runs
 from lex.lex_app.reflex.ui.pages import tables, vocab
-from lex.lex_app.reflex.ui.pages.parts import Build, NotASentence, Part, called, say, slug, take, with_overlays
+from lex.lex_app.reflex.ui.pages.parts import Build, NotASentence, Part, called, digest, say, slug, take, with_overlays
 
 
 def _many(value: Any) -> tuple:
@@ -212,7 +212,11 @@ class Section(Part):
         if self.hidden:
             from lex.lex_app.reflex.ui.state import State
 
-            return rx.cond(State.ui_revealed.contains(section_anchor(self.title)), shown_section)
+            anchor = section_anchor(self.title)
+            ctx.asked.setdefault(HIDDEN, {}).setdefault(anchor, self.title)
+            # Drawn once revealed: it scrolls itself into view then -- the reveal's update arrives before it exists.
+            return rx.cond(State.ui_revealed.contains(anchor),
+                           rx.fragment(shown_section, on_mount=rx.scroll_to(anchor)))
         return shown_section
 
     def _counted(self, title: Any, parts: list) -> Any:
@@ -448,14 +452,17 @@ MANY = 10**6
 
 def tables_in(content: Any) -> int:
     """How many tables ``content`` holds as RFDS counts them: those inside other parts too, every case of a
-    ``ui.switch`` (each is on the page, shown or not), and :data:`MANY` for a table ``ui.each`` repeats."""
+    ``ui.switch`` (each is on the page, shown or not), and :data:`MANY` for a table ``ui.each`` repeats. A
+    ``ui.cards`` part is no data table (RFDS counts none for it)."""
     seen: set[int] = set()
 
     def count(part: Any) -> int:
         if isinstance(part, (list, tuple)):
             return sum(count(one) for one in part)
         if isinstance(part, tables.Table):
-            return 1
+            from lex.lex_app.reflex.ui.pages.cards import Cards
+
+            return 0 if isinstance(part, Cards) else 1      # RFDS counts data grids; cards draw none
         if isinstance(part, vocab.Switch):
             return sum(count(one) for one in part.cases.values())
         if isinstance(part, vocab.Each):
@@ -473,25 +480,60 @@ def tables_in(content: Any) -> int:
     return count(content)
 
 
+#: Keys of a page build's ``asked``: the hidden sections built (id -> title) and the reveals built (id -> title).
+HIDDEN, REVEALS = ("hidden sections",), ("reveals",)
+
+
+def pairs(ctx: Build) -> None:
+    """Refuse, once the page is built, a ``ui.reveal`` naming no hidden section of the page (a dead button) and a
+    hidden section no ``ui.reveal`` of the page shows (never seen)."""
+    hidden, reveals = ctx.asked.get(HIDDEN, {}), ctx.asked.get(REVEALS, {})
+    for anchor, title in reveals.items():
+        if anchor not in hidden:
+            named = ", ".join(f"`{one}`" for one in hidden.values()) or "none"
+            raise ctx.fail(f"`ui.reveal(\"{title}\")` names no hidden section of this page (hidden sections: "
+                           f"{named}).",
+                           "Give it the title of a `ui.section(title, ..., hidden=True)` on the same page, as written "
+                           "there.")
+    for anchor, title in hidden.items():
+        if anchor not in reveals:
+            raise ctx.fail(f"the hidden section `{title}` is never shown: nothing on the page reveals it.",
+                           f"Add `ui.reveal(\"{title}\")` to the page's or a section's `actions=` or a `ui.menu`, "
+                           f"or leave `hidden=True` out.")
+
+
 def section_anchor(title: str) -> str:
     """The id of the section titled ``title`` on its page (``ui.scroll_to("Lines")`` scrolls to it)."""
     return _section_ids([title])[0]
 
 
 def table_anchor(handler: Any) -> str:
-    """The id of the table over the ``@ui.rows`` ``handler`` on its page."""
+    """The id of the (first) table over the ``@ui.rows`` ``handler`` on its page: ``ui.scroll_to(handler)``'s."""
     from lex.lex_app.reflex.ui.pages import rows_table
 
     return "table-" + slug(rows_table.handler_key(handler).replace(".", "-").replace("_", "-"))
 
 
+def table_id(ctx: Build, handler: Any) -> str:
+    """The id a table (or cards) over ``handler`` takes on the page being built: :func:`table_anchor`, then ``-2``,
+    ``-3`` for further ones over the same handler, so each table -- and its live ticker -- is found as itself."""
+    base = table_anchor(handler)
+    ident, number = base, 2
+    while ident in ctx.anchors:
+        ident, number = f"{base}-{number}", number + 1
+    ctx.anchors.append(ident)
+    return ident
+
+
 def _section_ids(titles: list) -> list:
-    """An id for each section: an anchor in the page's address, so letter-led and unlike the others."""
+    """An id for each section: an anchor in the page's address, so letter-led and unlike the others. A title with no
+    letter or digit that has an ASCII form ("История") takes one from a digest of its words, never its position:
+    ``ui.reveal`` and ``ui.scroll_to`` find it by its title alone."""
     ids: list = []
-    for index, title in enumerate(titles):
+    for title in titles:
         base = slug(title)
         if base == "part":
-            base = f"section-{index + 1}"
+            base = f"section-{digest(str(title))[:8]}"
         elif not base[0].isalpha():
             base = f"section-{base}"
         candidate, number = base, 2
@@ -532,6 +574,7 @@ class Kind:
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
         page = with_overlays(ctx, self._page(ctx))
+        pairs(ctx)                                  # every reveal shows a hidden section, every one is revealed
         from lex.lex_app.reflex.ui.pages import raw
 
         for one in self.overlays:                   # an embedded table made outside the page function

@@ -256,6 +256,9 @@ it. (The demo puts two parts side by side with `ui.embed`; on a page, both are i
   menu there is refused. A table's row actions are folded by RFDS too.
 - A hidden section has a fixed title, which `ui.reveal` finds it by. A record page and tabs list their sections,
   so they refuse `hidden=True`: there a [dialog](/let-people-act/dialogs) shows the panel instead.
+- A reveal and its hidden section come in pairs on a page: a `ui.reveal` whose title names no hidden
+  section of the page (a typo, or a record page, which has none), and a hidden section nothing on the
+  page reveals, stop the page when it is built, saying which.
 - `ui.reveal("Corrections", label="Show corrections")` gives the entry other words than the title.
 
 ## A button in a toast

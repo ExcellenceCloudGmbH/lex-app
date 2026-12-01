@@ -9,6 +9,7 @@ import dataclasses
 import inspect
 import os
 import threading
+import time
 import uuid
 from typing import Any
 
@@ -66,6 +67,37 @@ def mark_started(s: Any, key: str, arg: str) -> None:
         interrupted.pop(key, None)
         s.ui_interrupted = interrupted
     s._ui_boots = {**dict(s._ui_boots), f"{key}|{arg}": BOOT}
+
+
+#: How long a left page's reset waits for the ``on_end`` a job's end sent (``_ui_holding``), in seconds: the browser
+#: sends it back at once; a tab that lost it (closed, its socket gone meanwhile) is reset at its next page open after.
+HOLDING_SECONDS = 120
+
+
+def held(name: str) -> str:
+    """An entry of the tab's ``_ui_drafting``/``_ui_holding`` for the state ``name``: stamped with this process and
+    the time, so the entry of a process that ended -- or a held reset whose ``on_end`` never came -- is cleared at the
+    tab's next page open (:func:`sweep`) instead of waiting until Reflex expires the stored state."""
+    return f"{name}|{BOOT}|{int(time.time())}"
+
+
+def held_name(entry: str) -> str:
+    """The state's full name an entry of :func:`held` stands for."""
+    return str(entry).split("|", 1)[0]
+
+
+def held_names(entries: Any) -> set[str]:
+    return {held_name(one) for one in entries or ()}
+
+
+def drop_held(entries: Any, name: str) -> list[str]:
+    """``entries`` without one entry for the state ``name`` (each entry is one working copy or one wait)."""
+    out = list(entries or ())
+    for index, one in enumerate(out):
+        if held_name(one) == name:
+            del out[index]
+            break
+    return out
 
 
 def mark_progress(s: Any, key: str, report: Any) -> None:
@@ -242,6 +274,32 @@ def name_job(handler: Any, words: Any) -> None:
 def words_of(fn: Any) -> str:
     """How a job's refusal names it: its button's words, else its name as a form's submit button says it."""
     return _WORDS.get(f"{fn.__module__}.{fn.__qualname__}") or fn.__name__.replace("_", " ").strip().capitalize()
+
+
+#: A job's progress message while its start waits for the run of the page left to stop (``stop_on_leave``): never a
+#: job's own words (it begins with a word joiner); the progress bar says :data:`WAITING_WORDS` for it, translated.
+WAITING = "⁠lex.ui.waiting"
+WAITING_WORDS = "Waiting for the last run to stop"
+
+
+def can_stop(handler: Any) -> bool:
+    """Whether a run of the job ``handler`` can be stopped: its body yields (the stop is raised at its next
+    ``yield``) or calls ``self.progress`` (raised there). A body that does neither runs to its end whatever is pressed,
+    so no Stop is offered for it."""
+    fn = getattr(handler, "fn", handler)
+    body = inspect.unwrap(getattr(fn, "__ui_fn__", fn))
+    if inspect.isgeneratorfunction(body):
+        return True
+
+    def names(code: Any) -> set:
+        found = set(code.co_names)
+        for one in code.co_consts:
+            if inspect.iscode(one):         # a function or a lambda inside the body (a library's callback)
+                found |= names(one)
+        return found
+
+    code = getattr(body, "__code__", None)
+    return code is not None and "progress" in names(code)
 
 
 #: Job id (module and qualified name) -> how many of its runs hold a place under its ``limit=`` in this process.
@@ -425,9 +483,10 @@ async def sweep(s: Any, alive: Any = None) -> int:
     check = alive or globals()["alive"]
     boots = dict(s._ui_boots)
     gone: dict[str, bool] = {}
+    held_by = [str(one).split("|") for one in [*getattr(s, "_ui_drafting", ()), *getattr(s, "_ui_holding", ())]]
 
     async def ask() -> None:
-        for boot in dict.fromkeys(boots.values()):
+        for boot in dict.fromkeys([*boots.values(), *(one[1] for one in held_by if len(one) == 3)]):
             if boot == BOOT:
                 continue
             try:
@@ -453,10 +512,30 @@ async def sweep(s: Any, alive: Any = None) -> int:
                     "lex.ui.job.interrupted", "This run was interrupted when the server restarted.")}
             cleared += 1
     running = dict(s.ui_running)
-    for page, held in list(dict(getattr(s, "_ui_exclusive", {}) or {}).items()):
-        key = dict(held).get("key", "")
+    for page, hold in list(dict(getattr(s, "_ui_exclusive", {}) or {}).items()):
+        key = dict(hold).get("key", "")
         if cleared and not running.get(key):        # its process is gone: its page is free again
             handlers._exclusive_release(s, key, page)
+    now = time.time()
+
+    def stale(entry: str, bounded: bool) -> bool:
+        """An entry of a process that ended, one written before entries were stamped, or a held reset too old."""
+        parts = str(entry).split("|")
+        if len(parts) != 3:
+            return True
+        if gone.get(parts[1]):
+            return True
+        try:
+            return bounded and now - float(parts[2]) > HOLDING_SECONDS
+        except ValueError:
+            return True
+
+    for name, bounded in (("_ui_drafting", False), ("_ui_holding", True)):
+        entries = list(getattr(s, name, ()) or ())
+        kept = [one for one in entries if not stale(one, bounded)]
+        if kept != entries:
+            setattr(s, name, kept)
+            cleared += len(entries) - len(kept)
     return cleared
 
 

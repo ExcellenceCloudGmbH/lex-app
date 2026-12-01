@@ -144,7 +144,7 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
         page_size_options=tuple(state.page_size_options), on_page_size_change=state.set_page_size,
         total=state.total_rows))
     return rx.box(tables.slow_notice(ctx, state), rfds.stack(*top, body, pager, gap="3"), tables.restorer(state),
-                  on_mount=state.open, on_unmount=state.close, width="100%", id=kinds.table_anchor(cards.source),
+                  on_mount=state.open, on_unmount=state.close, width="100%", id=kinds.table_id(ctx, cards.source),
                   custom_attrs={"aria-busy": rx.cond(state.loading, "true", "false")})
 
 

@@ -140,6 +140,7 @@ The arguments reach the handler as a browser sends them - through JSON:
 | `amount=Decimal("1.00")` | `1.0` (a number) |
 | `picks={7: True}` | `{"7": True}` (a dict's keys are text) |
 | `item=object()` | nothing: `run` raises `TypeError`, since no browser can send it |
+| `ratio=float("nan")` (or an infinity) | `None`, as a browser's `JSON.stringify` writes it |
 
 So a test passes only when the app would: pass what the page sends, and seed anything else with
 `fields=`.
@@ -369,7 +370,8 @@ A `Harness` stands for a new server process and a new browser tab:
 - Its tab has an id of its own: `h.token`, a fresh one each time unless you pass `token=`. Every
   event carries it as Reflex's socket does, so `self.tab_id` and `self.router.session.client_token`
   are the same, and the router names the page by its route (`/orders/[key]` for `/orders/7`), as
-  in the app.
+  in the app: `/index` for `/` and `/404` for a path no page has; the route's values are in the
+  page's params with the address's query (`{"key": "7"}`), a query key's `-` written `_`.
 - When the next `Harness` opens (or `run`, `rows`, `search`), everything the process kept for the
   last one's tabs ends, as when the person leaves: running jobs stop, private values, workspace
   areas, review keys, followed runs, queue rows and kept table rows go. A later `Harness` - even

@@ -45,6 +45,10 @@ class ToolPage(ui.State):
     def rows(self):
         return [{"id": 1, "name": "One"}]
 
+    @ui.action
+    def check(self, values):
+        return None
+
 
 def _text(component: rx.Component) -> str:
     return str(component) + "\n".join(component._get_all_hooks())
@@ -122,10 +126,12 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
         """
         Scenario 1.1240: where a hidden section cannot be, and a reveal in a page's actions
         Given: a record page with a hidden section; a hidden section titled by a state value or also collapsed; a
-               reveal without a title; a record page whose actions are Export and a reveal
+               reveal without a title; a tool (a form with a hidden result section) whose actions are Export and a
+               reveal; a record page with such actions, which has no hidden section to reveal
         When: each is declared or built
         Then: the record's hidden section, the state title and collapsed= are refused with what to write; the empty
-              reveal is refused; the page's reveal is a button beside Export sending State.ui_reveal
+              reveal is refused; the tool's reveal is a button beside Export sending State.ui_reveal; the record's
+              reveal names no hidden section and is refused (B12, S5-11)
         """
         with self.assertRaises(PageError) as on_record:
             ui.dashboard(lambda: ui.record(title="Tool", sections=[
@@ -139,8 +145,13 @@ class TestCluster01fy_MenuReveal(SimpleTestCase):
                 with self.assertRaises(TypeError) as caught:
                     call()
                 self.assertIn(words, str(caught.exception))
-        page = _text(ui.dashboard(lambda: ui.record(
-            title="Tool", sections=[ui.section("Details", ui.text("x"))],
-            actions=[ui.button("Export", ToolPage.export), ui.reveal("Corrections", label="Show corrections")]))())
+        actions = [ui.button("Export", ToolPage.export), ui.reveal("Corrections", label="Show corrections")]
+        page = _text(ui.dashboard(lambda: ui.form(
+            title="Tool", fields=[ui.field("name")], submit=ToolPage.check, actions=actions,
+            result=[ui.section("Details", ui.text("x")), ui.section("Corrections", ui.text("y"), hidden=True)]))())
         self.assertIn('rfdsI18n.t("Show corrections", "Show corrections"', page)
         self.assertIn('ui_reveal", ({ ["section"] : "corrections" })', page)
+        with self.assertRaises(PageError) as dead:
+            ui.dashboard(lambda: ui.record(title="Tool", sections=[ui.section("Details", ui.text("x"))],
+                                           actions=actions))()
+        self.assertIn("names no hidden section", str(dead.exception))

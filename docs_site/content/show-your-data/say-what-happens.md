@@ -122,13 +122,18 @@ own, where you place it. It holds more than a sentence: a list of lines (a parag
 A button that the page shows in its "More actions" menu has no room for a "?": lex-app says so when
 the app starts.
 
-**Bold and code in a sentence.** A sentence you write in `ui.text`, `ui.help` (and `help=`) may carry
-`**bold**` and `` `code` ``: `ui.help("Use **Retry** or `--force` to run it again.")` draws "Retry" in
-RFDS's semibold and `--force` in its monospace type. Only these two marks: a pair of `**` round at least one
-character, a pair of backticks too, they do not nest, and an unpaired mark stays as written. Everything
-else is plain text, never markup: `<b>`, `&` or a link written in a sentence show as typed. A state value is
-shown as it is, so what a user typed into a field cannot bold anything. Each piece between the marks is a
-sentence of its own for the translation, so keep a marked piece to a word or a name.
+**Bold and code in a sentence.** A sentence you write in `ui.text`, `ui.help`, and the `help=` of
+`ui.fact`, `ui.button` and `ui.section` may carry `**bold**` and `` `code` ``:
+``ui.help("Use **Retry** or `--force` to run it again.")`` draws "Retry" in RFDS's semibold and
+`--force` in its monospace type. Only these two marks: a pair of `**` round at least one character, not
+starting or ending with a space, a pair of backticks too; they do not nest, and an unpaired mark stays as
+written. Stars that touch a letter or a digit outside them are no mark - `2**10 and 3**2` stays as written.
+Marks are read only at the sentence's own level, never inside `{...}`: a plural or a select stays one
+message. Everything else is plain text, never markup: `<b>`, `&` or a link written in a sentence show as
+typed. A state value is shown as it is, so what a user typed into a field cannot bold anything. Each piece
+between the marks is a sentence of its own for the translation, so keep a marked piece to a word or a name;
+a code piece is shown as written and never translated. `ui.stat(help=)`, a form field's `help=` and the
+texts of a review's summary are plain: marks there show as typed.
 
 ## Key figures
 

@@ -48,7 +48,9 @@ The command prints each file it wrote or changed.
 | `--force` | replace the file if it exists; without it, an existing file is left alone and the command fails |
 | `--no-register` | do not add the import to `_reflex_structure.py` |
 
-`object_page` has no address of its own, so `--route` and `--nav` change nothing in it.
+`object_page` has no address of its own, so `--route` and `--nav` change nothing in it. A route is
+`/` then letters, digits, `_`, `-`, `/` and `[parameters]`; anything else is refused. The title and
+the nav may hold any characters: they are written into the module as Python strings.
 
 ## What it writes
 

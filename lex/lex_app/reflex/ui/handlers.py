@@ -107,14 +107,16 @@ async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
         _ENDINGS.reset(token)
     key = runs.key_of(handler)
     handed = endings.get(("handed", key)) or []
+    # Its hand-ons are dropped however it ended: one that refused after handing on keeps the dialog closed in its own
+    # words, and the handler it handed to never runs afterwards.
+    kept = [event for event in events if not any(event is one for one in handed)]   # sent as returned
     if handed and endings.get(key) == "done":
         names = ", ".join(sorted({_handed_name(event) for event in handed}))
         logger.error("lex.ui: the dialog check %s handed on to %s; a check decides in its own body, so the dialog "
                      "stays closed. Call a method of the state (self._...) instead of handing on.", key, names)
         refusal = _classify(key, results.Refuse(refused_words()))
-        kept = [event for event in events if not any(event is one for one in handed)]   # sent as returned
         return [*kept, *results.to_events([_toast(refusal)])], False
-    return events, endings.get(key) == "done"
+    return kept, endings.get(key) == "done"
 
 
 def _handed_name(event: Any) -> str:
@@ -885,22 +887,51 @@ def _again_refusal(fn: Callable[..., Any]) -> results.Refuse:
 STOPPING_WAIT_SECONDS = 10.0
 
 
-async def _older_visits_stopped(token: str, key: str, claimed_as: str, fn: Callable[..., Any]) -> Any:
+async def _older_visits_stopped(state: Any, token: str, key: str, claimed_as: str, fn: Callable[..., Any],
+                                arg: str) -> Any:
     """``None`` once no run of ``key`` claimed in another visit goes in the tab -- each asked to stop now -- or the
-    refusal when one is still going after :data:`STOPPING_WAIT_SECONDS`."""
+    refusal when one is still going after :data:`STOPPING_WAIT_SECONDS`.
+
+    While it waits the job shows as running (its button's spinner) and its progress says "Waiting for the last run to
+    stop" (``runs.WAITING``): the person sees why nothing starts yet. Both go when the wait ends."""
     mine = runs.visit_of(claimed_as)
     deadline = time.monotonic() + STOPPING_WAIT_SECONDS
-    while True:
-        older = runs.older_visits(token, key, mine)
-        if not older:
-            return None
-        for one in older:
-            one.cancel = True                          # it left its visit: it stops at its next yield
-        if time.monotonic() >= deadline:
-            return results.Refuse(results.message(
-                "lex.ui.job.stopping", "{words} is still stopping on the page you left. Try again in a moment.",
-                words=runs.words_of(fn)))
-        await asyncio.sleep(0.05)
+    shown = False
+    try:
+        while True:
+            older = runs.older_visits(token, key, mine)
+            if not older:
+                return None
+            for one in older:
+                one.cancel = True                      # it left its visit: it stops at its next yield
+            if not shown:
+                async with state:
+                    running = dict(state.ui_running)
+                    running[key] = [*running.get(key, []), arg]
+                    state.ui_running = running
+                    state.ui_progress_message = {**dict(state.ui_progress_message), key: runs.WAITING}
+                shown = True
+            if time.monotonic() >= deadline:
+                return results.Refuse(results.message(
+                    "lex.ui.job.stopping", "{words} is still stopping on the page you left. Try again in a moment.",
+                    words=runs.words_of(fn)))
+            await asyncio.sleep(0.05)
+    finally:
+        if shown:
+            async with state:
+                running = dict(state.ui_running)
+                left = list(running.get(key, []))
+                if arg in left:
+                    left.remove(arg)
+                if left:
+                    running[key] = left
+                else:
+                    running.pop(key, None)
+                state.ui_running = running
+                said = dict(state.ui_progress_message)
+                if said.get(key) == runs.WAITING:
+                    said.pop(key)
+                    state.ui_progress_message = said
 
 
 def _queue_going(fn: Callable[..., Any]) -> results.Refuse:
@@ -1516,15 +1547,15 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             own_name = type(workcopy.raw(self)).get_full_name()
                             drafting = list(self._ui_drafting)
                             for other in (inv.drafts if inv is not None else ()):
-                                if other.get_full_name() != own_name and other.get_full_name() in drafting:
-                                    drafting.remove(other.get_full_name())   # its working copy is done with
+                                if other.get_full_name() != own_name:     # its working copy is done with
+                                    drafting = runs.drop_held(drafting, other.get_full_name())
                             if drafting != list(self._ui_drafting):
                                 self._ui_drafting = drafting
                             if ends_with_on_end and own_name in self._ui_leave_pending:
                                 # its on_end writes into it: the reset waits for that (``ui_after_job``)
                                 from lex.lex_app.reflex.ui.state import State
 
-                                self._ui_holding = [*self._ui_holding, own_name]
+                                self._ui_holding = [*self._ui_holding, runs.held(own_name)]
                                 follow_up.append(State.ui_after_job(own_name))
                             await leave.after_job(self)   # the resets that waited for the job
                         elif ended_outcome is not None and not about_own:   # refused before it started: it stays
@@ -1619,7 +1650,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and stop_on_leave and run is not None and not again:
                         # One run of a stop_on_leave job per tab: a start in a new visit waits for the last visits'
                         # runs to reach their next yield and stop; one that does not stop in time refuses it.
-                        failure = busy = await _older_visits_stopped(token, key, claimed_as, fn)
+                        failure = busy = await _older_visits_stopped(self, token, key, claimed_as, fn, arg)
                     if failure is None and confirm is not None:
                         if not held_by_table:
                             review_call = _review_call(fn, args, kwargs, "")

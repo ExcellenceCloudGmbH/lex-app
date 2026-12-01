@@ -52,12 +52,13 @@ def control_params() -> frozenset:
     """The parameters of lex-app's list API that steer its answer instead of filtering it.
 
     The API's own reserved names (``page``, ``perPage`` -- ``-1`` answers every row --, ``ordering``,
-    ``serializer``, ``as_of``, ``startRow``...) and ``pk_only``. Only lex-app sets them: never a filter, and never
+    ``serializer``, ``as_of``, ``startRow``...), ``pk_only``, and the names the API reads before its filters: Django
+    REST framework's ``format`` (the answer's format) and ``api_key``. Only lex-app sets them: never a filter, and never
     from what a browser sends.
     """
     from lex.api.views.model_entries.List import RESERVED_QUERY_PARAMS
 
-    return frozenset(RESERVED_QUERY_PARAMS) | {"pk_only"}
+    return frozenset(RESERVED_QUERY_PARAMS) | {"pk_only", "format", "api_key"}
 
 
 def is_control(key: Any) -> bool:
@@ -126,8 +127,11 @@ def api_value(value: Any) -> Any:
 
 
 def _key(pk: Any) -> str:
-    """A record's key as one segment of an API path: ``/``, ``?``, ``#`` and ``..`` never change the request."""
-    return quote(str(pk), safe="")
+    """A record's key as one segment of an API path: ``/``, ``?``, ``#`` and ``..`` never change the request. A key
+    that is only dots (``.``, ``..``) has them written ``%2E``: as they are, an HTTP client removes them as a dot
+    segment, and the request would reach another route."""
+    quoted = quote(str(pk), safe="")
+    return quoted.replace(".", "%2E") if quoted in (".", "..") else quoted
 
 
 class LexApiError(Exception):

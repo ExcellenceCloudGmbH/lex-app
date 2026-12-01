@@ -20,6 +20,7 @@ Run: python -m lex pytest lex/test_project/tests/init/test_1hg_ui_adoption_gaps_
 from __future__ import annotations
 
 import asyncio
+import threading
 
 import pytest
 import reflex as rx
@@ -32,11 +33,13 @@ from lex.lex_app.reflex._js import HERE
 from lex.lex_app.reflex.ui import handlers, leave, private, review, runs, table_actions, testing, workspace
 from lex.lex_app.reflex.ui.pages import jobparts, rows_table, tables
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
+from lex.test_project.tests.init.models import UiRegionReport
 
 pytestmark = pytest.mark.init
 
 SEEN: list = []
 SENT: list = []
+SLOW, SLOW_STARTED = threading.Event(), threading.Event()
 REPLANNED: list = []
 STALE = "This review is no longer current. Open it again."
 ROWS = [{"id": 1, "name": "Ada", "folder": "x", "done": 0.25}, {"id": 2, "name": "Grace", "folder": "x", "done": 0.75},
@@ -118,6 +121,15 @@ class ShipState(ui.State):
     @ui.job(confirm=ui.review("Replan failing", summary="_failing_summary", summary_writes=True))
     def replan_failing(self, ident: str):
         SENT.append(("replan_failing", ident))
+
+    def _slow_summary(self, ident: str):
+        SLOW_STARTED.set()
+        SLOW.wait(5)
+        return ui.summary(ui.fact("Item", ident), then=[Tool.replan(ident)])
+
+    @ui.job(confirm=ui.review("Replan slowly", summary="_slow_summary", summary_writes=True))
+    def replan_slow(self, ident: str):
+        SENT.append(("replan_slow", ident))
 
 
 JOB = f"{__name__}.ShipState"
@@ -246,9 +258,9 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
 
     def test_02_1401_every_page_kind_takes_overlays_and_places_them_once(self):
         """
-        Scenario 1.1401: overlays= on a list, a form and a calculation page
+        Scenario 1.1401: overlays= on a list, a form, a record and a calculation page
         Given: a raw component with a marker
-        When: ui.list, ui.form and ui.record are built with it as overlays=, and one without
+        When: ui.list, ui.form, ui.record and ui.calculation are built with it as overlays=, and one without
         Then: the marker is in the built page once for each, after the page's own parts; a page without overlays
               has none
         """
@@ -260,29 +272,32 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
                             overlays=marker()).build(Build(page="f", route="/f")),
             "record": ui.record(title="One", sections=[ui.section("A", ui.text("a"))],
                                 overlays=[marker()]).build(Build(page="r", route="/r")),
+            "calculation": ui.calculation(UiRegionReport, title="Hg report",
+                                          fields=[ui.field("region"), ui.field("year", kind="year")],
+                                          overlays=[marker()]).build(Build(page="c", route="/hg/calc", requires=())),
         }
         for name, component in built.items():
             with self.subTest(kind=name):
-                self.assertEqual(str(component).count("overlay-marker"), 1)
+                text = str(component)
+                self.assertEqual(text.count("overlay-marker"), 1)
+                self.assertGreater(text.index("overlay-marker"), text.index("rfds-page-header"),
+                                   "after the page's own parts")
         plain = ui.record(title="One", sections=[ui.section("A", ui.text("a"))]).build(Build(page="r", route="/r"))
         self.assertNotIn("overlay-marker", str(plain))
-        import inspect
-
-        from lex.lex_app.reflex.ui.pages import calculation
-
-        self.assertIn("overlays", inspect.signature(calculation.calculation).parameters)
 
     def test_03_1402_a_job_started_from_a_table_shows_its_progress_in_the_toolbar(self):
         """
         Scenario 1.1402 (H-2): the toolbar of a table with jobs
         Given: a table whose toolbar has a needs="many" action, a job and a plain action, and a group job
         When: it is built
-        Then: the job's progress (a bar and Stop) is in the toolbar for each job -- the toolbar's and the group's --
-              once for each, bound to that job's progress; a table with only actions has no Stop
+        Then: the job's progress bar is in the toolbar for each job -- the toolbar's and the group's -- once for
+              each, bound to that job's progress; these plain jobs (they neither yield nor call self.progress)
+              have no Stop, which they could not obey (B12, S10-5: 1id 1.1592 pins Stop for a job that can stop);
+              a table with only actions has neither
         """
         text, _ = _built()
         self.assertIn("progress_bar", text.lower().replace("-", "_").replace("progressbar", "progress_bar"))
-        self.assertIn("Stop", text)
+        self.assertNotIn("ui_cancel", text, "a plain job cannot stop: no Stop")
         self.assertIn("ui_progress", text)
         for job in (ShipState.export, ShipState.export_group):
             key = runs.key_of(job).replace(".", "_").lower()
@@ -419,7 +434,7 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
             with self.subTest(sentence=sentence):
                 built = ui.text(sentence).build(ctx)
                 self.assertEqual([tag for tag in _tags(built) if tag in ("strong", "code")], [])
-                self.assertIn(sentence.replace("**", "**"), str(built))
+                self.assertIn(f'rfdsI18n.t("{sentence}", "{sentence}"', str(built), "one message, as written")
         plain = ui.text("Plain words.").build(ctx)
         self.assertEqual(str(plain), str(rx.text(rfds.t("Plain words.", "Plain words."))))
 
@@ -430,8 +445,9 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
               summary_writes; and one whose summary fails
         When: each review opens
         Then: the writing one opens and the raw state's handler ran once with the item (the tool state holds the
-              plan); the read-only one is refused with a toast and nothing ran; the failing one told the person and
-              nothing ran; a then= of something that is not an event is refused where it is written
+              plan); the read-only one is refused with a toast and nothing ran; the failing one told the person in a
+              toast and nothing ran; a review cancelled while its summary works hands nothing on; a then= of
+              something that is not an event is refused where it is written
         """
         async def steps(h):
             view = await _open_review(h, "replan_it", ["A"])
@@ -440,14 +456,26 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
             await (await h.send(jobparts.ReviewView, "cancel", open=False))
             ran = list(REPLANNED)
             await _open_review(h, "replan_read_only", ["B"])
-            await _open_review(h, "replan_failing", ["C"])
-            return opened, plan, ran
+            h.results.clear()
+            failing = await _open_review(h, "replan_failing", ["C"])
+            told = [(getattr(one, "message", ""), getattr(one, "tone", "")) for one in h.results]
+            SLOW.clear()
+            slow = await h.send(jobparts.ReviewView, "open", dialog="ship-review", job=f"{JOB}.replan_slow",
+                                args=["D"])
+            await asyncio.to_thread(SLOW_STARTED.wait, 5)
+            await (await h.send(jobparts.ReviewView, "cancel", open=False)).wait_all()
+            SLOW.set()
+            await slow.wait_all()
+            return opened, plan, ran, failing.asking, told, (await h._state(jobparts.ReviewView)).asking
 
-        opened, plan, ran = _session(steps, route="/")
+        opened, plan, ran, failing, told, cancelled = _session(steps, route="/")
         self.assertTrue(opened)
         self.assertEqual(ran, ["A"])
         self.assertEqual(plan, "plan for A")
-        self.assertEqual(REPLANNED, ["A"], "the read-only and the failing review handed nothing on")
+        self.assertEqual(failing, "", "the failing review did not open")
+        self.assertTrue([one for one in told if one[1] in ("warning", "danger", "error") and one[0]], told)
+        self.assertEqual(cancelled, "", "the cancelled review stays closed")
+        self.assertEqual(REPLANNED, ["A"], "the read-only, the failing and the cancelled review handed nothing on")
         for wrong in ("later", 3, ShipState.people):
             with self.subTest(wrong=repr(wrong)), self.assertRaises(TypeError):
                 ui.summary(then=[wrong])

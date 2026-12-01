@@ -247,7 +247,9 @@ class Invocation:
                 from lex.lex_app.reflex.ui.state import State
 
                 base = await self.live.get_state(State)
-                base._ui_drafting = [*base._ui_drafting, state_cls.get_full_name()]
+                from lex.lex_app.reflex.ui import runs
+
+                base._ui_drafting = [*base._ui_drafting, runs.held(state_cls.get_full_name())]
             return workcopy.Draft(state_cls, workcopy.snapshot(other))
 
 

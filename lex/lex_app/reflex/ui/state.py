@@ -340,10 +340,12 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_leave_seq: int = 0
     #: The full names of the states of a left page whose reset waits for a running job of theirs.
     _ui_leave_pending: list[str] = []
-    #: The full names of the states a running job of this tab holds a working copy of (``self.state(Other)``), once
-    #: per copy: a leave's reset of one waits for the job's end, as for the job's own state.
+    #: The states a running job of this tab holds a working copy of (``self.state(Other)``), once per copy: a leave's
+    #: reset of one waits for the job's end, as for the job's own state. Each entry is ``runs.held``'s (the state's
+    #: full name, this process, the time): the entry of a process that ended is cleared at the next page open.
     _ui_drafting: list[str] = []
-    #: The states whose reset waits for the ``on_end`` a job's end sent (``ui_after_job`` resets them after it).
+    #: The states whose reset waits for the ``on_end`` a job's end sent (``ui_after_job`` resets them after it); entries
+    #: as ``_ui_drafting``'s, and one older than ``runs.HOLDING_SECONDS`` is cleared at the next page open.
     _ui_holding: list[str] = []
     #: The ids of the loads the opener started that have not begun yet: a load not listed here
     #: was started on mount.
@@ -442,7 +444,10 @@ class State(rx.State, metaclass=_StateMeta):
 
         changed = _another_person(self, context.user_id_of(self))
         _answers_for(self)                          # another user on this tab: nothing decided for the last one
-        await runs.sweep(self)                      # runs of a process that is gone: also after a reconnect
+        if await runs.sweep(self):                  # runs of a process that is gone: also after a reconnect
+            from lex.lex_app.reflex.ui import leave
+
+            await leave.after_job(self)             # a left page's reset that waited on one of them happens now
         location = handlers._location(self)
         from lex.lex_app.reflex.ui.pages import steps
 
@@ -600,9 +605,10 @@ class State(rx.State, metaclass=_StateMeta):
         Only a state this tab holds for that is reset, and only as a leave's reset would (``leave.after_job``)."""
         from lex.lex_app.reflex.ui import leave
 
-        holding = list(self._ui_holding)
-        if str(name) in holding:
-            holding.remove(str(name))
+        from lex.lex_app.reflex.ui import runs
+
+        holding = runs.drop_held(self._ui_holding, str(name))
+        if holding != list(self._ui_holding):
             self._ui_holding = holding
             await leave.after_job(self)
 
@@ -857,11 +863,15 @@ class State(rx.State, metaclass=_StateMeta):
 
     @rx.event
     def ui_reveal(self, section: str):
-        """``ui.reveal``: the hidden section ``section`` (its id) shows, and is scrolled into view."""
+        """``ui.reveal``: the hidden section ``section`` (its id) shows, and is scrolled into view -- by the section
+        itself as it is drawn (this update arrives before it exists); one already shown is scrolled to from here."""
         anchor = str(section or "")[:200]
-        if anchor and anchor not in self.ui_revealed:
-            self.ui_revealed = [*self.ui_revealed, anchor][-50:]       # what a page can hold, not what is sent
-        return rx.scroll_to(anchor) if anchor else None
+        if not anchor:
+            return None
+        if anchor in self.ui_revealed:
+            return rx.scroll_to(anchor)
+        self.ui_revealed = [*self.ui_revealed, anchor][-50:]       # what a page can hold, not what is sent
+        return None
 
     @rx.event
     def ui_conceal(self, section: str):

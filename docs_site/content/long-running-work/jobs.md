@@ -95,7 +95,8 @@ happens - the job is already running. Click **Cancel** and it stops at its next 
   stops it the same way. Such a job started again in the new visit - the same page at another
   address, `?run=2` after `?run=1` - is a run of that visit, never taken for a repeat of the run
   that stops: it waits for the last visit's run to reach its next `yield` and stop, then starts.
-  One run of the job goes per tab. A run that does not stop within 10 seconds - a body that does
+  While it waits the job shows as running and its progress says "Waiting for the last run to
+  stop". One run of the job goes per tab. A run that does not stop within 10 seconds - a body that does
   not `yield` for longer - has the new start refused: "Watch is still stopping on the page you
   left. Try again in a moment." Yield often in a `stop_on_leave` job.
 - **When it ends**, the tables over its state's `@ui.rows` handlers read again. If it fails, the

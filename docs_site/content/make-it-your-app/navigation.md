@@ -335,6 +335,10 @@ def config_problem(user):
 ui.frame(banner=ui.message(config_problem, tone="warning"))
 ```
 
+The banner's sentence, its values, its `tone=` and its `visible=` are fixed or, for the sentence,
+a function of the user: a state value in any of them is refused, since no page loads a state for
+the frame. To show the banner only sometimes, return `None` (or `""`) from the function.
+
 Its sentence is fixed or a function of the user, and the banner shows while the sentence is not
 empty. There is one banner at most; it shows inside lex-app too.
 

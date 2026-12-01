@@ -205,8 +205,10 @@ return ui.scroll_to(Vintages.funds)          # the table over that @ui.rows hand
 ```
 
 - A section is named by its title, as the page names it. Two sections of one title on a page
-  get two ids, and `ui.scroll_to` reaches the first.
-- A table is named by its `@ui.rows` handler. A model table cannot be named: name the section
+  get two ids, and `ui.scroll_to` reaches the first. A title with no letters an address can hold
+  ("История") gets an id of its own from its words, so each such section is found as itself.
+- A table is named by its `@ui.rows` handler. Two tables over one handler on a page get two ids
+  (each live table watches its own), and `ui.scroll_to` reaches the first. A model table cannot be named: name the section
   that holds it.
 - A section whose title is a state value is reached through a table it holds.
 - A part that is not on the page is not scrolled to, and nothing fails.

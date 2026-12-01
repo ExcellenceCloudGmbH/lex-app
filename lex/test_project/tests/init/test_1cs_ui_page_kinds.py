@@ -109,7 +109,8 @@ class TestCluster01cs_PageKinds(SimpleTestCase):
         odd = str(_record(sections=[kinds.section("2024 results", vocab.text("a")),
                                     kinds.section("Übersicht", vocab.text("b")),
                                     kinds.section("概要", vocab.text("c"))]).build(CTX))
-        for anchor in ('"#section-2024-results"', '"#ubersicht"', '"#section-3"'):
+        # A title with no ASCII letters takes its id from its words, never its position (B12, S5-10).
+        for anchor in ('"#section-2024-results"', '"#ubersicht"', f'"#{kinds.section_anchor("概要")}"'):
             with self.subTest(anchor=anchor):
                 self.assertIn(anchor, odd, "every title gives a section an id that is a valid anchor")
         gated = _record(sections=[kinds.section("Details", vocab.text("a"), visible=ui.edit(Group))])._sections(CTX)

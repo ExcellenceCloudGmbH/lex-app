@@ -418,7 +418,8 @@ class Field(Part):
             rx.text(one["name"]), rx.text(one["size"], class_name="rfds-field-hint"),
             rfds.button(say("Remove"), intent="tertiary", size="sm", disabled=busy,
                         on_click=State.ui_upload_remove(ident, one["id"]),
-                        custom_attrs={"data-lex-remove": one["id"]})))),
+                        custom_attrs={"data-lex-remove": one["id"],
+                                      "aria-label": say("Remove {file}", file=one["name"])})))),
             custom_attrs={"data-lex-files": ident, "aria-label": say("Files")})
         # The files held, as ids, in the form: a drop or a Remove changes what the form holds (the guard sees it).
         ids = rx.Var(_js_expr=f"(({files}) || []).map((one) => one.id).join(' ')", _var_type=str,
@@ -682,10 +683,15 @@ class Repeat(Part):
                           _var_data=shown.value._get_all_var_data())
             take_out = rx.Var(_js_expr=f"(({shown.value}) || []).filter((one) => one !== {number})",
                               _var_type=list[int], _var_data=shown.value._get_all_var_data())
+            # Screen readers hear which row: its place among the rows shown (rows are numbered as they are added).
+            place = rx.Var(_js_expr=f"((({shown.value}) || []).indexOf({number}) + 1)", _var_type=int,
+                           _var_data=shown.value._get_all_var_data())
             remove = rx.cond(many, rfds.button(say("Remove"), intent="tertiary", size="sm",
                                                on_click=shown.set_value(take_out),
-                                               custom_attrs={"data-lex-remove-row": str(number)}))
-            attrs: dict = {"data-lex-row": str(number)}
+                                               custom_attrs={"data-lex-remove-row": str(number),
+                                                             "aria-label": say("Remove row {number}", number=place)}))
+            attrs: dict = {"data-lex-row": str(number), "role": "group",
+                           "aria-label": say("Row {number}", number=place)}
             if self.grow:       # typing into the last row adds an empty one under it
                 attrs["onInput"] = js_handler(
                     f"(() => {{ const rows = ({shown.value}) || []; const next = {after.value}; "
@@ -725,7 +731,7 @@ def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # no
     each row is a few fields. The handler receives ``values["holders"]`` as a list of dicts, one per row, in
     order; each row's fields are checked like any field, and a row left empty is skipped. ``min=`` rows are
     drawn at the start (at least one), and fewer filled in is refused at the rows; ``max=`` is the most (20
-    without it, at most 50). ``grow=True`` adds an empty row as the user types into the last one. A row holds
+    without it, at most 50; a ``min=`` above the rows drawn is refused). ``grow=True`` adds an empty row as the user types into the last one. A row holds
     text, numbers, dates, boxes and fixed choices; ``visible_when=`` inside a row reads that row. For rows the
     server keeps (records already saved), show a ``ui.table`` and ``row_actions=`` instead. The way out: a
     ``ui.custom_block`` with RFDS's inputs and an ``@ui.custom`` handler.
@@ -740,6 +746,9 @@ def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # no
         raise TypeError(f"ui.repeat({key!r}, max=) is 1 to {REPEAT_MOST} rows; got {max!r}")
     if max is not None and min > max:
         raise TypeError(f"ui.repeat({key!r}): min={min} is more than max={max}")
+    if max is None and min > REPEAT_ROWS:
+        raise TypeError(f"ui.repeat({key!r}): min={min} is more than the {REPEAT_ROWS} rows drawn without max=, so the "
+                        f"form could never be sent; give max= (at most {REPEAT_MOST}), at least min=")
     if not isinstance(grow, bool):
         raise TypeError(f"ui.repeat({key!r}, grow=) is True or False; got {grow!r}")
     if visible_when is not None and not (isinstance(visible_when, tuple) and len(visible_when) == 2
@@ -881,8 +890,14 @@ def _refusal(handler: Any) -> rx.Component:
         rfds.inline_message(message, tone="warning", role="alert")))
 
 
-def job_progress(handler: Any) -> rx.Component:
-    """A job's progress while it runs, with a way to stop it: a form's submit and a ``ui.export`` card show it."""
+def job_progress(handler: Any, *, named: bool = False) -> rx.Component:
+    """A job's progress while it runs, with a way to stop it: a form's submit, a ``ui.export`` card and a table's
+    toolbar show it.
+
+    Stop is offered only for a job that can stop (:func:`runs.can_stop`: it yields, or calls ``self.progress``).
+    ``named``: several jobs may show their progress side by side (a table's), so the bar without a message and the
+    Stop say which job they are about. While the start waits for the run of the page left to stop
+    (``stop_on_leave``), the bar says so (:data:`runs.WAITING`)."""
     import rfds
 
     from lex.lex_app.reflex.ui.state import State
@@ -892,8 +907,14 @@ def job_progress(handler: Any) -> rx.Component:
     message = State.ui_progress_message.get(key, "")
     percent = rx.Var(_js_expr=f"Math.round(({fraction!s}) * 100)", _var_type=int,
                      _var_data=fraction._get_all_var_data())
-    bar = rfds.progress_bar(percent, label=rx.cond(message != "", message, say("Working")), indeterminate=fraction <= 0)
-    return rx.cond(runs.running(handler), rfds.stack(bar, rfds.button(say("Stop"), on_click=runs.cancel(handler))))
+    words = runs.words_of(getattr(handler.fn, "__ui_fn__", handler.fn)) if named else ""
+    idle = say(words) if words else say("Working")
+    label = rx.cond(message == runs.WAITING, say(runs.WAITING_WORDS), rx.cond(message != "", message, idle))
+    parts: list = [rfds.progress_bar(percent, label=label, indeterminate=fraction <= 0)]
+    if runs.can_stop(handler):
+        attrs = {"aria-label": say("Stop {job}", job=say(words))} if words else {}
+        parts.append(rfds.button(say("Stop"), on_click=runs.cancel(handler), custom_attrs=attrs))
+    return rx.cond(runs.running(handler), rfds.stack(*parts))
 
 
 #: The earlier name of :func:`job_progress`.

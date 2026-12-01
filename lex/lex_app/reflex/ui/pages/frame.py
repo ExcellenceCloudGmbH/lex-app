@@ -318,6 +318,8 @@ def _menu(items: Any) -> tuple:
 
 
 def _banner(message: Any) -> Any:
+    import reflex as rx
+
     from lex.lex_app.reflex.ui.pages.vocab import Message
 
     if message is None:
@@ -327,6 +329,14 @@ def _banner(message: Any) -> Any:
         raise TypeError(f"ui.frame(banner=) takes{many or ' one'} ui.message, such as "
                         f"banner=ui.message(config_problem, tone=\"warning\"); got {_named(message)}.")
     fixed_or_of_user(message.sentence, "banner=, the message's sentence")
+    fixed_or_of_user(message.tone, "banner=, the message's tone=")
+    for name, value in message.values.items():
+        fixed_or_of_user(value, f"banner=, the message's value {name}=")
+    if isinstance(message.visible, rx.Var):
+        raise TypeError("ui.frame(): banner=, the message's visible= is a state value; no page loads a state for the "
+                        "frame. The banner shows while its sentence is not empty: give a function of the user that "
+                        "returns the sentence, or '' for none (def waiting(user): return ...), or visible= a "
+                        "permission.")
     return message
 
 

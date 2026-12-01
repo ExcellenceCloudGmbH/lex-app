@@ -34,7 +34,7 @@ DASHBOARDS_DIR = "_dashboards"
 
 BLOCKS = ("list_report", "object_page", "overview")
 
-_HEADER = '''"""${title} -- written by `lex reflex add ${block} --model ${model}`; yours to change.
+_HEADER = '''"""${title_doc} -- written by `lex reflex add ${block} --model ${model}`; yours to change.
 
 ${loaded_by}
 """
@@ -47,18 +47,18 @@ from django.apps import apps
 from lex.lex_app.reflex import lex_page, lex_table
 from lex.lex_app.settings import repo_name
 
-ROUTE = "${route}"
+ROUTE = ${route_lit}
 
 
 def _model():
     return apps.get_model(repo_name, "${model}")
 
 
-@lex_page(ROUTE, title="${title}", nav="${nav}", requires=f"{repo_name}.${model}:read")
+@lex_page(ROUTE, title=${title_lit}, nav=${nav_lit}, requires=f"{repo_name}.${model}:read")
 def ${func}():
     """Every ${model} the user may see, paged, sorted and filtered on the server."""
     return rfds.page(
-        rfds.page_header(title="${title}", path=ROUTE),
+        rfds.page_header(title=${title_lit}, path=ROUTE),
         lex_table(_model()),
     )
 '''
@@ -125,7 +125,7 @@ from lex import ui
 from lex.lex_app.reflex import lex_page, lex_table
 from lex.lex_app.settings import repo_name
 
-ROUTE = "${route}"
+ROUTE = ${route_lit}
 
 
 def _model():
@@ -143,12 +143,12 @@ class ${state}(ui.State):
         self.total = _model()._default_manager.count()
 
 
-@lex_page(ROUTE, title="${title}", nav="${nav}", requires=f"{repo_name}.${model}:read",
+@lex_page(ROUTE, title=${title_lit}, nav=${nav_lit}, requires=f"{repo_name}.${model}:read",
           on_load=${state}.open)
 def ${func}():
     """KPIs over ${model}, then its records."""
     return rfds.page(
-        rfds.page_header(title="${title}", path=ROUTE),
+        rfds.page_header(title=${title_lit}, path=ROUTE),
         rfds.grid(
             rfds.kpi_tile(label="${model} records", value=${state}.total, kind="count"),
             columns=3,
@@ -160,6 +160,23 @@ def ${func}():
 _TEMPLATES = {"list_report": _LIST_REPORT, "object_page": _OBJECT_PAGE, "overview": _OVERVIEW}
 
 _IMPORT_LINE = "from .{package} import {module}  # noqa: F401  (registers its page)\n"
+
+
+#: What ``--route`` may be: an address of the app, the characters a Reflex route takes.
+_ROUTE = re.compile(r"/[\w\-/\[\]]*")
+
+
+def _literal(text: str) -> str:
+    """``text`` as a double-quoted Python string literal: every quote, backslash and line break escaped (JSON's
+    escapes are Python's too)."""
+    import json
+
+    return json.dumps(text, ensure_ascii=False)
+
+
+def _one_line(text: str) -> str:
+    """``text`` for the module's docstring: one line, no quote or backslash that would end or escape it."""
+    return " ".join(text.replace("\\", "/").replace('"', "'").split())
 
 
 def snake(name: str) -> str:
@@ -184,11 +201,12 @@ def render(block: str, model: str, *, route: str | None = None, title: str | Non
     words = {"list_report": "list", "object_page": "record", "overview": "overview"}[block]
     title = title or f"{model} {words}"
     route = route or f"/{base.replace('_', '-')}" + ("" if block == "list_report" else f"-{words}")
-    if not route.startswith("/"):
-        raise ValueError(f"--route starts with '/', got {route!r}")
+    if not _ROUTE.fullmatch(route):
+        raise ValueError(f"--route is an address of the app: '/' then letters, digits, '_', '-', '/' and [parameters] "
+                         f"(/funds/[key]), got {route!r}")
     values = {
-        "block": block, "model": model, "model_lower": model.lower(), "title": title.replace('"', "'"),
-        "route": route, "nav": nav.replace('"', "'"), "func": f"{base}_{words}_page",
+        "block": block, "model": model, "model_lower": model.lower(), "title_doc": _one_line(title),
+        "title_lit": _literal(title), "route_lit": _literal(route), "nav_lit": _literal(nav), "func": f"{base}_{words}_page",
         "state": f"{model}{words.capitalize()}State", "module": module, "package": package,
         "loaded_by": ("A record dashboard: the model's reflex_main imports and returns it (see below)."
                       if block == "object_page" else

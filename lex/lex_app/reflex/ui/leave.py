@@ -398,7 +398,9 @@ def _job_running(state: Any, cls: Any) -> bool:
     """Whether a ``@ui.job`` of ``cls`` runs in this tab, or a running job holds a working copy of ``cls``
     (``self.state(cls)``), or ``cls``'s reset waits for a job's ``on_end`` (``state`` is any ``ui.State`` of the tab)."""
     name = cls.get_full_name()
-    if name in (getattr(state, "_ui_drafting", ()) or ()) or name in (getattr(state, "_ui_holding", ()) or ()):
+    from lex.lex_app.reflex.ui import runs
+
+    if name in runs.held_names(getattr(state, "_ui_drafting", ())) | runs.held_names(getattr(state, "_ui_holding", ())):
         return True
     running = dict(state.ui_running)
     for handler in getattr(cls, "event_handlers", {}).values():
