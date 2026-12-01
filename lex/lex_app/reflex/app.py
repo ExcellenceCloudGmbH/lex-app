@@ -132,3 +132,6 @@ def _signing_out():
     import rfds
 
     return rfds.page(rfds.page_header(title="Signing out", path="/logout"), rfds.spinner(label="Signing out"))
+
+
+_signing_out.__lex_built__ = True       # lex-app's own page, not learned as an app page

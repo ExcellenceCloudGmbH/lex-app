@@ -284,6 +284,9 @@ def guard(handler: Any, by: str, check: Any = None) -> None:
                         f"its own handler (both may call {own}), or open the same dialog from both places: "
                         f"ui.button(..., opens=...).")
     _GUARDED[ident] = wanted
+    from lex.lex_app.reflex.ui import leave
+
+    leave.seen(handler, *(() if check is None else (check,)))
 
 
 def plain(handler: Any, where: str) -> None:
@@ -300,6 +303,9 @@ def plain(handler: Any, where: str) -> None:
                         f"same {same}, or give {where} a handler of its own (both may call a method of the state, "
                         f"self._{name.split('.')[-1]}(...)).")
     _PLAIN.setdefault(ident, where)
+    from lex.lex_app.reflex.ui import leave
+
+    leave.seen(handler)
 
 
 def guarded(fn: Any) -> str:

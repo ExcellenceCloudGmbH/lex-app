@@ -283,15 +283,17 @@ def learn_dashboards(structure: ModuleType | None, models: dict[str, type] | Non
     -- so what these build registers (the handlers a confirmation or a table guards, the dialogs their buttons open)
     would otherwise never be known there. Each is built once per process; one that fails is logged and fails closed
     (``leave.learn_part``), and the others are still learned. What is built is kept for the compile, which then
-    builds nothing twice.
+    builds nothing twice; a process that does not compile (a backend) keeps nothing.
     """
     from lex.lex_app.reflex.ui import leave
+    from lex.lex_app.reflex.ui.pages.declare import will_compile
 
+    keep = will_compile()               # a backend never compiles `/`: it keeps no tree for nothing
     main = getattr(structure, "main", None) if structure is not None else None
     if callable(main):
         built = leave.learn_part(("main", main), f"The dashboard main() ({getattr(main, '__name__', 'main')})",
                                  lambda: _checked_main(structure, main()))
-        if built is not None:
+        if built is not None and keep:
             _FIRST[main] = built
     for _, model in sorted((models if models is not None else dashboard_models()).items()):
         for hook in (RECORD_HOOK, TABLE_HOOK):
@@ -299,7 +301,7 @@ def learn_dashboards(structure: ModuleType | None, models: dict[str, type] | Non
                 continue
             built = leave.learn_part(("hook", model, hook), f"The dashboard hook {model.__name__}.{hook}",
                                      lambda model=model, hook=hook: _built_hook(model, hook))
-            if built is not None:
+            if built is not None and keep:
                 _FIRST[(model, hook)] = built
 
 
@@ -410,6 +412,7 @@ def dashboard_page(
             padding="1em",
         ))
 
+    index.__lex_built__ = True      # learned by lex-app itself (learn_dashboards), not as an app page
     return index
 
 

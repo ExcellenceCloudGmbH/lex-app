@@ -906,3 +906,6 @@ def error_page() -> rx.Component:
             ),
         ),
     ))
+
+
+error_page.__lex_built__ = True       # lex-app's own page, not learned as an app page

@@ -61,8 +61,15 @@ _PAGES: dict[str, PageStates] = {}
 _KEEP: set = set()
 #: Route -> the function of a raw ``lex_page``, learned the first time a tab opens it (:func:`page`).
 _RAW: dict[str, Any] = {}
-#: The raw pages whose function could not be built: what they show is unknown, a leave for them resets nothing.
+#: The pages and parts that could not be built while the app started (``declare.learn_all``): a raw page's route, or
+#: ``part:<name>`` (:func:`learn_part`). While it holds anything, a lex.ui handler no build has shown runs nowhere
+#: (:func:`unstarted`). What they show is unknown: a leave for them resets nothing.
 _UNKNOWN: set[str] = set()
+#: The raw pages that could not be built when a tab first opened them, later (:func:`page`): unknown, never retried.
+_UNLEARNABLE: set[str] = set()
+#: The lex.ui handlers (module and qualified name) a build has shown in this process: placed on a button, a form, a
+#: dialog, a table, a step, a page's ``on_load``/``on_leave``, or sent by a raw component's event.
+_SEEN: set[str] = set()
 #: The handlers a raw page that could not be built had guarded (a dialog's check, a confirmation's ticks), gated by a
 #: step or handed to a table before it failed: what else it holds is unknown, so they run only from where they are
 #: known (:func:`unlearned`).
@@ -110,7 +117,7 @@ def kept(cls: Any) -> bool:
     return any(base in _KEEP for base in getattr(cls, "__mro__", ())) or forms.keeps(cls)
 
 
-def page(route: str) -> PageStates | None:
+def page(route: str, starting: bool = False) -> PageStates | None:
     """What the page at ``route`` uses; ``None`` for a route never built.
 
     A raw ``lex_page`` not learned yet is learned now, from its function, once per process; one that fails is
@@ -119,7 +126,7 @@ def page(route: str) -> PageStates | None:
     if not route:
         return None
     found = _PAGES.get(route)
-    if found is None and route in _RAW and route not in _UNKNOWN:
+    if found is None and route in _RAW and route not in _UNKNOWN and route not in _UNLEARNABLE:
         from lex.lex_app.reflex.ui import table_actions
 
         before = _protected()
@@ -127,10 +134,13 @@ def page(route: str) -> PageStates | None:
             try:
                 learn_raw(route, _RAW[route]())
             except Exception as exc:  # noqa: BLE001 - unknown: a leave for it resets nothing
-                _UNKNOWN.add(route)
                 _UNKNOWN_USES.update((_protected() - before) | expected)
                 logger.warning("lex.ui: the raw page %s could not be built to learn the states it shows (%s); a "
                                "leave for it resets nothing", route, type(exc).__name__)
+                if starting:
+                    _failed(route)          # while the app starts: what no page shows is refused too
+                else:
+                    _UNLEARNABLE.add(route)
         found = _PAGES.get(route)
     return found
 
@@ -142,7 +152,8 @@ def learn_part(key: Any, name: str, build: Any) -> Any:
 
     A part that cannot be built does not stop the start: it is logged once as an error naming it (``name``), and fails
     closed -- the handlers it had guarded, gated or handed to a table before it failed, and those of the tables it had
-    made, run nowhere in this process (:func:`unlearned`).
+    made, run nowhere in this process (:func:`unlearned`), nor does any lex.ui handler no completed build has shown
+    (:func:`unstarted`). A completed build's raw components are walked for the handlers they send (:func:`seen`).
     """
     if key in _PARTS:
         return None
@@ -152,12 +163,40 @@ def learn_part(key: Any, name: str, build: Any) -> Any:
     before = _protected()
     with table_actions.expecting() as expected:
         try:
-            return build()
+            built = build()
         except Exception as exc:  # noqa: BLE001 - fail closed: what it held runs nowhere
             _UNKNOWN_USES.update((_protected() - before) | expected)
             logger.error("lex.ui: %s could not be built as the app started (%s); the handlers it guards or hands to "
                          "a table run nowhere in this process", name, type(exc).__name__, exc_info=True)
+            _failed(f"part:{name}")
             return None
+    for one in built if isinstance(built, (list, tuple)) else (built,):
+        states_in(one)                      # the handlers its raw components send: shown by a completed build
+    return built
+
+
+def _failed(what: str) -> None:
+    """``what`` (a raw page's route, ``part:<name>``) could not be built: from now on a lex.ui handler no completed
+    build has shown runs nowhere in this process -- it may be one the failed build would have guarded. Said once."""
+    if not _UNKNOWN:
+        logger.error("lex.ui: a page or part of the app could not be built as the app started (see above); every "
+                     "lex.ui action or job no page shows is refused in this process until it restarts")
+    _UNKNOWN.add(what)
+
+
+def seen(*handlers: Any) -> None:
+    """A build shows ``handlers`` (lex.ui handlers, or their bodies): they are known in this process."""
+    for one in handlers:
+        fn = getattr(one, "fn", one)
+        body = getattr(fn, "__ui_fn__", fn)
+        if getattr(body, "__qualname__", None):
+            _SEEN.add(f"{body.__module__}.{body.__qualname__}")
+
+
+def unstarted(fn: Any) -> bool:
+    """Whether the handler whose body is ``fn`` runs nowhere because a page or part failed as the app started and no
+    completed build has shown the handler: a handler cannot tell it is guarded until its button is built."""
+    return bool(_UNKNOWN) and f"{fn.__module__}.{fn.__qualname__}" not in _SEEN
 
 
 def _protected() -> set[str]:
@@ -173,7 +212,7 @@ def learn_all_raw() -> None:
     known in this process before any tab opens the page (``declare.learn_all``). A page that cannot be built is logged
     once and unknown (see :func:`page`)."""
     for route in list(_RAW):
-        page(route)
+        page(route, starting=True)
 
 
 def unlearned(fn: Any) -> bool:
@@ -279,6 +318,8 @@ def _var_states(var: Any, names: set[str]) -> None:
 
 
 def _handler_state(handler: Any, names: set[str]) -> None:
+    if getattr(getattr(handler, "fn", None), "__ui_kind__", ""):
+        seen(handler)                       # a lex.ui handler a built component sends
     state = getattr(handler, "state", None)
     if state is not None and hasattr(state, "get_full_name"):
         names.add(state.get_full_name())

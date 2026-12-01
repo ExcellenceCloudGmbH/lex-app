@@ -433,9 +433,12 @@ class TestCluster01hj_LearnedAtStart(SimpleTestCase):
             self._start(structure=structure, models={"failing": Failing, "ledger": Ledger})
             self._start(structure=structure, models={"failing": Failing, "ledger": Ledger})
             declare.learn_all()
-        self.assertEqual(sum("broken_home" in line for line in logged.output), 1, logged.output)
-        self.assertEqual(sum("Failing" in line for line in logged.output), 1, logged.output)
-        self.assertTrue(all("RuntimeError" in line for line in logged.output), logged.output)
+        parts = [line for line in logged.output if "the handlers it guards" in line]     # one per failed part
+        self.assertEqual(sum("broken_home" in line for line in parts), 1, logged.output)
+        self.assertEqual(sum("Failing" in line for line in parts), 1, logged.output)
+        self.assertTrue(all("RuntimeError" in line for line in parts), logged.output)
+        self.assertEqual(sum("refused in this process" in line for line in logged.output), 1,
+                         "the start's failure is said once (fix round 1: what no page shows is refused)")
 
         async def steps_of(h):
             await self._straight(h, BrokenDesk, "erase", key=4)

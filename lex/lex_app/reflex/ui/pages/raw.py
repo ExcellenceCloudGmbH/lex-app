@@ -52,6 +52,40 @@ def page_body(page_fn: Any, route: str) -> Any:
     return with_overlays(ctx, body if isinstance(body, rx.Component) else rx.fragment(body))
 
 
+#: id -> a ``ui.embed`` holding a table that was made outside any page lex-app builds (module level, a plain Reflex
+#: page): it knows no page's ``requires=``, so a ``@ui.page`` refuses to show it (:func:`refuse_loose`).
+_LOOSE: dict[int, Any] = {}
+
+
+def loose(component: Any) -> None:
+    """``component`` is a ``ui.embed`` holding a table, made outside any page lex-app builds."""
+    _LOOSE[id(component)] = component
+
+
+def refuse_loose(ctx: Build, component: Any) -> None:
+    """Refuse, on a ``@ui.page`` with ``requires=``, a raw component holding a ``ui.embed`` table made outside the page
+    function: that table would read for users the page refuses."""
+    if not ctx.requires or not _LOOSE:
+        return
+    from reflex_base.components.component import BaseComponent, Component
+
+    stack, seen = [component], set()
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, BaseComponent) or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if _LOOSE.get(id(node)) is node:
+            raise ctx.fail("a `ui.embed(...)` holding a table was made outside the page function, so it cannot follow "
+                           "the page's requires=.",
+                           "Call ui.embed inside the page function (or a function it calls), where the raw component "
+                           "is made: its table then reads only for users the page grants.")
+        stack.extend(node.children or ())
+        if isinstance(node, Component):
+            for _, value in node._iter_set_props():
+                stack.extend(value if isinstance(value, (list, tuple)) else (value,))
+
+
 def address() -> str | None:
     """The address (route) of the page lex-app is building now, for a part embedded in it; ``None`` outside."""
     ctx = current()

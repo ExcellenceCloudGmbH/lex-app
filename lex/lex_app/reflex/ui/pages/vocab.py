@@ -1148,6 +1148,9 @@ class CustomBlock(Part):
     visible: Any = None
 
     def _render(self, ctx: Build) -> rx.Component:
+        from lex.lex_app.reflex.ui.pages import raw
+
+        raw.refuse_loose(ctx, self.component)       # an embedded table made outside the page function
         return self.component
 
 

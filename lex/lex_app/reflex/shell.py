@@ -613,6 +613,9 @@ def not_found_page() -> Any:
     return lex_chrome(not_found_body("/" + Page404.SLUG))
 
 
+not_found_page.__lex_built__ = True       # lex-app's own page, not learned as an app page
+
+
 def _granted(route: str) -> Any:
     """What the opener answered for the page at ``route``: "yes", "no", or '' until it has."""
     from lex.lex_app.reflex.ui.state import State as UiState
@@ -785,6 +788,7 @@ def lex_page(
         page.__name__ = page_fn.__name__
         page.__qualname__ = page_fn.__qualname__
         page.__doc__ = page_fn.__doc__
+        page.__lex_built__ = True                   # learned by lex-app itself (declare.learn_all), not as an app page
         from lex.lex_app.reflex.ui.handlers import page_loads, register_page
         from lex.lex_app.reflex.ui.state import State as UiState
 
@@ -792,6 +796,9 @@ def lex_page(
         # grants are loaded. So they are started by the opener, the page's last load event,
         # which names only the route; the loads and the permission stay on the server.
         required, optional, others = page_loads(on_load)
+        from lex.lex_app.reflex.ui import leave
+
+        leave.seen(*(getattr(one, "handler", one) for one in others))     # its on_load: shown by the page
         register_page(route, required, optional, needed[0] if len(needed) == 1 else needed, _rules, title)
         loads: list[Any] = [LexAccessState.load, *others, UiState.ui_open(route)]
         # A page refused as missing: its tab says what a missing page's does until the opener has granted.
@@ -807,4 +814,3 @@ def lex_page(
         return page_fn
 
     return decorator
-

@@ -79,6 +79,9 @@ def hold(ctx: Any, handler: Any, table: type, kind: str) -> str:
         raise _clash(ctx, handler, route, plain[0])
     _TABLES[name] = table
     _HELD.setdefault(key, {})[(route, name)] = kind
+    from lex.lex_app.reflex.ui import leave
+
+    leave.seen(handler)
     return TOKEN + name
 
 
@@ -91,6 +94,9 @@ def placed(ctx: Any, handler: Any) -> None:
     if held:
         raise _clash(ctx, handler, held[0][0], route)
     _PLAIN.setdefault(key, set()).add(route)
+    from lex.lex_app.reflex.ui import leave
+
+    leave.seen(handler)
 
 
 def forget(route: str) -> None:

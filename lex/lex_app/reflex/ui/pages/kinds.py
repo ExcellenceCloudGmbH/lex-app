@@ -532,6 +532,10 @@ class Kind:
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
         page = with_overlays(ctx, self._page(ctx))
+        from lex.lex_app.reflex.ui.pages import raw
+
+        for one in self.overlays:                   # an embedded table made outside the page function
+            raw.refuse_loose(ctx, one)
         return rx.fragment(page, *self.overlays) if self.overlays else page
 
     def _page(self, ctx: Build) -> rx.Component:

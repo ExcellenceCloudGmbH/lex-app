@@ -800,14 +800,26 @@ async def _step_refusal(state: Any, fn: Callable[..., Any]) -> results.Refuse | 
     return results.Refuse(reason) if reason else None
 
 
+#: A part of the app could not be built as it started, and no page shows this handler: it may be one that part guards.
+UNSTARTED = ("lex.ui.unstarted", "A page of this app could not be started, so this action is not available. Try again "
+             "later, or tell the people who run the app.")
+
+
+def _unstarted() -> results.Refuse:
+    return results.Refuse(results.message(*UNSTARTED))
+
+
 def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kwargs: dict) -> str:
     """A handler a dialog or a confirmation guards (``ui.dialog(check=)``, ``ui.confirm(acknowledge=)``) spends
-    the key armed for its values: ``"ok"``, ``"spent"`` (a second press: ignore it), ``"stale"`` (refuse); ``"ok"``
-    for a handler nothing guards."""
+    the key armed for its values: ``"ok"``, ``"spent"`` (a second press: ignore it), ``"stale"`` (refuse),
+    ``"unstarted"`` (refuse: a part failed as the app started and no page shows the handler); ``"ok"`` for a handler
+    nothing guards."""
     from lex.lex_app.reflex.ui import leave, review
 
-    if leave.unlearned(fn):                   # a raw page that could not be built held it: refuse, run nothing
+    if leave.unlearned(fn):                   # a page that could not be built held it: refuse, run nothing
         return "stale"
+    if leave.unstarted(fn):                   # a part failed at the start, and no page shows it: it may guard it
+        return "unstarted"
     if not review.guarded(fn):
         return "ok"
     try:
@@ -851,6 +863,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     return                           # a second press of what was confirmed once: ignored
                 if verdict == "stale":
                     failure = busy = _guard_stale()
+                if verdict == "unstarted":
+                    failure = busy = _unstarted()
             if failure is None:                      # held by a page step that is locked (``ui.steps``)
                 failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
@@ -1294,6 +1308,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             return                        # a second press of what was confirmed once: ignored
                         if verdict == "stale":
                             failure = busy = _guard_stale()
+                        if verdict == "unstarted":
+                            failure = busy = _unstarted()
                     if failure is None and f"{fn.__module__}.{fn.__qualname__}" in _gated():
                         async with self:                  # held by a page step that is locked (``ui.steps``)
                             failure = busy = await _step_refusal(self, fn)
