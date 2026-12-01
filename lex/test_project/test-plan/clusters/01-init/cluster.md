@@ -257,89 +257,89 @@ does not remove user launch configurations.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.247 | a chunk needs no credential | a hashed JS chunk returns 200 with no cookie, no `auth_token`, no `Authorization` |
-| 1.248 | cache headers cut both ways | content-addressed files are `immutable` for a year; `manifest.json` is `no-cache` — a stale manifest names dead hashes and causes the same TypeErrors from a different direction |
-| 1.249 | the bundle is compressed | a gzip-accepting client gets `Content-Encoding: gzip`, and compression actually reduces the bytes |
-| 1.250 | hashes cannot drift | the served directory is exactly `streamlit.file_util.get_static_dir()`, and holds the `index.html` that names the hashes |
-| 1.251 | a missing bundle degrades | an unlocatable bundle adds no routes and raises nothing — a slow authenticated `/static` beats an app that will not boot |
-| 1.252 | bootstrap endpoints are public | `/_stcore/health` and `/_stcore/host-config` reach the upstream with no credential (probes have no session; host-config is read before the WebSocket exists) |
-| 1.253 | the public path asserts no identity | none of the `X-Streamlit-User-*` / `X-Forwarded-User` headers are attached, so nothing downstream can read an anonymous probe as a signed-in user |
-| 1.254 | the boundary holds | `/`, `/media/**`, `/_stcore/upload_file` and an arbitrary app route all still 401 |
-| 1.255 | the socket is not public | an unauthenticated upgrade to `/_stcore/stream` is closed, not accepted |
-| 1.256 | the upstream client is pooled | four sequential requests share one client, not one each |
-| 1.257 | `Content-Encoding` survives | an encoded upstream body is relayed still encoded, so the saving is not thrown away |
-| 1.258 | every cookie survives | two upstream `Set-Cookie` headers both reach the client — losing Streamlit's XSRF cookie breaks the handshake |
-| 1.259 | the referrer is not leaked | proxied responses carry `Referrer-Policy: no-referrer`; the document URL holds a JWT |
-| 1.260 | a failed refresh keeps its keys | stale keys survive an unreachable Keycloak, and the retry is deferred — returning `None` used to reject every token in the cluster |
-| 1.261 | cold cache plus failure | no keys reported, and nothing raised (a raise here would become a 500 instead of an actionable 401) |
-| 1.262 | one fetch, not a hundred | 25 concurrent callers share a single blocking fetch |
-| 1.263 | reading keys never fetches | a cold cache reads as empty rather than blocking the event loop |
-| 1.264 | you come back where you were | `auth_callback` honours the stashed `next` instead of redirecting to `/` |
-| 1.265 | a hostile `next` is refused | `//host`, `https://host`, `http://host`, `/\host`, `\\host`, a bare host and `javascript:` are all rejected; same-origin paths survive intact |
-| 1.266 | the session is not trusted | an off-origin path already in the session still falls back to `/` — validating only on entry is how open redirects survive review |
-| 1.267 | the breakout can recover | the iframe recovery page's sign-in link is absolute, `target="_top"`, and carries the view being recovered |
-| 1.268 | stripping keeps the destination | removing `auth_token` preserves `model`, `pk` and the rest — dropping them would trade one bug for another |
-| 1.269 | only documents are redirected | `document` and `iframe` count; `empty` and `script` do not, so an XHR is served rather than 303'd |
-| 1.270 | the session key is derived, not demanded | `DJANGO_SECRET_KEY` yields a durable cookie key, and is not reused verbatim |
-| 1.271 | no configuration refuses to start | explicit secret, derivable secret, neither, and the published default all boot; only the first two are durable |
-| 1.272 | replicas need a shared store | `LEX_PROXY_REPLICAS>1` without Redis raises; with Redis it boots |
-| 1.273 | an unusable cookie is refused | `SameSite=None` without `Secure` raises (browsers discard such cookies outright), and so does a typo |
-| 1.274 | cross-site frames get a cookie | https defaults to `SameSite=None`; local http stays `lax` |
-| 1.275 | the session window outlasts a login | `--server.disconnectedSessionTTL` is passed and exceeds Streamlit's 120s default |
-| 1.276 | the CLI reports without blocking | the pre-flight warns about an undurable session key rather than refusing to start |
+| 1.1753 | a chunk needs no credential | a hashed JS chunk returns 200 with no cookie, no `auth_token`, no `Authorization` |
+| 1.1754 | cache headers cut both ways | content-addressed files are `immutable` for a year; `manifest.json` is `no-cache` — a stale manifest names dead hashes and causes the same TypeErrors from a different direction |
+| 1.1755 | the bundle is compressed | a gzip-accepting client gets `Content-Encoding: gzip`, and compression actually reduces the bytes |
+| 1.1756 | hashes cannot drift | the served directory is exactly `streamlit.file_util.get_static_dir()`, and holds the `index.html` that names the hashes |
+| 1.1757 | a missing bundle degrades | an unlocatable bundle adds no routes and raises nothing — a slow authenticated `/static` beats an app that will not boot |
+| 1.1758 | bootstrap endpoints are public | `/_stcore/health` and `/_stcore/host-config` reach the upstream with no credential (probes have no session; host-config is read before the WebSocket exists) |
+| 1.1759 | the public path asserts no identity | none of the `X-Streamlit-User-*` / `X-Forwarded-User` headers are attached, so nothing downstream can read an anonymous probe as a signed-in user |
+| 1.1760 | the boundary holds | `/`, `/media/**`, `/_stcore/upload_file` and an arbitrary app route all still 401 |
+| 1.1761 | the socket is not public | an unauthenticated upgrade to `/_stcore/stream` is closed, not accepted |
+| 1.1762 | the upstream client is pooled | four sequential requests share one client, not one each |
+| 1.1763 | `Content-Encoding` survives | an encoded upstream body is relayed still encoded, so the saving is not thrown away |
+| 1.1764 | every cookie survives | two upstream `Set-Cookie` headers both reach the client — losing Streamlit's XSRF cookie breaks the handshake |
+| 1.1765 | the referrer is not leaked | proxied responses carry `Referrer-Policy: no-referrer`; the document URL holds a JWT |
+| 1.1766 | a failed refresh keeps its keys | stale keys survive an unreachable Keycloak, and the retry is deferred — returning `None` used to reject every token in the cluster |
+| 1.1767 | cold cache plus failure | no keys reported, and nothing raised (a raise here would become a 500 instead of an actionable 401) |
+| 1.1768 | one fetch, not a hundred | 25 concurrent callers share a single blocking fetch |
+| 1.1769 | reading keys never fetches | a cold cache reads as empty rather than blocking the event loop |
+| 1.1770 | you come back where you were | `auth_callback` honours the stashed `next` instead of redirecting to `/` |
+| 1.1771 | a hostile `next` is refused | `//host`, `https://host`, `http://host`, `/\host`, `\\host`, a bare host and `javascript:` are all rejected; same-origin paths survive intact |
+| 1.1772 | the session is not trusted | an off-origin path already in the session still falls back to `/` — validating only on entry is how open redirects survive review |
+| 1.1773 | the breakout can recover | the iframe recovery page's sign-in link is absolute, `target="_top"`, and carries the view being recovered |
+| 1.1774 | stripping keeps the destination | removing `auth_token` preserves `model`, `pk` and the rest — dropping them would trade one bug for another |
+| 1.1775 | only documents are redirected | `document` and `iframe` count; `empty` and `script` do not, so an XHR is served rather than 303'd |
+| 1.1776 | the session key is derived, not demanded | `DJANGO_SECRET_KEY` yields a durable cookie key, and is not reused verbatim |
+| 1.1777 | no configuration refuses to start | explicit secret, derivable secret, neither, and the published default all boot; only the first two are durable |
+| 1.1778 | replicas need a shared store | `LEX_PROXY_REPLICAS>1` without Redis raises; with Redis it boots |
+| 1.1779 | an unusable cookie is refused | `SameSite=None` without `Secure` raises (browsers discard such cookies outright), and so does a typo |
+| 1.1780 | cross-site frames get a cookie | https defaults to `SameSite=None`; local http stays `lax` |
+| 1.1781 | the session window outlasts a login | `--server.disconnectedSessionTTL` is passed and exceeds Streamlit's 120s default |
+| 1.1782 | the CLI reports without blocking | the pre-flight warns about an undurable session key rather than refusing to start |
 
-**Scenario range:** 1.247 – 1.302. **Test file:** `lex/test_project/tests/init/test_1ad_proxy_assets_and_session_durability.py`. **Type:** U. **Status:** ✅ 56 pass, 42 subtests. **27 of the first 30 fail against the pre-fix tree**; 1.254, 1.255 and 1.271 pass by design as guards. Measured and explicitly not a cause: JWT validation at 0.045 ms/request — 16 ms across all 365 chunks. Recorded **BUG-029** (a pre-existing cluster-1 flake) while running this batch.
-
-| Scenario | Title | Asserts |
-| --- | --- | --- |
-| 1.277 | the strip hands over every credential | the `auth_token` redirect re-issues `st_access`, so it never delivers fewer credentials than the response it replaces |
-| 1.278 | a bodiless response yields nothing | a 304 relays with no body chunk — `b""` would make GZip attach a body to it |
-| 1.279 | a mid-body failure is not a truncated 200 | the error propagates, so the browser sees a network error rather than a half-delivered chunk |
-| 1.280 | a probe with a body is not a 500 | `Content-Length` is never forwarded; httpx recomputes it from the real body |
-| 1.281 | the pooled client is per event loop | two successive loops get different clients |
-| 1.282 | the single-flight lock is per event loop | contended acquisition on a second loop does not raise |
-| 1.283 | a malformed integer setting does not stop the proxy | `LEX_PROXY_REPLICAS=auto` warns and defaults to 1 |
-| 1.284 | the bundle follows `baseUrlPath` | the mount moves to `/app/static`, and is not also left at `/static` |
-| 1.285 | the pre-flight mirrors the cookie rules | `SameSite=none` without `Secure`, and an invalid value, both fail on the main thread |
-| 1.286 | the https test agrees on both sides | `HTTPS://host` is recognised as a deployment by the CLI, as it is by the proxy |
-
-**Scenarios 1.277 – 1.286** were added after an adversarial review of the first pass. All ten defects they pin lived in the *new* code, and four would have reproduced one of the three original symptoms by a different route — which is the argument for reviewing a fix as hard as the bug.
+**Scenario range:** 1.1753 – 1.1808 (first numbered 1.247 – 1.302, which collided with 1ac, 1ad's theme follower, 1ae, 1af and 1ag; renumbered by a fixed +1506 on 2026-12-01). **Test file:** `lex/test_project/tests/init/test_1ad_proxy_assets_and_session_durability.py`. **Type:** U. **Status:** ✅ 56 pass, 42 subtests. **27 of the first 30 fail against the pre-fix tree**; 1.1760, 1.1761 and 1.1777 pass by design as guards. Measured and explicitly not a cause: JWT validation at 0.045 ms/request — 16 ms across all 365 chunks. Recorded **BUG-029** (a pre-existing cluster-1 flake) while running this batch.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.287 | renewal reaches the proxy without an iframe reload | a newer token POSTed to `/auth/adopt` is adopted, and the session outlives its bootstrap token |
-| 1.288 | only the configured frontend may adopt | a foreign `Origin` and a missing one are both 403 |
-| 1.289 | adoption still validates | an unverifiable token is 401, an absent one 400 |
-| 1.290 | the preflight is answerable and scoped | 204 naming POST for the allowed origin, 403 for any other |
-| 1.291 | the allowlist derives from the instance hostname | `DOMAIN_HOSTED` alone permits adoption, and never `*` |
-| 1.292 | the localhost default is not promoted | `DOMAIN_HOSTED=localhost` trusts the shell's dev ports, not `https://localhost` |
+| 1.1783 | the strip hands over every credential | the `auth_token` redirect re-issues `st_access`, so it never delivers fewer credentials than the response it replaces |
+| 1.1784 | a bodiless response yields nothing | a 304 relays with no body chunk — `b""` would make GZip attach a body to it |
+| 1.1785 | a mid-body failure is not a truncated 200 | the error propagates, so the browser sees a network error rather than a half-delivered chunk |
+| 1.1786 | a probe with a body is not a 500 | `Content-Length` is never forwarded; httpx recomputes it from the real body |
+| 1.1787 | the pooled client is per event loop | two successive loops get different clients |
+| 1.1788 | the single-flight lock is per event loop | contended acquisition on a second loop does not raise |
+| 1.1789 | a malformed integer setting does not stop the proxy | `LEX_PROXY_REPLICAS=auto` warns and defaults to 1 |
+| 1.1790 | the bundle follows `baseUrlPath` | the mount moves to `/app/static`, and is not also left at `/static` |
+| 1.1791 | the pre-flight mirrors the cookie rules | `SameSite=none` without `Secure`, and an invalid value, both fail on the main thread |
+| 1.1792 | the https test agrees on both sides | `HTTPS://host` is recognised as a deployment by the CLI, as it is by the proxy |
 
-**Scenarios 1.287 – 1.290** exist because the earlier fixes created the gap between them: freezing the iframe `src` protects the Streamlit session but removed the only channel a renewed token had. Verified before fixing — an embedded session 401s past its bootstrap token's expiry with a valid renewal sitting unused in the shell.
-
-| Scenario | Title | Asserts |
-| --- | --- | --- |
-| 1.293 | a closed pooled connection is retried | a request after the upstream's keep-alive expiry succeeds on a fresh connection |
-| 1.294 | the pool expires before the upstream does | the proxy's keep-alive expiry undercuts uvicorn's 5s, and reaches the client |
-| 1.295 | an unreachable upstream answers 502 | `RemoteProtocolError` yields 502 on both the public and the authenticated path |
-
-**Scenarios 1.293 – 1.295** come from a production log rather than review: pooling connections is what made a stale one possible, and `RemoteProtocolError` escaped both existing handlers as an unhandled ASGI exception. `/media/...` is proxied, so the visible symptom was a document download that failed for no stated reason.
+**Scenarios 1.1783 – 1.1792** were added after an adversarial review of the first pass. All ten defects they pin lived in the *new* code, and four would have reproduced one of the three original symptoms by a different route — which is the argument for reviewing a fix as hard as the bug.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.296 | a failed request is logged at WARNING | a 404 asset and a 401 path both appear with method, path and status |
-| 1.297 | a successful asset stays quiet | suppressed by default, logged under `LEX_PROXY_ACCESS_LOG_STATIC` |
-| 1.298 | the log never carries the query string | `?auth_token=<jwt>` is recorded as `?<query>`, status preserved |
-| 1.299 | logging can be turned off | `LEX_PROXY_ACCESS_LOG=false` silences it without changing the response |
+| 1.1793 | renewal reaches the proxy without an iframe reload | a newer token POSTed to `/auth/adopt` is adopted, and the session outlives its bootstrap token |
+| 1.1794 | only the configured frontend may adopt | a foreign `Origin` and a missing one are both 403 |
+| 1.1795 | adoption still validates | an unverifiable token is 401, an absent one 400 |
+| 1.1796 | the preflight is answerable and scoped | 204 naming POST for the allowed origin, 403 for any other |
+| 1.1797 | the allowlist derives from the instance hostname | `DOMAIN_HOSTED` alone permits adoption, and never `*` |
+| 1.1798 | the localhost default is not promoted | `DOMAIN_HOSTED=localhost` trusts the shell's dev ports, not `https://localhost` |
 
-**Scenarios 1.296 – 1.299** exist because the production log for the bug in 1.293–1.295 had **no access lines**, so an asset failure could not be told apart from an auth failure or a missing file without curling the live host afterwards.
+**Scenarios 1.1793 – 1.1796** exist because the earlier fixes created the gap between them: freezing the iframe `src` protects the Streamlit session but removed the only channel a renewed token had. Verified before fixing — an embedded session 401s past its bootstrap token's expiry with a valid renewal sitting unused in the shell.
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
-| 1.300 | Streamlit's control exceptions are not Exceptions | `StopException`/`RerunException` derive from `BaseException`, so `except Exception` misses them |
-| 1.301 | the stop flag survives a rerun | a read interrupted by either is "do not stop", and raises nothing |
-| 1.302 | a real stop flag is still obeyed | the guard swallows control exceptions, not the answer |
+| 1.1799 | a closed pooled connection is retried | a request after the upstream's keep-alive expiry succeeds on a fresh connection |
+| 1.1800 | the pool expires before the upstream does | the proxy's keep-alive expiry undercuts uvicorn's 5s, and reaches the client |
+| 1.1801 | an unreachable upstream answers 502 | `RemoteProtocolError` yields 502 on both the public and the authenticated path |
 
-**Scenarios 1.300 – 1.302** close the last live cause of the original report: the token refresher died on a script rerun, and a dead one is only replaced on the *next* run — so a rerun followed by idleness left nothing renewing the token. Found in a production log, which was only readable because 1.296–1.299 added the access log.
+**Scenarios 1.1799 – 1.1801** come from a production log rather than review: pooling connections is what made a stale one possible, and `RemoteProtocolError` escaped both existing handlers as an unhandled ASGI exception. `/media/...` is proxied, so the visible symptom was a document download that failed for no stated reason.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1802 | a failed request is logged at WARNING | a 404 asset and a 401 path both appear with method, path and status |
+| 1.1803 | a successful asset stays quiet | suppressed by default, logged under `LEX_PROXY_ACCESS_LOG_STATIC` |
+| 1.1804 | the log never carries the query string | `?auth_token=<jwt>` is recorded as `?<query>`, status preserved |
+| 1.1805 | logging can be turned off | `LEX_PROXY_ACCESS_LOG=false` silences it without changing the response |
+
+**Scenarios 1.1802 – 1.1805** exist because the production log for the bug in 1.1799–1.1801 had **no access lines**, so an asset failure could not be told apart from an auth failure or a missing file without curling the live host afterwards.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1806 | Streamlit's control exceptions are not Exceptions | `StopException`/`RerunException` derive from `BaseException`, so `except Exception` misses them |
+| 1.1807 | the stop flag survives a rerun | a read interrupted by either is "do not stop", and raises nothing |
+| 1.1808 | a real stop flag is still obeyed | the guard swallows control exceptions, not the answer |
+
+**Scenarios 1.1806 – 1.1808** close the last live cause of the original report: the token refresher died on a script rerun, and a dead one is only replaced on the *next* run — so a rerun followed by idleness left nothing renewing the token. Found in a production log, which was only readable because 1.1802–1.1805 added the access log.
 
 ### 1ap. `lex reflex` — the Reflex command, its ports, and its workers' Django ✅
 
@@ -1540,6 +1540,18 @@ does not remove user launch configurations.
 | 1.831 | A download tells the browser what the file is | a file built from data carries the media type its name says; a download by URL carries none |
 
 **Scenario range:** 1.830 – 1.831. **Test file:** `lex/test_project/tests/init/test_1df_ui_button_disabled.py`. **Type:** U. **Status:** ✅ Complete (2026-11-24). Batch: [1df](batches.md).
+
+### 1dg. Reflex config: every npm package RFDS's browser code imports is installed ✅
+
+**What it tests:** `lex_config()` installs every npm package RFDS's `rfds_form.js` imports (a lex.ui table's clearable search box loads it), pinned to RFDS's version, beside a project's own frontend packages.
+
+**Why a regression matters:** a project whose dashboards stop building (a blank page) because RFDS's browser code imports a package nobody installs, or one that lists its own packages and silently loses lex-app's.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.832 | The packages behind a table's search box are installed | every package `rfds_form.js` imports is one Reflex installs, Radix, or one of `lex_config`'s frontend packages at RFDS's version; a project's own packages sit beside lex-app's |
+
+**Scenario range:** 1.832. **Test file:** `lex/test_project/tests/init/test_1dg_reflex_frontend_packages.py`. **Type:** U. **Status:** ✅ Complete (2026-11-24; recorded in the shards 2026-12-01). Batch: [1dg](batches.md).
 
 ### 1dh. lex.ui forms: what was entered reaches the handler as Python values, or as a message at its field ✅
 
@@ -3535,3 +3547,15 @@ sentence's marks and the scaffold's escaping (R47, R48, R49, R52, R56, R57).
 | 1.1622 | A drop for an earlier visit of the same page stages nothing | statement page opened twice; a drop naming the first visit: its check never runs, nothing listed or on disk; a current drop listed and sent |
 
 **Scenario range:** 1.1608 – 1.1622. **Test file:** `lex/test_project/tests/init/test_1ie_ui_parked_minor_fixes.py`. **Type:** I, E, U. **Status:** ✅ Complete (2026-12-01). Batch: [1ie](batches.md).
+
+### 1ih. Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
+
+A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60, decision S6-DC2).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1750 | Too many values drop the dropdown, not the table | 60 funds filtered by `fund` and `status`: open and two rereads show 60 rows (25 on the page), no failed outcome; `choices` has `status` (All, closed, open) and no `fund`; `crowded == ["fund"]`; one warning naming `CrowdedB13.funds` and "'fund' has 60 different values" |
+| 1.1751 | A choice on the grown column is let go | 10 funds: `status=open`, `fund="Fund 003"` → "Row 3"; grown to 60 and reread → 30 rows, `chosen == {"status": "open"}`, filters `["status"]`, `crowded == ["fund"]`; shrunk to 10 and reread → `crowded == []`, 11 fund options, 5 rows |
+| 1.1752 | The dropdown is drawn only while its column offers it | the built table: `filter_fund` and `filter_status` each inside a `Cond` on the state's `crowded` |
+
+**Scenario range:** 1.1750 – 1.1752. **Test file:** `lex/test_project/tests/init/test_1ih_ui_crowded_filter.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ih](batches.md).

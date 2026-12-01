@@ -265,7 +265,7 @@ with no Streamlit at all.
 
 ## Batch 1ad — Streamlit theme follower
 
-- **Scenarios:** 1.261-1.292
+- **Scenarios:** 1.261-1.269, 1.1809-1.1820 (first 1.283-1.294; renumbered +1526 on 2026-12-01, they collided with 1ae)
 - **Status:** complete (11 pass)
 - **Source under test:** `lex/streamlit_theme.py`, wired by `lex/streamlit_app.py`
   (`render_theme_follower`) and `lex/proxy.py` (`/_lex/theme-relay`)
@@ -1134,7 +1134,7 @@ the script's own *comments* rather than its code, and a check written for this
 very fix did it again. Grep the emitted JS, and strip comments first.
 
 
-### Batch 1ad — the mechanism replaced (scenarios 1.283-1.289)
+### Batch 1ad — the mechanism replaced (scenarios 1.1809-1.1815)
 
 > "It's slow and unreliable, I can easily break it."
 
@@ -1180,12 +1180,12 @@ Verified end to end against a real Streamlit page with the real shim:
 | `popoverLeftOpen` | `false` |
 
 The menu-DOM dependency is the accepted cost, and it fails **harmlessly**: the
-theme is left alone with a log, because nothing reloads or overrides. 1.285 pins
+theme is left alone with a log, because nothing reloads or overrides. 1.1811 pins
 that the mask is removed on both exit paths — a mask left behind would hide the
 real menu from the user permanently, which is worse than the flash it prevents.
 
 
-### Batch 1ad — the actual root cause (scenario 1.292)
+### Batch 1ad — the actual root cause (scenario 1.1818)
 
 Four rewrites of the theme sync, each verified, each reported as still broken.
 The mechanism was never the problem.
@@ -1250,38 +1250,38 @@ app is unaffected, and blocking a launch over a theme is the worse trade.
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.247 – 1.302 |
+| Scenario range | 1.1753 – 1.1808 (first 1.247 – 1.302; renumbered +1506 on 2026-12-01, the range collided with five other batches) |
 | Type | U |
 | Files covered | `lex/proxy.py` (`_streamlit_static_dir`, `_build_static_routes`, `_apply_asset_cache_headers`, `_assert_static_bundle_present`, `PUBLIC_PROXY_PATHS`, `public_proxy`, `_get_upstream_client`, `_upstream_send`, `_iter_upstream`, `_build_proxied_response`, `_ensure_jwks_ready`, `_fetch_jwks_blocking`, `_get_jwks`, `_safe_next_path`, `_login_path`, `_login_url`, `_current_relative_path`, `_query_without_auth_token`, `_is_document_request`, `login`, `auth_callback`, `proxy`, and the `SESSION_SECRET` / `SESSION_SAMESITE` / `_build_token_store` startup guards), `lex/bin/lex.py` (`streamlit` launch args, `_warn_if_sessions_are_not_durable`) |
 | Test file | `lex/test_project/tests/init/test_1ad_proxy_assets_and_session_durability.py` |
-| Test classes | `TestCluster01ad_PublicAssetBundle` (1.247–1.251), `TestCluster01ad_AuthBoundary` (1.252–1.255), `TestCluster01ad_UpstreamForwarding` (1.256–1.259), `TestCluster01ad_JwksResilience` (1.260–1.263), `TestCluster01ad_LoginReturnPath` (1.264–1.267), `TestCluster01ad_BootstrapTokenHygiene` (1.268–1.269), `TestCluster01ad_SessionDurabilityGuards` (1.270–1.274), `TestCluster01ad_LaunchConfiguration` (1.275–1.276), `TestCluster01ad_ForwardingHardening` (1.277–1.282), `TestCluster01ad_StartupHardening` (1.283–1.286), `TestCluster01ad_RenewalDelivery` (1.287–1.292), `TestCluster01ad_StaleConnectionRecovery` (1.293–1.295), `TestCluster01ad_AccessLogging` (1.296–1.299), `TestCluster01ad_RefresherSurvivesReruns` (1.300–1.302) |
+| Test classes | `TestCluster01ad_PublicAssetBundle` (1.1753–1.1757), `TestCluster01ad_AuthBoundary` (1.1758–1.1761), `TestCluster01ad_UpstreamForwarding` (1.1762–1.1765), `TestCluster01ad_JwksResilience` (1.1766–1.1769), `TestCluster01ad_LoginReturnPath` (1.1770–1.1773), `TestCluster01ad_BootstrapTokenHygiene` (1.1774–1.1775), `TestCluster01ad_SessionDurabilityGuards` (1.1776–1.1780), `TestCluster01ad_LaunchConfiguration` (1.1781–1.1782), `TestCluster01ad_ForwardingHardening` (1.1783–1.1788), `TestCluster01ad_StartupHardening` (1.1789–1.1792), `TestCluster01ad_RenewalDelivery` (1.1793–1.1798), `TestCluster01ad_StaleConnectionRecovery` (1.1799–1.1801), `TestCluster01ad_AccessLogging` (1.1802–1.1805), `TestCluster01ad_RefresherSurvivesReruns` (1.1806–1.1808) |
 | Fixtures | none — Starlette `TestClient` over the real `proxy.app`, a streaming stub (`_RawStream`) over the `_upstream_send` seam, and `_reimport_proxy_with` to exercise import-time guards |
 | Tests landed | **56 pass / 0 fail**, 42 subtests |
 | Coverage gain | the asset path, which had none: what is public, what stays gated, and what the proxy does to a response on the way back. Plus the JWKS availability path, the login return path, and every startup guard |
 | Prereqs | batches 1z (breakout), 1aa (embedded renewal), 1ac (idle survival) — same auth path |
-| Status | ✅ Complete — **27 of the first 30 fail against the pre-fix tree**. The three that pass (1.254 the authenticated boundary, 1.255 the WebSocket deny, 1.271 the permitted configurations still boot) are deliberate guards: they assert behaviour this change must *not* alter, and would be the first things to break if the public allowlist ever widened |
+| Status | ✅ Complete — **27 of the first 30 fail against the pre-fix tree**. The three that pass (1.1760 the authenticated boundary, 1.1761 the WebSocket deny, 1.1777 the permitted configurations still boot) are deliberate guards: they assert behaviour this change must *not* alter, and would be the first things to break if the public allowlist ever widened |
 | Note | The three reports that prompted this — "session timeout resets my state", "starting Streamlit takes forever", "TypeErrors coming out of nowhere" — are one causal chain, and the arithmetic is the explanation. Streamlit 1.61 ships **365** JS chunks and names **107** in eager `modulepreload` tags, and the proxy authenticated all of them through a single catch-all whose deny happened before it looked at the path. So one credential-less moment is a hundred simultaneous 401s; a *lazily* imported chunk that 401s surfaces as `TypeError: Failed to fetch dynamically imported module` because Vite's dynamic `import()` has no other vocabulary for an HTTP error (hence `DownloadButton` and `DataFrame`, both lazy chunks, in the screenshots); and stripping `Content-Encoding` — which the old code had to do, having read the *decoded* body — inflated the eager set to 1.77 MB where 0.42 MB was enough. Two further defects had the same shape: `_get_jwks_sync` fetched inline with a **sync** client on the event loop *and* returned `None` on failure while holding valid keys, so one Keycloak blip after the hourly TTL lapse rejected every token in the cluster; and `SESSION_SECRET`/`TOKEN_STORE` both defaulted to per-process values, making a restart or a second replica indistinguishable from an expiry. Measured and explicitly **not** a cause: JWT validation at 0.045 ms/request, 16 ms across all 365 chunks. |
 
-#### 1ad follow-up — scenarios 1.277–1.286
+#### 1ad follow-up — scenarios 1.1783–1.1792
 
 An adversarial review of the first pass (three independent finder angles over `lex/proxy.py`, `lex/bin/lex.py` and the React shell) found **ten further defects in the fix itself**, and these scenarios pin each one. Worth recording because the pattern repeats: every one lived in the *new* code, and four of them would have reproduced one of the three original symptoms by a different route.
 
 | Scenario | Defect it pins |
 | --- | --- |
-| 1.277 | the `auth_token` strip redirect set only the session cookie, so it handed over **fewer** credentials than the response it replaced — fatal wherever the frame cannot use that cookie (Safari ITP, third-party blocking), which is exactly the deployment the change targets |
-| 1.278 | a bodiless 304 yielded `b""`, which reaches GZipMiddleware as a body, skips its `minimum_size` guard, and gets a gzip header attached — uvicorn then raises "Response content longer than Content-Length". Real `aiter_raw()` yields zero chunks, so **only the test doubles took this branch** |
-| 1.279 | `stream=True` moved body-read failures outside the `try`, turning a mid-body upstream death into a truncated `200` — a silent `SyntaxError` in a Vite chunk rather than a retryable status |
-| 1.280 | `public_proxy` forwarded the client's `Content-Length` while sending an empty body, so a probe carrying a body answered 500 |
-| 1.281 | the pooled client was handed across event loops; `is_closed` says nothing about which loop its sockets belong to |
-| 1.282 | module-level `asyncio.Lock()`s bind on their first **contended** acquire, so they failed only under the concurrency the single-flight was written for |
-| 1.283 | a non-numeric `LEX_PROXY_REPLICAS` raised at import — in the uvicorn worker thread, killing the proxy while Streamlit kept serving |
-| 1.284 | the `/static` mount ignored `--server.baseUrlPath`, silently restoring the 401 storm with the bundle present so nothing warned |
-| 1.285 | the CLI pre-flight mirrored two of five import-time rules, so the SameSite raises still died in the worker thread — the failure it exists to prevent |
-| 1.286 | the pre-flight's `startswith("https://")` disagreed with proxy.py's case-normalising `httpx.URL(...).scheme`, so `HTTPS://host` passed the readable check and raised later |
+| 1.1783 | the `auth_token` strip redirect set only the session cookie, so it handed over **fewer** credentials than the response it replaced — fatal wherever the frame cannot use that cookie (Safari ITP, third-party blocking), which is exactly the deployment the change targets |
+| 1.1784 | a bodiless 304 yielded `b""`, which reaches GZipMiddleware as a body, skips its `minimum_size` guard, and gets a gzip header attached — uvicorn then raises "Response content longer than Content-Length". Real `aiter_raw()` yields zero chunks, so **only the test doubles took this branch** |
+| 1.1785 | `stream=True` moved body-read failures outside the `try`, turning a mid-body upstream death into a truncated `200` — a silent `SyntaxError` in a Vite chunk rather than a retryable status |
+| 1.1786 | `public_proxy` forwarded the client's `Content-Length` while sending an empty body, so a probe carrying a body answered 500 |
+| 1.1787 | the pooled client was handed across event loops; `is_closed` says nothing about which loop its sockets belong to |
+| 1.1788 | module-level `asyncio.Lock()`s bind on their first **contended** acquire, so they failed only under the concurrency the single-flight was written for |
+| 1.1789 | a non-numeric `LEX_PROXY_REPLICAS` raised at import — in the uvicorn worker thread, killing the proxy while Streamlit kept serving |
+| 1.1790 | the `/static` mount ignored `--server.baseUrlPath`, silently restoring the 401 storm with the bundle present so nothing warned |
+| 1.1791 | the CLI pre-flight mirrored two of five import-time rules, so the SameSite raises still died in the worker thread — the failure it exists to prevent |
+| 1.1792 | the pre-flight's `startswith("https://")` disagreed with proxy.py's case-normalising `httpx.URL(...).scheme`, so `HTTPS://host` passed the readable check and raised later |
 
 Two more were fixed without a scenario: the lifespan JWKS warmup was awaited, and uvicorn runs lifespan startup **before** creating the listener, so it kept port 8501 closed for up to 10s while `lex streamlit` had already pointed the browser at it (now a background task); and `_reimport_proxy_with` restored `sys.modules["lex.proxy"]` but not the `lex.proxy` **package attribute**, leaving a later `from lex import proxy` bound to a throwaway module with a different `TOKEN_STORE`.
 
-#### 1ad follow-up 2 — scenarios 1.287–1.290: the channel the other fixes needed
+#### 1ad follow-up 2 — scenarios 1.1793–1.1796: the channel the other fixes needed
 
 Freezing the iframe `src` is what stops a renewal destroying the Streamlit session. But it also removed the only way a renewed token could **reach** the proxy: `?auth_token=` in the iframe URL. So the two halves were mutually exclusive — deliver the token and lose the state, or keep the state and let the session die at the access token's own lifetime (~5 min, Keycloak's default), with the shell holding a fresh token it had nowhere to put.
 
@@ -1291,13 +1291,13 @@ Verified directly before fixing: bootstrap with a 3-second token, wait, and the 
 
 | Scenario | Asserts |
 | --- | --- |
-| 1.287 | a strictly newer token POSTed from the shell is adopted, and the session then outlives the token it was bootstrapped with |
-| 1.288 | a foreign `Origin`, and no `Origin` at all, are both refused — the endpoint is credentialed so it can never answer `*`, and an unset `REACT_APP_URL` must close it rather than open it |
-| 1.289 | the token is still JWKS-validated: junk is 401, absent is 400. This is what stops the endpoint being a way to install arbitrary identity |
-| 1.290 | the CORS preflight succeeds for the allowed origin naming POST, and is refused for any other — without it the browser never sends the request, and the failure would be invisible except as a session that quietly stops renewing |
+| 1.1793 | a strictly newer token POSTed from the shell is adopted, and the session then outlives the token it was bootstrapped with |
+| 1.1794 | a foreign `Origin`, and no `Origin` at all, are both refused — the endpoint is credentialed so it can never answer `*`, and an unset `REACT_APP_URL` must close it rather than open it |
+| 1.1795 | the token is still JWKS-validated: junk is 401, absent is 400. This is what stops the endpoint being a way to install arbitrary identity |
+| 1.1796 | the CORS preflight succeeds for the allowed origin naming POST, and is refused for any other — without it the browser never sends the request, and the failure would be invisible except as a session that quietly stops renewing |
 
-| 1.291 | `DOMAIN_HOSTED` alone permits adoption, with no extra variable set — the reason the allowlist is derived rather than declared |
-| 1.292 | `DOMAIN_HOSTED=localhost` (the development default) yields the shell's real dev origins, not a trusted `https://localhost` |
+| 1.1797 | `DOMAIN_HOSTED` alone permits adoption, with no extra variable set — the reason the allowlist is derived rather than declared |
+| 1.1798 | `DOMAIN_HOSTED=localhost` (the development default) yields the shell's real dev origins, not a trusted `https://localhost` |
 
 The allowlist is **derived, not declared**, and that was the point: `settings.py` refuses to start without `DOMAIN_HOSTED` whenever `DEPLOYMENT_ENVIRONMENT` is set, and Django already builds `CORS_ORIGIN_WHITELIST` from it identically. A new *required* variable would have made the failure mode a dashboard that renews for five minutes and then quietly stops, with nothing in the logs — the class of bug this whole batch exists to remove.
 
@@ -1305,7 +1305,7 @@ The token travels in a request **body**, so unlike the bootstrap it never reache
 
 #### 1ad follow-up 3 — the guard that was worse than the bug
 
-Scenario 1.270 originally asserted that the proxy **refuses to boot** when `SESSION_SECRET` is unset on an https deployment. That shipped, and immediately stopped a running instance from starting:
+Scenario 1.1776 originally asserted that the proxy **refuses to boot** when `SESSION_SECRET` is unset on an https deployment. That shipped, and immediately stopped a running instance from starting:
 
 ```
 Error: SESSION_SECRET is not set, but STREAMLIT_URL/BASE_URL is https, so this
@@ -1316,9 +1316,9 @@ The reasoning behind the refusal was that degrading into the symptom is what mad
 
 The durable fix was to stop needing a new variable rather than to demand one — the same shape as the `DOMAIN_HOSTED` correction in follow-up 2. `DJANGO_SECRET_KEY` is generated by terraform's `random_password`, kept in state, and shipped in the `app-env-*` Secret, so it is stable across restarts and identical on every replica: exactly the property session cookies need, already present on every instance. The key is *derived* from it via HMAC with a fixed label, so a leaked cookie-signing key does not hand over Django's secret or vice versa, and the published `settings.py` fallback is explicitly excluded — deriving from that would give every lex-app instance in the world the same signing key, which is worse than a random one rather than better.
 
-1.270 now asserts the derivation, 1.271 asserts that **no** session-secret configuration refuses to start, and 1.276/1.286 assert the CLI pre-flight warns rather than blocks. What still refuses is the set that is genuinely broken: replicas without a shared token store, and a `SameSite=None` cookie without `Secure` that browsers discard outright.
+1.1776 now asserts the derivation, 1.1777 asserts that **no** session-secret configuration refuses to start, and 1.1782/1.1792 assert the CLI pre-flight warns rather than blocks. What still refuses is the set that is genuinely broken: replicas without a shared token store, and a `SameSite=None` cookie without `Secure` that browsers discard outright.
 
-#### 1ad follow-up 4 — scenarios 1.293–1.295: the regression pooling introduced
+#### 1ad follow-up 4 — scenarios 1.1799–1.1801: the regression pooling introduced
 
 Found in a production log, not by review. One connection-pool detail undid part of the fix:
 
@@ -1334,13 +1334,13 @@ The per-request client this replaced could never hit it, because it never reused
 
 | Scenario | Asserts |
 | --- | --- |
-| 1.293 | a request after the upstream's keep-alive expiry still succeeds, having opened a fresh connection — driven against a real socket server that answers and then closes, exactly as an expired keep-alive does |
-| 1.294 | the pool's own expiry undercuts uvicorn's 5s, so the race is rare rather than merely survivable, and the configured value actually reaches the client |
-| 1.295 | an upstream that never answers yields 502 on both the public and the authenticated path, instead of escaping |
+| 1.1799 | a request after the upstream's keep-alive expiry still succeeds, having opened a fresh connection — driven against a real socket server that answers and then closes, exactly as an expired keep-alive does |
+| 1.1800 | the pool's own expiry undercuts uvicorn's 5s, so the race is rare rather than merely survivable, and the configured value actually reaches the client |
+| 1.1801 | an upstream that never answers yields 502 on both the public and the authenticated path, instead of escaping |
 
 **All three fail against the deployed `b7c1478a`.** The user-visible symptom this explains is *"Protokoll downloaden geht nicht"*: `/media/...` is proxied upstream, so a stale connection is a download that silently fails.
 
-#### 1ad follow-up 5 — scenarios 1.296–1.299: the log that was missing
+#### 1ad follow-up 5 — scenarios 1.1802–1.1805: the log that was missing
 
 The production investigation in follow-up 4 stalled on a gap that is worth closing permanently: **the pod log contained no access-log lines at all.** A browser reporting `TypeError: Failed to fetch dynamically imported module` could not be traced to a status code, so "is the asset 200, 401 or 404?" — the one question that separates three completely different bugs — was unanswerable from the evidence available. It had to be answered afterwards by curling the live host.
 
@@ -1348,14 +1348,14 @@ Logged through the `lex` logger hierarchy rather than `uvicorn.access`, delibera
 
 | Scenario | Asserts |
 | --- | --- |
-| 1.296 | 4xx/5xx are logged at **WARNING**, with method, path and status — WARNING so they survive a deployment running at `LEX_LOG_LEVEL=WARNING`, which is the whole point |
-| 1.297 | a *successful* static response is not logged unless `LEX_PROXY_ACCESS_LOG_STATIC=true`; 107 preloaded chunks per page would bury the one line anyone needs |
-| 1.298 | the query string is never written out — the embedded dashboard is bootstrapped with `?auth_token=<jwt>`, and an access log that echoed it would move the credential into log storage and every downstream shipper |
-| 1.299 | `LEX_PROXY_ACCESS_LOG=false` silences it without changing the response |
+| 1.1802 | 4xx/5xx are logged at **WARNING**, with method, path and status — WARNING so they survive a deployment running at `LEX_LOG_LEVEL=WARNING`, which is the whole point |
+| 1.1803 | a *successful* static response is not logged unless `LEX_PROXY_ACCESS_LOG_STATIC=true`; 107 preloaded chunks per page would bury the one line anyone needs |
+| 1.1804 | the query string is never written out — the embedded dashboard is bootstrapped with `?auth_token=<jwt>`, and an access log that echoed it would move the credential into log storage and every downstream shipper |
+| 1.1805 | `LEX_PROXY_ACCESS_LOG=false` silences it without changing the response |
 
 Also in this pass: the three remaining `print()` calls in `validate_jwt_token` now go through `logger`. They bypassed logging configuration entirely, which is why "JWT validation failed" never appeared alongside the records that would have explained it.
 
-#### 1ad follow-up 6 — scenarios 1.300–1.302: the last live cause, found by the log we added
+#### 1ad follow-up 6 — scenarios 1.1806–1.1808: the last live cause, found by the log we added
 
 The access logging from follow-up 5 paid for itself on its first production log. That log showed the customer's whole session clean — no 4xx on any asset, upload 204, media 200, no `RemoteProtocolError` — and one thing left over:
 
@@ -1372,11 +1372,11 @@ Why that is the original bug and not just noise: `start_token_refresh_thread_if_
 
 | Scenario | Asserts |
 | --- | --- |
-| 1.300 | `StopException` and `RerunException` share `ScriptControlException` and are **not** `Exception` subclasses — the fact that made `except Exception` look correct |
-| 1.301 | a read interrupted by either is reported as "do not stop" and raises nothing |
-| 1.302 | a genuine stop flag is still obeyed — the guard swallows control exceptions, not the answer, so "always return False" cannot pass |
+| 1.1806 | `StopException` and `RerunException` share `ScriptControlException` and are **not** `Exception` subclasses — the fact that made `except Exception` look correct |
+| 1.1807 | a read interrupted by either is reported as "do not stop" and raises nothing |
+| 1.1808 | a genuine stop flag is still obeyed — the guard swallows control exceptions, not the answer, so "always return False" cannot pass |
 
-Also fixed here: a **duplicated block in this test file** that shadowed scenarios 1.277–1.286. Python keeps the later class definition, so 63 methods were defined and only 53 collected — ten scenarios silently not running. The two copies differed only in 1.286's docstring; the kept one was the refined version, so deleting the shadowed copy loses nothing. `defined == collected` is now checked as part of running this batch.
+Also fixed here: a **duplicated block in this test file** that shadowed scenarios 1.1783–1.1792. Python keeps the later class definition, so 63 methods were defined and only 53 collected — ten scenarios silently not running. The two copies differed only in 1.1792's docstring; the kept one was the refined version, so deleting the shadowed copy loses nothing. `defined == collected` is now checked as part of running this batch.
 
 ## Batch 1ak — Widget keys and flow (record reconstructed)
 
@@ -3197,6 +3197,19 @@ workbooks, and flags that kept jobs from overlapping (and stuck when a job faile
 | 1.830 | A button says why it cannot be pressed | each row's button is blocked exactly when its row has a reason, stays focusable and shows it; a fixed reason is shown; a yes/no field and True are refused with what to give instead |
 | 1.831 | A download tells the browser what the file is | a file built from data carries the media type its name says; a download by URL carries none |
 
+### Batch 1dg — Reflex config: every npm package RFDS's browser code imports is installed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.832 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/config.py` (`lex_config`) |
+| Test file | `lex/test_project/tests/init/test_1dg_reflex_frontend_packages.py` |
+| Test classes | `TestCluster01dg_ReflexFrontendPackages` (1.832) |
+| Fixtures | RFDS's installed `rfds_form.js`, read for its imports; the environment cleared of `LEX_*` settings |
+| Tests landed | **1 pass / 0 fail** (2026-11-24, session [2026-11-24-1dg](../../progress/sessions/2026-11-24-1dg-reflex-frontend-packages.md)) |
+| Status | ✅ Complete. Block written 2026-12-01 (lex.ui review B13, S9-9): the file and its session existed, the letter was in no shard |
+
 ### Batch 1dh — lex.ui forms: what was entered reaches the handler as Python values, or as a message at its field ✅
 
 | Property | Value |
@@ -3400,7 +3413,7 @@ such a collision.
 | Test file | `lex/test_project/tests/init/test_1ds_ui_form_searched_choice.py` |
 | Test classes | `TestCluster01ds_SearchedChoice` (1.900–1.903, 1.912, 1.917, 1.918) |
 | Fixtures | a neutral orders state: 120 customers (with an e-mail each), regions, rows without a label |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **8 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 7) |
 | Status | ✅ Complete |
 
 `options=` a `@ui.rows` handler, on top of the forms of 1dh-1dl. What building settled is section 6.15 of
@@ -3548,7 +3561,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1dv_ui_private.py` |
 | Test classes | `TestCluster01dv_Private` (1.920–1.926, 1.911, 1.913, 1.938) |
 | Fixtures | a neutral payroll state (a report not kept, a draft kept) |
-| Tests landed | **18 pass / 0 fail** |
+| Tests landed | **10 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 18) |
 | Status | ✅ Complete |
 
 `ui.private` for personal data in a tool's result. What building settled is section 6.11 of `docs/superpowers/specs/2026-11-23-reflex-ui-action-state-layer-design.md`. Test 1.783 follows: `ui.private` is a public name.
@@ -3599,7 +3612,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1dx_ui_form_keep.py` |
 | Test classes | `TestCluster01dx_FormKeep` (1.930–1.935, 1.936, 1.937, 1.939) |
 | Fixtures | a neutral invoice report state (a job held at a gate, a kept private result, a load that keeps the customer) |
-| Tests landed | **9 pass / 0 fail** |
+| Tests landed | **10 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 9) |
 | Status | ✅ Complete |
 
 `keep=` on `ui.form`, after checking what `@ui.load(keep=)` already gave: the fields survived, the result flag did not. What building settled is section 6.18 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`. Test 1.841 (a new visit starts a form over) still holds for a form that is not kept.
@@ -3627,7 +3640,7 @@ form's `result=`. What building settled is section 6.17 of `docs/superpowers/spe
 | Test file | `lex/test_project/tests/init/test_1eb_ui_frame_nav.py` |
 | Test classes | `TestCluster01eb_FrameNav` (1.960–1.964) |
 | Fixtures | neutral orders, reports and regions pages; the frame's registries emptied per test |
-| Tests landed | **5 pass / 0 fail** |
+| Tests landed | **7 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 5) |
 | Status | ✅ Complete |
 
 What building settled is section 6.19 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3674,7 +3687,7 @@ What building settled is section 6.19 of `docs/superpowers/specs/2026-11-23-refl
 | Test file | `lex/test_project/tests/init/test_1ed_ui_access.py` |
 | Test classes | `TestCluster01ed_NoAccess, TestCluster01ed_Rules` (1.968–1.973) |
 | Fixtures | neutral orders, reports and regions pages; the frame's registries emptied per test |
-| Tests landed | **6 pass / 0 fail** |
+| Tests landed | **8 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 6) |
 | Status | ✅ Complete |
 
 What building settled is section 6.19 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3702,7 +3715,7 @@ Added 2026-11-25: A rule, a frame function and `opened=` read `user.permissions`
 | Test file | `lex/test_project/tests/init/test_1ee_ui_page_opened.py` |
 | Test classes | `TestCluster01ee_PageOpened` (1.974–1.977) |
 | Fixtures | neutral orders, reports and regions pages; the frame's registries emptied per test |
-| Tests landed | **4 pass / 0 fail** |
+| Tests landed | **5 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 4) |
 | Status | ✅ Complete |
 
 What building settled is section 6.19 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3727,7 +3740,7 @@ Added 2026-11-25: `opened=` reads `user.permissions` (1.1091).
 | Test file | `lex/test_project/tests/init/test_1ef_ui_calculation_start.py` |
 | Test classes | `TestCluster01ef_CalculationStart` (1.980–1.984, 1.978) |
 | Fixtures | `UiRegionReport` (a calculation model with a gate and permission switches) and `UiRegionReportLine` in the cluster's models; `_ui_calc_aids.Session`: the harness with `self.api` = lex.ui's own API client answered by lex-app's real views through the signed-in `APIClient` |
-| Tests landed | **6 pass / 0 fail** |
+| Tests landed | **9 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 6) |
 | Status | ✅ Complete |
 
 The calculation page kind of section 6.20 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`, first piece: the kind, its checks against the model, its form and the start of a run. The handlers run in `ui.testing.Harness` against lex-app's real views.
@@ -3754,7 +3767,7 @@ The calculation page kind of section 6.20 of `docs/superpowers/specs/2026-11-23-
 | Test file | `lex/test_project/tests/init/test_1eg_ui_calculation_run.py` |
 | Test classes | `TestCluster01eg_CalculationRun` (1.985–1.990, 1.999) |
 | Fixtures | the 1ef models and `_ui_calc_aids.Session`; lex-app's log cache left running (`e2e_unpatch`); a recorded worker whose report is lex-app's own task success callback |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **8 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 7) |
 | Status | ✅ Complete |
 
 Second piece of the calculation page (section 6.20 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`). Found while building: lex-app answers a record outside the reader's permission_read with 404, so the page says "There is no run N." for both.
@@ -3824,7 +3837,7 @@ Fourth piece of the calculation page (section 6.20 of `docs/superpowers/specs/20
 | Test file | `lex/test_project/tests/init/test_1ej_ui_frame_decided.py` |
 | Test classes | `TestCluster01ej_FrameDecidedOnTheServer` (1.1000–1.1003), `TestCluster01ej_WholeFrame` (1.1022) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` with grants per user; a rule recording its calls |
-| Tests landed | **5 pass / 0 fail** |
+| Tests landed | **7 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 5) |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3849,7 +3862,7 @@ Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1ek_ui_frame_nav_links.py` |
 | Test classes | `TestCluster01ek_FrameNavLinks` (1.1004–1.1008) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` per user; functions of the user and a rule recording their calls |
-| Tests landed | **5 pass / 0 fail** |
+| Tests landed | **7 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 5) |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3874,7 +3887,7 @@ Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1el_ui_frame_header.py` |
 | Test classes | `TestCluster01el_FrameHeader` (1.1009–1.1011) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` per user, with the events the server sends captured; a `ui.State` with an action for a header button |
-| Tests landed | **3 pass / 0 fail** |
+| Tests landed | **4 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 3) |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3936,7 +3949,7 @@ Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1eo_ui_frame_refused_as_missing.py` |
 | Test classes | `TestCluster01eo_RefusedAsMissing` (1.1016–1.1019; 1.1016 in two tests, with and without the switch) |
 | Fixtures | pages declared per test (`FrameCase` from 1eb); `ui.testing.Harness` for the opener, with the opener's permission answer patched (RFDS's resolver needs a signed-in identity) |
-| Tests landed | **5 pass / 0 fail** |
+| Tests landed | **6 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 5) |
 | Status | ✅ Complete |
 
 Section 6.21 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -3998,7 +4011,7 @@ Section 5.15 of `docs/superpowers/specs/2026-11-23-reflex-ui-tables-design.md`.
 | Test file | `lex/test_project/tests/init/test_1er_ui_table_rows_not_stored.py` |
 | Test classes | `TestCluster01er_TableRowsNotStored` (1.1024–1.1025) |
 | Fixtures | `ui.testing.Harness`; Reflex's `BaseStateToken.serialize` (what Redis and disk store) and `pickle` |
-| Tests landed | **2 pass / 0 fail** |
+| Tests landed | **4 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 2) |
 | Status | ✅ Complete |
 
 Section 5.15 of `docs/superpowers/specs/2026-11-23-reflex-ui-tables-design.md`.
@@ -4040,7 +4053,7 @@ Section 5.15 of `docs/superpowers/specs/2026-11-23-reflex-ui-tables-design.md`.
 | Test file | `lex/test_project/tests/init/test_1et_ui_api_all_and_model_dates.py` |
 | Test classes | `TestCluster01et_ApiAllAndModelDates` (1.1028–1.1029) |
 | Fixtures | httpx `MockTransport`; `_session`/`_in_thread` from 1cf; `ui.testing.Harness`; a recording API stand-in patched over `data.lex_api` |
-| Tests landed | **2 pass / 0 fail** |
+| Tests landed | **3 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 2) |
 | Status | ✅ Complete |
 
 Section 5.15 of `docs/superpowers/specs/2026-11-23-reflex-ui-tables-design.md`.
@@ -4080,7 +4093,7 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1ev_reflex_check_follows_imports.py` |
 | Test classes | `TestCluster01ev_CheckFollowsImports` (1.1031) |
 | Fixtures | a project written into a temporary folder |
-| Tests landed | **1 pass / 0 fail** |
+| Tests landed | **2 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 1) |
 | Status | ✅ Complete |
 
 Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -4120,7 +4133,7 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1ex_ui_scroll_to.py` |
 | Test classes | `TestCluster01ex_ScrollTo` (1.1034) |
 | Fixtures | none |
-| Tests landed | **1 pass / 0 fail** |
+| Tests landed | **2 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 1) |
 | Status | ✅ Complete |
 
 Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -4140,7 +4153,7 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1ey_ui_tab_shown_by_state.py` |
 | Test classes | `TestCluster01ey_TabShownByState` (1.1035) |
 | Fixtures | none |
-| Tests landed | **1 pass / 0 fail** |
+| Tests landed | **2 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 1) |
 | Status | ✅ Complete |
 
 Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -4160,7 +4173,7 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1fa_ui_record_table_limit.py` |
 | Test classes | `TestCluster01fa_RecordTableLimit` (1.1037) |
 | Fixtures | none |
-| Tests landed | **1 pass / 0 fail** |
+| Tests landed | **2 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 1) |
 | Status | ✅ Complete |
 
 Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -4199,7 +4212,7 @@ Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
 | Test file | `lex/test_project/tests/init/test_1fb_ui_testing_search_gone_api.py` |
 | Test classes | `TestCluster01fb_TestingHelpers`, `TestCluster01fb_LexApiInProcess` (1.1038–1.1040) |
 | Fixtures | `E2ETestCase` with `UI_FK_MODELS` (1.1040) |
-| Tests landed | **3 pass / 0 fail** |
+| Tests landed | **4 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 3) |
 | Status | ✅ Complete |
 
 Section 6.22 of `docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`.
@@ -5258,7 +5271,7 @@ Spec 2026-11-30 (lex.ui family E, E-3, refinements X1-X5). No browser, no `refle
 | Test file | `lex/test_project/tests/init/test_1gw_ui_long_work_review_fixes.py` |
 | Test classes | `TestCluster01gw_LongWorkReviewFixes` (1.1337–1.1346) |
 | Fixtures | `SimpleTestCase`, `testing.Harness`, page builds, a temporary workspace folder |
-| Tests landed | **18 pass / 0 fail** |
+| Tests landed | **10 pass / 0 fail** (corrected 2026-12-01 to the tests in the file; it said 18) |
 | Status | ✅ Complete |
 
 Spec 2026-11-30 (lex.ui family E, review rulings R1-R9). No browser, no `reflex run`.
@@ -6125,3 +6138,22 @@ Letter `ic` and 1.1601–1.1607 are the visual-polish branch's; 1.1595–1.1600 
 Parked Minor findings of the reviews of B2, B3 (N4), B7 (n-1, n-2), B8 (R1, N1), B11 (m-1, m-3, n-1, n-2, n-5) and R38's
 longer list (2026-12-01). Strengthened: 1.1401 (a calculation page's overlays built), 1.1408 (the sentence as one
 message), 1.1409 (the failing summary's toast, a review cancelled while its summary works) in 1hg.
+
+### Batch 1ih — Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1750 – 1.1752 |
+| Type | U (Reflex's event processor through `ui.testing.Harness`; a page build) |
+| Files covered | `lex/lex_app/reflex/ui/pages/rows_table.py` (`_choices`, `_fetch_page`, `crowded`, `close`), `lex/lex_app/reflex/ui/pages/tables.py` (`_toolbar`) |
+| Test file | `lex/test_project/tests/init/test_1ih_ui_crowded_filter.py` |
+| Test classes | `TestCluster01ih_CrowdedFilter` (1.1750–1.1752) |
+| Fixtures | `CrowdedB13.funds` (as many funds as `FUNDS["n"]`, each open or closed) |
+| Tests landed | **3 pass / 0 fail** (all three failed at 14d79280, run on a snapshot of it) |
+| Status | ✅ Complete |
+
+Final review R60, decision challenge S6-DC2 accepted (2026-12-01). The same batch (B13, R55) made
+`test_plan_aggregates.py validate` clean: two-letter file names read; 1dg (above) and cluster 8's 8aa–8ad recorded;
+1ad's two batches renumbered where they collided (the asset bundle 1.247–1.302 → 1.1753–1.1808, the theme follower's
+1.283–1.294 → 1.1809–1.1820); letters ic, if, ig reserved for the branches that hold them; twenty stale "Tests
+landed" counts corrected.

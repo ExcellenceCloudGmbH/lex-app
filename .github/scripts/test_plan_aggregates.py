@@ -44,7 +44,7 @@ GENERATED_BANNER = (
     "DO NOT HAND-EDIT. Edit clusters/*/allocation.yaml and rebuild. -->"
 )
 
-LETTER_FILE_RE = re.compile(r"^test_(?P<num>\d+)(?P<letter>[a-z])_[A-Za-z0-9_]+\.py$")
+LETTER_FILE_RE = re.compile(r"^test_(?P<num>\d+)(?P<letter>[a-z]{1,2})_[A-Za-z0-9_]+\.py$")
 SCENARIO_RE = re.compile(r"Scenario (?P<num>\d+)\.(?P<sid>\d+[a-z]?)\b")
 CLUSTER_DIR_RE = re.compile(r"^(?P<num>\d{2})-(?P<slug>[a-z0-9_]+)$")
 

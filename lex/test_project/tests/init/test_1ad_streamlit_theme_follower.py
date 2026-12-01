@@ -20,7 +20,7 @@ refuses to act on an unmeasurable background, reloads once under an event burst,
 ignores a garbage mode. That harness needs a JS runtime, which this repository
 does not have, so it is not in CI. The batch note records the gap.
 
-Cluster 01-init, batch 1ad, scenarios 1.261-1.294.
+Cluster 01-init, batch 1ad, scenarios 1.261-1.269 and 1.1809-1.1820 (first 1.283-1.294).
 
 Run:
     python -m lex pytest lex/test_project/tests/init/test_1ad_streamlit_theme_follower.py
@@ -139,7 +139,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
     def test_01_283_nothing_reloads_the_page(self):
-        """Scenario 1.283: the reload is gone, and with it a whole bug family.
+        """Scenario 1.1809: the reload is gone, and with it a whole bug family.
 
         Every earlier version of this file wrote Streamlit's stored theme key and
         reloaded, on the premise that Streamlit resolves its theme once at boot.
@@ -164,7 +164,7 @@ class TestCluster1ad_StreamlitThemeFollower:
             assert gone not in js, f"machinery for surviving reloads is back: {gone}"
 
     def test_01_284_it_drives_streamlits_own_control(self):
-        """Scenario 1.284: use the control, do not reimplement it.
+        """Scenario 1.1810: use the control, do not reimplement it.
 
         Clicking Streamlit's own theme item goes through Streamlit's state, so
         the change applies instantly, persists by Streamlit's own code, and
@@ -184,7 +184,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "did not appear" in js
 
     def test_01_285_the_menu_is_never_seen(self):
-        """Scenario 1.285: driving the control must not flash the menu open.
+        """Scenario 1.1811: driving the control must not flash the menu open.
 
         The theme item only exists in the DOM while the menu is open, so opening
         it is unavoidable. React renders the popover a frame or two later, which
@@ -202,7 +202,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
         # Revealed only once the popover is actually GONE -- not on a timer.
         # Revealing after a fixed delay is what let a lingering menu appear
-        # (1.294); waiting for the thing itself cannot race.
+        # (1.1820); waiting for the thing itself cannot race.
         assert "if (!doc.querySelector(POPOVER)) return unmask();" in js
         assert "host.setTimeout(finish, 60)" not in js, "revealed on a timer again"
         # Both exit paths still end in finish(): the click, and the give-up timeout.
@@ -212,7 +212,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "return false;" in before_mask
 
     def test_01_286_the_showing_mode_comes_from_streamlit_itself(self):
-        """Scenario 1.286: ask Streamlit, do not infer.
+        """Scenario 1.1812: ask Streamlit, do not infer.
 
         The shim receives Streamlit's real resolved theme in the RENDER event --
         ``{base: "light"|"dark", ...}`` -- and publishes it to the page. This
@@ -236,7 +236,7 @@ class TestCluster1ad_StreamlitThemeFollower:
             assert banned not in js, f"the mode is being inferred again, via {banned}"
 
     def test_01_287_the_entry_points_and_their_guard_share_one_lifetime(self):
-        """Scenario 1.287: install guard, entry point and listener all on `host`.
+        """Scenario 1.1813: install guard, entry point and listener all on `host`.
 
         Streamlit destroys and recreates this component iframe on every rerun
         while the page persists. A guard on the page with a listener on this
@@ -251,7 +251,7 @@ class TestCluster1ad_StreamlitThemeFollower:
             assert on_host in js, f"{on_host} does not belong to the page"
 
     def test_01_288_a_stale_url_pin_is_still_removed(self):
-        """Scenario 1.288: clean up the parameter older versions left behind.
+        """Scenario 1.1814: clean up the parameter older versions left behind.
 
         A theme pinned in the URL outranks Streamlit's own menu, so the control
         this drives would apply but stop persisting. Earlier versions of this
@@ -265,7 +265,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert 'searchParams.append("embed_options", v)' in pinned
 
     def test_01_289_the_first_correction_does_not_wait_to_be_looked_at(self):
-        """Scenario 1.289: install must not depend on the page being visible.
+        """Scenario 1.1815: install must not depend on the page being visible.
 
         It ran inside ``requestAnimationFrame``, which does not fire while a
         document is not being rendered. Anyone whose Streamlit page finished
@@ -279,9 +279,9 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
     def test_01_290_the_diagnostics_describe_the_chain_that_exists(self):
-        """Scenario 1.290: the debug panel must not outlive the code it reports on.
+        """Scenario 1.1816: the debug panel must not outlive the code it reports on.
 
-        Rewriting the mechanism (1.283-1.289) left the panel calling four
+        Rewriting the mechanism (1.1809-1.1815) left the panel calling four
         functions that no longer existed. It would have thrown on first paint --
         in the one situation it exists for, when someone is already stuck and
         reaching for a diagnostic.
@@ -311,7 +311,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "lex-theme chain" not in plain
 
     def test_01_291_a_silent_relay_is_reported_without_the_debug_flag(self):
-        """Scenario 1.291: say so when lex-app has never reached this origin.
+        """Scenario 1.1817: say so when lex-app has never reached this origin.
 
         lex-app and Streamlit are separate origins, so lex-app's storage is not
         this page's storage. The only bridge is the hidden ``/_lex/theme-relay``
@@ -334,7 +334,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
     def test_01_292_an_unsupported_streamlit_says_so(self):
-        """Scenario 1.292: enforce the floor that requirements.txt already sets.
+        """Scenario 1.1818: enforce the floor that requirements.txt already sets.
 
         The whole theme sync reads and drives Streamlit's OWN surfaces, and both
         changed shape after 1.54::
@@ -373,7 +373,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
     def test_01_293_a_drifted_page_reconciles_without_being_told(self):
-        """Scenario 1.293: the agreement is a value, so re-read it, don't wait.
+        """Scenario 1.1819: the agreement is a value, so re-read it, don't wait.
 
         Reported as: "sometimes it doesn't detect the switch. I reload it then it
         detects it."
@@ -417,7 +417,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
     def test_01_294_fast_switching_lands_on_the_last_request(self):
-        """Scenario 1.294: two changes closer together than one menu round-trip.
+        """Scenario 1.1820: two changes closer together than one menu round-trip.
 
         Reported from switching quickly: "it starts to drift... it will take two
         switches in lex-app to do one on streamlit", and "the streamlit theme

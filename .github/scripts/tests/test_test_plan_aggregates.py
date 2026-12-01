@@ -157,3 +157,10 @@ class TestValidate:
         (tests / "init" / "test_7a_misplaced.py").write_text('"""Scenario 7.2: x."""\n')
         errs = validate_allocations(plan, tests)
         assert any("test_7a_misplaced" in e for e in errs)
+
+    def test_two_letter_file_not_in_yaml(self, tmp_path):
+        """A two-letter batch file (1dg) is held to the YAML's letters as a one-letter one is."""
+        plan, tests = make_plan(tmp_path)
+        (tests / "init" / "test_1dg_rogue.py").write_text('"""Scenario 1.3: x."""\n')
+        errs = validate_allocations(plan, tests)
+        assert any("1dg" in e and "not declared" in e for e in errs)

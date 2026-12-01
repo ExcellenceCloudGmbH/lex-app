@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1622
+max_scenario: 1820
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -343,7 +343,7 @@ letters:
 
   ad:
     title: Streamlit theme follower + Streamlit asset bundle served ungated + session durability guards
-    scenarios: 1.247-1.302
+    scenarios: 1.261-1.269, 1.1753-1.1820
     status: complete
     tests:
       pass: 81
@@ -353,10 +353,15 @@ letters:
       LETTER ALLOCATED TWICE, recorded rather than renumbered (letters are never renumbered). Two
       batches took `1ad` concurrently while this shard was being clobbered by merges, so the file
       carried them as two `ad` keys in one mapping -- where YAML keeps only the last, silently. Both are
-      on disk and both run; their scenario ranges overlap, which `test_plan_aggregates.py validate`
-      reports and only the two batch owners can settle.
+      on disk and both run. Their scenario ranges overlapped each other and 1ac, 1ae, 1af and 1ag (79
+      duplicate IDs in `test_plan_aggregates.py validate`); settled 2026-12-01 (lex.ui review B13) by
+      renumbering the asset-bundle batch alone, a fixed offset of +1506: its 1.247-1.302 are now
+      1.1753-1.1808 (test file, its cluster.md and batches.md sections, this note and known-bugs.md's
+      BUG-030/BUG-033 lines; 1.281/1.282 of older commit messages are 1.1787/1.1788). The letter and the
+      file name stay. The theme follower's 1.283-1.294 collided with 1ae's own and are now 1.1809-1.1820
+      (+1526); it keeps 1.261-1.269.
 
-      -- test_1ad_streamlit_theme_follower.py, 1.261-1.294: Python side of lex-app <-> Streamlit theme
+      -- test_1ad_streamlit_theme_follower.py, 1.261-1.269 and 1.1809-1.1820 (first 1.283-1.294): Python side of lex-app <-> Streamlit theme
       agreement. Streamlit's theme is boot-time config, so a page can only follow a change by reloading
       - which makes a WRONG reload expensive (it discards typed input) and a missed one merely cosmetic.
       Hence 1.263: a URL with no embed_options must report "" and not "light", or every standalone tab
@@ -514,7 +519,7 @@ letters:
       all, and the page sat on Streamlit's own default. Confirmed by A/B against a real page at
       visibilityState "hidden": before, the theme key stayed null and the page stayed on the OS default;
       after, it wrote "Light" and corrected itself. Nothing in that path needs a frame - it reads
-      storage and a media query. 1.283-1.289 REPLACE the mechanism after the user said the result was
+      storage and a media query. 1.1809-1.1815 REPLACE the mechanism after the user said the result was
       "slow and unreliable, I can easily break it" - which was correct, and structural rather than
       incidental. Every version until now wrote Streamlit's stored theme key and RELOADED, on the
       premise that Streamlit resolves its theme once at boot. The premise was false: Streamlit's own
@@ -535,21 +540,21 @@ letters:
       with no reload, and lex.theme.mode -> driver -> page -> widget in ~1s with no reload,
       menuEverVisible false and popoverLeftOpen false. The menu-DOM dependency is the accepted cost, and
       it fails HARMLESSLY - the theme is left alone with a log, since nothing reloads or overrides.
-      1.285 pins that the mask is removed on both exit paths, because a mask left behind would hide the
-      real menu from the user permanently. 1.290-1.291 fix the diagnostics, which the rewrite had
+      1.1811 pins that the mask is removed on both exit paths, because a mask left behind would hide the
+      real menu from the user permanently. 1.1816-1.1817 fix the diagnostics, which the rewrite had
       silently broken: the debug panel still called four functions that no longer existed, so it would
       have thrown on first paint - in the one situation it exists for, when someone is already stuck. A
       diagnostic that breaks exactly when it is needed is worse than none, because its silence reads as
       "nothing to report". The panel now reports each LINK of the chain separately, because from the
       outside every break looks identical ("the switch does nothing") and only the link that failed
-      distinguishes them. 1.291 names the one break the page cannot otherwise report: lex-app and
+      distinguishes them. 1.1817 names the one break the page cannot otherwise report: lex-app and
       Streamlit are separate ORIGINS, so lex-app's storage is not this page's storage, and the only
       bridge is the hidden /_lex/theme-relay frame. A browser that partitions third-party storage -
       Brave's shields, Safari, strict Firefox - blocks that write, the agreed key stays empty forever,
       and every theme change is dropped in silence. That is now a console.warn on every load, WITHOUT
       the debug flag, since nobody who does not already suspect it would think to turn diagnostics on.
       Standing hypothesis for the report that survived the rewrite; unconfirmed, because the failure
-      lives in a browser profile that cannot be reached from here. 1.292 is the ROOT CAUSE of the whole
+      lives in a browser profile that cannot be reached from here. 1.1818 is the ROOT CAUSE of the whole
       "switch never works" thread, and it was never the mechanism. The reporting environment runs
       Streamlit 1.54 while requirements.txt has said streamlit>=1.58 since the theme work landed. The
       sync reads and drives Streamlit's OWN surfaces, and both changed shape after 1.54: the stored key
@@ -562,13 +567,13 @@ letters:
       checked the version the app under test actually runs. Verify the environment before verifying the
       code. A floor nothing checks is not a floor, so `lex streamlit` now warns at launch, naming the
       cost and the cure. A warning rather than a refusal - the rest of the app is unaffected, and
-      blocking a launch over a theme is the worse trade. CORRECTION to the 1.292 note above: the claim
+      blocking a launch over a theme is the worse trade. CORRECTION to the 1.1818 note above: the claim
       that 1.54 stored the theme under a key with no -v2 suffix is WRONG, and wrong through the same
       mistake twice - grepping for the literal key when the suffix is built at runtime
       (`${base}-v${2}`). 1.63 looked identical under that grep and is demonstrably fine. What 1.54
       genuinely lacked, measured before the upgrade, is the theme control itself: stMainMenuButton and
       stThemeSwitcher were both absent (0 occurrences, versus 1 each in 1.58 and 1.63), so drive() had
-      nothing to click. The version floor is still the root cause; one supporting detail was not. 1.293
+      nothing to click. The version floor is still the root cause; one supporting detail was not. 1.1819
       fixes the residue the user reported after upgrading: "sometimes it doesn't detect the switch. I
       reload it then it detects it." The agreement is a VALUE, and the relay writes only when the value
       changes - correct on its own terms, since an unchanged write wakes every tab for nothing. But a
@@ -582,7 +587,7 @@ letters:
       products are used; visibilitychange covers a genuinely backgrounded tab (and is registered on
       `document`, where it is actually fired, rather than relying on it bubbling to `window`); a
       Streamlit rerun is a free third opportunity. Verified against a drifted page: agreement light,
-      page dark, no event possible, then "drove to light (focus)" and the page went white. 1.294 closes
+      page dark, no event possible, then "drove to light (focus)" and the page went white. 1.1820 closes
       the fast-switch edge the user asked to have removed rather than tolerated: "if I switch really
       quickly, it starts to drift... it will take two switches in lex-app to do one on streamlit", plus
       "the streamlit theme option gets opened when I switch too fast". Three defects, all the same
@@ -605,7 +610,7 @@ letters:
       every time, popover never visible, no mask left behind. The back-to-back case reproduced the drift
       against the pre-fix build first, which is why it is worth having.
 
-      -- test_1ad_proxy_assets_and_session_durability.py, 1.247-1.302: the fourth batch on this auth
+      -- test_1ad_proxy_assets_and_session_durability.py, 1.1753-1.1808: the fourth batch on this auth
       path, and the one that explains the other three reports. The proxy authenticated every request
       through one catch-all route, and Streamlit 1.61 ships 365 code-split JS chunks with 107 named in
       eager modulepreload tags - so one credential-less moment produced a 401 flood, and a lazily-
@@ -623,16 +628,16 @@ letters:
       token store, SameSite=None without Secure. The session key is DERIVED from DJANGO_SECRET_KEY
       (stable in terraform state, identical on every replica) rather than demanded as a new variable: an
       earlier revision refused to boot without SESSION_SECRET and bricked a running instance, which is a
-      worse failure than the fragility it guarded against. 1.293-1.295 fix a regression the pooling
+      worse failure than the fragility it guarded against. 1.1799-1.1801 fix a regression the pooling
       change introduced and production found: Streamlit sits behind uvicorn, whose keep-alive timeout is
       5s, so a pooled connection handed out after that fails with RemoteProtocolError before a byte is
       exchanged - observed in a prod log exactly 5s after the previous request, on a /media fetch, i.e.
       a document download that simply failed. The per-request client this replaced could never hit it.
       Pool expiry now undercuts the upstream's, one retry covers the race, and the error class answers
       502 instead of escaping as an unhandled ASGI exception. 27 of 30 fail against the pre-fix tree;
-      the 3 that pass (1.254 boundary, 1.255 WS deny, 1.271 permitted configs still boot) are guards
+      the 3 that pass (1.1760 boundary, 1.1761 WS deny, 1.1777 permitted configs still boot) are guards
       asserting what the change must not break. Recorded BUG-029 (pre-existing cluster-1 flake) while
-      running it. Scenarios 1.277-1.286 were added after an adversarial review of the first pass found
+      running it. Scenarios 1.1783-1.1792 were added after an adversarial review of the first pass found
       ten further defects in it: the auth_token strip handed over fewer credentials than the response it
       replaced (no st_access, fatal wherever the frame cannot use the session cookie); JWKS backed off
       only when keys were already cached, so a cold cache cost every queued request its own 10s fetch; a
@@ -642,14 +647,14 @@ letters:
       it was not sending; the /static mount ignored baseUrlPath, silently restoring the 401 storm; a
       non-numeric LEX_PROXY_REPLICAS raised at import; the lifespan JWKS warmup delayed the port bind by
       up to 10s; and the CLI pre-check mirrored two of five import-time rules with a case-sensitive
-      https test. Scenarios 1.287-1.290 then close the gap those fixes exposed: freezing the iframe src
+      https test. Scenarios 1.1793-1.1796 then close the gap those fixes exposed: freezing the iframe src
       stops a renewal destroying the Streamlit session, but it also meant the renewed token had no way
       to REACH the proxy, since ?auth_token= in the iframe URL was the only channel that existed - so an
       embedded session still died at the access token's own lifetime with the shell holding a fresh
       token it could not deliver. POST /auth/adopt is that channel: token in the body rather than a URL,
       CORS-scoped to the configured frontend origin, JWKS-validated like every other credential, and
       adopted through the strictly-newer logic PR 723 already built for exactly this. The CORS allowlist
-      is DERIVED from DOMAIN_HOSTED (1.291-1.292) rather than declared in a new variable: settings.py
+      is DERIVED from DOMAIN_HOSTED (1.1797-1.1798) rather than declared in a new variable: settings.py
       already refuses to start without it whenever DEPLOYMENT_ENVIRONMENT is set and Django builds
       CORS_ORIGIN_WHITELIST from it the same way, so it is guaranteed present - and a new required
       variable would have made the failure mode a dashboard that renews for five minutes and then
@@ -2449,6 +2454,20 @@ letters:
     note: >-
       `ui.button(disabled=<reason>)` and a download's media type from its file name. These tests fail on a button
       that vanishes or stays pressable for a row it cannot act on, or a file the browser cannot place.
+  dg:
+    title: 'Reflex config: every npm package RFDS''s browser code imports is installed by lex_config'
+    scenarios: '1.832'
+    status: complete
+    tests:
+      pass: 1
+      skip: 0
+      xfail: 0
+    note: >-
+      lex_config() installs react-number-format, which RFDS's rfds_form.js imports (a lex.ui table's clearable
+      search box loads it), and keeps a project's own frontend packages beside lex-app's. This test fails on a
+      dashboard that cannot build because RFDS's browser code imports a package nobody installs. Recorded
+      2026-12-01 (lex.ui review B13, S9-9): the file and its session (2026-11-24) were on disk, the letter was in no
+      shard, so the next allocation would have taken dg again.
   dh:
     title: 'lex.ui forms: what was entered reaches the handler as Python values, or as a message at its field'
     scenarios: 1.833-1.836
@@ -3740,3 +3759,52 @@ letters:
     note: >-
       lex.ui final review, fix batch B12, parked Minor findings (reviews of B2, B3 N4, B7 n-1/n-2, B8 R1/N1, B11 m-1/m-3/n-1/n-2/n-5; R38's longer list; 2026-12-01). These tests fail when a reconnect learns on the event loop, a dialog check's hand-on runs after it refused, a stop_on_leave start waits without showing it, a dead process's working copy holds a left page's reset, a key "." or ".." is sent as a dot segment, format or api_key is taken as a filter, a private value is read by a copy of the state that did not write it, a link planted in a staged file's place is served, a tab follows its own run, a grant on another model or scope meets requires=, a drop for an earlier visit is read or staged, the harness's router differs from the app's (/index, /404, route values in the params, x_y), NaN reaches a handler, a positional-only handler gets a button, or a plain table is drawn while another build swaps RFDS's builder.
       Nine failed at 7c4ae875 (1.1609-1.1613, 1.1618-1.1621; run on a snapshot). Six pin checks that held (test only), each run against a mutation of its check on that snapshot: 1.1608 (learn_all on the loop), 1.1614 (the private stamp), 1.1615 (S_ISREG, both routes), 1.1617 (rsname) and 1.1622 (the drop's visit check) fail there; 1.1616 does not -- follow.running_elsewhere's own-tab exclusion is equivalent through the public entry (follow._own refuses the same follow), so it pins the property, not that line. Strengthened (R38): 1.1401, 1.1408, 1.1409 (1hg).
+  ic:
+    title: 'Reserved: lex.ui visual polish (branch feat/reflex-ui-visual)'
+    scenarios: '1.1601-1.1607'
+    status: planned
+    tests:
+      pass: 0
+      skip: 0
+      xfail: 0
+    note: >-
+      Held for the visual-polish branch, which allocated ic and these scenarios before it merges; reserved here
+      (2026-12-01, lex.ui review B13) so no batch on this branch takes them and the merge agrees. The branch's own
+      allocation entry replaces this one.
+  if:
+    title: 'Reserved: lex.ui family I1'
+    scenarios: '1.1630-1.1679'
+    status: planned
+    tests:
+      pass: 0
+      skip: 0
+      xfail: 0
+    note: >-
+      Held for lex.ui family I1 (its own branch), reserved 2026-12-01 (lex.ui review B13) so validate and the merge
+      agree. The family's own allocation entry replaces this one.
+  ig:
+    title: 'Reserved: lex.ui family I2'
+    scenarios: '1.1680-1.1749'
+    status: planned
+    tests:
+      pass: 0
+      skip: 0
+      xfail: 0
+    note: >-
+      Held for lex.ui family I2 (its own branch), reserved 2026-12-01 (lex.ui review B13) so validate and the merge
+      agree. The family's own allocation entry replaces this one.
+  ih:
+    title: 'Final review fix B13 (R60): a filtered column with more than 50 values drops its dropdown, not the table'
+    scenarios: '1.1750-1.1752'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B13 (R60, decision S6-DC2; 2026-12-01). These tests fail when a rows table
+      whose filtered column holds more than 50 values shows "Something went wrong" instead of its rows, logs the
+      column on every read, keeps filtering by a choice on a column that no longer shows its dropdown, does not
+      offer the dropdown again once the column holds 50 values or fewer, or draws the dropdown unconditionally.
+      All three failed at 14d79280, run on a snapshot of it.
+      1.1753-1.1820 are 1ad's two batches' renumbered scenarios (see ad); the next free scenario is 1.1821.

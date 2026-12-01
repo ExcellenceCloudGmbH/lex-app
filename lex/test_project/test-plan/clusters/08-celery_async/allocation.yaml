@@ -210,3 +210,51 @@ letters:
       lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch,
       so neither side has to renumber on merge. Design:
       docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
+  aa:
+    title: 'Post-task warm shutdown honours the idle-shutdown master switch (Session 85)'
+    scenarios: 8.125-8.128
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      Scenarios 8.125-8.128; the batch is in cluster.md and batches.md (Sub-cluster 8aa). Its letter was in no
+      allocation.yaml until 2026-12-01, when test_plan_aggregates.py learned two-letter file names and validate
+      reported the file (lex.ui review B13, R55).
+  ab:
+    title: 'Nested fan-out join is worker-safe: allow_join_result wrap (Session 88)'
+    scenarios: 8.129-8.138
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      Scenarios 8.129-8.138; the batch is in cluster.md and batches.md (Sub-cluster 8ab). Its letter was in no
+      allocation.yaml until 2026-12-01, when test_plan_aggregates.py learned two-letter file names and validate
+      reported the file (lex.ui review B13, R55).
+  ac:
+    title: 'Complete-sync fallback is idempotent: Report 2 duplicate-key fix (Session 89)'
+    scenarios: 8.139-8.141
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Scenarios 8.139-8.141; the batch is in cluster.md and batches.md (Sub-cluster 8ac). Its letter was in no
+      allocation.yaml until 2026-12-01, when test_plan_aggregates.py learned two-letter file names and validate
+      reported the file (lex.ui review B13, R55).
+  ad:
+    title: 'Dispatched @lex_shared_task self-aborts on the cluster cancel marker (Session 91)'
+    scenarios: 8.142-8.144
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Scenarios 8.142-8.144; the batch is in cluster.md and batches.md (Sub-cluster 8ad). Its letter was in no
+      allocation.yaml until 2026-12-01, when test_plan_aggregates.py learned two-letter file names and validate
+      reported the file (lex.ui review B13, R55).

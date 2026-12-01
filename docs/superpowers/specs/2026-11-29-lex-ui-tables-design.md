@@ -176,7 +176,9 @@ Findings S2-5, S2-10a, S8-6 (R14), S4-2 (R22), S4-3, S4-12, S4-14a (R23), S4-7, 
   names, their columns, `pk`; set on the state class from the model, outside the class-name key, so no name
   changes) and never on a control parameter, with or without `!`: `apply_filter`/`set_filter` refuse it
   (`ValueError`, as a `ui.table`'s `choice_fields` already did), `set_choice` and `open` ignore it, and
-  `filter_params`/`scope_params` drop it as the last guard. `LexApi.list` takes `page`/`per_page` of 1 or more and
+  `filter_params`/`scope_params` drop it as the last guard. Downstream (B8 review N3): a raw `lex_table` whose
+  header filter names a `columns=` key that is not a field of the model now raises `ValueError` when it is set
+  (before, a chip that filtered nothing). `LexApi.list` takes `page`/`per_page` of 1 or more and
   refuses a control parameter among `params` (lex-app's own code never sends one); `self.api.list(filters=)` refuses
   one in words (`ValueError`). Ruled against the plan's "append page/perPage/ordering last": with no second copy
   possible the order no longer matters, and the existing query pins (1bu) stay.
@@ -270,3 +272,26 @@ challenge S6-DC1 (docs now). Rulings:
   ignored. Ruled 1,000 rather than the plan's 200: B9-7 takes a rows table's 250-character value its column holds,
   and a model's text field may hold one as long. The membership check stays a rows table's (B9-7).
 - m-2: the comment above `REMEMBERED_MOST` no longer names the removed 200-character cut.
+
+## 9. Final review, fix batch B13: a crowded filter, the docs and the plan (batch 1ih, 1.1750-1.1752; 2026-12-01)
+
+Decision challenge S6-DC2 (R60), accepted by the controller; findings S6-17 and S8-1..S8-10 for the tables pages.
+
+- **B13-1 Too many values drop one dropdown, never the table.** A `@ui.rows` table whose filtered column holds more
+  than `MAX_CHOICES` (50) values showed "Something went wrong" for the whole table once the data grew. Now that
+  column's dropdown is left out (`crowded`, a list on the table's state; the toolbar draws each rows table's dropdown
+  under `rx.cond(crowded.contains(name))`, so nothing shifts before the first read), the rows show, and a warning
+  names the rows handler and the column once per table and column in the process (not on every read, a live table
+  reads every few seconds). A choice made on the column while it offered a dropdown is let go at the read that finds
+  it crowded -- filters and the chosen value both -- so no row stays hidden by a filter the person cannot see or
+  clear; the other dropdowns keep theirs. The dropdown comes back at the first read with 50 values or fewer.
+  Ruled over "the first 50 values with a note": a partial list invites a choice that is not there. A model table is
+  unaffected: its dropdowns are a field's fixed choices.
+- **B13-2 Docs:** the private-table sentence of "What reaches the browser" names what is stored after all (ticked and
+  open rows' keys, chosen values, group values; S6-17, decision T8); control keys are refused when the browser sets
+  them and left out otherwise (B8 review N2); a reviewed table job's summary gets the server's rows, never what the
+  browser sent (S8-10); when a rows handler runs again names success only (S8-7); the cards' toggle rereads because
+  its handler is the cards' own state's (S6-17). The cards' switch stays `rx.switch` drawn with RFDS's class and
+  slot (S6-17): swapping it for `rfds.switch` inside `rx.foreach` needs a look in a browser, which this batch could
+  not take.
+
