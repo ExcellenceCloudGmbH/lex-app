@@ -489,3 +489,25 @@ For what happened to each item of a run, one line each in a dialog, return
 | `ui.progress_of(Tally.walk)` | `{"fraction": ..., "message": ...}`, as last yielded |
 | `ui.cancel(Tally.walk)` | the event a Cancel button sends |
 | `ui.failed(Tally.walk)` | the message of its last failure, or empty |
+
+## When not to use it
+
+- **Work that ends in about a second**: an [`@ui.action`](/let-people-act/clicks).
+- **Many rows, each worked on and retried on its own**: a [`@ui.queue`](#many-rows-one-at-a-time) with
+  `ui.queue_table`.
+- **A model's calculation, whose run, log and files are recorded to come back to**: a
+  [calculation page](/long-running-work/calculations).
+- **Work that must stop when Stop is pressed, written without a `yield`**: a body that neither yields, nor returns
+  a generator method's run (`return self._steps()`), nor calls `self.progress` (itself or in a method of its state
+  it calls) cannot be stopped, and shows no Stop. Looping over a generator method (`for chunk in self._chunks():`)
+  is not yielding: the loop runs as plain Python. Yield as it goes.
+
+## The way out to raw Reflex
+
+- A raw page shows a job's progress and Stop with `ui.embed(...)` of the part holding its button, or with
+  `ui.running`, `ui.progress_of` and `ui.cancel` in components of its own ([In the page](#in-the-page)).
+- A raw component starts a job with `on_click=State.job`; to ask first, or to open a reviewed job's review, with
+  [`ui.asks(State.job, ...)`](/make-it-your-app/your-own-reflex#raw-components-open-lex-ui-s-dialogs).
+- A background handler of your own is `@ui.custom(background=True)` on a `ui.State`: Reflex's background event, as
+  Reflex documents it, with none of a job's working copy, progress, Stop or failure message
+  ([Raw handlers](/make-it-your-app/your-own-reflex#raw-handlers)).

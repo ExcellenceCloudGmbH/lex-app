@@ -133,3 +133,22 @@ def main():
 
 On a model, the hook is a class method; `@classmethod` goes above `@ui.dashboard`. On a dashboard
 each load clears its state's fields when it starts, so give each load a state of its own.
+
+## When not to use it
+
+- **A page the page kinds cannot express**: a raw Reflex page registered with `lex_page`, which still puts it in
+  lex-app's frame, requires a sign-in and takes `nav=` ([The page itself](/make-it-your-app/your-own-reflex#the-page-itself)).
+- **One component a page kind lacks**: keep the `@ui.page` and put the component in a section's
+  [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page).
+- **A model's dashboard inside lex-app's own frame**: the model's hook, a `@ui.dashboard`
+  ([A dashboard on a model](/make-it-your-app/inside-lex-app#a-dashboard-on-a-model)).
+
+## The way out to raw Reflex
+
+1. **The page**: `@lex_page(route, title=..., nav=..., requires=permission(Model, "read"), on_load=[...])`
+   returning RFDS components; lex.ui parts go inside with `ui.embed(part, name=...)`
+   ([Mix in your own Reflex](/make-it-your-app/your-own-reflex#the-page-itself)).
+2. **A page you add to the app yourself**: `app.add_page(ui.raw_build(fn, route=...), route=...)`; its access,
+   chrome and navigation are yours ([A page you register by hand](/make-it-your-app/your-own-reflex#a-page-you-register-by-hand)).
+3. **Links to it**: declare it with `ui.reflex_page(route)`, and lex.ui's links, buttons and tables lead there
+   ([Linking to a raw page](/make-it-your-app/your-own-reflex#linking-to-a-raw-page)).

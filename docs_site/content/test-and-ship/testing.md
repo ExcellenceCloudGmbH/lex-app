@@ -468,3 +468,17 @@ shortcuts fails where the app would; this is what to change:
 | the events the browser was sent could only be read by replacing the harness's private record | `h.events`, `h.sent` and `result.events` | read them |
 | `h.updates` (and the harness's other records) was the live list, growing as events ran | each read is a new list of what was sent so far | read `h.updates` again after the events, instead of keeping the list from an earlier read |
 | a guarded form's `ui.goto` reached the browser with the handler's own updates | the browser asks for it two frames after the form was drawn as sent | assert `result.goto`, or send `ui.State`'s `ui_go` in a `Harness` and read the `_redirect` (above) |
+
+## When not to use it
+
+- **What only a browser shows** - the layout, the focus, a script's effect, what React draws: an end-to-end test
+  in a browser.
+- **A raw handler's `lex_event(auth=...)` check**: the app's event middleware does not run here
+  ([A Harness is a server and a tab](#a-harness-is-a-server-and-a-tab)).
+- **Plain Python a handler calls** - a method whose name starts with `_`, a calculation: test it directly.
+
+## The way out to raw Reflex
+
+- A raw `rx.State`'s methods are tested as plain Python, or end to end in a browser.
+- A `@ui.custom` handler of a `ui.State` is sent like any other, `await h.send(State, "handler", ...)` in a
+  `Harness`; lex.ui checks nothing in it, so the test asserts what the handler checks itself.

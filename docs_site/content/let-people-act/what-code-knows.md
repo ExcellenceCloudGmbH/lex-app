@@ -147,3 +147,17 @@ def pick(self, pk: int):
 - What a field holds reaches the browser. Keep what the user may not see in a field whose name
   starts with `_`, which stays on the server, and personal data in a
   [`ui.private`](/long-running-work/private-results) field, which is not stored with the state either.
+
+## When not to use it
+
+- **A value that is personal or large**: a [`ui.private`](/long-running-work/private-results) field.
+- **A tool's working data and files across its pages**: a [workspace](/long-running-work/workspace).
+- **Data that must outlive the visit, or that others see**: a model, through [`self.api`](/show-your-data/records).
+
+## The way out to raw Reflex
+
+- A raw `rx.State` lives beside the `ui.State`s: a lex.ui handler reads or changes it with `self.state(Other)`, and
+  its own handlers are plain Reflex ([Mix in your own Reflex](/make-it-your-app/your-own-reflex)).
+- A raw handler on a `ui.State` is marked `@ui.custom` (an unmarked `@rx.event` there fails `lex reflex check`); the
+  helpers above work only in a lex.ui handler's body.
+- A raw handler reads a private value with `ui.private.read(state, "_field")`.

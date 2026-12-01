@@ -378,3 +378,19 @@ tell you where a load is:
 ```python
 ui.message(ui.failed(Valuation.open), tone="danger", visible=ui.failed(Valuation.open) != "")
 ```
+
+## When not to use it
+
+- **The rows of a table**: a [`@ui.rows`](/show-your-data/tables) handler, whose table pages, sorts and filters
+  them on the server. A load would put every row into a field, and every field reaches the browser.
+- **Data that changes while the page is open**: the load with `live=` on its section
+  ([A part that stays current](#a-part-that-stays-current)).
+- **Work the person starts**: an [`@ui.action`](/let-people-act/clicks) or a [`@ui.job`](/long-running-work/jobs).
+
+## The way out to raw Reflex
+
+- A raw page registered with `lex_page(on_load=[State.open])` starts its `@ui.load`s once the user's grants are
+  known, as a page kind does ([The page itself](/make-it-your-app/your-own-reflex#the-page-itself)).
+- A part placed with `ui.embed` starts its loads when it appears, as on a `@ui.dashboard`.
+- Components of your own show where a load is with `ui.loaded`, `ui.running` and `ui.failed`
+  ([Showing its progress yourself](#showing-its-progress-yourself)).

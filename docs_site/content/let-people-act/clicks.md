@@ -236,3 +236,23 @@ Click into the list and press the down arrow, then Enter.
 Leave keys out where nothing is repeated many times in a row: a button is always found, a shortcut must be learned.
 The way out is a raw `on_key_down` in a [custom block](/make-it-your-app/your-own-reflex), which then has to keep
 these rules itself.
+
+## When not to use it
+
+- **Work that takes longer than about a second, or that the person may want to stop**: a
+  [`@ui.job`](/long-running-work/jobs), which reports its progress and can be cancelled.
+- **Filling a page when it opens**: a [`@ui.load`](/show-your-data/on-open).
+- **Going to another page**: a link, or `ui.button(to=page)` ([Buttons and links](/let-people-act/buttons-and-links));
+  no handler is needed.
+- **Several values entered before the click**: a [form](/let-people-act/forms), or the button's `ask=`.
+
+## The way out to raw Reflex
+
+- On a `ui.State`, a handler marked `@ui.custom` is plain Reflex, as `@rx.event`: lex.ui adds nothing to it - no
+  `requires=` check, no message when it fails, no tables read again - so it checks its own values and permissions.
+  `lex reflex check` lists every one for review ([Raw handlers](/make-it-your-app/your-own-reflex#raw-handlers)).
+- A raw component in a section's
+  [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page) runs an action itself:
+  `on_click=State.handler`, every check of the action kept. To ask first, as a button's `confirm=` or `ask=`, give it
+  [`ui.asks(State.handler, ..., confirm=...)`](/make-it-your-app/your-own-reflex#raw-components-open-lex-ui-s-dialogs).
+- A raw `rx.State`'s `@rx.event` that changes what a lex.ui table shows returns `ui.refresh(State.rows)`.

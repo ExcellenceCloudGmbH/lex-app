@@ -293,3 +293,20 @@ for what the API cannot give you - an aggregate over many records, a model metho
 inputs - and keep anything the user may not see out of the state, because every field reaches the
 browser.
 ```
+
+## When not to use it
+
+- **An aggregate over many records, a model method, a calculation's inputs**: the ORM, with `requires=`
+  ([above](#querying-the-database-directly)).
+- **The rows of a table**: a `@ui.rows` handler returning `self.api.all(...)`, or a `ui.table` over the model
+  itself ([Tables](/show-your-data/tables)).
+- **Running a model's calculation**: `self.api.calculate(Model, pk)`, or a
+  [calculation page](/long-running-work/calculations).
+
+## The way out to raw Reflex
+
+- `self.api` is a handler's helper (`@ui.load`, `@ui.action`, `@ui.job`, `@ui.rows`). A raw handler - `@ui.custom`, or
+  a raw `rx.State`'s - hands on to such a handler, returning `State.handler(...)` among its events, or reads with
+  the ORM itself, where none of lex-app's row and field rules apply, so it checks access itself.
+- On a raw page, `lex_table(Model, ...)` from `lex.lex_app.reflex` is RFDS's server-paged table over a model, without
+  lex.ui ([Lists](/show-your-data/list#the-way-out-to-raw-reflex)).
