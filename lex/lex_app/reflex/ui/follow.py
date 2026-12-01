@@ -123,10 +123,12 @@ def start(state: Any, item: Any, ident: str, session: Any, load: Any) -> None:
     others = running_elsewhere(session.user.id if session is not None else "", item.key, token)
     if not others or _own(state, item.key, token):
         return
+    # Followed already (the load ran again in the same visit: a reconnect, Try again): its one mark is there.
+    placed = item.key in dict(state._ui_following)
     _LOADS[ident] = load
     state._ui_following = {**dict(state._ui_following), item.key: ident}
     state.ui_following = sorted(state._ui_following)
-    _show(state, item.key, others, place=True)
+    _show(state, item.key, others, place=not placed)
 
 
 async def tick(state: Any) -> list:

@@ -395,7 +395,11 @@ def _walk_parts(part: Any, names: set[str], seen: set[int]) -> None:
 
 
 def _job_running(state: Any, cls: Any) -> bool:
-    """Whether a ``@ui.job`` of ``cls`` runs in this tab (``state`` is any ``ui.State`` of the tab)."""
+    """Whether a ``@ui.job`` of ``cls`` runs in this tab, or a running job holds a working copy of ``cls``
+    (``self.state(cls)``), or ``cls``'s reset waits for a job's ``on_end`` (``state`` is any ``ui.State`` of the tab)."""
+    name = cls.get_full_name()
+    if name in (getattr(state, "_ui_drafting", ()) or ()) or name in (getattr(state, "_ui_holding", ()) or ()):
+        return True
     running = dict(state.ui_running)
     for handler in getattr(cls, "event_handlers", {}).values():
         fn = getattr(handler, "fn", None)
@@ -500,17 +504,28 @@ async def reset_left(state: Any, number: int) -> None:
         state._ui_load_runs = {ident: token for ident, token in runs.items() if ident not in dropped}
 
 
-def after_job(state: Any, own: Any) -> None:
-    """A job of ``own`` ended (call holding its lock): a reset that waited for it happens now, if the tab is still
-    on a page that does not use ``own`` and no other job of ``own`` runs."""
+async def after_job(state: Any) -> None:
+    """A job ended, or the ``on_end`` it sent ran (call holding the tab's lock; ``state`` is any ``ui.State`` of the
+    tab): each reset that waited happens now -- for a state no job of the tab runs for, holds a working copy of or
+    waits on -- if the tab is still on a page that does not use it."""
     from lex.lex_app.reflex.ui import workcopy
 
-    name = own.get_full_name()
     pending = list(getattr(state, "_ui_leave_pending", ()) or ())
-    if name not in pending or _job_running(state, own):
+    if not pending:
         return
-    state._ui_leave_pending = [one for one in pending if one != name]
+    classes = _classes()
     now = page(state._ui_page)
-    if now is None or name in now.states:           # it shows it, or what it shows is not known
-        return
-    workcopy.reset(state, keep=_kept_fields(own))
+    waiting: list[str] = []
+    for name in pending:
+        cls = classes.get(name)
+        if cls is None:
+            continue
+        if _job_running(state, cls):
+            waiting.append(name)
+            continue
+        if now is None or name in now.states:       # it shows it, or what it shows is not known
+            continue
+        target = state if type(workcopy.raw(state)) is cls else await state.get_state(cls)
+        workcopy.reset(target, keep=_kept_fields(cls))
+    if waiting != pending:
+        state._ui_leave_pending = waiting

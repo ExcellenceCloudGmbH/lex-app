@@ -3365,3 +3365,21 @@ These tests fail when a followed run's mark stays for ever after the tab ran the
 | 1.1519 | Process memory leaves with the clock and sign-out | `private.forget("anna")` drops her queue rows, not bob's; past `queues.IDLE_SECONDS` on the lex.ui clock: bob's idle rows and an idle tab's lines go, a running queue's rows stay |
 
 **Scenario range:** 1.1511 – 1.1519. **Test file:** `lex/test_project/tests/init/test_1hu_ui_long_work_lifecycle.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1hu](batches.md).
+
+### 1hv. Final review fix B7, fix round 1: a follow marked once, a run view's reading in place and paused when settled, one stop_on_leave run per tab, a leave reset after every write ✅
+
+These tests fail when a reconnect while following leaves a phantom running mark, one failed or refused reading of a calculation run sends the person to the error page, the run view's ticker re-reads a finished run, stop_on_leave runs stack in a tab, the queue memory cap is not applied, or a left page's state keeps a job's or its on_end's last write.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1520 | A follow is marked once however often its load runs | anna's run in tab-2 followed here; a reconnect (same address, new socket) runs the load again: `[""]` before and after; the run ends, the tick lands: `ui_running` {}, nothing followed; a leave waits for nothing |
+| 1.1521 | A failed reading stays in the run view | the page's ticker load (read from the built page); one tick answered 502: `ui_error` {}, the visit unchanged, the read's `ui_failed` "Something went wrong...", run_status kept; the next tick clears it |
+| 1.1522 | The ticker ticks only while a shown run goes | compiled page: the interval's `if (...) return undefined;` names run_id, run_status and "IN_PROGRESS"; every `ui_refresh` load is `watch`; a SUCCESS run: record and log read once at open, three ticks read nothing |
+| 1.1523 | A new visit's start waits for the last visit's run | watch page ?run=1 held; ?run=2 and the job again: one body start while the old run goes; the old run stops: two starts, `ui_running` {} |
+| 1.1524 | A new visit's start is refused when the old run does not stop | `STOPPING_WAIT_SECONDS` 0.2, the old run held: "Watch is still stopping on the page you left. Try again in a moment.", one body start, `ui_running` {} at the end |
+| 1.1525 | The queue rows in memory are bounded in size | `MAX_MB` scaled to about 3.5 entries, one running: of four more tabs the two oldest go, the running entry stays |
+| 1.1526 | A revoked grant is said in the run view | a guarded calculation (`@ui.rule`); the rule refuses, a tick: the read's `ui_failed` is the rule's sentence, `ui_error` {}, no record read |
+| 1.1527 | A state a job writes is reset after the job | HvWriter's job wrote "first" into HvShown and waits; the page is left; the job writes "second" and ends: HvShown.text "", nothing pending or drafting |
+| 1.1528 | A job's state is reset after its on_end | a workspace job with on_end; the page is left; the job ends: on_end ran ("done"), HvEnding.note "", nothing pending or held |
+
+**Scenario range:** 1.1520 – 1.1528. **Test file:** `lex/test_project/tests/init/test_1hv_ui_long_work_lifecycle_round_1.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1hv](batches.md).

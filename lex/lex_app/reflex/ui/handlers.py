@@ -832,6 +832,28 @@ def _again_refusal(fn: Callable[..., Any]) -> results.Refuse:
                                           words=runs.words_of(fn)))
 
 
+#: How long a ``stop_on_leave`` job's start in a new visit waits for the last visit's run to stop, in seconds.
+STOPPING_WAIT_SECONDS = 10.0
+
+
+async def _older_visits_stopped(token: str, key: str, claimed_as: str, fn: Callable[..., Any]) -> Any:
+    """``None`` once no run of ``key`` claimed in another visit goes in the tab -- each asked to stop now -- or the
+    refusal when one is still going after :data:`STOPPING_WAIT_SECONDS`."""
+    mine = runs.visit_of(claimed_as)
+    deadline = time.monotonic() + STOPPING_WAIT_SECONDS
+    while True:
+        older = runs.older_visits(token, key, mine)
+        if not older:
+            return None
+        for one in older:
+            one.cancel = True                          # it left its visit: it stops at its next yield
+        if time.monotonic() >= deadline:
+            return results.Refuse(results.message(
+                "lex.ui.job.stopping", "{words} is still stopping on the page you left. Try again in a moment.",
+                words=runs.words_of(fn)))
+        await asyncio.sleep(0.05)
+
+
 def _queue_going(fn: Callable[..., Any]) -> results.Refuse:
     """A queue's start while the tab's stored mark says its run goes where this process cannot see its rows."""
     return results.Refuse(results.message("lex.ui.queue.going",
@@ -1408,6 +1430,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
             review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
+            ends_with_on_end = False                       # an on_end follows the run: a reset waiting goes after it
+            inv: context.Invocation | None = None
             prepared: Any = None                           # ui.export: the staged file the run handed over
             session: context.Session | None = None
 
@@ -1429,7 +1453,20 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             from lex.lex_app.reflex.ui import leave
 
                             follows.ended(_user_id(session), key, token)   # another tab following it sees it end
-                            leave.after_job(self, type(workcopy.raw(self)))   # a reset that waited for the job
+                            own_name = type(workcopy.raw(self)).get_full_name()
+                            drafting = list(self._ui_drafting)
+                            for other in (inv.drafts if inv is not None else ()):
+                                if other.get_full_name() != own_name and other.get_full_name() in drafting:
+                                    drafting.remove(other.get_full_name())   # its working copy is done with
+                            if drafting != list(self._ui_drafting):
+                                self._ui_drafting = drafting
+                            if ends_with_on_end and own_name in self._ui_leave_pending:
+                                # its on_end writes into it: the reset waits for that (``ui_after_job``)
+                                from lex.lex_app.reflex.ui.state import State
+
+                                self._ui_holding = [*self._ui_holding, own_name]
+                                follow_up.append(State.ui_after_job(own_name))
+                            await leave.after_job(self)   # the resets that waited for the job
                         elif ended_outcome is not None and not about_own:   # refused before it started: it stays
                             # (not when this job's own run goes: "... is running" would outlive that run's success)
                             self.ui_failed = {**dict(self.ui_failed), key: ended_outcome.message}
@@ -1519,6 +1556,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                     review_pending = False
                                     return                # its own key again, already spent: ignored
                                 failure = busy = _again_refusal(fn)
+                    if failure is None and stop_on_leave and run is not None and not again:
+                        # One run of a stop_on_leave job per tab: a start in a new visit waits for the last visits'
+                        # runs to reach their next yield and stop; one that does not stop in time refuses it.
+                        failure = busy = await _older_visits_stopped(token, key, claimed_as, fn)
                     if failure is None and confirm is not None:
                         if not held_by_table:
                             review_call = _review_call(fn, args, kwargs, "")
@@ -1727,6 +1768,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
 
                         leave.seen(follow)                # the follow-up of a run that was allowed: never refused
                         follow_up.append(follow(ending.as_dict()))
+                        ends_with_on_end = True
                 if started and queued:                    # a queue's rows as the run left them (stopped, failed)
                     from lex.lex_app.reflex.ui.pages import queueparts
 
@@ -2035,7 +2077,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                             self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                         entry = page_of(self._ui_page) if by_opener else None
                         required_here = ident in {load_id(h) for h in (entry.required if entry else ())}
-                    page_bound = by_opener and required_here
+                    # A live part's refresh keeps its last data and says its failure in place, never the error page.
+                    page_bound = by_opener and required_here and not refreshing
                     if failure is not None:
                         raise failure
                     inv = context.Invocation(handler=key, kind="load", session=session,

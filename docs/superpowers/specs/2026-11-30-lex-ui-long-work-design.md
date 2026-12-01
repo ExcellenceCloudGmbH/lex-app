@@ -201,6 +201,15 @@ F1-F3 in batch 1gs (tables spec section 5).
 - **B7-8 (S3-10) A step's merge writes all or none.** `workcopy.merge` copies every value and checks every private
   value's size (`private.check_room`) before writing any field, and puts back what it wrote if a later field
   fails; `private.put` refuses a value too big before dropping the field's last value.
-- **Deferred (S3-11, minor):** a job writing another state through `self.state(Other)` is not counted by the leave
-  reset of `Other`, and a job's `on_end` runs after `after_job` reset its own state. Needs the run's drafts recorded
-  per tab and a reset event placed after the follow-ups; left for a later batch.
+- **B7-9 (round 1, S3-11) A leave's reset waits for every write.** A job's working copy of another state
+  (`self.state(Other)`, `context._draft_of`) is recorded on the tab (`ui.State._ui_drafting`, once per copy, released
+  at the job's wind-up); `leave._job_running` counts it, so `Other`'s reset waits for the job's end. When the job's
+  end sends an `on_end` and its own state's reset waits, the state is held (`_ui_holding`) and the follow-ups end with
+  `State.ui_after_job(name)`, which resets it after `on_end` wrote. `leave.after_job(state)` now resets every waiting
+  state nothing holds any more. A hold whose `ui_after_job` never arrives (the tab closed) keeps that state stored
+  until the tab is used again -- as a state a job still runs for.
+- **B7-10 (round 1, I-1) A follow is marked once per visit.** `follow.start` places its mark only when the job is not
+  followed already, so a reconnect or Try again re-running the following load adds none.
+- **B7-11 (round 1, m-1) One `stop_on_leave` run of a job per tab.** A start in a new visit asks the last visits'
+  runs to stop and waits for them (`handlers._older_visits_stopped`, polled), up to `STOPPING_WAIT_SECONDS` (10);
+  then it is refused: "{job} is still stopping on the page you left. Try again in a moment."

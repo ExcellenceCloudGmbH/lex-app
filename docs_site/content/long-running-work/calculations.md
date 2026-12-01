@@ -132,11 +132,19 @@ calculation, so it follows a run the same way whether lex-app runs it in its own
 Celery worker.
 
 The reading is the browser's: the run's view is a live part, like a
-[`ui.section(live=)`](/show-your-data/on-open#a-part-that-stays-current), whose ticker asks the page's load to read the run
-again while the tab is visible. The server decides what is read and whether the user may still read
-it; no server thread waits on a run. A view left open in a background tab, or a tab closed on a run
-that never ends, costs the server nothing, and many people watching long runs never hold up the
-server's [`@ui.job`s](/long-running-work/jobs).
+[`ui.section(live=)`](/show-your-data/on-open#a-part-that-stays-current), whose ticker asks the run
+view's own read to read the run again - only while the tab is visible, a run is shown and it is
+still `IN_PROGRESS`. The form and a run that has ended are read once, when the page opens, and never
+again. The server decides what is read and whether the user may still read it; no server thread
+waits on a run. A view left open in a background tab, or a tab closed on a run that never ends,
+costs the server nothing, and many people watching long runs never hold up the server's
+[`@ui.job`s](/long-running-work/jobs).
+
+- **A reading that fails stays in the view.** A gateway's error, a timeout, or a grant taken away
+  meanwhile is said under the progress bar - "The run could not be read just now", with the reason
+  (a refusal in its own words) - and the run's last values stay; the next tick reads again, and the
+  line goes once a reading succeeds. Only opening the run's address can fail the page: a run that
+  does not exist, or that the user may not read, is the error page.
 
 - **Leaving the page stops the watching, never the run.** Coming back to the run's address watches
   again, and so does going from one run's address to another's: the second run is watched to its

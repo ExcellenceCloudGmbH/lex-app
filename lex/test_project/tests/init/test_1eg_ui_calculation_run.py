@@ -12,7 +12,7 @@ Cluster 1eg -- scenarios 1.985-1.990, 1.999, 1.1116. Type: E (the handlers run a
 Covers: lex/lex_app/reflex/ui/pages/calculation.py (the run's view, the result with the model's
 fields; the run view's ticker), lex/lex_app/reflex/ui/calculations.py (open, read again by the ticker; error_words,
 newest_line). Since fix batch B7 (S3-5, S3-DC2) the view follows the run from the browser: its ticker sends
-ui_refresh with the page's load, which these tests send as the ticker would.
+ui_refresh with the run view's own read (watch; fix round 1), which these tests send as the ticker would.
 Run: python -m lex pytest lex/test_project/tests/init/test_1eg_ui_calculation_run.py -v
 """
 
@@ -91,10 +91,10 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         return await session.harness.fields(self.state)
 
     async def _tick(self, session, **router) -> None:
-        """The run view's ticker, once: the page's load reads the run again (``ui_refresh`` with its id)."""
+        """The run view's ticker, once: the run view's read (watch) reads the run again (``ui_refresh`` with its id)."""
         from lex.lex_app.reflex.ui.state import State
 
-        await (await session.harness.send(State, "ui_refresh", load=handlers.load_id(self.state.open),
+        await (await session.harness.send(State, "ui_refresh", load=handlers.load_id(self.state.watch),
                                           **({"_router_data": router["at"]} if router else {}))).wait_all()
 
     async def _ticks_until(self, session, condition, failure: str, **router) -> None:
@@ -114,7 +114,7 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         When:  the page is built and compiled.
         Then:  it compiles; a field alone is a fact labelled as the model labels it; every field is the
                run's value (the state's run), never the model's descriptor; the view has the status
-               badge, the progress whose ticker reads the run again (ui_refresh with the page's load, only
+               badge, the progress whose ticker reads the run again (ui_refresh with the run view's read, only
                while the tab is visible) when it shows, the error, and the log; a field of another model is
                refused, saying how to show records of another model.
         """
@@ -127,7 +127,7 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         self.assertIn("rfds-progress-bar", module, "the progress of a run that goes")
         self.assertIn('"Done"', text, "the status badge words a run's status")
         self.assertIn("ui_refresh", module, "the progress part reads the run again while it shows")
-        self.assertIn(handlers.load_id(self.state.open), module, "with the page's own load")
+        self.assertIn(handlers.load_id(self.state.watch), module, "with the run view's own read")
         self.assertIn("visibilityState", module, "only while the tab is visible")
         self.assertIn('"Log"', text, "the run's log")
         with self.assertRaises(PageError) as other:
@@ -411,7 +411,7 @@ class TestCluster01eg_FollowReadsTheLog(SimpleTestCase):
         Scenario 1.1116: a run read for ten readings (review 2, minor: the log is the heavier read).
         Given: the page's state; a run that is IN_PROGRESS for ten readings of its record, then SUCCESS.
         When:  its address is opened, then the run view's ticker ticks ten times (ui_refresh with the
-               page's load).
+               run view's read).
         Then:  the record is read each time; the log, for the line the progress shows, every
                calculations.LOG_EVERY readings, and once more when the run has ended; the line shown is
                the newest read.
@@ -432,7 +432,7 @@ class TestCluster01eg_FollowReadsTheLog(SimpleTestCase):
                 notes = []
                 for _ in range(10):
                     notes.append((await h.fields(page.state))["run_note"])
-                    await (await h.send(State, "ui_refresh", load=handlers.load_id(page.state.open))).wait_all()
+                    await (await h.send(State, "ui_refresh", load=handlers.load_id(page.state.watch))).wait_all()
                 return notes, await h.fields(page.state)
 
         notes, fields = asyncio.run(scenario())

@@ -207,6 +207,21 @@ def active(token: str, key: str, arg: str) -> Run | None:
         return _ACTIVE.get((token, key, arg))
 
 
+def visit_of(claimed_as: str) -> str:
+    """The visit a ``stop_on_leave`` run's claim names (``"...|visit 3"``), else ``""``."""
+    import re
+
+    found = re.search(r"\|visit (\d+)(?:\|[0-9a-f]{32})?$", claimed_as)    # its last part (latest=: then a uuid)
+    return found.group(1) if found else ""
+
+
+def older_visits(token: str, key: str, visit: str) -> list[Run]:
+    """The runs of the ``stop_on_leave`` job ``key`` in one tab claimed in a visit other than ``visit``."""
+    with _LOCK:
+        return [run for (tab, name, arg), run in _ACTIVE.items()
+                if tab == token and name == key and visit_of(arg) not in ("", visit)]
+
+
 def release(token: str, key: str, arg: str) -> None:
     with _LOCK:
         _ACTIVE.pop((token, key, arg), None)

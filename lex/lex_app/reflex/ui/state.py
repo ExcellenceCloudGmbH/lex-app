@@ -340,6 +340,11 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_leave_seq: int = 0
     #: The full names of the states of a left page whose reset waits for a running job of theirs.
     _ui_leave_pending: list[str] = []
+    #: The full names of the states a running job of this tab holds a working copy of (``self.state(Other)``), once
+    #: per copy: a leave's reset of one waits for the job's end, as for the job's own state.
+    _ui_drafting: list[str] = []
+    #: The states whose reset waits for the ``on_end`` a job's end sent (``ui_after_job`` resets them after it).
+    _ui_holding: list[str] = []
     #: The ids of the loads the opener started that have not begun yet: a load not listed here
     #: was started on mount.
     _ui_started: list[str] = []
@@ -585,6 +590,18 @@ class State(rx.State, metaclass=_StateMeta):
         number = forms.whole(number)                # a made-up number is no leave this tab noted
         if number is not None:
             await leave.reset_left(self, number)
+
+    @rx.event
+    async def ui_after_job(self, name: str = ""):
+        """Sent after a job's ``on_end``: the reset of the left page's state ``name`` that waited for it happens now.
+        Only a state this tab holds for that is reset, and only as a leave's reset would (``leave.after_job``)."""
+        from lex.lex_app.reflex.ui import leave
+
+        holding = list(self._ui_holding)
+        if str(name) in holding:
+            holding.remove(str(name))
+            self._ui_holding = holding
+            await leave.after_job(self)
 
     @rx.event(background=True)
     async def ui_frame_open(self):

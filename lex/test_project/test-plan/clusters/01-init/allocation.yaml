@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1519
+max_scenario: 1528
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3641,3 +3641,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B7 (R18, R19, R20, R21; minor R43, R44's merge; 2026-12-01). These tests fail when a followed run's mark stays after the tab ran the job itself (and holds back the leave reset), a stop_on_leave job started in a new visit is ignored as a repeat, a calculation's run view follows its run on a jobs-pool thread or stops watching the second run's address, a queue whose stored running mark is on offers Start or runs its rows again, a model table's class name depends on the building order, a job step's failed merge leaves half its writes, the start-up warning omits queues and review keys, or a tab's lines and a queue's rows never leave process memory.
       All nine failed at 3f306d9b (run on a snapshot of that commit). Brought to the design: 1.985, 1.986, 1.987, 1.990, 1.999, 1.1116 (1eg), 1.995 (1ei) and 1.978 (1ef) drive the run view's ticker (ui_refresh with the page's load) instead of the removed follow job; 1.1153 (1ff) clears the queues and reviews it now also warns about. ui.testing's harness loads the dashboards' state before the first event (the isolation gap noted at B6 round 1).
+  hv:
+    title: 'Final review fix B7, fix round 1: a follow marked once, a run view''s reading in place and paused when settled, one stop_on_leave run per tab, a leave reset after every write'
+    scenarios: '1.1520-1.1528'
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B7, fix round 1 (review I-1, I-2, I-3, m-1, m-2, m-4, m-5; 2026-12-01). These tests fail when a reconnect while following adds a second running mark that stays, one failed or refused reading of a calculation run sends the person to the error page, the run view's ticker is not paused on the form or a settled run (or a settled run is read again), a stop_on_leave start in a new visit runs beside the last visit's run or never gives up waiting, the queue rows' size cap is not applied, or a left page's state keeps the last write of a job (through self.state) or of its on_end.
+      Eight failed at 86569496 (run on a snapshot of that commit); 1.1525 passes there (the cap was added in B7 untested). Brought to the design: 1.1512, 1.1513 (1hu), the 1eg/1ei ticks (watch), 1.978 (1ef, five refusals again).

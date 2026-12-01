@@ -5898,3 +5898,32 @@ reviews the start-up warning now names.
 | 1.1517 | A step whose fields cannot all be written writes none | a step setting `count = 5` and a private value over `per_user()`: the run failed, `count` 0, no private value kept |
 | 1.1518 | Many processes are warned of for queues and reviews too | no workspace declared, a queue and a reviewed job declared: two workers warn once naming queue and review; one worker: no warning |
 | 1.1519 | Process memory leaves with the clock and sign-out | `private.forget("anna")` drops her queue rows, not bob's; past `queues.IDLE_SECONDS` on the lex.ui clock: bob's idle rows and an idle tab's lines go, a running queue's rows stay |
+
+### Batch 1hv — Final review fix B7, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1520 – 1.1528 |
+| Type | I (Reflex's event processor through `ui.testing.Harness`) and U (1.1525) |
+| Files covered | `lex/lex_app/reflex/ui/follow.py` (`start`), `ui/calculations.py` (`watch`, `open`), `ui/pages/calculation.py` (the ticker's pause, the failure line), `ui/handlers.py` (a refresh never page-bound, `_older_visits_stopped`, `STOPPING_WAIT_SECONDS`, the job's wind-up: drafts, on_end hold), `ui/runs.py` (`visit_of`, `older_visits`), `ui/leave.py` (`_job_running`, `after_job`), `ui/context.py` (`_draft_of`), `ui/state.py` (`_ui_drafting`, `_ui_holding`, `ui_after_job`), `ui/queues.py` (`MAX_MB`) |
+| Test file | `lex/test_project/tests/init/test_1hv_ui_long_work_lifecycle_round_1.py` |
+| Test classes | `TestCluster01hv_LongWorkLifecycleRound1` (1.1520–1.1528) |
+| Fixtures | 1hu's helpers (`_open`, `_send_as`, `_CalcHarness`, `_RunsApi`, `_screen_events`); a flaky API (502 once); a `@ui.rule` switched off; a workspace with an on_end action |
+| Tests landed | **9 pass / 0 fail** (eight failed at 86569496; 1.1525 pins the cap B7 added untested) |
+| Status | ✅ Complete |
+
+Review B7 I-1, I-2, I-3, m-1, m-2, m-4, m-5 (S3-11) (2026-12-01). Brought to the design: 1.1512 (1hu) waits for the
+old run instead of starting beside it; 1.1513 (1hu) and the 1eg/1ei ticks send the run view's read (`watch`); 1.978
+(1ef) counts five refusals again (the run view's read is refused with the rule's sentence).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1520 | A follow is marked once however often its load runs | anna's run in tab-2 followed here; a reconnect (same address, new socket) runs the load again: `[""]` before and after; the run ends, the tick lands: `ui_running` {}, nothing followed; a leave waits for nothing |
+| 1.1521 | A failed reading stays in the run view | the page's ticker load (read from the built page); one tick answered 502: `ui_error` {}, the visit unchanged, the read's `ui_failed` "Something went wrong...", run_status kept; the next tick clears it |
+| 1.1522 | The ticker ticks only while a shown run goes | compiled page: the interval's `if (...) return undefined;` names run_id, run_status and "IN_PROGRESS"; every `ui_refresh` load is `watch`; a SUCCESS run: record and log read once at open, three ticks read nothing |
+| 1.1523 | A new visit's start waits for the last visit's run | watch page ?run=1 held; ?run=2 and the job again: one body start while the old run goes; the old run stops: two starts, `ui_running` {} |
+| 1.1524 | A new visit's start is refused when the old run does not stop | `STOPPING_WAIT_SECONDS` 0.2, the old run held: "Watch is still stopping on the page you left. Try again in a moment.", one body start, `ui_running` {} at the end |
+| 1.1525 | The queue rows in memory are bounded in size | `MAX_MB` scaled to about 3.5 entries, one running: of four more tabs the two oldest go, the running entry stays |
+| 1.1526 | A revoked grant is said in the run view | a guarded calculation (`@ui.rule`); the rule refuses, a tick: the read's `ui_failed` is the rule's sentence, `ui_error` {}, no record read |
+| 1.1527 | A state a job writes is reset after the job | HvWriter's job wrote "first" into HvShown and waits; the page is left; the job writes "second" and ends: HvShown.text "", nothing pending or drafting |
+| 1.1528 | A job's state is reset after its on_end | a workspace job with on_end; the page is left; the job ends: on_end ran ("done"), HvEnding.note "", nothing pending or held |

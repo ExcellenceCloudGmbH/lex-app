@@ -4,9 +4,11 @@ Every read and write goes through lex-app's API as the signed-in user (``self.ap
 created and its run started as the user, and the run is followed by reading the record until its
 status settles. The page never talks to the process that runs the calculation, so it follows a run
 the same way whether lex-app runs it in its own process or on a Celery worker. The reading is the
-browser's: the run's view is a live part, whose ticker asks the page's load to read the record again
-every :data:`TICK_SECONDS` while the tab is visible (``State.ui_refresh``); no server loop waits on
-a run, so a view left open, or closed, holds no thread of the server's.
+browser's: the run's view is a live part, whose ticker asks the view's own read (``watch``) to read
+the record again every :data:`TICK_SECONDS` while the tab is visible and the run goes
+(``State.ui_refresh``); no server loop waits on a run, so a view left open, or closed, holds no
+thread of the server's. A reading that fails stays in the view, with the last values; the next tick
+reads again.
 Design: ``docs/superpowers/specs/2026-11-23-reflex-ui-pages-design.md`` (6.20).
 """
 
@@ -119,8 +121,9 @@ def state_name(plan: Plan, identity: tuple) -> str:
 
 
 def make_state(plan: Plan, identity: tuple) -> type:
-    """A ``ui.State`` for one calculation page, with its handlers: ``calculate``, ``open`` (the page's load, which the
-    run's view reads again while the run goes), ``download`` (a file of the run) and ``stop``."""
+    """A ``ui.State`` for one calculation page, with its handlers: ``calculate``, ``open`` (the page's load),
+    ``watch`` (the run view's read, sent by its ticker while the run goes), ``download`` (a file of the run) and
+    ``stop``."""
     import reflex as rx  # noqa: F401 - Reflex builds the class's vars from its annotations
 
     name = state_name(plan, identity)
@@ -135,8 +138,19 @@ def make_state(plan: Plan, identity: tuple) -> type:
             self.api.calculate(plan.model, key)
         return results.goto(f"{_here(self, plan.route)}?{RUN}={quote(str(key), safe='')}")
 
+    def _settle(self, record: dict) -> None:
+        """The run's fields from ``record``; its whole log once it has settled, else its newest line now and
+        then (every :data:`LOG_EVERY` readings)."""
+        _fill(self, plan, record)
+        if self.run_status != IN_PROGRESS:
+            self.run_log = list(self.api.log(plan.model, self.run_id))
+            return
+        if self._run_reads % LOG_EVERY == 0:             # the log, for its newest line: every few readings
+            self.run_note = newest_line(self.api.log(plan.model, self.run_id)) or self.run_note
+        self._run_reads += 1
+
     def open(self):  # noqa: A001 - the page's load, named as every page's
-        """The run the address names, as it stands; read again by the run view's ticker while it goes."""
+        """The run the address names, as it stands (the page's load: a failure is the page's)."""
         key = self.params.get(RUN)
         if not key:
             return
@@ -145,13 +159,14 @@ def make_state(plan: Plan, identity: tuple) -> type:
         if found != self.run_id:                        # another run: its own readings, its own line
             self._run_reads, self.run_note = 0, ""
         self.run_id = found
-        _fill(self, plan, record)
-        if self.run_status != IN_PROGRESS:
-            self.run_log = list(self.api.log(plan.model, self.run_id))
+        _settle(self, record)
+
+    def watch(self):
+        """The run view's own read, which its ticker sends while the run goes: the record again, and its log
+        once it settles. A run that has settled, or no run, reads nothing. A failure stays in the view."""
+        if not self.run_id or self.run_status != IN_PROGRESS:
             return
-        if self._run_reads % LOG_EVERY == 0:             # the log, for its newest line: every few readings
-            self.run_note = newest_line(self.api.log(plan.model, self.run_id)) or self.run_note
-        self._run_reads += 1
+        _settle(self, _read(self, plan, self.run_id))
 
     def download(self, field: str):
         from django.db import models
@@ -196,6 +211,7 @@ def make_state(plan: Plan, identity: tuple) -> type:
     requires = tuple(plan.requires) or None
     made = {"calculate": (lambda fn: handlers.action(fn, requires=requires), calculate),
             "open": (lambda fn: handlers.load(fn, requires=requires), open),
+            "watch": (lambda fn: handlers.load(fn, requires=requires), watch),
             "download": (lambda fn: handlers.action(fn, requires=requires), download),
             "stop": (lambda fn: handlers.action(fn, requires=requires), stop)}
     for handler, (decorate, fn) in made.items():

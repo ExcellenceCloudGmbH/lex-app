@@ -93,10 +93,16 @@ happens - the job is already running. Click **Cancel** and it stops at its next 
 - **Cancelling** takes effect at the job's next `yield`: what it changed since the last `yield` is
   discarded, and its `finally` blocks run. With `@ui.job(stop_on_leave=True)`, leaving the page
   stops it the same way. Such a job started again in the new visit - the same page at another
-  address, `?run=2` after `?run=1` - is a run of that visit: it starts at once, while the last
-  visit's run stops at its next `yield`; it is never taken for a repeat of the run that stops.
+  address, `?run=2` after `?run=1` - is a run of that visit, never taken for a repeat of the run
+  that stops: it waits for the last visit's run to reach its next `yield` and stop, then starts.
+  One run of the job goes per tab. A run that does not stop within 10 seconds - a body that does
+  not `yield` for longer - has the new start refused: "Watch is still stopping on the page you
+  left. Try again in a moment." Yield often in a `stop_on_leave` job.
 - **When it ends**, the tables over its state's `@ui.rows` handlers read again. If it fails, the
   user is told, as for an action; what it wrote to the state at earlier `yield`s stays.
+- **Leaving the page while it runs**: the page's states are reset to their defaults once nothing writes
+  them any more - after the job's end for its own state and for every state it writes through
+  `self.state(Other)`, and after its `on_end` when it has one.
 - **`requires=`** works as on an action: the job runs only if the user is granted it, and it
   allows direct database queries.
 - **`self.progress(fraction, message)`** reports progress without a `yield`, from the body or a
@@ -449,6 +455,7 @@ frame asks every two seconds while the tab is visible; when the run has ended, t
 load runs again, so it shows what the run produced. With no such run, `ui.follow` does nothing. Only the person's
 own runs in this server process are followed - never another person's. Starting the job in this tab too while it
 is followed is a run of this tab, shown beside the followed one; once both have ended nothing stays marked running.
+A followed run is marked once, however often the load runs again in the visit (a reconnect, Try again).
 
 ## Saying how it went
 

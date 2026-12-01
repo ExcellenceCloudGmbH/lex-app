@@ -149,7 +149,7 @@ class TestCluster01ei_CalculationFileAndStop(E2ETestCase):
             async def steps(session):
                 from lex.lex_app.reflex.ui.state import State
 
-                tick = handlers.load_id(self.state.open)
+                tick = handlers.load_id(self.state.watch)
                 await (await session.harness.send(State, "ui_refresh", load=tick)).wait_all()
                 await (await session.harness.send(self.state, "stop"))
                 await (await session.harness.send(State, "ui_refresh", load=tick)).wait_all()

@@ -164,10 +164,10 @@ the **Sign out** item.
   `/auth/blocked`: "This browser does not keep the dashboard's sign-in here, so it cannot stay
   signed in inside lex-app.", with a link that opens the dashboard in its own tab.
 - **The database cannot be reached.** `/auth/handoff` answers "Sign-in is temporarily
-  unavailable. Retrying..." and tries again after 5 seconds. A user whose sign-in was checked at
-  most five minutes before the fault stays signed in while the database cannot be asked; any other
-  tab - one the server has not met, or one not checked for longer - gets "Your sign-in could not be
-  checked just now. Try again in a moment." for each event, which runs nothing. Nobody is sent
+  unavailable. Retrying..." and tries again after 5 seconds. While the database cannot be asked, a
+  user's known sign-in is honoured for up to five minutes after its last successful check - not for
+  the whole fault: from then on, and for any tab the server has not met, each event gets "Your
+  sign-in could not be checked just now. Try again in a moment." and runs nothing. Nobody is sent
   through the sign-in for a database fault, and a sign-in that has ended is never kept because the
   database could be read but not written.
 - **An address the instance does not list.** `/auth/start` answers "This address is not one of

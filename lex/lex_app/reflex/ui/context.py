@@ -237,6 +237,11 @@ class Invocation:
     async def _draft_of(self, state_cls: Any) -> workcopy.Draft:
         async with self.live:
             other = await self.live.get_state(state_cls)
+            if self.kind == "job":                # a leave's reset of it waits for the job's end
+                from lex.lex_app.reflex.ui.state import State
+
+                base = await self.live.get_state(State)
+                base._ui_drafting = [*base._ui_drafting, state_cls.get_full_name()]
             return workcopy.Draft(state_cls, workcopy.snapshot(other))
 
 

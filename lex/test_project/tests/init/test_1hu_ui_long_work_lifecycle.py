@@ -391,8 +391,8 @@ class TestCluster01hu_LongWorkLifecycle(SimpleTestCase):
         Given: the watch page open at ?run=1, its stop_on_leave job going and waiting before its next yield
         When: the person opens ?run=2 (a new visit of the same page) and its view starts the job again; then the old
               run reaches its yield
-        Then: the new visit's start runs (two starts of the body); the old run stops; when the new run ends nothing is
-              left marked running
+        Then: the new visit's start runs once the old run stopped (two starts of the body; fix round 1: it waits for
+              the old run, see 1.1523); when the new run ends nothing is left marked running
         """
         key = runs.key_of(HuWatch.watch)
 
@@ -406,8 +406,7 @@ class TestCluster01hu_LongWorkLifecycle(SimpleTestCase):
             await _until(going, "the first run")
             await _open(h, "/t1hu/watch?run=2")
             second = await h.send(HuWatch, "watch")
-            await _until(lambda: len(WATCH_STARTS) == 2, "the new visit's run", seconds=2)
-            GATE_WATCH.set()
+            GATE_WATCH.set()                    # the old run reaches its yield and stops; the new one then runs
             await first.wait_all()
             await second.wait_all()
             return len(WATCH_STARTS), dict((await h._state(ui.State)).ui_running)
@@ -426,8 +425,8 @@ class TestCluster01hu_LongWorkLifecycle(SimpleTestCase):
         Given: the calculation page as built; runs 1 and 2 both going
         When: the person opens ?run=1 -- the view mounts and its ticker ticks --, then ?run=2 the same way; then run 2
               ends and the view's ticker ticks
-        Then: the run view's ticker refreshes the page's load (ui_refresh with the load's id) and nothing else runs
-              for it; run 2 is read again after it ended and the page says SUCCESS, with its log; nothing is left
+        Then: the run view's ticker refreshes the view's own read (ui_refresh with the id of `watch`) and nothing
+              else runs for it; run 2 is read again after it ended and the page says SUCCESS, with its log; nothing is left
               marked running
         """
         S = self.calc_state
@@ -462,7 +461,7 @@ class TestCluster01hu_LongWorkLifecycle(SimpleTestCase):
         opened, fields, reads = asyncio.run(scenario())
         refresh = [one for one in events if one[1] is ui.State]
         self.assertEqual([(t, name, args) for t, _, name, args in refresh],
-                         [("on_tick", "ui_refresh", {"load": handlers.load_id(S.open)})],
+                         [("on_tick", "ui_refresh", {"load": handlers.load_id(S.watch)})],
                          f"the run view refreshes the page's load: {events}")
         self.assertEqual([one for one in events if one[1] is S], [], "nothing of the page's own runs on mount")
         self.assertEqual(opened, ("2", "IN_PROGRESS"))
@@ -479,7 +478,7 @@ class TestCluster01hu_LongWorkLifecycle(SimpleTestCase):
         When: its view is opened, mounts and ticks once (then the tab is closed: no more ticks); another person's plain
               @ui.job is started in another tab
         Then: the other job starts and ends at once; the view left nothing running for the tab; the ticker ticks only
-              while the tab is visible, and sends ui_refresh with the page's load
+              while the tab is visible, and sends ui_refresh with the run view's read
         """
         S = self.calc_state
         api = _RunsApi(**{"9": "IN_PROGRESS"})

@@ -257,7 +257,7 @@ class Calculation(kinds.Kind):
         """One run, as it stands: its status, its inputs; its progress, its result or its error; its log."""
         import rfds
 
-        from lex.lex_app.reflex.ui import handlers
+        from lex.lex_app.reflex.ui import handlers, runs
         from lex.lex_app.reflex.ui.pages import live
         from lex.lex_app.reflex.ui.state import State
 
@@ -270,13 +270,20 @@ class Calculation(kinds.Kind):
                                                            back_href=ctx.route or "/"))
         note = S.run_note
         # The progress part follows the run while it shows, from the browser: a live part's ticker (the tab visible)
-        # asks the page's load to read the run again; the server decides, and no server loop waits on the run.
-        ident = handlers.load_id(S.open)
-        handlers.watch_live(S.open, runtime.TICK_SECONDS)
+        # asks the view's own read (``watch``) to read the run again; the server decides, and no server loop waits
+        # on the run. Reflex draws a hook in the page's component, so the ticker is paused by the state itself: no
+        # tick on the form, nor once the run has settled. A failed reading -- a refusal too -- is said here, with
+        # the last values kept; the next tick reads again.
+        ident = handlers.load_id(S.watch)
+        handlers.watch_live(S.watch, runtime.TICK_SECONDS)
+        settled = (S.run_id == "") | (status != runtime.IN_PROGRESS)
         stop = vocab.button("Stop", S.stop, confirm="Stop this run?", visible=guard.edit(self.model))
+        failed = runs.failed(S.watch)
+        unread = rx.cond(failed != "", rfds.inline_message(failed, title=say("The run could not be read just now"),
+                                                           tone="warning"))
         progress = rx.box(rfds.stack(rfds.progress_bar(None, label=rx.cond(note != "", note, say("Running")),
-                                                       indeterminate=True), stop.build(ctx.at("stop"))),
-                          live.ticker(State.ui_refresh(ident), runtime.TICK_SECONDS, False), width="100%")
+                                                       indeterminate=True), unread, stop.build(ctx.at("stop"))),
+                          live.ticker(State.ui_refresh(ident), runtime.TICK_SECONDS, settled), width="100%")
         problem = rx.match(
             status,
             (runtime.ERROR, rfds.inline_message(rx.cond(S.run_error != "", S.run_error,

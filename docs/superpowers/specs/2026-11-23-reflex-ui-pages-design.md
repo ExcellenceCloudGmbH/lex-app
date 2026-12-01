@@ -1009,9 +1009,13 @@ as the user, every `calculations.TICK_SECONDS` (2 s), until its status is no lon
 Without Celery the run goes on lex-app's calculation thread pool, in the API's process; with Celery
 on a worker, which writes the status when it ends (`CallbackTask`). Either way the record's status is
 the truth, and the page shows it. The reading is the browser's: the run's view is a live part (family
-E's ticker, `live.ticker`), drawn while the run goes, which sends `State.ui_refresh` with the page's
-load (`open`) while the tab is visible; the server decides what it reads (the page's `requires=` and
-rules asked again, as a Try again is). Leaving the page stops the watching (the ticker goes with the
+E's ticker, `live.ticker`) which sends `State.ui_refresh` with the run view's own read (`watch`, a
+load that is no page load) while the tab is visible -- paused by the state unless a run is shown and
+`IN_PROGRESS` (Reflex draws the hook in the page's component, so the pause is the hook's condition,
+not the view's `rx.cond`). The server decides what it reads (`watch` requires what the page does);
+`watch` reads nothing for no run or a settled one. A failed reading stays in the view (`ui_failed`
+of `watch`, said under the bar), the last values kept; only `open` -- the page's load -- can end the
+visit on the error page. Leaving the page stops the watching (the ticker goes with the
 view), never the run; coming back to the run's address watches again, and so does another run's
 address. *Considered:* lex-app's websocket of status changes, which the Reflex process does not hold a
 connection to and which carries no permission check of the reader; a Reflex background task per run
@@ -1107,6 +1111,12 @@ runs; 1ei a file of the result, and Stop.
 no server loop, no job, no thread held between readings (1.1513, 1.1514). The log is read every
 `LOG_EVERY` (3) readings of a running record, the counter (`_run_reads`) restarting with another run.
 *Downstream:* the page reads every 2 s while the tab is visible instead of every second while open.
+
+**Review B7, round 1 (1hv).** The ticker refreshes `watch`, not `open` (I-2: a refresh of the page's
+required load had sent one failed reading to the error page; generally, a live refresh is never
+page-bound now); it is paused unless a shown run goes (I-3: the hook had sat unpaused in the page's
+component, re-reading a finished run's record and log every 2 s); a refusal of `watch` (a grant
+taken away) is said in the view (1.1520-1.1526).
 
 **Not built:**
 - *A review between the inputs and the run that depends on the inputs* (rows found for the region,
