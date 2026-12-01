@@ -680,7 +680,7 @@ def _set_invalid(state: Any, key: str, problems: dict) -> None:
 
 
 def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwargs: dict,
-            kind: str = "action") -> tuple[tuple, str, bool]:
+            kind: str = "action", run: str = "") -> tuple[tuple, str, bool]:
     """Check the values a handler was sent, before its body runs. Call while holding the user's lock.
 
     Returns (the arguments for the body, with the values checked and typed; the run's first other
@@ -689,6 +689,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     Continue button sends the same form, and only the last step's reaches the body. The form's last
     refusal and result leave: they were for other input. A dialog that starts a job closes now, so
     the user keeps working; one that runs an action stays open until it succeeds (:func:`done`).
+    ``run`` names this start of a job: the files the form hands it are its own (``uploads.sending``), released
+    when it ends however it ends, never by another run of the same handler.
     """
     bound = inspect.signature(fn).bind(None, *args, **kwargs)
     others = tuple(value for name, value in list(bound.arguments.items())[1:] if name != VALUES)
@@ -717,7 +719,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
         if sent:                                    # a success empties their fields (``done``)
             from lex.lex_app.reflex.ui import uploads
 
-            uploads.sending(state, key, sent)
+            uploads.sending(state, key, sent, run=run)
     return (*others, values), arg, go
 
 
@@ -732,10 +734,11 @@ def refused(state: Any, key: str, title: str, message: str) -> None:
     state.ui_refused = {**dict(state.ui_refused), key: {"title": str(title or ""), "message": str(message)}}
 
 
-def done(state: Any, key: str, *, close: bool = False) -> None:
+def done(state: Any, key: str, *, close: bool = False, run: str | None = None) -> None:
     """The handler's body finished: what the form shows after a successful submit appears.
 
-    ``close``: the handler is an action whose dialog asked; it closes now that the action succeeded.
+    ``close``: the handler is an action whose dialog asked; it closes now that the action succeeded. ``run``: the
+    job's start that finished (:func:`receive`): only the files handed to it leave their fields.
     """
     state.ui_done = {**dict(state.ui_done), key: True}
     state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
@@ -743,4 +746,4 @@ def done(state: Any, key: str, *, close: bool = False) -> None:
         state.ui_asking, state.ui_asking_args = "", []
     from lex.lex_app.reflex.ui import uploads
 
-    uploads.sent(state, key)                        # the files the form sent leave their fields
+    uploads.sent(state, key, run=run)               # the files the form sent leave their fields

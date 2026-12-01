@@ -2,7 +2,8 @@
 
 Opening the review issues a one-time key held in this process, bound to the tab, the person, the job and its
 arguments, for :data:`KEY_SECONDS` or until the dialog is cancelled. Confirm arms it once every box is ticked and
-the word typed (checked here, on the server). The job starts only with an armed, unspent key, and spends it.
+the word typed (checked here, on the server). The job starts only with an armed, unspent key, and spends it; an
+armed key not used within :data:`ARMED_SECONDS` is no longer current.
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from typing import Any, Sequence
 
 #: How long a review's key stays valid after the review opened.
 KEY_SECONDS = 15 * 60
+#: How long an armed key stays valid: the job (or the guarded handler) it was armed for starts at once, by the event
+#: the server hands on -- a client holding that event back cannot use it once the checks may no longer hold.
+ARMED_SECONDS = 30
 
 
 def _now() -> float:
@@ -66,9 +70,12 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     To re-plan into another state (a raw ``rx.State`` of a tool page), return ``ui.summary(*facts,
     then=[Tool.replan(key)])``: those events run once the review is open, never when it is refused or cancelled.
 
-    A reviewed job may be a table's action (``ui.button(..., needs="many")``) or a group's action: the review
-    opens with the rows the table's server-side check accepts, the summary takes the job's parameters (``keys``,
-    ``key`` or ``group``) as the job does, and the job runs with the same rows, checked against the table again.
+    The summary is called the way the job is: a page button's values in order, a table's values by name. A
+    reviewed job may be a table's action (``ui.button(..., needs="many")``) or a group's action: the review
+    opens with the rows the table's server-side check accepts, the summary receives them by name as the job does
+    (``keys=``, ``key=`` or ``group=``, and ``view=`` when the job takes it; never ``note=``), and the job runs with
+    the same rows, checked against the table again. The review's key is bound to the values the body receives, by
+    name: a type hint or a parameter left to its default never makes it stale.
     """
     if not isinstance(title, str) or not title.strip():
         raise ValueError("ui.review() takes the review's title first: ui.review(\"Send the plan\", summary=...)")
@@ -156,27 +163,34 @@ class _Key:
     needs: tuple[int, str | None]       # how many boxes, which word
     state: str = "open"                 # open, armed, spent
     note: str = ""                      # the note confirmed with the review (``note=``)
+    armed: float = 0.0                  # when it was armed: an armed key lives :data:`ARMED_SECONDS`
 
 
 #: The most keys this process keeps; past it the oldest go first (each is small, but a page sending reviews in a
 #: loop must not fill the memory).
 MOST_KEYS = 20000
+#: The most keys one person holds, over all their tabs; past it their own oldest go first, before the process-wide
+#: cap is reached: one person opening dialogs in a loop never pushes out another person's keys.
+MOST_KEYS_PER_PERSON = 500
 
 #: Key -> what it is for, the oldest first.
 _KEYS: "collections.OrderedDict[str, _Key]" = collections.OrderedDict()
 #: (tab, person) -> their keys: what :func:`spend_bound` and :func:`arm_for` look through.
 _BY_TAB: dict[tuple[str, str], set[str]] = {}
+#: Person -> their keys, on every tab: what :data:`MOST_KEYS_PER_PERSON` counts.
+_BY_OWNER: dict[str, set[str]] = {}
 _LOCK = threading.Lock()
 
 
 def _drop(key: str) -> None:
     held = _KEYS.pop(key, None)
     if held is not None:
-        mine = _BY_TAB.get((held.tab, held.owner))
-        if mine is not None:
-            mine.discard(key)
-            if not mine:
-                _BY_TAB.pop((held.tab, held.owner), None)
+        for index, at in ((_BY_TAB, (held.tab, held.owner)), (_BY_OWNER, held.owner)):
+            mine = index.get(at)
+            if mine is not None:
+                mine.discard(key)
+                if not mine:
+                    index.pop(at, None)
 
 
 def _prune(now: float) -> None:
@@ -191,8 +205,13 @@ def _prune(now: float) -> None:
 
 def _add(key: str, held: _Key) -> None:
     _prune(held.issued)
+    theirs = _BY_OWNER.get(held.owner)
+    while theirs and len(theirs) >= MOST_KEYS_PER_PERSON:     # their own oldest first, never another person's
+        _drop(min(theirs, key=lambda one: _KEYS[one].issued))
+        theirs = _BY_OWNER.get(held.owner)
     _KEYS[key] = held
     _BY_TAB.setdefault((held.tab, held.owner), set()).add(key)
+    _BY_OWNER.setdefault(held.owner, set()).add(key)
 
 
 def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: str | None = None) -> str:
@@ -217,6 +236,7 @@ def arm(key: str, *, tab: str, owner: str, ticked: int, typed: str, note: str = 
         if ticked < boxes or (word is not None and str(typed).strip() != word):
             return False
         held.state = "armed"
+        held.armed = _now()
         held.note = str(note or "")
         return True
 
@@ -313,24 +333,42 @@ def guarded(fn: Any) -> str:
     return (_GUARDED.get(f"{fn.__module__}.{fn.__qualname__}") or ("",))[0]
 
 
-def bound_call(fn: Any, named: dict) -> str:
-    """The values a guarded handler is called with (its ``values`` left out), as the handler will see them: each
-    converted to its type hint first, as Reflex converts an event's values."""
-    payload = {name: value for name, value in dict(named).items() if name not in ("self", "values")}
-    try:
-        from reflex_base.event.processor.base_state_processor import _transform_event_payload
-        from reflex_base.utils import types
+def call_of(fn: Any, args: Any = (), kwargs: dict | None = None, *, convert: bool = False,
+            leave_out: tuple = ()) -> str:
+    """The call a one-time key is bound to: ``fn`` called with ``args`` and ``kwargs``, every argument by its name.
 
-        payload = _transform_event_payload(payload, types.get_type_hints(fn))
-    except Exception:  # noqa: BLE001 - Reflex passes the values as they are when it cannot convert them
-        pass
-    return repr(sorted((name, repr(value)) for name, value in payload.items()))
+    The one way both sides of a key compute it: the side that issues or arms the key (a review opening, a dialog
+    sent) and the side that spends it (the job or the guarded handler starting). The values are bound to ``fn``'s
+    parameters by name, its first parameter (``self``, whatever it is called) left out by position, and the
+    parameters not given take their defaults, so ``send(keys, view=v)`` and ``send(keys, "", v)`` are one call.
+    ``convert`` converts each given value to its type hint first, as Reflex converts an event's values (``"2"`` for
+    ``key: int`` becomes ``2``): for values that will still pass through Reflex. A table's rows, which lex-app puts
+    in place of the table's token after Reflex has converted the event, are bound as they are. ``leave_out`` names
+    parameters that are no part of the call (a form's ``values``, checked on their own). Raises ``TypeError`` when
+    the values do not fit ``fn``.
+    """
+    signature = inspect.signature(fn)
+    names = list(signature.parameters)
+    first = names[0] if names else None
+    given = signature.bind_partial(None, *tuple(args or ()), **dict(kwargs or {})).arguments
+    named = {name: value for name, value in given.items() if name != first and name not in leave_out}
+    if convert:
+        try:
+            from reflex_base.event.processor.base_state_processor import _transform_event_payload
+            from reflex_base.utils import types
+
+            named = _transform_event_payload(named, types.get_type_hints(fn))
+        except Exception:  # noqa: BLE001 - Reflex passes the values as they are when it cannot convert them
+            pass
+    bound = signature.bind_partial(None, **named)
+    bound.apply_defaults()
+    return repr([(name, value) for name, value in bound.arguments.items() if name != first and name not in leave_out])
 
 
-def named_args(fn: Any, args: Any) -> dict:
-    """``args`` (the values held for a dialog) by the names of ``fn``'s parameters after ``self``."""
-    names = [name for name in inspect.signature(fn).parameters][1:]
-    return dict(zip(names, list(args)))
+def _in_time(held: _Key, now: float) -> bool:
+    """Whether ``held`` is still in its time: :data:`KEY_SECONDS` since it was issued, and an armed key
+    :data:`ARMED_SECONDS` since it was armed."""
+    return now - held.issued <= KEY_SECONDS and (held.state != "armed" or now - held.armed <= ARMED_SECONDS)
 
 
 def _bound(tab: str, owner: str, job: str, call: str, now: float) -> list[tuple[str, _Key]]:
@@ -338,7 +376,7 @@ def _bound(tab: str, owner: str, job: str, call: str, now: float) -> list[tuple[
     found = []
     for key in _BY_TAB.get((tab, owner), ()):
         held = _KEYS[key]
-        if (held.job, held.call) == (job, call) and now - held.issued <= KEY_SECONDS:
+        if (held.job, held.call) == (job, call) and _in_time(held, now):
             found.append((key, held))
     return found
 
@@ -352,7 +390,7 @@ def arm_for(*, tab: str, owner: str, job: str, call: str) -> str:
         for old, held in _bound(tab, owner, job, call, now):
             if held.state == "armed":
                 _drop(old)
-        _add(key, _Key(tab, owner, job, call, now, (0, None), state="armed"))
+        _add(key, _Key(tab, owner, job, call, now, (0, None), state="armed", armed=now))
     return key
 
 
@@ -368,10 +406,14 @@ def spend_bound(*, tab: str, owner: str, job: str, call: str) -> str:
         return "spent" if any(held.state == "spent" for held in found) else "stale"
 
 
-def _verdict(key: str | None, tab: str, owner: str, job: str, call: str) -> tuple[str, _Key | None]:
+def _verdict(key: str | None, tab: str, owner: str, job: str, call: str, *,
+             fresh: bool = True) -> tuple[str, _Key | None]:
+    """``fresh``: an armed key must also be within :data:`ARMED_SECONDS` (the job's first look at it); the spend
+    that follows in the same start only asks :data:`KEY_SECONDS` (the start may have waited for its claim)."""
     held = _KEYS.get(key or "") if isinstance(key, str) else None
+    now = _now()
     if held is None or (held.tab, held.owner, held.job, held.call) != (tab, owner, job, call) \
-            or _now() - held.issued > KEY_SECONDS:
+            or now - held.issued > KEY_SECONDS or (fresh and not _in_time(held, now)):
         return "stale", None
     if held.state == "spent":
         return "spent", None
@@ -387,9 +429,11 @@ def check(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
 
 
 def spend(key: str | None, *, tab: str, owner: str, job: str, call: str) -> str:
-    """``"ok"`` (armed and now spent), ``"spent"`` (a second press: ignore it), or ``"stale"`` (refuse)."""
+    """``"ok"`` (armed and now spent), ``"spent"`` (a second press: ignore it), or ``"stale"`` (refuse).
+
+    Asked after :func:`check` in the same start: an armed key's own short life was asked there."""
     with _LOCK:
-        verdict, held = _verdict(key, tab, owner, job, call)
+        verdict, held = _verdict(key, tab, owner, job, call, fresh=False)
         if held is not None:
             held.state = "spent"
         return verdict
@@ -408,3 +452,4 @@ def clear() -> None:
     with _LOCK:
         _KEYS.clear()
         _BY_TAB.clear()
+        _BY_OWNER.clear()

@@ -363,8 +363,6 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
 
             reference = new_incident_id()
         except Exception:  # noqa: BLE001
-            import uuid
-
             reference = uuid.uuid4().hex[:8].upper()
         if _log_text():
             logger.error("lex.ui handler %s failed [%s]", key, reference, exc_info=exc)
@@ -671,28 +669,31 @@ async def _drive(inv: context.Invocation, pool: str, fn: Callable[..., Any], tar
             yield item
             item.done.set()
     finally:
-        with lock:
-            closed = True
-            waiting = list(outstanding)
-        for step in waiting:                                    # stopped early: let the waiting threads go
-            if not step.done.is_set():
-                step.stop = True
-                step.done.set()
-        if not task.done():
-            try:
-                await asyncio.shield(task)                      # the body's cleanup completes first
-            except Exception as exc:  # noqa: BLE001 - the consumer is leaving; its own error is what it reports
-                if _log_text():
-                    logger.warning("lex.ui handler %s: the body's cleanup failed after the run was stopped",
-                                   inv.handler, exc_info=exc)
-                else:
-                    logger.warning("lex.ui handler %s: the body's cleanup failed after the run was stopped type=%s",
-                                   inv.handler, type(exc).__name__)
-        if reports_to is not None:
-            with reports_to.lock:
-                reports_to.ended = True
-            with _REPORTERS_LOCK:
-                _REPORTERS.pop(id(target), None)
+        try:
+            with lock:
+                closed = True
+                waiting = list(outstanding)
+            for step in waiting:                                # stopped early: let the waiting threads go
+                if not step.done.is_set():
+                    step.stop = True
+                    step.done.set()
+            if not task.done():
+                try:
+                    await asyncio.shield(task)                  # the body's cleanup completes first
+                except Exception as exc:  # noqa: BLE001 - the consumer is leaving; its own error is what it reports
+                    if _log_text():
+                        logger.warning("lex.ui handler %s: the body's cleanup failed after the run was stopped",
+                                       inv.handler, exc_info=exc)
+                    else:
+                        logger.warning("lex.ui handler %s: the body's cleanup failed after the run was stopped "
+                                       "type=%s", inv.handler, type(exc).__name__)
+        finally:
+            # Also when the consumer is cancelled while it waits for the body's cleanup: the reporter goes.
+            if reports_to is not None:
+                with reports_to.lock:
+                    reports_to.ended = True
+                with _REPORTERS_LOCK:
+                    _REPORTERS.pop(id(target), None)
     value = await task
     if isinstance(value, _StoppedWith):
         yield _Return(value.value, stopped=True)
@@ -823,6 +824,31 @@ def _late_refusal(state: Any, key: str, fn: Callable[..., Any]) -> results.Refus
                                           words=held.get("words", "")))
 
 
+def _again_refusal(fn: Callable[..., Any]) -> results.Refuse:
+    """A reviewed job confirmed while a run of it with the same values is going: not ignored silently, since the
+    person confirmed a review -- told, and the review ends."""
+    return results.Refuse(results.message("lex.ui.review.running",
+                                          "{words} is running. Open the review again when it has finished.",
+                                          words=runs.words_of(fn)))
+
+
+def _claimed_as(fn: Callable[..., Any], args: tuple, kwargs: dict, latest: bool, queued: bool) -> str:
+    """What a start claims in the tab (``runs.claim``): its call -- every argument, a table's rows once given -- so
+    the same call again is a repeat; ``latest=True`` makes every start its own, a queue's job is one run per tab."""
+    if queued:
+        return "queue"
+    call = runs.call_key(fn, args, kwargs)
+    return f"{call}|{uuid.uuid4().hex}" if latest else call
+
+
+def _review_call(fn: Callable[..., Any], args: tuple, kwargs: dict, sent_from: str) -> str:
+    """The call a job's review key is bound to, from the values the body receives (a table's rows once given): the
+    same helper the review used as it opened (``jobparts.review_call``)."""
+    from lex.lex_app.reflex.ui.pages import jobparts
+
+    return jobparts.review_call(fn, args, kwargs, sent_from)
+
+
 def _exclusive_own(state: Any, key: str) -> bool:
     """Whether the exclusive run holding this tab's page is ``key`` itself: pressed again, it is ignored."""
     return _exclusive_held(state).get("key") == key
@@ -905,11 +931,11 @@ def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kw
     if not review.guarded(fn):
         return "ok"
     try:
-        named = inspect.signature(fn).bind_partial(None, *args, **kwargs).arguments
+        call = review.call_of(fn, args, kwargs, convert=True, leave_out=("values",))
     except TypeError:
         return "stale"
     return review.spend_bound(tab=session.tab, owner=session.user.id, job=f"{fn.__module__}.{fn.__qualname__}",
-                              call=review.bound_call(fn, dict(named)))
+                              call=call)
 
 
 def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclusive: bool = False) -> Any:
@@ -1231,7 +1257,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     The job never starts without that key, not even from an event sent straight to the server: a stale,
     another person's or a made-up key is refused, "This review is no longer current. Open it again.", and
     a second start with a spent key is ignored. A start refused after Confirm (busy, ``limit=``, the area
-    gone, a form's problem) ends the review: its key and snapshot are dropped. With ``snapshot=True``
+    gone, a locked step, a form's problem) ends the review: its key and snapshot are dropped. So does a Confirm
+    for a run of the job already going with the same values, or while an exclusive run holds the page; the person
+    is told "Send the plan is running. Open the review again when it has finished." The key Confirm arms is
+    good for 30 seconds: the job's start arrives at once. With ``snapshot=True``
     (and ``workspace=``) the summary returns ``ui.summary(*facts, value=...)``, and the body receives
     that value as ``reviewed=``.
 
@@ -1318,14 +1347,21 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             receives = forms.of(fn)                        # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""   # what the view sees: the first argument
             pressed = runs.arg_key(args, kwargs)           # a table's button: the token it sent, its spinner's key
-            call = runs.call_key(fn, args, kwargs)         # what makes a repeat: every argument
-            review_call = call                             # what the review's key is bound to (a table's rows, once given)
             token = EventContext.get().token
-            # latest=True: no run is a repeat of another; the newest supersedes the others as it starts.
-            claimed_as = f"{call}|{uuid.uuid4().hex}" if latest else "queue" if queued else call
-            run = runs.claim(token, key, claimed_as)
-            if run is None:
-                return                                    # already running: a repeat is ignored
+            # A table's action is claimed once the table gave its rows: another selection is another run.
+            held_by_table = table_actions.holds(fn)
+            run: runs.Run | None = None                    # this start's claim of its run in the tab, once taken
+            claimed_as = ""
+            again = False                                  # a reviewed start of a run already going: told, not ignored
+            if not held_by_table:
+                claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
+                run = runs.claim(token, key, claimed_as)
+                if run is None:
+                    if not review_key:
+                        return                            # already running: a repeat is ignored
+                    again = True
+            run_ident = uuid.uuid4().hex                   # this start: the files a form handed it are its own
+            review_call = ""                               # what the review's key is bound to (a table's rows, once given)
             held: str | None = None                        # exclusive=True: the page this run holds
             started = False
             stopped = False
@@ -1368,9 +1404,14 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             self.ui_failed = {**dict(self.ui_failed), key: ended_outcome.message}
                             if busy is not None:          # about this press only: it leaves with the visit
                                 self._ui_busy = sorted({*self._ui_busy, key})
+                        if not started and receives is not None:
+                            # Refused after its form handed it files: they are no longer in use (Remove deletes them).
+                            from lex.lex_app.reflex.ui import uploads
+
+                            uploads.ended(self, key, run=run_ident)
                 finally:
                     try:
-                        if review_pending:              # refused after Confirm, before the start: the review ends
+                        if review_pending and session is not None:   # refused, not started: the review ends
                             from lex.lex_app.reflex.ui.pages import jobparts
 
                             jobparts._drop_key(session, review_key, place)
@@ -1381,12 +1422,22 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     finally:
                         if placed:
                             runs.give_place(place)
-                        runs.release(token, key, claimed_as)
+                        if run is not None:          # its own claim only: a repeat's run is another start's
+                            runs.release(token, key, claimed_as)
 
             try:
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
                     session, failure = await _session(self, requirements)
+                    # confirm=: from here on, any refusal before the start ends the review (its key and snapshot)
+                    review_pending = bool(review_key)
+                    if failure is None and again:         # Confirm for a run already going with these values
+                        review_call = _review_call(fn, args, kwargs, "")
+                        if reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
+                                         call=review_call) == "spent":
+                            review_pending = False
+                            return                        # its own key again, already spent: a second press, ignored
+                        failure = busy = _again_refusal(fn)
                     if failure is None:                   # guarded by a dialog or a confirmation: its key, spent now
                         verdict = _spend_guard(fn, key, session, args, kwargs)
                         if verdict == "spent":
@@ -1400,10 +1451,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             failure = busy = await _step_refusal(self, fn)
                     if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
-                            if _exclusive_own(self, key):
+                            if review_key:                # a reviewed start is told, whoever holds the page
+                                failure = busy = _late_refusal(self, key, fn)
+                            elif _exclusive_own(self, key):
                                 return                    # the holder pressed again: ignored, as a repeat is
-                            failure = busy = _exclusive_refusal(self, key)
-                    held_by_table = table_actions.holds(fn)
+                            else:
+                                failure = busy = _exclusive_refusal(self, key)
                     sent_from = table_actions.sent_table(fn, args, kwargs) if held_by_table else ""
                     if failure is None and held_by_table:
                         # A table's rows in place of the token its button sent, checked now under the state's lock;
@@ -1415,20 +1468,34 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 failure = busy = exc
                             except Exception as exc:  # noqa: BLE001 - reported below, classified with a reference
                                 failure = exc
-                        if failure is not None and review_key:
-                            review_pending = True         # the rows changed since the review: it ends with its key
-                        elif confirm is not None:
+                        if failure is None:
+                            # Claimed for these rows: the same rows again are a repeat, other rows another run.
+                            claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
+                            run = runs.claim(token, key, claimed_as)
+                            if run is None:
+                                if not review_key:
+                                    return                # the same rows again while they run: ignored
+                                again = True
+                        if failure is None and confirm is not None:
                             # the review was of these very rows of this very table
-                            review_call = runs.call_key(fn, args, kwargs) + "@" + sent_from
+                            review_call = _review_call(fn, args, kwargs, sent_from)
+                            if again:
+                                if reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
+                                                 call=review_call) == "spent":
+                                    review_pending = False
+                                    return                # its own key again, already spent: ignored
+                                failure = busy = _again_refusal(fn)
                     if failure is None and confirm is not None:
+                        if not held_by_table:
+                            review_call = _review_call(fn, args, kwargs, "")
                         # The review's key, asked first (nothing is taken without one) and spent as the run starts.
                         verdict = reviews.check(review_key, tab=session.tab, owner=session.user.id, job=place,
                                                 call=review_call)
                         if verdict == "spent":
+                            review_pending = False
                             return                        # a second press of a confirmed review: ignored
                         if verdict == "stale":
                             failure = results.Refuse(_stale_review())
-                        review_pending = verdict == "ok"
                     if failure is None and limit is not None:
                         placed = runs.take_place(place, limit)
                         if not placed:                    # refused at once, before the values: nothing else changes
@@ -1457,7 +1524,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and receives is not None:
                         async with self:
                             try:
-                                args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job")
+                                args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job",
+                                                              run=run_ident)
                                 kwargs = {}
                                 if held_by_table:   # its button's spinner is keyed by the token it sent
                                     arg = pressed
@@ -1578,12 +1646,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             yield event
                     if receives is not None and not stopped:
                         async with self:
-                            forms.done(self, key)
+                            forms.done(self, key, run=run_ident)
                     for event in _tables_of(self):            # its state's tables read again
                         yield event
                 except Exception as exc:  # noqa: BLE001 - the body has finished here; reported to the user
                     outcome = _classify(key, exc, user=_user_id(session))   # logged, also for a superseded run
-                    if run.superseded:
+                    if run is not None and run.superseded:
                         return
                     ended_outcome = outcome               # recorded by the wind-up, which runs even if cancelled
                     if not await _reaches_tab(self, session, run):
@@ -1604,6 +1672,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     else:
                         ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items,
                                                    file=prepared)
+                    if prepared is not None and ending.status != "done":
+                        # A ui.export's file handed over before the run failed or stopped is never offered: it goes.
+                        with contextlib.suppress(Exception):
+                            if prepared.area == area.ident:
+                                area.remove_file(prepared)
                     workspaces.record_ending(area, key, ending)
                     from lex.lex_app.reflex.ui.pages import jobparts
 

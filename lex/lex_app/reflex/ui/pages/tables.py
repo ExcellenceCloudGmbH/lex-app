@@ -284,7 +284,7 @@ class Table(Part):
         if self.search and not any(c.kind in _TEXTUAL and c.show is None for c in cols):
             raise ctx.fail("`search=True`, and the table has no text column to search.",
                            "Add a text column, or leave search out.")
-        from lex.lex_app.reflex.ui.pages import vocab
+        from lex.lex_app.reflex.ui.pages import table_parts, vocab
 
         for c in cols:
             if c.show is not None:
@@ -300,6 +300,11 @@ class Table(Part):
                     raise ctx.fail(f"`row_actions=` returned {called(item)}.",
                                    "Return a list of `ui.button(...)` / `ui.link(...)`: "
                                    "`row_actions=lambda row: [ui.button(\"Approve\", State.approve, row[\"id\"])]`.")
+                if isinstance(item, vocab.Button):
+                    table_parts.view_only_when_held(ctx, item, "a row's button")
+        for one in self.actions:
+            if isinstance(one, vocab.Button) and not one.needs:
+                table_parts.view_only_when_held(ctx, one, "a toolbar button without `needs=`")
 
     def _specs(self, ctx: Build, cols: list[Column], base: dict[str, dict]) -> list[dict]:
         from rfds.components.tables import column as rfds_column

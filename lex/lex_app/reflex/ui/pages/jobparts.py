@@ -239,23 +239,17 @@ def _summary_items(job: str, parts: list) -> list[dict[str, str]]:
     return items
 
 
-def _call_of(handler: Any, args: list) -> str:
-    """The call key of ``handler(*args)`` as the job will see it: Reflex converts each value to its hint first."""
-    import inspect
+def review_call(fn: Any, args: Any, kwargs: dict, sent_from: str = "", *, convert: bool = False) -> str:
+    """The call a review's key is bound to: the job ``fn`` (its body) with the values its body receives, by name
+    (``review.call_of``), and for a table's action the table the rows are from.
 
-    from lex.lex_app.reflex.ui import runs
+    The review computes it as it opens, the job as it starts, from the same values: a table's action from what the
+    table gives (its rows and ``view``, as they are); any other job from the button's values, which ``convert``
+    converts as Reflex will convert them on the way to the job.
+    """
+    from lex.lex_app.reflex.ui import review as reviews
 
-    fn = handler.fn.__ui_fn__
-    names = [name for name in inspect.signature(fn).parameters][1:]
-    payload = dict(zip(names, args))
-    try:
-        from reflex_base.event.processor.base_state_processor import _transform_event_payload
-        from reflex_base.utils import types
-
-        payload = _transform_event_payload(payload, types.get_type_hints(handler.fn))
-    except Exception:  # noqa: BLE001 - Reflex passes the values as they are when it cannot convert them
-        pass
-    return runs.call_key(fn, (), payload)
+    return reviews.call_of(fn, args, kwargs, convert=convert) + ("@" + sent_from if sent_from else "")
 
 
 def _drop_key(session: Any, key: str, job: str) -> None:
@@ -331,6 +325,7 @@ class ReviewView(RowsNotStored, rx.State):
 
         args = list(args or [])
         session = None
+        key = ""                                      # the review's key, once issued
         try:
             state_cls, handler = handlers.job_handler(job)
             options = handler.fn.__ui_options__
@@ -349,12 +344,12 @@ class ReviewView(RowsNotStored, rx.State):
             inv = context.Invocation(handler=f"{job}.review", kind="load", session=session,
                                      loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
             inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
-            shown_args = args                         # what the summary and the key's call see
+            given_args, given_kwargs = tuple(args), {}    # what the summary and the key's call see
             sent_from = ""
-            if table_actions.holds(body):             # a table's action: its rows in place of the table's token
+            held = table_actions.holds(body)
+            if held:                                  # a table's action: its rows in place of the table's token
                 async with self:                      # checked now against the rows the table holds
-                    _, given_kwargs = await table_actions.given(self, body, tuple(args), {})
-                shown_args = list(given_kwargs.values())    # the job's parameters in order: keys / key / group
+                    given_args, given_kwargs = await table_actions.given(self, body, tuple(args), {})
                 sent_from = table_actions.sent_table(body, tuple(args), {})
             named = wanted.summary                    # a method of the job's own state, or a plain function
             fn = getattr(state_cls, named, None) if isinstance(named, str) else named
@@ -362,8 +357,9 @@ class ReviewView(RowsNotStored, rx.State):
             if not callable(fn):
                 raise TypeError(f"@ui.job {job}: ui.review(summary={named!r}) names no method of {state_cls.__name__}")
             answer = None
-            async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, tuple(shown_args),
-                                                           {})) as steps:
+            # called as the job is: a page button's values in order, a table's (keys / key / group, view) by name
+            async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, given_args,
+                                                           given_kwargs)) as steps:
                 async for step in steps:
                     if isinstance(step, handlers._Return):
                         answer = step.value
@@ -384,13 +380,15 @@ class ReviewView(RowsNotStored, rx.State):
             shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
                      if isinstance(one, Fact)]
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
-            call = _call_of(handler, shown_args) + ("@" + sent_from if sent_from else "")   # the rows of this table
+            call = review_call(body, given_args, given_kwargs, sent_from, convert=not held)
             key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=call,
                                 boxes=len(wanted.acknowledge), word=wanted.type_word)
             if wanted.snapshot:
                 area = workspace.reach_for(options["workspace"], tab=session.tab, owner=session.user.id)
                 area[("review", key)] = answer.value
         except Exception as exc:  # noqa: BLE001 - told as a toast; the dialog stays closed
+            if key:                                   # issued, then a later step failed: the key ends with it
+                _drop_key(session, key, job)
             outcome = handlers._classify(f"{job}.review", exc, user=handlers._user_id(session))
             if not await handlers._reaches_tab(self, session):
                 return                                # another person signed in on the tab meanwhile: nothing

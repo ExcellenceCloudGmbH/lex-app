@@ -173,6 +173,18 @@ async def _page_refusal(state: Any, rules: tuple) -> str | None:
 
 
 
+def _guarded_call(handler: Any, held: Any) -> str:
+    """The call the one-time key of a dialog's guarded ``handler`` is bound to: the values held for the dialog, by
+    name (``review.call_of``), as the handler's start computes it; values that do not fit the handler bind a call no
+    start can match."""
+    from lex.lex_app.reflex.ui import review
+
+    try:
+        return review.call_of(handler.fn.__ui_fn__, list(held or ()), convert=True, leave_out=("values",))
+    except TypeError:
+        return "(values that do not fit the handler)"
+
+
 def _answers_for(state: Any) -> str:
     """The id of the user signed in on ``state``'s tab; what the tab holds for another user is dropped first.
 
@@ -691,10 +703,8 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
-        body = handler.fn.__ui_fn__
-        self._ui_asking_key = review.issue(
-            tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
-            call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
+        self._ui_asking_key = review.issue(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
+                                           call=_guarded_call(handler, self.ui_asking_args))
 
     async def _ui_arm_run(self, handler: Any) -> bool:
         """The open dialog was sent and the server's checks passed: arm a key the guarded ``handler`` spends as it
@@ -704,9 +714,8 @@ class State(rx.State, metaclass=_StateMeta):
         session = await context.resolve(self)
         if not review.live(self._ui_asking_key, tab=session.tab, owner=session.user.id):
             return False
-        body = handler.fn.__ui_fn__
         review.arm_for(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
-                       call=review.bound_call(body, review.named_args(body, self.ui_asking_args)))
+                       call=_guarded_call(handler, self.ui_asking_args))
         return True
 
     def _ui_drop_key(self) -> None:

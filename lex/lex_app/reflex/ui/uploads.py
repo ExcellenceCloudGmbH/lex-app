@@ -68,8 +68,9 @@ _FIELDS: dict[str, FileField] = {}
 _ROUTES: dict[str, set] = {}
 #: (area id, file field id) -> the files the field holds now, in the order they arrived.
 _HELD: dict[tuple[str, str], list] = {}
-#: (area id, handler key) -> the files the handler's latest run received: emptied from the field once it succeeded.
-_SENT: dict[tuple[str, str], list] = {}
+#: (area id, handler key, run) -> the files that run of the handler received: emptied from the field once it
+#: succeeded. ``run`` names a job's start (``""`` for an action): two runs of one handler never release each other's.
+_SENT: dict[tuple[str, str, str], list] = {}
 
 
 def _forget_area(area: Any) -> None:
@@ -137,7 +138,7 @@ async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str |
 def _in_use(area: Any, file: Any) -> bool:
     """Whether a running handler was handed ``file`` (it reads it now): never deleted then."""
     with workspace._LOCK:
-        return any(file in files for (area_id, _), files in _SENT.items() if area_id == area.ident)
+        return any(file in files for (area_id, _, _), files in _SENT.items() if area_id == area.ident)
 
 
 def accept_map(endings: tuple) -> dict[str, list[str]]:
@@ -391,20 +392,31 @@ def taken(state: Any, ident: str) -> list:
     return held(state, ident) if state is not None else []
 
 
-def sending(state: Any, handler_key: str, files: list) -> None:
-    """The handler ``handler_key`` is about to receive ``files``: emptied from their fields once it succeeded."""
+def sending(state: Any, handler_key: str, files: list, run: str = "") -> None:
+    """The handler ``handler_key`` (its start ``run``) is about to receive ``files``: emptied from their fields once it
+    succeeded."""
     tab, owner = _where(state)
     with workspace._LOCK:
         for one in files:
             area = next((found for found in workspace._AREAS.values() if found.ident == one.area), None)
             if area is not None and (area.tab, area.owner) == (tab, owner):
-                known = [f for f in _SENT.get((area.ident, handler_key), []) if f != one]
-                _SENT[(area.ident, handler_key)] = [*known, one]
+                known = [f for f in _SENT.get((area.ident, handler_key, run), []) if f != one]
+                _SENT[(area.ident, handler_key, run)] = [*known, one]
 
 
-def sent(state: Any, handler_key: str) -> None:
-    """The handler ``handler_key`` succeeded: the files it received leave their fields; in lex.ui's own area for
-    forms they are deleted (the handler has finished with them). Call holding the tab's lock."""
+def _taken_back(area: Any, handler_key: str, run: str | None) -> list:
+    """The files handed to ``handler_key`` in ``area`` -- to its start ``run``, or to every start (``None``) --
+    forgotten as handed over; hold ``workspace._LOCK``."""
+    found: list = []
+    for entry in [one for one in _SENT if one[:2] == (area.ident, handler_key) and run in (None, one[2])]:
+        found.extend(one for one in _SENT.pop(entry) if one not in found)
+    return found
+
+
+def sent(state: Any, handler_key: str, run: str | None = None) -> None:
+    """The handler ``handler_key`` succeeded (its start ``run``; every start when ``None``): the files it received
+    leave their fields; in lex.ui's own area for forms they are deleted (the handler has finished with them). Call
+    holding the tab's lock."""
     if not _SENT:
         return
     tab, owner = _where(state)
@@ -412,7 +424,7 @@ def sent(state: Any, handler_key: str) -> None:
         mine = [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]
     for area in mine:
         with workspace._LOCK:
-            files = _SENT.pop((area.ident, handler_key), [])
+            files = _taken_back(area, handler_key, run)
         if not files:
             continue
         for (area_id, ident), kept in list(_HELD.items()):
@@ -444,10 +456,12 @@ def forget_visit(state: Any) -> None:
     state.ui_uploads, state._ui_upload_fields = {}, []
 
 
-def ended(state: Any, handler_key: str) -> None:
-    """The last run of ``handler_key`` in this tab ended (done, refused, failed, stopped): the files it was handed
-    are no longer in use. A success has already emptied their fields (:func:`sent`); otherwise they stay in them --
-    and one no field holds any more (the page was opened again while it ran) is deleted, in lex.ui's own area."""
+def ended(state: Any, handler_key: str, run: str | None = None) -> None:
+    """A run of ``handler_key`` in this tab ended (done, refused -- also before it started --, failed, stopped): the
+    files handed to it (to its start ``run``; ``None``: to every start, the last run having ended) are no longer in
+    use. A success has already emptied their fields (:func:`sent`); otherwise they stay in them, and Remove or a
+    new visit deletes them -- and one no field holds any more (the page was opened again while it ran) is deleted,
+    in lex.ui's own area."""
     if not _SENT:
         return
     tab, owner = _where(state)
@@ -455,7 +469,7 @@ def ended(state: Any, handler_key: str) -> None:
         mine = [one for one in workspace._AREAS.values() if (one.tab, one.owner) == (tab, owner)]
     for area in mine:
         with workspace._LOCK:
-            files = _SENT.pop((area.ident, handler_key), [])
+            files = _taken_back(area, handler_key, run)
             held = {one for (area_id, _), kept in _HELD.items() if area_id == area.ident for one in kept}
         if area.ws.name == FORMS:               # handed over, no field holds it any more: nobody will use it again
             _remove(area, [one for one in files if one not in held and not _in_use(area, one)])

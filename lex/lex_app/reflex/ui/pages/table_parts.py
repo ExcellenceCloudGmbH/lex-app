@@ -150,6 +150,28 @@ def _view_only_with_views(ctx: Build, table: Any, button: Any) -> None:
                        "`filters=[ui.chips(\"scope\", {...})]` to the table, or take no `view`.")
 
 
+def view_only_when_held(ctx: Build, button: Any, where: str) -> None:
+    """Refuse ``button`` -- a toolbar button without ``needs=``, or a row's button -- when its handler takes ``view``.
+
+    Only a handler the table holds (a toolbar button with ``needs=``, a group action) is given ``view`` by the
+    server, read from the table's state as the button is pressed. Any other button runs its handler with what the
+    browser sends: its ``view`` would be the browser's (or missing), never the chips the person chose."""
+    handler = getattr(button, "handler", None)
+    fn = getattr(handler, "fn", None)
+    if fn is None:
+        return
+    body = getattr(fn, "__ui_fn__", fn)
+    try:
+        names = list(inspect.signature(body).parameters)[1:]
+    except (TypeError, ValueError):
+        return
+    if "view" in names:
+        raise ctx.fail(f"`{body.__qualname__}` takes `view`, and `{button.label}` is {where}: the server gives "
+                       f"`view` only to an action the table holds, so this one would get what the browser sent.",
+                       "Hold it in the table: a toolbar button with `needs=\"many\"` (the handler takes `keys` "
+                       "first, then `view`) or a group action; or take no `view` and read what you need on the server.")
+
+
 # -- ui.table(...)'s new options, checked where they are written --------------------------------------------
 #: What a group row's cell may be (``group_cells=``), besides a function of the group's rows.
 GROUP_CELLS = ("sum", "count")
