@@ -5,7 +5,8 @@ api:
   - "ui.refresh"
 ---
 
-A table reads its rows again by itself after an action or a job of its own state. When a handler
+A table reads its rows again by itself after an action of its own state succeeds, and after a job of
+its own state ends (done or stopped; not when it fails). When a handler
 changes data that a table of **another** state shows, return `ui.refresh(Other.rows)`: the
 tables over that `@ui.rows` handler read again too.
 
@@ -114,7 +115,9 @@ page, reads again; a table that is not on screen ignores it. Anything that is no
 handler fails with an error saying so.
 
 You do not need it for the tables of the handler's own state: they read again after every
-`@ui.action` that succeeds, and when a `@ui.job` ends.
+`@ui.action` that succeeds, and when a `@ui.job` ends without failing. A load never makes them read
+again, and neither does an action or a job that fails: return `ui.refresh(...)` from the handler that
+changed the data.
 
 ## Returning it
 

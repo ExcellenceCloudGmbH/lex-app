@@ -158,7 +158,10 @@ when it ends, or at each `yield` if it yields partway through.
 A load that is still reading after 30 seconds says so: under its skeleton the page, or the section,
 shows "This is taking longer than usual." with a **Try again** button. Try again starts that load
 over and nothing else - the page's other loads and tables keep what they have - and whatever the
-first run reads later is dropped. A table does the same while it reads its rows.
+first run reads later is dropped. A table does the same while it reads its rows. Try again does not
+stop the first run: its body goes on to its end on its worker thread (one of the 16 that actions and
+loads share, `LEX_UI_ACTION_THREADS`), only its result is thrown away. A load that hangs and is tried
+again many times holds a thread each time; give a slow source a timeout of its own.
 
 A load that is slow on purpose - a report built from a year of transactions - gives its part more
 time, so nobody is told it is unusual:

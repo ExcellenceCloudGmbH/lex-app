@@ -33,8 +33,8 @@ breadcrumbs and the navigation entry give nothing away either.
 ui.frame(denied_as_missing=True)
 ```
 
-- The page's opener decides on the server, and tells the browser only yes or no, never a rule's
-  sentence.
+- Whether the person may open the page is decided on the server, by the event that opens every lex.ui
+  page as the browser arrives, and the browser is told only yes or no, never a rule's sentence.
 - The tab's title is decided as lex-app starts the app, so it gives nothing away whatever the order
   your structure imports its raw `lex_page` modules and calls `ui.frame()` in.
 - A refused load goes to lex-app's error page (`/ui-error`) as a record that is not found does

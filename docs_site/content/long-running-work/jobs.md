@@ -99,8 +99,9 @@ happens - the job is already running. Click **Cancel** and it stops at its next 
   stop". One run of the job goes per tab. A run that does not stop within 10 seconds - a body that does
   not `yield` for longer - has the new start refused: "Watch is still stopping on the page you
   left. Try again in a moment." Yield often in a `stop_on_leave` job.
-- **When it ends**, the tables over its state's `@ui.rows` handlers read again. If it fails, the
-  user is told, as for an action; what it wrote to the state at earlier `yield`s stays.
+- **When it ends**, done or stopped, the tables over its state's `@ui.rows` handlers read again. If it
+  fails, the user is told, as for an action, and the tables are left as they are; what it wrote to the
+  state at earlier `yield`s stays.
 - **Leaving the page while it runs**: the page's states are reset to their defaults once nothing writes
   them any more - after the job's end for its own state and for every state it writes through
   `self.state(Other)`, and after its `on_end` when it has one.
@@ -174,8 +175,10 @@ Click **Cancel** while it runs and the library stops at its next report.
 - `self.progress` writes only the progress. The job's other fields are written at its next
   `yield` or when it ends, never from the library's thread.
 - After a cancel, or when the user leaves a page with `stop_on_leave=True`, the next call to
-  `self.progress` raises `GeneratorExit` in the thread that made it - what the job's next `yield`
-  would raise - so the library stops. A job that ends with it was stopped, not failed.
+  `self.progress` raises [`ui.Stopped`](/long-running-work/job-options#ui-stopped-stopping-between-units) in the
+  thread that made it - what the job's next `yield` would raise - so the library stops. It is a
+  `GeneratorExit`, so `except Exception` lets it through; catch `ui.Stopped` to record what was not reached.
+  A job that ends with it was stopped, not failed.
 - In an action or a load, `self.progress` raises an error saying it belongs in a `@ui.job`. Called
   after the job has ended - a library that kept the callback - it raises an error saying the job
   has ended.
@@ -332,7 +335,8 @@ ui.section(
 Click **Preview North**, then **Preview South** before it ends: the North run stops at its next step and only the
 South preview is shown.
 
-- A body that never yields cannot be stopped early; it runs to its end, and what it would write is discarded.
+- A body that never yields and never calls `self.progress` cannot be stopped early; it runs to its end, and what
+  it would write is discarded.
 - `latest=True` is refused with `exclusive=True`, `limit=1` or `claim=`: each keeps the newer run from starting
   while the older holds its place, so it could never take over.
 

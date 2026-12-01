@@ -144,7 +144,9 @@ ui.cards(
 ```
 
 Turn a card's **Watch** switch: `watch` runs with the card's `key` and `on`, and the cards read
-their rows again. The key is checked on the server against the rows the cards hold, as a table's
+their rows again - because `watch` is a handler of the cards' own state, `WatchedFunds`, like any
+action of a table's state. A toggle handler on another state returns `ui.refresh(WatchedFunds.rows)`
+to the same end. The key is checked on the server against the rows the cards hold, as a table's
 are.
 
 - **`title=`** names the row's field shown as the heading; **`facts=`** are up to six fields or
@@ -158,3 +160,20 @@ are.
 
 Use cards for a few dozen items a person scans and switches on or off; for many rows to compare,
 sort and export, use a table.
+
+## When not to use it
+
+- **One thing and its parts**: a [record page](/show-your-data/one-record).
+- **A table inside another page**: put a [`ui.table`](/show-your-data/tables) in that page's section; `ui.list`
+  is a whole page.
+- **A few dozen items scanned and switched on or off**: [cards](#items-as-cards), which a list page holds too.
+
+## The way out to raw Reflex
+
+1. **One component the page lacks**: a list page has no sections, so a component beside the table needs a
+   record page's section and [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page), or a raw page.
+2. **The whole page**: write it with `lex_page` and RFDS's `templates.list_report` - the template a list page is
+   drawn with - and give it the lex.ui table with [`ui.embed(ui.table(...), name=...)`](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page).
+   On a raw page, `lex_table(Model, ...)` from `lex.lex_app.reflex` is RFDS's server-paged table over a model
+   without lex.ui; it stores the rows it shows with the state ([What reaches the
+   browser](/show-your-data/tables#what-reaches-the-browser-and-what-is-kept)).

@@ -12,8 +12,9 @@ A form that starts work which takes a while is a tool page. It puts together a
 ## A tool: a form with a long run and a result
 
 A tool is a form whose submit is an `@ui.job` and whose `result=` shows what the run produced. The
-button turns into a progress bar with **Stop** while the job runs, and the result appears when it
-succeeds.
+button turns into a progress bar while the job runs - with **Stop** when the job can stop (it yields, or calls
+`self.progress`: [job options](/long-running-work/job-options#a-job-a-table-starts)) - and the result appears when
+it succeeds.
 
 ```python exec
 from lex import ui
@@ -355,7 +356,8 @@ ui.section(
 )
 ```
 
-Press **Prepare**: the card shows the progress with **Stop**; when the file is ready, its name and size with
+Press **Prepare**: the card shows the progress with **Stop** (the job yields, so it can stop; a job that neither
+yields nor calls `self.progress` shows no Stop); when the file is ready, its name and size with
 **Download** and **Prepare again**. A failure is said in its words, with **Prepare again**.
 
 - The card's state is the job's latest [outcome](/long-running-work/job-options) and the file it staged, nothing

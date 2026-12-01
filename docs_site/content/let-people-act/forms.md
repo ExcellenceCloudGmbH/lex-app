@@ -460,7 +460,9 @@ page. It compares what the form holds -- the files a file field holds included -
 when it opened or was last sent with success, so a form the user has not touched, or has just sent,
 never asks -- also when its handler sends the user on (`return ui.goto(...)`): the browser leaves
 only once the page has drawn the form as sent (a moment later, two frames), so the guard never takes
-the navigation for unsent input; one whose handler refused (`ui.Refuse`) still holds what was not taken, and asks.
+the navigation for unsent input. A browser holds a background tab's frames, so there the person is sent on
+when the tab is shown again: later, never lost. A form whose handler refused (`ui.Refuse`) still holds what was
+not taken, and asks.
 Only the navigation waits for the end: a toast or a download the handler yields partway reaches the
 browser at once. A
 form whose `@ui.job` was started counts as sent from then on, unless the job is
@@ -689,3 +691,20 @@ that is not text, a searched choice with `value=` or `kind="choices"`, `tabs=Tru
 sections, or one handler used by two forms with different fields (a handler receives one set of
 fields). So is a file field without `accept=`, `visible_when=` naming a later field or a text field,
 `allow_new=` on anything but a choice, and a file or a searched choice inside `ui.repeat`.
+
+## When not to use it
+
+- **Showing a record**: a [record page](/show-your-data/one-record). A form is for what a person enters.
+- **One or two values asked before a click**: the button's `ask=[ui.field(...)]`, or a
+  [`ui.dialog`](/let-people-act/dialogs) for a dialog of its own.
+- **A model's record created or edited with all of lex-app's own fields and rules, as lex-app shows them**:
+  lex-app's own form, framed with [`lex_view("investor/create")`](/make-it-your-app/inside-lex-app#lex-app-inside-a-dashboard).
+
+## The way out to raw Reflex
+
+1. **A field the kinds do not have**: there is no field of your own. Put RFDS's input (`rfds.text_input`,
+   `rfds.money_input`, `rfds.multi_select`, ...) in a section's
+   [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page), with an `@ui.custom` handler that receives
+   its value: lex.ui checks only what it drew, so that handler checks the value itself.
+2. **The whole form**: `rfds.form(...)` on a [raw page](/make-it-your-app/your-own-reflex), with raw handlers; or keep this form and place it
+   in a raw page with [`ui.embed(ui.form(...), name=...)`](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page).

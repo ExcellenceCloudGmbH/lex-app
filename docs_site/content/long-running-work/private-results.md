@@ -45,7 +45,8 @@ of the server process instead, for this browser tab and the signed-in user who w
 holds only a random mark that something was kept.
 
 A table that shows a private value's rows keeps them out of the store too: no lex.ui table stores
-the rows it shows ([What reaches the browser, and what is
+the rows it shows. What the person did with the table is stored, though - the keys of ticked and opened rows,
+the values chosen in its filters, its groups' values ([What reaches the browser, and what is
 kept](/show-your-data/tables#what-reaches-the-browser-and-what-is-kept)).
 
 ## How to declare one
@@ -170,3 +171,18 @@ def invoice_report():
 `result.fields["_report"]` is what the handler left in it. To test what a handler does once the
 value is gone, seed it with `ui.testing.GONE`; a value that is gone reads as `ui.testing.GONE` in
 `result.fields` too. See [Test your dashboard](/test-and-ship/testing).
+
+## When not to use it
+
+- **A value that is neither personal nor large**: a plain field.
+- **Data a tool works on across its pages, or files**: a [workspace](/long-running-work/workspace), held for the
+  tab and person with its own limits.
+- **Data that must outlive the visit, or that others see**: a model, written through
+  [`self.api`](/show-your-data/records).
+
+## The way out to raw Reflex
+
+A raw handler reads a private value with `ui.private.read(state, "_report")`, the state got with
+`await self.get_state(ReportState)` ([From raw Reflex](/long-running-work/workspace#from-raw-reflex)); a value that
+is gone refuses as reading the field does. A private value is written in a lex.ui handler. A raw state's own field
+whose name starts with `_` stays off the browser but is stored ([above](#why-not-a-field-whose-name-starts-with)).

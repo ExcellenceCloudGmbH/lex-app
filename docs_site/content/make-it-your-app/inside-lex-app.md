@@ -105,7 +105,7 @@ lex-app opens the dashboard in a frame, and the dashboard adapts:
 
 ## lex-app inside a dashboard
 
-Two components from `lex.lex_app.reflex` frame lex-app's React app inside a dashboard:
+Three components from `lex.lex_app.reflex` frame lex-app's React app inside a dashboard:
 
 | Component | Shows |
 | --- | --- |

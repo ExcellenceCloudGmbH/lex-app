@@ -94,7 +94,8 @@ browser tab, user and table, and turns pages, sorts, filters and searches among 
 turn or a sort does not call the handler again. It is called again when:
 
 - the table appears, or its page opens again (a new record on the same page);
-- `ui.refresh(State.rows)` is returned, or a handler of the same state finishes;
+- `ui.refresh(State.rows)` is returned, an action of the same state succeeds, or a job of it ends
+  without failing (a load, or a handler that fails, reads nothing again);
 - the user opens a page anew (a new visit);
 - a search is typed, if the handler takes a `search` argument and searches itself;
 - the rows have not been used for 10 minutes, or the table has left the screen.
@@ -129,7 +130,11 @@ The rows a table shows reach the browser, as everything a page shows does. They 
 with the state: Reflex keeps each user's state in Redis (on disk while you develop), and every
 `ui.table` - over a `@ui.rows` handler or a model - leaves out of it the page of rows it shows, its
 totals, its filters' choices and its rows' addresses. So a table over a
-[`ui.private`](/long-running-work/private-results) value keeps the persons in it out of the store too.
+[`ui.private`](/long-running-work/private-results) value keeps the rows' content out of the store too, though
+not every value of it: the keys of the rows ticked (`select=`) and of the rows open with their details
+(`expand=`), the values chosen in its filters, and the group values of its open, shown-in-full or ticked
+groups (`group_by=`) are stored with the table's state. Key a private table by an id rather than a
+person's name, and filter or group it by something that is not personal, when that matters.
 
 What is kept is how the user left the table: the page, the sort, the search, the filters and the
 row count. When the browser loses its connection and gets it back, every table reads its rows
@@ -145,8 +150,9 @@ again, from where the user left them: on a `@ui.page`, a `@ui.dashboard` and in
 - What a browser sends a table or a grid over a model (`ui.table(Model)`, and `lex_table` or
   `lex_grid` on a raw page) filters only on the model's own fields. lex-app alone sets the page,
   the page size and the order it asks its API for: a filter named `perPage`, `page`, `ordering`,
-  `as_of`, `serializer`, `pk_only`, `format` or `api_key` is refused, so no browser makes the server
-  read every row at once or answer in another form.
+  `as_of`, `serializer`, `pk_only`, `format` or `api_key` is refused when the browser sets it, and left
+  out of the request when it arrives any other way (a filter the table already holds), so no browser
+  makes the server read every row at once or answer in another form.
 
 ## Columns
 
@@ -179,6 +185,30 @@ ui.column("signed_on", label="Signed", kind="date")
 
 The first column stays in place while the table scrolls sideways, on every table, with nothing to
 write: it names the row, so the reader never loses track of which row they are reading.
+
+A progress column, with a cell that holds no number:
+
+```python exec
+class Closing(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": 1, "fund": "Northbridge Growth I", "done": 0.8},
+                {"id": 2, "fund": "Birch Secondaries", "done": 0.35},
+                {"id": 3, "fund": "Harbour Infrastructure", "done": "n/a"}]
+```
+
+```python
+class Closing(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": 1, "fund": "Northbridge Growth I", "done": 0.8},
+                {"id": 2, "fund": "Birch Secondaries", "done": 0.35},
+                {"id": 3, "fund": "Harbour Infrastructure", "done": "n/a"}]
+```
+
+```python demo
+ui.table(Closing.rows, columns=["fund", ui.column("done", label="Closing done", kind="progress")])
+```
 
 ### Columns shown on demand
 
@@ -341,9 +371,11 @@ ui.table(
 )
 ```
 
-A dropdown offers at most 50 values. If a filtered column has more, the table cannot read: the
-user sees "Something went wrong" with a reference, and the log says the column has too many
-values to filter. Search such a column instead, with `search=True`.
+A dropdown offers at most 50 values. If a filtered column of a `@ui.rows` table holds more, the table
+shows no dropdown for that column and still shows its rows; a choice made on it before is let go, so no
+row is hidden by a filter the user cannot see. The log says once which column has too many values to
+filter. Search such a column instead, with `search=True`. The dropdown comes back when the rows hold 50
+values or fewer again.
 
 A dropdown's choice is checked on the server: only a value the column holds is taken, however long it is
 (a folder's full path filters as any other value). Something else sent from the browser changes nothing.
@@ -517,8 +549,8 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   bar beside the buttons while it runs, as a form shows its submit's (a page's plain button shows
   only its spinner). The progress is the job's own (`yield ui.progress(...)`); until it reports one
   the bar is named after the job. **Stop**, named after the job for screen readers, shows only for
-  a job that can stop - one that yields, or calls `self.progress`: a body that does neither runs to
-  its end whatever is pressed. An `@ui.action` shows none.
+  a job that can stop - one whose body yields, or calls `self.progress`, itself or in a method of its state it calls: a body that does neither runs to its end whatever is pressed. An `@ui.action`
+  shows none.
 - **An action the table holds may take `view`**: what the person chose with the table's chips and switches
   (`view["scope"]`), read from the server when the button is pressed, never from the browser. A toolbar
   action with `needs=`, a group action and the review of one (the summary takes `view` by name too) all see
@@ -535,7 +567,8 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
 A write that changes another system is a [reviewed job](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces),
 and it may be a table's action: a `needs="many"` (or `"one"`) button, or a group's action. Pressing the button
 opens the review, and the summary is given what the server found for the ticked rows - `keys` (`key`, or `group`) -
-never the table's token. The summary receives them **by name**, as the job does: `keys=` (`key=`, `group=`), and
+never what the browser sent (the press names only the table, and the server reads the ticked rows from it). The
+summary receives them **by name**, as the job does: `keys=` (`key=`, `group=`), and
 `view=` when the job takes `view`; name its parameters the same way, in any order. It never receives the review's
 note (the person writes it after the summary). The keys come sorted, so the order the rows were ticked in never
 matters, and the review's key is bound to the rows and to the table: another table's selection cannot spend it. The
@@ -951,3 +984,21 @@ A row from `self.api` carries the related record's name beside each foreign key,
 `<field>__short_description` ([Related records](/show-your-data/records#related-records)), so a
 rows table names that column itself. Its first column stays in place too, and `page_size=` and
 `choose_columns=True` work on a model table as on any table.
+
+## When not to use it
+
+- **A few dozen items a person scans and switches**: [cards](/show-your-data/list#items-as-cards).
+- **One record's values**: facts on a [record page](/show-your-data/one-record), not a table of one row.
+- **A grid with AG Grid's own tools**: `lex_grid(Model, ...)` from `lex.lex_app.reflex`, RFDS's AG Grid over a
+  model's rows, on a raw page or in a `ui.custom_block`.
+
+## The way out to raw Reflex
+
+1. **A cell no kind draws**: `ui.column(show=lambda row: ...)` returning `ui.text`, `ui.status` or `ui.link`, before
+   anything raw.
+2. **A table of your own beside lex.ui's**: in a section's
+   [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page), `lex_table(Model, ...)` (RFDS's server-paged
+   table over a model) or RFDS's `rfds.data_table` over a state of your own built on RFDS's `DataTableMixin`. Such a
+   table stores the rows it shows, and its handlers check their values themselves.
+3. **A raw page with lex.ui's table**: [`ui.embed(ui.table(...), name=...)`](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page) keeps
+   everything on this page - rows never stored, values checked on the server.

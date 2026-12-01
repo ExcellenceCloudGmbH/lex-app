@@ -135,6 +135,14 @@ between the marks is a sentence of its own for the translation, so keep a marked
 a code piece is shown as written and never translated. `ui.stat(help=)`, a form field's `help=` and the
 texts of a review's summary are plain: marks there show as typed.
 
+```python demo
+ui.section(
+    "Running it again",
+    ui.text("A failed row keeps its **error**; `Retry` reads the file again."),
+    ui.help("Use **Retry** or `--force` to run it again."),
+)
+```
+
 ## Key figures
 
 `ui.stat(label, value, kind=...)` is one key figure, large, as RFDS's KPI tile: `kind` is number (the

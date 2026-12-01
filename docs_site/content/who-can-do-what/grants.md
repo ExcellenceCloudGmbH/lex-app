@@ -129,9 +129,10 @@ tab, and every handler asks it afresh, so `requires=`, `self.can` and `self.user
 follow it at once.
 
 ```md alert info
-On this site only `requires=` and `self.can` follow the switch. The sample data behind
-`self.api` does not check permissions, so a demo that writes without `requires=` would let a
-Viewer write. In lex-app, the API refuses that write as well.
+On this site the switch decides what lex.ui asks - `requires=`, `self.can` and `self.user.permissions` -
+but not what `self.api` allows. The sample data behind `self.api` does not check permissions, so a
+demo that writes without `requires=` would let a Viewer write. In lex-app, the API refuses that write
+as well.
 ```
 
 To give a handler a user with particular grants in a unit test, pass them to `ui.testing`: see

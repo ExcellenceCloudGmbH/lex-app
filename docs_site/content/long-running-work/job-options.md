@@ -78,9 +78,14 @@ The pieces, one at a time.
 
 ## A job a table starts
 
-A job behind a table's toolbar button (`needs=` or plain) or a group action shows its progress and **Stop**
-in the table's toolbar while it runs, like a page button's job; see
+A job behind a table's toolbar button (`needs=` or plain) or a group action shows its progress bar in the
+table's toolbar while it runs, as a form shows its submit's (a page's plain button shows only its spinner); see
 [Tables](/show-your-data/tables#rows-people-tick-and-act-on).
+
+**Stop** shows - beside a table's, a form's or an export card's progress - only for a job that can stop - one whose body yields, or calls `self.progress`, itself or in a method of its state it calls
+(`return self._steps()` of a generator method counts). A body that does neither runs to its end whatever is
+pressed, so it is offered no Stop. To make such a job stoppable between units, `yield` in it (any value, such as
+`yield ui.progress(...)`), or `yield from` the method that works.
 
 ## `workspace=`: the job's area
 
@@ -164,7 +169,8 @@ def _plan_summary(self, plan_id):
     )
 ```
 
-`note=ui.field("note", label="Note for the bank", required=True)` asks for a note under the summary. The server
+`ui.review(..., note=ui.field("note", label="Note for the bank", required=True))` - an argument of `ui.review`,
+beside `summary=`, not of `ui.summary` - asks for a note under the summary. The server
 checks it when Confirm arrives, keeps it with the review's key, and the job receives it as `note=` - never a
 note sent with the job's own event. Give the body the parameter: `def send(self, plan_id, reviewed=None,
 note="")`.
@@ -181,7 +187,8 @@ never stored with the state. For a sentence or two about the whole run, return
 ## `ui.Stopped`: stopping between units
 
 A job stops when the person presses Stop, calls `ui.cancel`, or leaves a page with `stop_on_leave=True`. The stop
-takes effect at the body's next `yield ui.progress(...)`, so the unit in flight always finishes. At that point
+takes effect at the body's next `yield` (of anything) or its next `self.progress(...)` call, so the unit in flight
+always finishes. At that point
 `ui.Stopped` is raised into the body. Catch it to record what was not reached, then return a sentence (it is
 shown to the person) or raise it again; either way the run ends as stopped. `except Exception` does not catch it.
 Do not yield again after it: the job fails with "the job went on after it was stopped".
@@ -212,3 +219,21 @@ If the server restarts while a job runs, the run is gone and so is the area. Whe
 `ui.outcome` shows "This run was interrupted when the server restarted." No code is needed for that. `on_end` does
 not run for it, because no process saw the end. A tool that keeps its own durable records keeps reconciling those
 itself.
+
+## When not to use them
+
+- **`ui.review`** is for a write the person must see the facts of first. A question that needs no facts is the
+  button's `confirm=` or a [`ui.confirm(...)`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen); a check before a dialog's
+  submit is the dialog's `check=` ([dialogs](/let-people-act/dialogs)).
+- **`ui.outcome` and `on_end=`** are for what happened last time, across visits and tabs. A result shown right
+  after the run is the job's own [`ui.lines`](/long-running-work/jobs#saying-how-it-went) or
+  [`ui.results`](#what-happened-to-each-item-ui-results).
+- **`ui.Stopped`** is caught only to record what was not reached. A body that yields nothing and never calls
+  `self.progress` cannot be stopped, and its table shows no Stop.
+
+## The way out to raw Reflex
+
+- A raw component - an RFDS button of your own toolbar - opens a job's review with
+  [`ui.asks(State.job, ...)`](/make-it-your-app/your-own-reflex#raw-components-open-lex-ui-s-dialogs), with nothing else to write.
+- A raw page shows a job's outcome with [`ui.embed(ui.outcome(State.job), name=...)`](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page).
+- `on_end=` may name a raw state's `@rx.event` taking the outcome ([raw handlers](/make-it-your-app/your-own-reflex#raw-handlers)).

@@ -125,8 +125,9 @@ dialog closes with a toast.
   `rename` never runs for a closed fund: not when the fund closed while the dialog was open (the check refuses
   when it is sent), and not from `rename`'s event sent straight to the server ("This dialog is no longer
   current. Open it again."). A submit guarded so runs only from its dialog: giving it to a plain button, a form
-  or a dialog with another check is refused when the page module loads, saying to give that place a handler of
-  its own or to open the same dialog there.
+  or a dialog with another check is refused where that use is written - as its module loads, or, written inside a
+  page function, when that page is built as the app starts - saying to give that place a handler of its own or to
+  open the same dialog there.
 - **`fields=`** are [`ui.field`](/let-people-act/forms)s, checked on the server as a form's are: a required field
   left empty, or a value of the wrong kind, gets its message at the field and the submit does not run. Each field
   starts from its `value=` as the state holds it when the dialog opens.

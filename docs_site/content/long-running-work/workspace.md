@@ -54,7 +54,8 @@ person first reaches a workspace.
 ## From raw Reflex
 
 A page moving to lex.ui a part at a time still has raw parts: a raw state's handler, an RFDS grid whose rows
-come from a block route of the backend. They reach the same area, for the same tab and person:
+come from a route of your own on Reflex's backend server (RFDS calls it a block route: a function answering the
+grid's requests for rows). They reach the same area, for the same tab and person:
 
 ```python
 import reflex as rx
@@ -68,7 +69,7 @@ class FolderPicker(rx.State):                       # a raw Reflex state of the 
         ui.area_of(SYNC, self)["folder"] = folder   # the tab's and signed-in person's area
 
 
-async def folder_rows(request, token):               # an RFDS grid's block route
+async def folder_rows(request, token):               # a backend route serving an RFDS grid's rows
     area = await ui.area_for_request(SYNC, request)
     return list(area.get("rows", [])) if area is not None else []
 ```
@@ -164,7 +165,8 @@ Files live under the folder named by `LEX_UI_WORKSPACE_DIR` (by default a folder
 readable only by the server's user. They are deleted with their area - the area's folder leaves at once and is
 deleted in the background, so a large archive never holds up other people's work - and lex-app removes the files of
 server processes that no longer run, at start-up and every five minutes while it runs (a process that ended just
-before this one started is swept once its folder is half a minute old). Never point the setting at a folder your
+before this one started is swept by the first sweep after its folder is half a minute old: at start-up when it is
+old enough, else at the next five-minute sweep). Never point the setting at a folder your
 web server serves.
 
 ## One server process

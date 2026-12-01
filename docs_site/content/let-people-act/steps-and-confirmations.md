@@ -160,7 +160,9 @@ refuses it, keeps the review open, puts the address back and says why in a toast
 - **`bar=ui.next_bar(sentence, button)`** is RFDS's sticky bar at the page's bottom: a sentence
   (fixed, or a state value such as "3 of 5 reviewed") and one button, drawn as the page's primary
   action. More actions belong in the step's body.
-- One `ui.steps` per page, on a `@ui.page`: the address is where its open step lives.
+- One `ui.steps` per page, on a `@ui.page` or [embedded](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page)
+  in a raw `lex_page`: the address is where its open step lives, so a dashboard or a plain `rx.page`
+  refuses them.
 
 For input entered once, in steps, use a wizard (above). The way out: `rfds.stepper` in a
 `ui.custom_block`, with an `@ui.custom` handler of your own.
@@ -181,7 +183,8 @@ class Orders(ui.State):
         orders.decline(key, values["reason"])
 ```
 
-A `tone="danger"` button must have `confirm=` or `ask=`. A question is written so it names the
+A `tone="danger"` button must ask first: `confirm=`, `ask=`, `opens=` a dialog, or a job that is reviewed. A
+question is written so it names the
 action and ends in `?`: "Are you sure?" stops the page with an error. More in
 [Buttons and links](/let-people-act/buttons-and-links).
 

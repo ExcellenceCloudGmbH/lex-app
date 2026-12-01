@@ -97,6 +97,9 @@ saw it or not.
 
 ## What it does not see
 
+- What only building a page shows - a slot holding the wrong part, a dangerous button that asks nothing, a
+  reveal with nothing to reveal. The files are read as text, so these are found when the app builds its pages as
+  it starts: lex-app stops with `ui.PageError`, whose message names the page, the slot and what to write instead.
 - A public attribute assigned a function (`refresh = lambda self: ...`) is not seen as a method.
 - The methods a mixin brings in - a base class that is not a `ui.State` - are not checked, and a
   state calling one of the mixin's handlers is not reported.
@@ -130,8 +133,9 @@ myproject/
 After lex.ui's check it runs two checks of RFDS, the design system lex-app's dashboards are drawn
 with:
 
-1. `rfds lint --strict` over the same files, those it followed included: RFDS's rules for
-   components and styling. With `--strict`, its warnings fail too.
+1. `rfds lint --strict` over `_reflex_structure.py`, the dashboards, and of the modules they import
+   those that draw (that import Reflex, RFDS or lex.ui): RFDS's rules for components and styling, which
+   a helper module of plain logic has nothing to answer to. With `--strict`, its warnings fail too.
 2. `rfds doctor` over the project: the versions and pins of what is installed, and the checks of
    `rxconfig.py`, including the order of its plugins.
 

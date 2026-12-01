@@ -173,6 +173,23 @@ A section holds the components that fill a page: `ui.text`, `ui.fact`, `ui.table
 `ui.status`, `ui.link`, `ui.button`, and `ui.each` and `ui.switch` for repetition and choice. Facts
 next to each other are shown as one list of labels and values.
 
+`ui.each(items, render)` repeats a part for every item of a list in the state: `render` is a function of one
+item that returns a `ui.*` part. `ui.switch(value, cases)` shows the case whose key equals the value - the keys
+are fixed values - and nothing when none does:
+
+```python
+ui.section(
+    "Status",
+    ui.switch(FundPage.status, {
+        "investing": ui.message("The fund is investing.", tone="info"),
+        "closed": ui.message("The fund is closed: its commitments are final.", tone="warning"),
+    }),
+    ui.each(FundPage.notes, lambda note: ui.text(note)),
+)
+```
+
+Both take `visible=`. A part that is a section of its own cannot come out of either: sections do not nest.
+
 With `load=`, a section loads on its own - after the page's `load=` when the page has one,
 at once when it does not - and shows its own skeleton and its own
 failure - the "Investors" section above. A load belongs to the page or to one section, not both.
@@ -270,3 +287,24 @@ ui.section("Invoices", ui.link("All invoices", to=order_invoices, key=OrderState
 
 The record page keeps its four most important tables; the invoices page lists the order's
 invoices, its table's `where=` naming the order.
+
+## When not to use it
+
+- **Several things to find, compare or sort**: that is a list page, [`ui.list`](/show-your-data/list).
+- **Values a person enters**: that is a [form](/let-people-act/forms). A record page shows; a few values asked
+  for one of its actions go in that button's `ask=` or a [`ui.dialog`](/let-people-act/dialogs).
+- **More than four tables**: see [At most four tables](#at-most-four-tables) above.
+- **A layout the slots cannot hold** - two panels side by side, a chart that is the page's whole subject: a raw
+  page (below).
+
+## The way out to raw Reflex
+
+Go one step at a time, the smallest first:
+
+1. **One component the parts lack**: put it in a section with
+   [`ui.custom_block(component, reason=...)`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page); the rest of the record
+   stays as it is.
+2. **The whole page**: write it with `lex_page` and RFDS's own components - `templates.object_page` is the
+   template a record page is drawn with - and keep lex.ui's parts inside it with
+   [`ui.embed`](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page). `ui.record` itself is not embedded: a raw page lays its header
+   and sections out itself, and `lex_page(on_load=[...])` starts its `@ui.load`s.

@@ -78,7 +78,7 @@ keyboard, and it says why it cannot be pressed.
 
 ```python
 ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neutral", icon=None, visible=None, disabled=None,
-          **page_values)
+          help=None, opens=None, needs=None, **page_values)
 ```
 
 - **The handler** is what runs: an `@ui.action`, an `@ui.job`, or `ui.cancel(State.job)` for a
@@ -86,7 +86,8 @@ ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neu
   browser, so check them in the handler. The handler receives those values and nothing else: a
   parameter with a default that the button leaves out receives its default, and a parameter without
   one needs its value on the button (or the page stops with an error naming it). The values go to
-  the parameters in order, keyword-only ones (after `*`) included; a handler taking `*args` cannot
+  the parameters in order, keyword-only ones (after `*`) included; a parameter before a `/` (positional-only)
+  cannot be given a button's value either - the page stops, saying to drop the `/`; a handler taking `*args` cannot
   be given values - the page stops, saying to name its parameters.
 - **`to=`** opens a page instead of running a handler, with the page's values by name:
   `ui.button("New fund", to=new_fund)`. A button takes a handler or `to=`, not both.
@@ -96,7 +97,9 @@ ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neu
 - **`ask=`** asks for values first: a list of [`ui.field`](/let-people-act/forms)s in a dialog. They are
   checked like a form's and passed to the handler as its last argument, `values`.
 - **`tone="danger"`** marks an action that destroys or cannot be undone. A dangerous button must
-  have `confirm=` or `ask=`; without one, the page stops with an error. In a page's `actions=`, a
+  ask first - `confirm=`, `ask=`, `opens=` a [dialog](/let-people-act/dialogs), or a job reviewed with
+  [`@ui.job(confirm=ui.review(...))`](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces);
+  without one, the page stops with an error. In a page's `actions=`, a
   dangerous button is never the primary one. `tone=` takes the same tones as `ui.status`, but only
   `"danger"` changes how a button looks.
 - **`icon=`** puts an RFDS icon on the button, by its name.
@@ -397,3 +400,20 @@ ui.table(Activity.rows, columns=["title"], open="goes_to")
   address read from data, never becomes a link.
 - `ui.address` takes a `@ui.page` function or a `ui.reflex_page`; a missing or unknown value
   raises an error that lists what the page takes.
+
+## When not to use them
+
+- **Going somewhere**: `ui.link`, or `ui.button(to=page)` where it should look like a button. A button with a
+  handler is for doing something.
+- **Acting on rows a person ticks**: `ui.button(..., needs="many")` in the table's `actions=`, not a button per row.
+- **Several actions of one kind**: a [menu](#more-actions-in-a-menu) instead of a row of buttons.
+
+## The way out to raw Reflex
+
+- A raw component of your own - `rfds.button(..., on_click=...)` in a section's
+  [`ui.custom_block`](/make-it-your-app/your-own-reflex#a-raw-component-inside-a-lex-ui-page) - runs an `@ui.custom` handler, which checks its
+  own values and permissions.
+- To keep lex.ui's dialogs and checks on a raw component, give it
+  [`ui.asks(State.handler, ...)` or `ui.opens(DIALOG, ...)`](/make-it-your-app/your-own-reflex#raw-components-open-lex-ui-s-dialogs) as its
+  `on_click`.
+- A link to a raw page: declare it with [`ui.reflex_page(route)`](#raw-reflex-pages), and `ui.link` leads there.

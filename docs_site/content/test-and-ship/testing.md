@@ -10,8 +10,10 @@ Reflex's own event processing, for a signed-in user you name, with the grants yo
 browser, no running server, no Keycloak. You hand it a stand-in for `self.api`, so a test decides
 exactly what lex-app "answers".
 
-There are two functions: `ui.testing.run` runs one handler, and `ui.testing.rows` reads a table's
-rows.
+Most tests need two functions: `ui.testing.run` runs one handler, and `ui.testing.rows` reads a table's
+rows. `ui.testing.search` reads what a searched field offers, `ui.testing.Harness` drives a tab through
+several steps, `ui.testing.lex_api` answers `self.api` with lex-app's own views, and `ui.testing.GONE`
+stands for a private value that has gone; each has its section below.
 
 ## A first test
 
@@ -174,6 +176,22 @@ So a test passes only when the app would: pass what the page sends, and seed any
 
 A failure does not raise in the test: it is reported, as the user would see it. When a handler
 breaks unexpectedly, `result.error` is set and the traceback is logged.
+
+**A guarded form's navigation.** When the submit of a [`ui.form(guard=True)`](/let-people-act/forms#before-unsent-input-is-lost)
+returns `ui.goto(...)`, `result.goto` names where it sends the person, but the browser is not sent there yet:
+`result.events` holds a script instead, which waits until the page has drawn the form as sent (two animation
+frames) and then asks the server for the navigation, with `ui.State`'s event `ui_go`. A test of the whole way
+sends that event itself, in a `Harness` (below), with the form's page built as when lex-app starts:
+
+```python
+async with ui.testing.Harness(api=api) as h:
+    await h.open_tab("/orders/new")
+    await (await h.send(NewOrder, "create", values={"name": "Acme"})).wait_all()
+    await (await h.send(ui.State, "ui_go")).wait_all()
+    assert [event.name for event in h.events][-1] == "_redirect"
+```
+
+The navigation is handed out once: a second `ui_go` answers nothing.
 
 ## Reading a table's rows
 
@@ -360,8 +378,9 @@ What the tab's browser received is public:
 | `sent` | every update in order, changes and events alike: each has `.fields`, `.states` (the changes per state, as sent), `.events` and `.time` |
 | `results`, `outcomes` | what the tab's handlers returned, and how each ended |
 
-`.clear()` on any of `updates`, `update_times`, `events` or `sent` forgets what the tab was sent
-so far, so the next read starts there.
+Each read of `updates`, `update_times`, `events` or `sent` returns a new list, what the tab was sent
+so far: a list kept from an earlier read does not grow, so read it again after the next events.
+`.clear()` on any of them forgets what the tab was sent so far, so the next read starts there.
 
 ### A Harness is a server and a tab
 
@@ -426,3 +445,5 @@ shortcuts fails where the app would; this is what to change:
 | two `Harness` objects could be open at once and shared one person | a second raises `RuntimeError` | open another tab with `h.tab(user=...)` |
 | `grants=["app.Model"]` granted an empty scope | it raises `ValueError` | write `"app.Model:read"` |
 | the events the browser was sent could only be read by replacing the harness's private record | `h.events`, `h.sent` and `result.events` | read them |
+| `h.updates` (and the harness's other records) was the live list, growing as events ran | each read is a new list of what was sent so far | read `h.updates` again after the events, instead of keeping the list from an earlier read |
+| a guarded form's `ui.goto` reached the browser with the handler's own updates | the browser asks for it two frames after the form was drawn as sent | assert `result.goto`, or send `ui.State`'s `ui_go` in a `Harness` and read the `_redirect` (above) |

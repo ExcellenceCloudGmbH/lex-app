@@ -188,6 +188,17 @@ Everything else a [model table](/show-your-data/tables#rows-from-a-model) takes 
 and `permission_read`. A table of another model, `open=`, `where=` and `totals=` are refused, with
 what to write.
 
+## Buttons of your own
+
+`actions=[ui.button(...)]` puts buttons in the form's page header, beside **Calculate**, which stays
+the primary one - as a [form's](/let-people-act/forms) `actions=` do. They show with the form, so only
+to users who may create the model; each button's handler still checks for itself.
+
+```python
+ui.calculation(RegionReport, title="Region report", fields=[...],
+               actions=[ui.button("Region list", to=regions)])
+```
+
 ## Stop
 
 **Stop** shows under a running run's progress to users who may edit the model, and asks "Stop
@@ -233,3 +244,17 @@ its log.
   found: a wizard's steps have no handler between them.
 - The API's refusals at their fields: they are shown together, above the button.
 - "Run again with these inputs" on a past run, and a fraction of progress.
+
+## When not to use it
+
+- **Work that ends in a moment, or writes nothing that needs an audit trail and a record to come back to**: a
+  [`@ui.job`](/long-running-work/jobs) behind a [form](/let-people-act/forms) on a [tool page](/long-running-work/tools).
+- **A run started from another page's button**: `self.api.calculate(Model, pk)` in that button's handler
+  ([above](#calculations-in-your-own-handlers)); this page is not needed for it.
+
+## The way out to raw Reflex
+
+lex-app's own calculation controls can be framed instead: `lex_calculation(model, pk)` shows a run's status and
+its Calculate button, and `lex_view("<model>/<pk>/show")` the record, in a section's `ui.custom_block` or on a raw
+page ([lex-app inside a dashboard](/make-it-your-app/inside-lex-app#lex-app-inside-a-dashboard)). A page of your own
+can drive a run with `self.api.calculate`, `self.api.log` and `self.api.file`.
