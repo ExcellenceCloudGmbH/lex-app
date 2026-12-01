@@ -6,7 +6,7 @@ suite_tally: "Cluster 1: 1678 pass / 0 fail / 15 skipped"
 ---
 
 lex.ui family I2 (G20, G24, G25, G26, G31, G32, G34, G36-G40), batch [1ig](../../clusters/01-init/batches.md);
-spec `docs/superpowers/specs/2026-12-01-lex-ui-family-i2-design.md`, roadmap decision 53.
+spec `docs/superpowers/specs/2026-12-01-lex-ui-family-i2-design.md`, roadmap decision 55.
 - A status's tone from the state; `ui.messages(marked=True)`; record sections shown by state with heading buttons.
 - `ui.export(record=, stored=)`: a file bound to the record the address names, and a file stored earlier offered
   without running the job (read on the server as the person, under the job's rules).

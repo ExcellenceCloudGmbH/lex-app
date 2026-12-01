@@ -1215,6 +1215,8 @@ _PREPARED: set[str] = set()
 _EXPORT_RECORD: dict[str, str] = {}
 #: ``ui.export(stored=)``: job key -> the name of the method of the job's state that offers a file stored earlier.
 _EXPORT_STORED: dict[str, str] = {}
+#: ``ui.export(record=)``: job key -> the routes its card is built on; only there does another record drop the file.
+_EXPORT_ROUTES: dict[str, set] = {}
 #: ``ui.export(stored=)``: job key -> its module-qualified id (:func:`load_id`), by which its state is found.
 _EXPORT_KEYS: dict[str, str] = {}
 

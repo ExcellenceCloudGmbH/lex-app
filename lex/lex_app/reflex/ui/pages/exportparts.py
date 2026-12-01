@@ -28,6 +28,8 @@ class Export(Part):
 
         key = runs.key_of(self.prepare)
         at = ctx.at("export")
+        if key in handlers._EXPORT_RECORD:          # the page that shows this record's card: learned as it is built
+            handlers._EXPORT_ROUTES.setdefault(key, set()).add(ctx.route or ctx.address or "")
         named = handlers._EXPORT_STORED.get(key)
         if named is not None:
             owner, _ = handlers.job_handler(handlers._EXPORT_KEYS[key])

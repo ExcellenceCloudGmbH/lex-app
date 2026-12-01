@@ -407,3 +407,38 @@ def test_the_export_example_prepares_then_offers_the_file(tmp_path, monkeypatch)
     assert sent == []
     assert ending["status"] == "done" and ending["file"]["name"] == "commitments.csv"
     assert [one.filename for one in downloads] == ["commitments.csv"]
+
+
+def test_the_stored_report_example_offers_the_file_kept_earlier(tmp_path, monkeypatch):
+    """The tools page's record-bound export runs as written: on fund 2's page the card offers the report the fund
+    kept (self.api.file's {"data": ...}) without running the job; its Download hands that file out."""
+    import asyncio
+    import sys
+
+    from docs_site.sandbox.api import SandboxApi
+    from docs_site.sandbox.store import Store
+    from lex import ui
+    from lex.lex_app.reflex.ui import results, testing
+    from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
+    from lex.lex_app.reflex.ui.pages.parts import Build
+
+    monkeypatch.setenv("LEX_UI_WORKSPACE_DIR", str(tmp_path))
+    render_page(content.load("long-running-work/tools"))
+    report = sys.modules["docs_site.pages.long_running_work_tools"].FundReport
+    ui.export("Report", prepare=report.make_report, record="key", stored="_stored_report").build(
+        Build(page="fund", route="/funds/[key]"))
+    key = "FundReport.make_report"
+
+    async def scenario():
+        async with testing.Harness(api=SandboxApi(Store().tab("stored")), params={"key": "2"}) as h:
+            await h.open_tab("/funds/2")
+            await (await h.send(ui.State, "ui_open", page="/funds/[key]")).wait_all()
+            await (await h.send(OutcomeView, "load", key=key)).wait_all()
+            ending = dict((await h._state(OutcomeView)).endings).get(key)
+            await (await h.send(OutcomeView, "download", key=key))
+            return ending, [one for one in h.results if isinstance(one, results.Download)]
+
+    ending, downloads = asyncio.run(scenario())
+    assert ending is not None and ending["status"] == "done", ending
+    assert ending["file"]["name"] == "fund-2-report.txt"
+    assert [one.filename for one in downloads] == ["fund-2-report.txt"]

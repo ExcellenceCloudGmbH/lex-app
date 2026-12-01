@@ -369,7 +369,31 @@ For a file made in a moment, return `ui.download(...)` from a button's handler i
 ### A file for the record shown, or one stored earlier
 
 On a page that shows one of many records - `/funds/[key]` - a prepared file belongs to the record it was made
-for. `record="key"` names the page parameter that says which record that is:
+for. `record="key"` names the page parameter that says which record that is; `stored=` offers a file kept earlier
+without running the job:
+
+```python exec
+from docs_site.sandbox.models import Fund
+
+
+class FundReport(ui.State):
+    @ui.job(workspace=EXPORTS)
+    def make_report(self):
+        fund = self.api.get(Fund, self.params.key)
+        text = f"{fund['name']}: vintage {fund['vintage']}, size {fund['size']} {fund['currency']}.\n"
+        return ui.download(file=self.workspace(EXPORTS).stage_file(f"fund-{self.params.key}.txt", text.encode()))
+
+    def _stored_report(self):
+        try:
+            found = self.api.file(Fund, self.params.key, "report")
+        except ui.ApiError as error:
+            if error.status == 404:
+                return None                                     # nothing stored yet: the card offers Prepare
+            raise
+        if "data" not in found:
+            return None                                         # kept at an address of its own: link to found["url"]
+        return ui.download(data=found["data"], filename=f"fund-{self.params.key}-report.txt")
+```
 
 ```python
 from myproject.models import Fund
@@ -378,26 +402,38 @@ from myproject.models import Fund
 class FundReport(ui.State):
     @ui.job(workspace=EXPORTS)
     def make_report(self):
-        pdf = report_pdf(self.api.get(Fund, self.params.key))      # your own code
-        return ui.download(file=self.workspace(EXPORTS).stage_file(f"fund-{self.params.key}.pdf", pdf))
+        fund = self.api.get(Fund, self.params.key)
+        text = f"{fund['name']}: vintage {fund['vintage']}, size {fund['size']} {fund['currency']}.\n"
+        return ui.download(file=self.workspace(EXPORTS).stage_file(f"fund-{self.params.key}.txt", text.encode()))
 
     def _stored_report(self):
-        fund = self.api.get(Fund, self.params.key)
-        if not fund.get("report"):
-            return None                                             # nothing stored: the card offers Prepare
-        return ui.download(data=self.api.file(Fund, self.params.key, "report"), filename="report.pdf")
+        try:
+            found = self.api.file(Fund, self.params.key, "report")
+        except ui.ApiError as error:
+            if error.status == 404:
+                return None                                     # nothing stored yet: the card offers Prepare
+            raise
+        if "data" not in found:
+            return None                                         # kept at an address of its own: link to found["url"]
+        return ui.download(data=found["data"], filename=f"fund-{self.params.key}-report.txt")
+```
 
-
+```python
 @ui.page("/funds/[key]", requires=ui.read(Fund))
 def fund():
     return ui.record(title="Fund", sections=[ui.section("Report", ui.export(
         "Report", prepare=FundReport.make_report, record="key", stored="_stored_report"))])
 ```
 
-- **`record=`**: the run keeps the parameter's value as the server read the page's address when it started -
-  never a value the browser sends with the press. The card offers the file only while the page shows that record;
-  opened on another record, it drops the outcome and removes the file, so record 7's report never shows on record
-  8's page. A run still going when the person moves on shows its progress until it ends, then goes the same way.
+`self.api.file` gives a record's file as `{"data": bytes}`, or `{"url": ...}` when a storage serves it itself; it
+refuses with status 404 when the record has none.
+
+- **`record=`**: the run keeps the parameter's value as the server read the page's address with the start's event:
+  the address the person's browser reported, so it decides only which of the person's own files is shown. The card
+  offers the file only while its page shows that record. Opened on another record, the card drops the outcome and
+  removes the file, so record 7's report never shows on record 8's page; any other page (the list of funds, a page
+  without the card) leaves it as it is, and back on record 7 it is still there. A run still going when the person
+  moves to another record shows its progress until it ends, then goes the same way.
 - **`stored=`** names a method of the job's own state (start it with `_`: a public method would be a handler the
   browser could call) for a file made earlier - yesterday's report - that should not be made again just to be
   offered: for a job that writes, running it again is not the same thing. When the card opens and has nothing to

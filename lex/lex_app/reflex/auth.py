@@ -130,6 +130,8 @@ async def permissions_of(token: str) -> list[dict]:
 _CLAIMS: dict[str, tuple[float, dict]] = {}
 _CLAIMS_LOCK = threading.Lock()
 _CLAIMS_LIMIT = 1024
+#: How long a token that failed verification is answered with no claims before it is verified again.
+_CLAIMS_FAILED_SECONDS = 30
 
 
 def _verified_claims(token: str) -> dict:
@@ -164,7 +166,9 @@ async def claims_of(token: str) -> dict:
             return copy.deepcopy(known[1])
     claims = await asyncio.to_thread(_verified_claims, token)
     expiry = claims.get("exp")
-    if claims and isinstance(expiry, (int, float)) and not isinstance(expiry, bool) and expiry > now:
+    if not claims:
+        expiry = now + _CLAIMS_FAILED_SECONDS      # not verified: no claims, and not checked (nor logged) again at once
+    if isinstance(expiry, (int, float)) and not isinstance(expiry, bool) and expiry > now:
         with _CLAIMS_LOCK:
             for stale in [one for one, (until, _) in _CLAIMS.items() if until <= now]:
                 del _CLAIMS[stale]

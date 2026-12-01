@@ -3518,5 +3518,6 @@ These tests fail when a page shows another record's file, runs a pick for an ite
 | 1.1698 | One box searches several tables, each on the server | "ada": the handler asked for ada, the other matched (Ada-7); one search box on the page; an unknown feed nothing; 300 chars cut to 200; a table opened later starts with the text |
 | 1.1699 | Shortcuts press a region's buttons and never the browser's keys | group, `aria-keyshortcuts`, modifier, field, list box and Enter-on-control guards, disabled skip; Tab, Escape, Space, Home, PageDown, ctrl+s, F5, two letters, a key twice, a link, no label: refused |
 | 1.1700 | A shortcut's button keeps its server rules | a region over the rule-guarded purge builds with its event; purge runs for the admin only |
+| 1.1701 | A page without the record leaves the file | report-7.pdf prepared on fund 7; /i2/funds and /i2/tools/3: still in the area; back on fund 7: offered |
 
-**Scenario range:** 1.1680 – 1.1700. **Test file:** `lex/test_project/tests/init/test_1ig_ui_family_i2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ig](batches.md).
+**Scenario range:** 1.1680 – 1.1701. **Test file:** `lex/test_project/tests/init/test_1ig_ui_family_i2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ig](batches.md).

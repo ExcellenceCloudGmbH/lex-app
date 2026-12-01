@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1700
+max_scenario: 1701
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3720,12 +3720,13 @@ letters:
       All five failed at ee26b187 (run on a snapshot of that commit). Brought to the design: 1.1555 (1hy) accepts the guarded form's script, which asks for the redirect, as what sends the person on. Brought to the design: 1.1166 (1fi) opens anna's second tab with h.tab(); 1.1137 (1fd) signs bob in with h.sign_in(); 1.1309 and 1.1316 (1gr) and 1.1352 (1gy) assert through public entry points; 1.980 (1ef) no longer leaves a declared page behind; 1hy, 1hh, 1hs and 1el read h.events and h.sent instead of the private sink; 1gb, 1gi, 1gj and 1hw name their tab "tab1" or read it before the harness closes.
   ig:
     title: 'lex.ui family I2: a status''s tone from the state, an export bound to its record or offering a stored file, record sections by state with heading actions, ui.pick on a keyed ui.each, ticks the server keeps, on_leave before a raw page, markup in ui.messages, the token''s claims, cards with a picture and one link, ui.find, ui.keys'
-    scenarios: '1.1680-1.1700'
+    scenarios: '1.1680-1.1701'
     status: complete
     tests:
-      pass: 21
+      pass: 22
       skip: 0
       xfail: 0
     note: >-
       lex.ui family I2 (G20, G24, G25, G26, G31, G32, G34, G36-G40; 2026-12-01; spec 2026-12-01-lex-ui-family-i2-design.md). These tests fail when a status cannot take a handler's tone, a marked notice becomes markup or an unmarked one is split, an export's file shows on another record or survives it, a stored file is read for someone the job refuses or read in a loop, a record section ignores a state visible= or drops its heading buttons, a pick runs for an item the state does not hold or a value not offered, a table's ticks ignore or do not write back their field, a raw page lacks lex-app's opener (its on_leave never runs), a handler or rule cannot read the verified token's claims, a card loads a picture from any address or is not one link, a find box searches a table its build did not give it, or a shortcut takes a browser or screen-reader key.
       Brought to the design: 1.800 (1cs), 1.1033 (1ew) and 1.1035 (1ey), a record page's section takes a state visible= and actions= now.
+      Fix round 1 (review I2-1..I2-4, M1-M10): 1.1694 is now A -> raw page -> B with the opener lex-app added in a real served app (A reset on B, not on the raw page, nothing of A reset back on A); 1.1701 added (I2-2); 1.1681 (M1), 1.1686 and 1.1698 (M6), 1.1689/1.1690 (M2), 1.1691 (M3), 1.1693 (M9: lex-app's own pages get no opener), 1.1696 (M7), 1.1699 (M4: RFDS's hotkey region, the single-key preference) strengthened. Ten scenarios fail with the fix round's hunks reverted.

@@ -26,8 +26,8 @@ does; a value that is no tone shows neutral (one `rx.match` over the five tones)
 page, because a job's outcome belongs to the tab and the person.
 
 **Design.** `ui.export(..., record="key")` names the page parameter that says which record the page shows. The job's
-start keeps the value of that parameter as the server's session read it (`self.params`, from the page's address, never
-an argument the browser sends) with its outcome (`workspace.Ending.record`). The card offers the file, and shows the
+start keeps the value of that parameter as the server read the start event's router data (`self.params`, the
+address the person's browser reports; it decides only which of the person's own files is shown) with its outcome (`workspace.Ending.record`). The card offers the file, and shows the
 outcome, only while the page shows that same record; when the card opens on another record, the outcome and its file
 are dropped (the file removed from the area). A run still going when the person moves on is shown on the new page
 until it ends, then dropped as above (the outcome belongs to the record it was started for). Without `record=` nothing
@@ -151,3 +151,43 @@ Tab, Escape, Space, Home/End, Page keys, function keys, anything with a modifier
 or Meta is held, inside a text field, select or editable element, or (Enter) on a control that Enter already operates:
 the browser's and the screen reader's keys stay theirs. The buttons are drawn hidden in the region (the docs page lists
 the keys beside the part, as a project should).
+
+## Fix round 1 (review of b017f357; roadmap decision 56)
+
+- **I2-1 (G34) A leave through a raw page.** Opening a page lex.ui does not know is a leave of the lex.ui page before
+  it: its `on_leave` runs there. Its reset is owed (`State._ui_leave_owed`) and made when the tab next opens a page
+  lex.ui knows -- minus that page's own states, as any leave (`leave.on_open`). Back on the left page itself nothing
+  is reset. Scenario 1.1694 now goes A -> raw -> B with the opener lex-app added in a real served app.
+- **I2-2 (G24) Which page drops a record's file.** The card's pages are learned as they are built
+  (`handlers._EXPORT_ROUTES`). Only the card's own page on another record drops the outcome and its file. Any other
+  page -- a list, a page without the card -- neither shows it nor drops it (scenario 1.1701).
+- **M5 (G24) What the record is.** The record is the page parameter as the server read the start event's router data,
+  which the person's browser reports. It decides only which of the person's own files is shown; nothing crosses
+  people (the area is the tab's and the person's).
+- **I2-3 (G25) The docs example.** `self.api.file` gives `{"data": bytes}` or `{"url": ...}`, and refuses with 404 when
+  there is none. The tools page's example reads `found["data"]`, returns `None` for 404 and for a storage URL, and runs
+  in the docs tests against the sandbox (which now answers `file()` for a fund's report).
+- **I2-4** The docs layout test expects six API tags on the tables page, `ui.find` among them.
+- **M1 (G36)** The browser splits on the marks and treats as markup only the pieces at odd places: what the pattern
+  matched, exactly as `vocab.marked` reads a written sentence.
+- **M2 (G31)** A picked handler takes exactly the key and the value (refused at build otherwise). Any further or
+  missing argument is refused ("That choice is not offered.").
+- **M3 (G32)** A toolbar action refused for a gone row writes the remaining ticks back to the `ticked=` field.
+- **M4 (G40) Why not RFDS's `hotkeys`.** RFDS's binding prevents the default of every key it matches. Enter on a
+  focused button inside the region would no longer press that button, and RFDS cannot tell a list from a control
+  under the focus. So `ui.keys` keeps its own key handler and reuses the rest of RFDS:
+  - its `hotkey_region` (labelled, a stop of the mod+F6 cycle);
+  - its reserved-key list (`is_reserved`, refused at build);
+  - the person's single-key preference `rfds.shortcuts`: "off" turns letters and digits off. "region" and "on" leave
+    them on, since the handler acts only with the focus in the region.
+
+  Inside the region, the arrows that press a button do not also scroll the page.
+- **M7 (G37)** A token that fails verification is answered with no claims for 30 s before it is verified again.
+- **M9 (G34)** lex-app's own pages (signing out, the error and not-found pages) get no opener: `/logout` signs out, and
+  no `on_leave` runs beside it.
+- **M6, M8, M10** Tests strengthened, each checked by reverting its code:
+  - 1.1698: the box's own 200-character cut, and its reset on a new visit;
+  - 1.1694: the opener lex-app added;
+  - 1.1686: a job without `stored=`.
+
+  Two docstrings name the right scenarios, and the picture check's comment says what it lets through.

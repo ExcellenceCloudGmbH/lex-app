@@ -62,11 +62,11 @@ async def checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple
     held = _HELD[f"{fn.__module__}.{fn.__qualname__}"]
     try:
         bound = inspect.signature(fn).bind(None, *args, **kwargs)
-    except TypeError:
-        raise results.Refuse(results.message(*GONE)) from None
-    names = list(bound.arguments)[1:3]
-    if len(names) != 2:
-        raise results.Refuse(results.message(*GONE))
+    except TypeError:                               # a value missing, or one more than the pick sends
+        raise results.Refuse(results.message(*NOT_OFFERED)) from None
+    names = list(bound.arguments)[1:]
+    if len(names) != 2:                             # exactly the key and the value (``ui.pick`` refuses others)
+        raise results.Refuse(results.message(*NOT_OFFERED))
     key, value = bound.arguments[names[0]], bound.arguments[names[1]]
     import reflex as rx
 

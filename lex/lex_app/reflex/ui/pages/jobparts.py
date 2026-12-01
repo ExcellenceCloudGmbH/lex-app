@@ -47,8 +47,10 @@ class OutcomeView(RowsNotStored, rx.State):
             area = workspace.find(name, tab=tab, owner=owner) if name else None
             ending = workspace.ending_of(area, one)
             bound = handlers.export_record(one, session)
+            if bound is not None and (bound == "" or ui_state._ui_page not in handlers._EXPORT_ROUTES.get(one, ())):
+                continue                            # not the card's own page on a record: nothing shown, nothing dropped
             if ending is not None and bound is not None and ending.record != bound:
-                workspace.drop_ending(area, one, ending)   # another record's outcome: it goes, with its file
+                workspace.drop_ending(area, one, ending)   # the card on another record: that outcome goes, with its file
                 ending = None
             if ending is not None:
                 shown[one] = ending.as_dict()
