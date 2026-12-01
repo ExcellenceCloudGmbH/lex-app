@@ -155,8 +155,10 @@ declared as `@ui.page("/funds/[key]")`, the load reads `self.params.key`.
   each section needs its own title, in fixed words: the page lists them under "On this page".
   Sections do not nest.
 - **`actions=`** are buttons in the page's header. The first is the primary one, unless it is
-  dangerous (`tone="danger"`) or a link; one more is shown as a button, and two or more further
-  actions go into a "More actions" menu.
+  dangerous (`tone="danger"`) or a link. The header has room for one button besides the primary one:
+  a single action besides the primary one is that button, and two or more go into a "More actions"
+  menu. A dangerous or link first action is not the primary one, so it and one more are two
+  actions besides the primary one: both go into the menu.
 - **`tabs=True`** shows one section at a time, as tabs, when there are two or more; otherwise the
   page shows every section, one below the other, with links to each.
 

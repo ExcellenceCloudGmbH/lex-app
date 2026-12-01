@@ -71,14 +71,16 @@ action is refused: `requires=ui.create(Fund)` is not met.
 - **`table=`** is one `ui.table(...)`, over a model or a `@ui.rows` handler, or
   [`ui.cards(...)`](#items-as-cards). Everything a table can do is on [Tables](/show-your-data/tables).
 - **`actions=`** are buttons in the page's header, placed as on a [record page](/show-your-data/one-record#the-slots):
-  the first is the primary one, one more is a button, and two or more further actions go into a
-  menu.
+  the first is the primary one (unless it is dangerous or a link), a single action besides the primary
+  one is a button, and two or more besides the primary one go into a "More actions" menu.
 - **`load=`** is a `@ui.load` to run before the page shows. Until it has finished, the whole page
   shows a skeleton, so no action can be clicked before the data it acts on has arrived.
 
-On a `@ui.page`, the search box of a list page's table is kept in the address's `q` parameter:
-a link such as `/funds?q=growth` opens the list already searched, and what the user types is
-written back to the address, so a reload or a copied link keeps the search.
+On a `@ui.page`, the search box of a list page's table over a `@ui.rows` handler (or `ui.cards`)
+is kept in the address's `q` parameter: a link such as `/funds?q=growth` opens the list already
+searched, and what the user types is written back to the address, so a reload or a copied link
+keeps the search. A model table's search is not kept in the address (`ui.table(Fund, ...)`): to
+link to a searched list, give the page a `@ui.rows` handler.
 
 ```python
 @ui.page("/funds", nav="Funds", requires=ui.read(Fund))

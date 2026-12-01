@@ -185,6 +185,14 @@ A `tone="danger"` button must have `confirm=` or `ask=`. A question is written s
 action and ends in `?`: "Are you sure?" stops the page with an error. More in
 [Buttons and links](/let-people-act/buttons-and-links).
 
+A button repeated for every item - in `ui.each`, a table's `row_actions=` or a card's `actions=` - has
+one dialog for all of its copies, drawn once beside the page: the item's values travel with the open
+dialog, but its words cannot. Give such a button fixed words - its label, its question, the body of
+`ui.confirm`, its fields - and the item's values after the handler, as `row["id"]` above. A button
+there whose dialog would show an item's words, such as `ui.button(item["name"], State.remove,
+item["id"], confirm="Remove this item?")`, stops the page when it is built, saying to give the
+button fixed words. To name the item in the question, ask on a page of its own.
+
 ## A review that works something out
 
 A review's summary runs on the server when the review opens and only reads: what it assigns to `self` is thrown

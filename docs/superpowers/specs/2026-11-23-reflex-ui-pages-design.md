@@ -1258,6 +1258,24 @@ exceed the cap meanwhile. S3 notes only uploads sent to `State.ui_upload` (a raw
 notes, so it is neither counted nor blocked). G1 walks the auth expression: RFDS's `requires()` is refused inside
 `rfds.auth.all_of(...)` and inside a project's check that closes over one (closures, lists, at most 8 deep).
 
+**Refused pages that look missing, and the page header's actions (final review, fix batch B10: R32, R33, R34; batch
+1hy).** M1: a `lex_page`'s tab title is decided again as the app is installed (`shell.decide_titles`, called by
+`declare.install` before Reflex adds the decorated pages): a raw page imported before `ui.frame(denied_as_missing=True)`
+says Reflex's not-found title until the opener grants, as one declared after it does. *Considered:* refusing
+`ui.frame()` after guarded raw pages (an order rule the structure would have to know). M2: with `denied_as_missing`, a
+refused load tells the browser kind `"missing"` with no title or sentence -- the refusal's words never reach the
+browser's state -- and `/ui-error`'s tab title is the not-found title for kind `"missing"` (`state.error_title`); the
+page shows "Page not found" with the not-found page's own sentence. The address stays `/ui-error`, as for a load's
+`ui.NotFound` (ruled: a refused load and a missing record look the same; keeping the original address would need
+the page itself to draw the error -- not done, documented in blocked-pages.md). M3 (R34, ruled against the plan):
+the page header's actions stay as the code places them, and the docs (one-record.md, list.md, buttons-and-links.md,
+the `ui.record` docstring) now say it: one primary (the first, unless dangerous or a link), a single action besides
+the primary one is a button, two or more besides it go into "More actions". The plan's "a dangerous first drawn as a
+button and the second as a button" cannot be drawn: RFDS's `page_header` shows one secondary button and folds two
+or more secondaries into its menu itself (`_as_menu_entry`), and a dangerous button is never its primary. M4 (R33):
+list.md says only a `@ui.rows` table (or `ui.cards`) keeps its search in `?q=`; a model table's does not (the tables
+spec's deviation stands).
+
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its
   pages, or a function of the user that returns `ui.link`s -- a per-user section ("Favourites", "Topics

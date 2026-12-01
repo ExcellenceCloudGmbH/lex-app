@@ -104,7 +104,10 @@ dialog closes with a toast.
 - **The values after the label** are the dialog's: `ui.button("Rename", row["id"], opens=RENAME)` passes the
   row's key to the check and then to the submit, before `values`. The server holds them from the moment the
   dialog opens and passes those same values to the check and the submit; the browser names them only once, when
-  the button is pressed, so the handlers still check them, as `start` and `rename` do above.
+  the button is pressed, so the handlers still check them, as `start` and `rename` do above. The check and the
+  submit must take as many values as the button passes (`def start(self, key)` for one): one that does not
+  stops the page when it is built, naming it. A button with `opens=` runs the dialog's submit, so a handler
+  among its values is refused where the button is written: leave the handler out.
 - **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
   `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
   the fields start from. It runs again when the dialog is sent, so it must be safe to repeat: it reads and

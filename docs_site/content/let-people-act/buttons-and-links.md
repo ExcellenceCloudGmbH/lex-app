@@ -83,7 +83,9 @@ ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neu
 
 - **The handler** is what runs: an `@ui.action`, an `@ui.job`, or `ui.cancel(State.job)` for a
   Cancel button. Values after it are passed to it - `row["id"]` above. They come back from the
-  browser, so check them in the handler.
+  browser, so check them in the handler. The handler receives those values and nothing else: a
+  parameter with a default that the button leaves out receives its default, and a parameter without
+  one needs its value on the button (or the page stops with an error naming it).
 - **`to=`** opens a page instead of running a handler, with the page's values by name:
   `ui.button("New fund", to=new_fund)`. A button takes a handler or `to=`, not both.
 - **`confirm=`** asks a question before the handler runs, in a dialog with the button's label and
@@ -104,6 +106,27 @@ ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neu
 `requires=` for the user's permission, and its own code for the record's state - the demo's
 `close` refuses a closed fund even if a button for it were pressed.
 ```
+
+### What the handler receives
+
+A button sends its handler the values written after it, never the browser's click:
+
+```python
+class Reports(ui.State):
+    @ui.action
+    def export(self, fmt: str = "csv"):
+        return ui.toast(f"Exported as {fmt}.")
+
+ui.button("Export", Reports.export)              # export runs with fmt="csv", its default
+ui.button("Export as PDF", Reports.export, "pdf")  # fmt="pdf"
+```
+
+Earlier versions of lex-app handed Reflex's click to every parameter it left out: `fmt` above
+received the pointer's position and buttons instead of `"csv"`, and with the type hint `fmt: str` the
+page did not build at all. A handler that relied on getting the click that way gets its default now;
+one whose parameter has no default stops the page with an error naming the parameter, so give the
+value after the handler. A raw `rfds.button(on_click=...)` is Reflex's own and still hands the click
+to the handler, as Reflex documents.
 
 ## Saying why a button is off
 
@@ -225,9 +248,10 @@ rx.fragment(
 Open **More** and choose **Corrections**: the section appears and the page scrolls to it; its **Close** hides
 it. (The demo puts two parts side by side with `ui.embed`; on a page, both are in its sections.)
 
-- A menu sits in a section or in a section's `actions=`. A page's own `actions=` already fold the actions after
-  the first two into RFDS's "More actions" menu: give them the buttons and reveals directly, and a menu there is
-  refused. A table's row actions are folded by RFDS too.
+- A menu sits in a section or in a section's `actions=`. A page's own `actions=` are folded already: the first is
+  the primary one (unless it is dangerous or a link), a single action besides the primary one is a button, and two
+  or more besides the primary one go into RFDS's "More actions" menu. Give them the buttons and reveals directly; a
+  menu there is refused. A table's row actions are folded by RFDS too.
 - A hidden section has a fixed title, which `ui.reveal` finds it by. A record page and tabs list their sections,
   so they refuse `hidden=True`: there a [dialog](/let-people-act/dialogs) shows the panel instead.
 - `ui.reveal("Corrections", label="Show corrections")` gives the entry other words than the title.

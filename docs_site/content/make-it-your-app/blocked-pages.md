@@ -35,7 +35,12 @@ ui.frame(denied_as_missing=True)
 
 - The page's opener decides on the server, and tells the browser only yes or no, never a rule's
   sentence.
-- A refused load's error page is the same "Page not found".
+- The tab's title is decided as lex-app starts the app, so it gives nothing away whatever the order
+  your structure imports its raw `lex_page` modules and calls `ui.frame()` in.
+- A refused load goes to lex-app's error page (`/ui-error`) as a record that is not found does
+  (`ui.NotFound`): the browser is told only that the page is missing, never the refusal's sentence, and
+  the page shows "Page not found" with the not-found page's sentence and tab title. So a refused load
+  and a missing record look the same; the address is `/ui-error` for both.
 - lex-app adds its own not-found page for addresses that match no page, so a missing page and a
   refused one look the same. A project that adds its own `404` page keeps it.
 - `denied=` and `request_access=` word a notice this never shows, so they are refused beside it.

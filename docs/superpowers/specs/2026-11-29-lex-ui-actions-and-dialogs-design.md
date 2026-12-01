@@ -370,3 +370,45 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - K12 (round 1, N5, ruling on the second press). A plain toolbar or row button whose own values reach `view`'s place
   passes it itself and builds; only a button that would need lex.ui to supply `view` is refused. Two runs of one
   table job with other rows are kept (K4): they share the toolbar's bar, and Stop stops both (tables.md says so).
+
+### Final review fix B10 rulings (binding; W1-W8, batch 1hy 1.1551-1.1560)
+
+- W1. **Rule: a button sends its handler the values written after it and nothing of the browser's click.** Reflex
+  hands a clicked button's pointer event to every parameter its event leaves out -- also for an `EventSpec` that
+  already carries values (`EventSpec.add_args`), and it type-checks those parameters against the pointer event
+  (a hint `fmt: str = "csv"` did not build). The plan's fix (`Button.click` always returns `handler(*args)`) was
+  verified not to be enough. `vocab.pressed(events)` hands a button's `on_click` a function taking nothing that
+  returns the events (Reflex calls it and adds nothing): `Button._render` and a `confirm=` dialog's confirm button
+  use it. A menu entry's `on_select` (Radix: no arguments) keeps the plain events, which RFDS's `rx.cond` greying
+  needs. `Button.click` returns `handler(*args)` for a handler (so a parameter left out gets its server default).
+  **Downstream (changes how handlers receive arguments):** before, `ui.button("Export", State.export)` with
+  `def export(self, fmt="csv")` ran with `fmt={"button": 0, "client_x": ...}`; now with `"csv"`. A handler that
+  relied on the click (never documented) gets its default.
+- W2. A parameter without a default that the button does not give (or more values than parameters) is refused at
+  build, naming the handler's parameters (`Button.takes_values`); skipped for a table's own buttons (`needs=`, group
+  actions: the table gives `keys`/`view`), `ask=` (the dialog's `values` follows; `_receiver` checks it) and a
+  queue's Start (given `""`).
+- W3. A dialog's `check=` is bound to the button's values at build (`dialogs._check_takes`), as `_receiver` binds the
+  submit's: a check taking no value opened with a key, or the reverse, stops the page. `opens=` with an
+  `EventHandler` or `EventSpec` among the values is refused by `ui.button` itself ("leave the handler out").
+- W4. A form's or dialog's action holds what its body sends (`ui.goto`, toasts) until `forms.done` and yields it then:
+  the browser receives the `ui_sent` bump before the redirect, so RFDS's guard is clean before it is asked (the
+  plan's "one update" cannot be had: Reflex 0.9's event processor emits a handler's delta and its events as separate
+  updates, in the order they happen; the order is what the test pins). A job
+  submit's final events are held until its `forms.done` too (another place: a `stop_on_leave` job behind
+  `guard=True` was asked "Leave without sending?" the same way; a job without `stop_on_leave` was already clean at
+  `forms.accepted`). A failed body's held events are sent before its refusal, in their order.
+- W5. **A dialog drawn once for a looped button uses no item's words** (plan: refuse, not per-item dialogs). `Build.loop`
+  holds the loop variables in scope (`ui.each`'s item, a table's or card's row in `row_actions`); `forms.own_words`
+  refuses a `confirm=`/`ask=` dialog, a `ui.confirm(acknowledge=)` dialog and a reviewed job's review dialog whose
+  rendered text names one ("give the button fixed words"). Checked on the rendered dialog, so a label, a question,
+  a `ui.confirm` body and a field's start value are all caught, and a state value in a loop is not.
+- W6. Other places Reflex's payload could reach a handler, checked: a menu entry (no arguments), a toast's action
+  (sonner: no arguments), a card's switch and a form's submit (a function given the value), lex.ui's own internal
+  events (all parameters given) -- sound. Leaked before W1: a row's button with values and an optional parameter
+  after them, a `needs=` button (`view`/later parameters got the click), a bound call (`State.purge(3)`), and the
+  `confirm=` dialog's confirm button (the same `on_confirm` list) -- all through `pressed` now.
+- W7. A looped button's fixed words are documented in steps-and-confirmations.md, `ui.each` and `ui.button`; the
+  handler's arguments with a before/after in buttons-and-links.md ("What the handler receives"); the check's values
+  in dialogs.md.
+- W8. A guard's "sent" is documented in forms.md (a handler sending the person on counts as sent first).
