@@ -144,6 +144,16 @@ def _grants(grants: Any) -> list[dict]:
     return out
 
 
+def _claims(claims: Any) -> dict:
+    """``claims=`` checked: the claims of the person's access token, a dict (``{"realm_access": {"roles": [...]}}``)."""
+    if claims is None:
+        return {}
+    if not isinstance(claims, dict):
+        raise TypeError(f"ui.testing: claims= is the access token's claims, a dict such as "
+                        f"{{\"realm_access\": {{\"roles\": [\"admin\"]}}, \"auth_time\": 1764590000}}; got {claims!r}")
+    return dict(claims)
+
+
 def _route_of(path: str) -> str:
     """The route a page at ``path`` is registered under (``/orders/[key]`` for ``/orders/7``), as Reflex's router names
     it for every event; the path itself when no lex.ui or ``ui.reflex_page`` page matches it."""
@@ -165,6 +175,24 @@ def _route_of(path: str) -> str:
 
 
 _ROUTER: list = [None, None]
+
+
+def _url_params(url: str) -> dict:
+    """The page parameters a browser on ``url`` has, as lex-app reads them (``self.params``): the query's values, then
+    the route's arguments (``/funds/[key]`` opened as ``/funds/7``: ``key`` is ``"7"``)."""
+    from urllib.parse import parse_qs, urlsplit
+
+    parts = urlsplit(url or "/")
+    values: dict[str, Any] = {name: found[0] if len(found) == 1 else found
+                              for name, found in parse_qs(parts.query).items()}
+    route = _route_of(parts.path or "/")
+    given = [one for one in (parts.path or "/").strip("/").split("/") if one]
+    for index, segment in enumerate(one for one in route.strip("/").split("/") if one):
+        if segment.startswith("[") and segment.endswith("]") and not segment.startswith("[[") and index < len(given):
+            name = segment[1:-1]
+            if not name.startswith("..."):
+                values[name] = given[index]
+    return values
 
 
 def _router_data(url: str, token: str | None = None) -> dict:
@@ -428,9 +456,11 @@ class Harness:
     """
 
     def __init__(self, *, user: str = "tester", grants: Any = (), params: dict | None = None,
-                 api: Any = None, token: str | None = None):
+                 api: Any = None, token: str | None = None, claims: dict | None = None):
         self.token = str(token) if token else _new_tab()
         self._session_args = (user, _grants(grants), dict(params or {}), api)
+        #: The claims of the person's access token (``self.user.claims``), as the server verified them.
+        self._claims = _claims(claims)
         self._sink = _Sink()
         self._opened = False
         self._url = "/"
@@ -474,7 +504,7 @@ class Harness:
         return next((o.message for o in self.outcomes if o.kind == "missing"), "")
 
     def tab(self, *, user: str | None = None, grants: Any = None, params: dict | None = None, api: Any = None,
-            token: str | None = None) -> "Harness":
+            token: str | None = None, claims: dict | None = None) -> "Harness":
         """Another browser tab on this harness's server: of the same person by default, or of ``user``.
 
         ``two = h.tab()`` -- then ``await two.open_tab()`` and ``await two.send(...)`` as with ``h``. ``user``,
@@ -499,16 +529,19 @@ class Harness:
             tab._session_args[3].acting_for = tab._session_args[0]
         tab._sink, tab._processor, tab._root, tab._tabs = root._sink, root._processor, root, root._tabs
         tab._opened, tab._url, tab.results, tab.outcomes = False, "/", [], []
+        tab._claims = _claims(claims) if claims is not None else {} if other else dict(root._claims)
         root._tabs.append(tab)
         return tab
 
-    def sign_in(self, user: str, *, grants: Any = (), params: dict | None = None, api: Any = None) -> None:
-        """Another person signs in on this tab: its next events are ``user``'s, with ``grants``, ``params`` and
-        ``api`` (none by default). The tab keeps its id, as a browser tab does across a sign-in; what the server
-        does when a tab changes hands is what the test then sees."""
+    def sign_in(self, user: str, *, grants: Any = (), params: dict | None = None, api: Any = None,
+                claims: dict | None = None) -> None:
+        """Another person signs in on this tab: its next events are ``user``'s, with ``grants``, ``params``,
+        ``api`` and ``claims`` (none by default). The tab keeps its id, as a browser tab does across a sign-in; what
+        the server does when a tab changes hands is what the test then sees."""
         if isinstance(api, LexViews):
             api.acting_for = user
         self._session_args = (user, _grants(grants), dict(params or {}), api)
+        self._claims = _claims(claims)
 
     def _tab_of(self, token: str) -> "Harness":
         return next((one for one in self._root._tabs if one.token == token), self._root)
@@ -523,6 +556,8 @@ class Harness:
             token = ""
         tab = self._tab_of(token or _event_tab())
         user, grants, params, api = tab._session_args
+        params = {**_url_params(tab._url), **params}       # the page's address, as a browser's router reads it
+        claims = dict(getattr(tab, "_claims", None) or {})
 
         async def access_token() -> str:
             return "test-token"
@@ -530,11 +565,14 @@ class Harness:
         async def permissions() -> list:
             return list(grants)
 
+        async def token_claims() -> dict:
+            return dict(claims)
+
         views = api if isinstance(api, LexViews) else None
         stand_in = None if views is not None else api if api is not None else _NoApi()
         return context.Session(user=context.User(id=user, name=user, username=user, email=f"{user}@example.test"),
                                params=context.Params(params), token=access_token, permissions=permissions,
-                               api=stand_in, api_client=views, tab=tab.token)
+                               api=stand_in, api_client=views, tab=tab.token, claims=token_claims)
 
     def _user_of(self, state: Any) -> str:
         return self._session(state).user.id
@@ -870,17 +908,18 @@ class Result:
 
 
 def run(state_cls: Any, handler: str, *, user: str = "tester", grants: Any = (), params: dict | None = None,
-        fields: dict | None = None, api: Any = None, **arguments: Any) -> Result:
+        fields: dict | None = None, api: Any = None, claims: dict | None = None, **arguments: Any) -> Result:
     """Run one handler to completion, in a fresh browser tab, and report what it did.
 
     ``grants`` are ``(Model, "read")`` pairs or ``"app_label.Model:scope"`` strings. ``fields``
     seeds the state. ``api`` is the stand-in ``self.api`` returns; a handler that uses
-    ``self.api`` needs one. The arguments reach the handler as a browser sends them (through
+    ``self.api`` needs one. ``claims`` are the person's access-token claims (``self.user.claims``,
+    ``.roles``, ``.auth_time``). The arguments reach the handler as a browser sends them (through
     JSON); the run ends when the handler and every handler it handed on have run.
     """
 
     async def scenario() -> Result:
-        async with Harness(user=user, grants=grants, params=params, api=api) as harness:
+        async with Harness(user=user, grants=grants, params=params, api=api, claims=claims) as harness:
             await harness.open_tab()
             if fields:
                 await harness.set_fields(state_cls, **fields)

@@ -462,6 +462,7 @@ def _learn_app_pages() -> None:
     pages = getattr(_APP, "_unevaluated_pages", None)
     if not isinstance(pages, dict):
         return
+    opens_raw_pages(_APP)
     evaluated = set(getattr(_APP, "_evaluated_pages", ()) or ())
     for route, unevaluated in list(pages.items()):
         fn = getattr(unevaluated, "component", None)
@@ -469,6 +470,31 @@ def _learn_app_pages() -> None:
             continue
         name = f"The page /{str(route).strip('/')} ({getattr(fn, '__name__', 'page')})"
         leave.learn_part(("page", str(route), fn), name, fn)
+
+
+def opens_raw_pages(app: Any) -> None:
+    """Every page the app holds sends lex-app's opener (``ui.State.ui_open(route)``) when it opens, in the backend's
+    load events: a page added with ``app.add_page`` or ``@rx.page`` that does not send it already gets it last, so a
+    tab leaving a lex.ui page for it is a leave -- that page's ``on_leave=`` runs (nothing is reset for a page lex.ui
+    does not know). The page's code is unchanged and nothing is compiled again: Reflex asks the backend for a page's
+    load events each time it opens. lex-app's own error page is left as it is."""
+    from lex.lex_app.reflex.ui.state import ERROR_ROUTE, State
+
+    events = getattr(app, "_load_events", None)
+    pages = getattr(app, "_unevaluated_pages", None)
+    if not isinstance(events, dict) or not isinstance(pages, dict):
+        return
+    error = ERROR_ROUTE.strip("/")
+    for route in list(pages):
+        key = str(route)
+        if key.strip("/") in (error, "404") or key.startswith("_"):
+            continue
+        given = list(events.get(route) or [])
+        if any(getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") == "ui_open"
+               for one in given):
+            continue
+        address = "/" if key in ("index", "", "/") else "/" + key.strip("/")
+        events[route] = [*given, State.ui_open(address)]
 
 
 def _learn_when_served(app: Any) -> None:

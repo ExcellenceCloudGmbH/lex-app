@@ -126,6 +126,54 @@ async def permissions_of(token: str) -> list[dict]:
     return list(fetched)
 
 
+#: Token digest -> (its expiry, its verified claims): ``self.user.claims``, at most :data:`_CLAIMS_LIMIT` tokens.
+_CLAIMS: dict[str, tuple[float, dict]] = {}
+_CLAIMS_LOCK = threading.Lock()
+_CLAIMS_LIMIT = 1024
+
+
+def _verified_claims(token: str) -> dict:
+    """The claims of ``token``, checked as lex-app checks a bearer token (signature with the identity provider's
+    keys, issuer, expiry, audience); ``{}`` when it does not pass."""
+    try:
+        from oauth2_authcodeflow.jwt_validation import validate_access_token
+
+        return dict(validate_access_token(token))
+    except Exception:  # noqa: BLE001 - not verified: no claims, so a rule over a role refuses
+        logger.warning("lex.ui: the sign-in's access token could not be verified; its claims are not used")
+        return {}
+
+
+async def claims_of(token: str) -> dict:
+    """The verified claims of the access token the server holds for a sign-in (``self.user.claims``): a copy.
+
+    Verified once per token, off the event loop, and kept until the token expires (at most :data:`_CLAIMS_LIMIT`
+    tokens). No token, or one that does not pass, gives ``{}``. A token a browser sent never reaches this: the
+    token is the session's own (:func:`session.access_token_of`).
+    """
+    import copy
+    import time
+
+    if not token:
+        return {}
+    digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    now = time.time()
+    with _CLAIMS_LOCK:
+        known = _CLAIMS.get(digest)
+        if known is not None and known[0] > now:
+            return copy.deepcopy(known[1])
+    claims = await asyncio.to_thread(_verified_claims, token)
+    expiry = claims.get("exp")
+    if claims and isinstance(expiry, (int, float)) and not isinstance(expiry, bool) and expiry > now:
+        with _CLAIMS_LOCK:
+            for stale in [one for one, (until, _) in _CLAIMS.items() if until <= now]:
+                del _CLAIMS[stale]
+            while len(_CLAIMS) >= _CLAIMS_LIMIT:
+                _CLAIMS.pop(next(iter(_CLAIMS)))
+            _CLAIMS[digest] = (float(expiry), claims)
+    return copy.deepcopy(claims)
+
+
 async def current_permissions(state: rx.State) -> list[dict]:
     """The signed-in user's Keycloak UMA permissions.
 

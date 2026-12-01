@@ -11,6 +11,7 @@ import datetime
 import decimal
 import hashlib
 import json
+import re
 import weakref
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
@@ -119,6 +120,12 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
     #: ``ui.table(select=)``: "one" or "many" rows can be ticked; ``select_if=``: the row's field saying it can be.
     select: ClassVar[str] = ""
     select_if: ClassVar[str] = ""
+    #: ``ui.table(ticked=State.chosen)``: the rows handler's state's ``list[str]`` field the ticks are kept in.
+    ticked_field: ClassVar[str] = ""
+    #: ``ui.cards(picture=)``: the row field holding an image address, kept only when it is the app's or https.
+    picture_field: ClassVar[str] = ""
+    #: ``ui.table(search=ui.find(...))``: the feed whose box searches this table (``State.ui_find``).
+    search_feed: ClassVar[str] = ""
     #: ``ui.table(group_by=, more_after=)``: the field whose value groups the rows; how many a group shows at first.
     group_by: ClassVar[str] = ""
     more_after: ClassVar[int] = 0
@@ -165,6 +172,10 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         name = type(self).query_param
         if name:
             self.query = " ".join(str(self.router.page.params.get(name, "") or "").split())[:200]
+        if type(self).search_feed:              # searched by a ui.find box: its text in this visit
+            from lex.lex_app.reflex.ui.state import State
+
+            self.query = str(dict((await self.get_state(State)).ui_found).get(type(self).search_feed, ""))
         async for _ in self.load():
             yield
 
@@ -396,6 +407,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                     continue
                 if name in cls.open_fields:
                     wire[name] = str(value) if isinstance(value, Address) else ""
+                elif name == cls.picture_field:
+                    wire[name] = picture_address(value)
                 elif name in cls.tags_fields:
                     items = value if isinstance(value, (list, tuple, set)) else ([] if value in (None, "") else [value])
                     wire[name] = [str(item) for item in items]
@@ -498,11 +511,13 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         if cls.remember:
             self._keep_in_browser()
         if cls.select:                          # a tick stays only on a row the table holds and may tick
+            await self._take_ticks()            # ticked=: the ticks are the state's field
             tickable = {str(r["id"]) for r in found if self._tickable_row(r)}
             if any(one not in tickable for one in self.selected_ids):
                 self.selected_ids = [one for one in self.selected_ids if one in tickable]
             if cls.group_tick:
                 self._ticks_of_groups(found)
+            await self._keep_ticks()
         if cls.total_handler:                   # the data's own total row, read with the rows
             self.totals_rows = self._kept_total(query)
         elif cls.totals_spec and cls.totals_of_all:
@@ -721,9 +736,37 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             self.group_ticks = marks
 
     async def _ticks_changed(self) -> None:
-        """The ticks changed: the group ticks follow (``group_tick=True``)."""
+        """The ticks changed: the group ticks follow (``group_tick=True``), and a ``ticked=`` field takes them."""
         if type(self).group_tick:
             self._ticks_of_groups(await self.current())
+        await self._keep_ticks()
+
+    async def _keep_ticks(self) -> None:
+        """``ui.table(ticked=State.chosen)``: the ticks, as checked, written to the rows handler's state's field."""
+        field = type(self).ticked_field
+        if not field:
+            return
+        owner = await self.get_state(type(self).owner)
+        if list(getattr(owner, field) or []) != list(self.selected_ids):
+            setattr(owner, field, list(self.selected_ids))
+
+    async def _take_ticks(self) -> None:
+        """``ui.table(ticked=State.chosen)``: the ticks are that field's keys (a handler may set it), at most
+        ``max_selected``, each once; which of them the table holds and may tick is checked as the rows are read."""
+        field = type(self).ticked_field
+        if not field:
+            return
+        given = getattr(await self.get_state(type(self).owner), field) or []
+        kept: list[str] = []
+        seen: set[str] = set()
+        for one in given[: 2 * type(self).max_selected]:
+            key = str(one)
+            if key not in seen:
+                seen.add(key)
+                kept.append(key)
+        kept = kept[:1] if type(self).select == "one" else kept[:type(self).max_selected]
+        if kept != list(self.selected_ids):
+            self.selected_ids = kept
 
     async def group_value(self, value: Any) -> str:
         """``value`` (from the browser) when it is a group of the rows the table holds now; refused otherwise."""
@@ -782,6 +825,16 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             about["Filters"] = "; ".join(f"{name} = {dict(spec).get('value', '')}"
                                          for name, spec in sorted(dict(self.filters).items()))
         return labels, out, about
+
+
+#: A picture's address a card may show: a path of the app (never ``//host``) or an ``https://`` address, of printable
+#: characters without spaces, quotes or angle brackets, at most 2,000 of them.
+_PICTURE = re.compile(r"(?:/(?!/)|https://)[^\s\"'<>\\]{0,1990}")
+
+
+def picture_address(value: Any) -> str:
+    """``value`` when it is an address a card's picture may load (:data:`_PICTURE`); ``""`` otherwise."""
+    return value if isinstance(value, str) and _PICTURE.fullmatch(value) else ""
 
 
 def _text(value: Any) -> str:
@@ -909,11 +962,12 @@ class SelectRows(SelectionMixin, mixin=True):
         self.select_all_matching = False
 
     @rx.event
-    def clear_selection(self):
+    async def clear_selection(self):
         """Nothing ticked; no group either."""
         self.selected_ids, self.select_all_matching = [], False
         if type(self).group_tick and self.group_ticks:
             self.group_ticks = {}
+        await self._keep_ticks()
 
 
 class TickGroups(rx.State, mixin=True):
@@ -938,6 +992,7 @@ class TickGroups(rx.State, mixin=True):
             self.selected_ids = merged[:type(self).max_selected]
         self.select_all_matching = False
         self._ticks_of_groups(rows)
+        await self._keep_ticks()
 
 
 class GroupRows(rx.State, mixin=True):

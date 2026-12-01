@@ -37,21 +37,137 @@ class OutcomeView(RowsNotStored, rx.State):
             self._keys = [*self._keys, key]
         session = await context.resolve(self)       # the tab and person a job's area is kept for, as the job saw them
         tab, owner = session.tab, session.user.id
-        interrupted = dict((await self.get_state(State)).ui_interrupted)
+        ui_state = await self.get_state(State)
+        interrupted = dict(ui_state.ui_interrupted)
+        running = dict(ui_state.ui_running)
         shown: dict[str, dict[str, str]] = {}
+        fetch: list[str] = []                       # ui.export(stored=) cards with nothing to show: read what is stored
         for one in self._keys:
             name = handlers._JOB_WORKSPACE.get(one)
             area = workspace.find(name, tab=tab, owner=owner) if name else None
             ending = workspace.ending_of(area, one)
+            bound = handlers.export_record(one, session)
+            if ending is not None and bound is not None and ending.record != bound:
+                workspace.drop_ending(area, one, ending)   # another record's outcome: it goes, with its file
+                ending = None
             if ending is not None:
                 shown[one] = ending.as_dict()
                 if ending.file is not None and not workspace.still_staged(area, ending.file):
                     shown[one].pop("file", None)        # removed, or gone with its area: nothing to offer
             elif one in interrupted:
                 shown[one] = {"status": "interrupted", "message": interrupted[one], "reference": "", "ended": ""}
+            elif one in handlers._EXPORT_STORED and not running.get(one):
+                fetch.append(one)
         self.endings = shown
         self._rows_dropped = False
-        yield          # an async generator, as RowsNotStored.restore reads it (``async for _ in self.load()``)
+        # an async generator, as RowsNotStored.restore reads it (``async for _ in self.load()``)
+        yield [OutcomeView.stored(one) for one in fetch] if fetch else None
+
+    @rx.event(background=True)
+    async def stored(self, key: str):
+        """A ``ui.export(stored=)`` card with nothing to offer: its method says what was stored earlier, run on the
+        server as the person under the job's ``requires=``, on a read-only copy of its state. A file it returns is
+        staged in the job's area and kept as the job's outcome (for this record), offered as a prepared one."""
+        from lex.lex_app.reflex.ui import handlers
+
+        key = str(key)
+        if key not in handlers._EXPORT_STORED:      # only a card declared with stored=: a browser names nothing else
+            return
+        if await stored_file(self, key):
+            yield OutcomeView.load()
+
+    @rx.event
+    async def download(self, key: str):
+        """Download on a ``ui.export`` card: a fresh link to the file the job ``key`` last prepared, for this tab's
+        person only (the route checks again). A file that has gone is refused in words."""
+        from lex.lex_app.reflex import session as sessions
+        from lex.lex_app.reflex.ui import context, handlers, private, results, workspace
+
+        who = await context.resolve(self)
+        name = handlers._JOB_WORKSPACE.get(str(key)) if str(key) in handlers._PREPARED else None
+        area = workspace.find(name, tab=who.tab, owner=who.user.id) if name else None
+        ending = workspace.ending_of(area, str(key))
+        bound = handlers.export_record(str(key), who)
+        if ending is not None and bound is not None and ending.record != bound:
+            ending = None                           # another record's file: not offered on this one
+        handle = ending.file if ending is not None else None
+        try:
+            if handle is None:
+                raise private.Gone()
+            path = workspace.issue_link(handle)
+        except private.Gone:
+            return results.to_events([results.Toast(results.message(
+                "lex.ui.export.gone", "The file is no longer there. Prepare it again."), "warning")])
+        return results.to_events([results.Download(sessions._backend_origin_of(self) + path, handle.name, None,
+                                                   None, handle)])
+
+
+#: The (area, job) pairs whose stored file is being read now: a second card load does not read it again meanwhile.
+_FETCHING: set = set()
+
+
+async def stored_file(view: Any, key: str) -> bool:
+    """Run the ``stored=`` method of the export job ``key`` for ``view``'s tab and person; record what it returned as
+    the job's outcome. ``True`` when the card has something new to show (a file, or a failure)."""
+    import asyncio
+    import contextlib
+
+    from lex.lex_app.reflex.ui import context, handlers, results, workcopy, workspace
+
+    state_cls, handler = handlers.job_handler(handlers._EXPORT_KEYS.get(key, key))
+    options = handler.fn.__ui_options__
+    requirements = options.get("requires")
+    session, failure = await handlers._session(view, requirements)   # refused as the job would be
+    if failure is not None:
+        return False
+    ws = workspace.declared().get(handlers._JOB_WORKSPACE.get(key, ""))
+    if ws is None:
+        return False
+    try:
+        area = workspace.reach_for(ws, tab=session.tab, owner=session.user.id)
+    except Exception:  # noqa: BLE001 - the area went as it was reached: nothing to offer
+        return False
+    held = (area.ident, key)
+    if held in _FETCHING or workspace.ending_of(area, key) is not None:
+        return False                                # read already, or a run ended meanwhile
+    _FETCHING.add(held)
+    bound = handlers.export_record(key, session)
+    try:
+        async with view:
+            draft = workcopy.Draft(state_cls, workcopy.snapshot(await view.get_state(state_cls)))
+        inv = context.Invocation(handler=f"{key}.stored", kind="load", session=session,
+                                 loop=asyncio.get_running_loop(), live=view, orm=requirements is not None)
+        inv.drafts[state_cls] = draft               # it reads; what it changes is never written back
+        fn = getattr(state_cls, handlers._EXPORT_STORED[key], None)
+        fn = getattr(fn, "fn", fn)
+        answer = None
+        async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, (), {})) as steps:
+            async for step in steps:
+                if isinstance(step, handlers._Return):
+                    answer = step.value
+        if answer is None:
+            return False                            # nothing stored: the card offers Prepare
+        if not isinstance(answer, results.Download) or (answer.data is None and answer.file is None):
+            raise TypeError(f"the stored= method of {key} returns ui.download(data=..., filename=...) or None; got "
+                            f"{type(answer).__name__}")
+        if answer.file is not None:
+            if answer.file.area != area.ident:
+                raise TypeError(f"the stored= method of {key} returned a file of another area: stage it in the job's "
+                                f"own (self.workspace(...)), or return ui.download(data=..., filename=...)")
+            staged = answer.file
+        else:
+            staged = area.stage_file(answer.filename or "file", answer.data)
+        ending = workspace.Ending("done", results.message("lex.ui.export.stored", "Stored earlier."), "",
+                                  handlers._utcnow(), file=staged, record=bound)
+    except Exception as exc:  # noqa: BLE001 - shown on the card as a failed outcome, logged with its reference
+        outcome = handlers._classify(f"{key}.stored", exc, user=handlers._user_id(session))
+        ending = workspace.Ending("failed", outcome.message, outcome.reference, handlers._utcnow(), record=bound)
+    finally:
+        _FETCHING.discard(held)
+    if workspace.ending_of(area, key) is not None:
+        return False                                # a run ended meanwhile: its outcome stands
+    workspace.record_ending(area, key, ending)
+    return True
 
     @rx.event
     async def download(self, key: str):

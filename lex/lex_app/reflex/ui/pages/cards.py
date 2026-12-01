@@ -25,6 +25,9 @@ class Cards(tables.Table):
     facts: tuple = ()
     status: Any = None
     toggle: Any = None
+    #: Family I2: an RFDS icon for every card, or (field, {value: icon}); a row field holding a picture's address.
+    icon: Any = None
+    picture: str | None = None
 
     def _render(self, ctx: Build) -> rx.Component:
         from lex.lex_app.reflex.ui import rows as rows_mod
@@ -69,6 +72,16 @@ def _text(spec: dict, row: Any) -> Any:
     return fmt(semantic, row[spec["field"]], options)
 
 
+def _icon(given: Any, row: Any) -> rx.Component:
+    """A card's icon, decorative (the title names the card): one for every card, or the one its row's value names."""
+    from rfds.icons import icon
+
+    if isinstance(given, str):
+        return icon(given, size="lg")
+    field, icons = given
+    return rx.match(row[field].to(str), *[(value, icon(name, size="lg")) for value, name in icons], rx.fragment())
+
+
 def _draw(ctx: Build, cards: Cards) -> rx.Component:
     """RFDS cards in a grid that wraps with the width, over the same server-paged state as a table."""
     import rfds
@@ -90,11 +103,24 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
         fields |= tables._record(cards.row_actions)[1]
     if cards.toggle is not None:
         fields.add(cards.toggle.field)
+    opens = cards.open if isinstance(cards.open, str) else ""
+    icon_field = cards.icon[0] if isinstance(cards.icon, tuple) else ""
+    fields |= {one for one in (opens, icon_field, cards.picture or "") if one}
+    extra: dict[str, Any] = {}
+    if opens:
+        extra["open_fields"] = (opens,)          # an address only: anything else reaches the browser as ""
+    if cards.picture:
+        extra["picture_field"] = cards.picture   # an app path or https only, checked as the rows are wired
+    if cards.finder is not None:
+        extra["search_feed"] = cards.finder.feed(ctx)
     state = rows_table.state_for(
         cards.source, columns=specs, row_fields=sorted(fields), key_field=key, needed=tuple(c.key for c in cols),
         search_fields=tuple(c.key for c in cols if c.kind in (None, "text", "status", "tag", "name", "code")),
         page_size=cards.page_size, searchable=bool(cards.search), entity=cards.source.fn.__name__.replace("_", " "),
-        requires=tuple(ctx.requires or ()), query_param="q" if (cards.search and ctx.page_search and ctx.route) else "")
+        requires=tuple(ctx.requires or ()),
+        query_param="q" if (cards.search and cards.finder is None and ctx.page_search and ctx.route) else "", **extra)
+    if cards.finder is not None:
+        cards.finder.searches(ctx, state)
     rows_table._CACHE_BY_TABLE[cards] = state
     if not ctx.under_load:
         rows_table.on_route(ctx.route, state)
@@ -106,7 +132,14 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
     caption, _ = tables._caption(ctx, say(tables._handler_words(cards.source)))
 
     def card(row: Any) -> rx.Component:
-        head: list = [rx.el.h3(_text(by_field[cards.title], row), class_name="rfds-card-title")]
+        named = _text(by_field[cards.title], row)
+        if opens:                                   # the title is the card's one link; the stylesheet stretches it
+            address = row[opens].to(str)
+            named = rx.cond(address != "", rx.link(named, href=address, custom_attrs={"data-lex-card-link": "true"}),
+                            named)
+        head: list = [rx.el.h3(named, class_name="rfds-card-title")]
+        if cards.icon is not None:
+            head.insert(0, _icon(cards.icon, row))
         if status is not None:
             head.append(tables._renderer(ctx, status)(row))
         if cards.toggle is not None:
@@ -123,10 +156,16 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
         facts = [rx.el.div(rx.el.dt(say(tables._header(c))), rx.el.dd(_text(by_field[c.key], row)),
                            class_name="rfds-dt-card-fact") for c in cols[1:] if c is not status]
         parts: list = [rfds.cluster(*head, gap="2", justify="between"), rx.el.dl(*facts)]
+        if cards.picture:                           # decorative: the title names the card
+            shown = row[cards.picture].to(str)
+            parts.insert(0, rx.cond(shown != "", rx.el.img(src=shown, alt="", loading="lazy",
+                                                           custom_attrs={"data-lex-card-picture": "true"})))
         if actions is not None:
             parts.append(rfds.cluster(*actions(row), gap="2"))
-        return rx.el.li(rfds.card(*parts, as_="div"), key=row["id"].to(str),
-                        custom_attrs={"data-rfds-row-id": row["id"].to(str), "data-lex-card": "true"})
+        marks = {"data-rfds-row-id": row["id"].to(str), "data-lex-card": "true"}
+        if opens:
+            marks["data-lex-card-open"] = rx.cond(row[opens].to(str) != "", "true", "false")
+        return rx.el.li(rfds.card(*parts, as_="div"), key=row["id"].to(str), custom_attrs=marks)
 
     listed = rx.el.ul(rx.foreach(state.page_rows, card), role="list",
                       custom_attrs={"aria-label": caption, "data-lex-cards": "true"},
@@ -137,7 +176,7 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
     body = rx.cond(state.error != "", rfds.inline_message(state.error, tone="danger"),
                    rx.cond((state.page_rows.length() == 0) & (state.loaded_at != ""), empty, listed))
     top: list = []
-    if cards.search:
+    if cards.search and cards.finder is None:
         top.append(rfds.search_input(value=state.query, on_change=state.set_query.debounce(250), label=say("Search")))
     pager = rx.cond(state.total_rows > state.page_size, rfds.pagination(
         page=state.page, page_count=state.page_count, on_page_change=state.set_page, page_size=state.page_size,
@@ -149,8 +188,8 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
 
 
 def cards(source: Any, *, title: str, facts: Any = (), status: Any = None, actions: Callable[[Any], Any] | None = None,
-          toggle: Any = None, key: str | None = None, search: bool = False, empty: Any = None, visible: Any = None,
-          page_size: int = 24) -> Cards:
+          toggle: Any = None, key: str | None = None, search: Any = False, empty: Any = None, visible: Any = None,
+          page_size: int = 24, icon: Any = None, picture: str | None = None, open: str | None = None) -> Cards:  # noqa: A002
     """Items as cards in a grid: a title, a few facts, a status, actions and a switch on each.
 
     ::
@@ -169,7 +208,37 @@ def cards(source: Any, *, title: str, facts: Any = (), status: Any = None, actio
     Use cards for a few dozen items a person scans and switches on or off (rules, schedules, subscriptions); for
     many rows to compare, sort and export use ``ui.table``. Cards go wherever a table goes: a section, a list
     page's ``table=``. The way out: ``rfds.card`` under ``rx.foreach`` in a ``ui.custom_block``.
+
+    A catalogue of tiles that each open a page::
+
+        ui.cards(Tools.tools, title="name", facts=["about"], icon=("kind", {"report": "file-text", "tool": "wrench"}),
+                 open="page")
+
+    ``icon=`` is an RFDS icon for every card, or ``(field, {value: icon})`` by the row's value (another value: none);
+    ``picture=`` names a row field holding an image's address -- an address of the app (``/static/...``) or an
+    ``https://`` one; any other is dropped on the server -- shown at the card's top. Both are decorative: the title
+    names the card. ``open=`` names a row field holding a ``ui.address(...)``: the card's title is its one link, and
+    the whole card opens it (one tab stop, read as the title); its buttons and switch keep their own place and keys.
+    ``search=FIND`` (a ``ui.find`` box) searches the cards with other tables of the page.
     """
+    from lex.lex_app.reflex.ui.pages.finds import Find
+
+    finder = search if isinstance(search, Find) else None
+    if icon is not None:
+        from rfds.icons import icon as rfds_icon
+
+        pairs = icon if isinstance(icon, tuple) and len(icon) == 2 and isinstance(icon[1], dict) else None
+        if not (isinstance(icon, str) or (pairs and isinstance(pairs[0], str) and tables._FIELD.fullmatch(pairs[0]))):
+            raise TypeError(f"ui.cards(icon=) is an RFDS icon's name for every card (icon=\"folder\"), or a row "
+                            f"field and an icon per value (icon=(\"kind\", {{\"report\": \"file-text\"}})); got {icon!r}")
+        for name in [icon] if isinstance(icon, str) else list(pairs[1].values()):
+            rfds_icon(str(name))                     # an unknown icon is refused now, with RFDS's suggestion
+        if pairs:
+            icon = (pairs[0], tuple((str(k), str(v)) for k, v in pairs[1].items()))
+    for word, given in (("picture", picture), ("open", open)):
+        if given is not None and not (isinstance(given, str) and tables._FIELD.fullmatch(given)):
+            raise ValueError(f"ui.cards({word}=) names the row's field holding the "
+                             f"{'picture' if word == 'picture' else 'address the card opens'}; got {given!r}")
     if not (isinstance(title, str) and tables._FIELD.fullmatch(title)):
         raise ValueError(f"ui.cards(title=) names the row's field shown as each card's heading; got {title!r}")
     given = tuple(facts) if isinstance(facts, (list, tuple)) else (facts,)
@@ -192,5 +261,5 @@ def cards(source: Any, *, title: str, facts: Any = (), status: Any = None, actio
         raise ValueError(f"ui.cards(page_size=) takes a number of cards from 1 to {tables.MAX_PAGE}; got {page_size!r}")
     if key is not None and not (isinstance(key, str) and tables._FIELD.fullmatch(key)):
         raise ValueError(f"ui.cards(key=) names the field that tells rows apart; got {key!r}")
-    return Cards(source, (), None, empty, visible, key, None, bool(search), (), False, None, actions, page_size,
-                 title=title, facts=given, status=status, toggle=toggle)
+    return Cards(source, (), open, empty, visible, key, None, bool(search), (), False, None, actions, page_size,
+                 title=title, facts=given, status=status, toggle=toggle, icon=icon, picture=picture, finder=finder)

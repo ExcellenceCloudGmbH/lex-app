@@ -211,6 +211,10 @@ class Table(Part):
     sticky_header: bool = True
     #: Family E: seconds between two reads while the table is watched (``live=``); ``None``: not live.
     live: int | None = None
+    #: Family I2: ``ticked=State.chosen``, the ticks kept in a field of the rows state; ``search=ui.find(...)``, the
+    #: search box that searches this table with others (the table draws none of its own).
+    ticked: Any = None
+    finder: Any = None
 
     def __post_init__(self) -> None:
         # The handlers this table will hold once built: a start that fails before it is built refuses them.
@@ -353,7 +357,7 @@ class Table(Part):
         from lex.lex_app.reflex.ui.pages import rows_table, table_parts
 
         search = rfds.search_input(value=state.query, on_change=state.set_query.debounce(250),
-                                   label=say("Search")) if self.search else None
+                                   label=say("Search")) if self.search and self.finder is None else None
         filters = None
         if self.filters:
             labels = {c.key: _header(c) for c in cols}
@@ -488,6 +492,11 @@ class Table(Part):
 
         model = self.source
         from lex.lex_app.reflex.ui.pages import table_parts
+
+        if self.finder is not None or self.ticked is not None:
+            what = "search=ui.find(...)" if self.finder is not None else "ticked="
+            raise ctx.fail(f"a model table cannot take `{what}`: it reads one page at a time, through lex-app's API.",
+                           f"Read the rows in a `@ui.rows` handler and table that: `ui.table(State.rows, ..., {what})`.")
 
         table_parts.model_refusals(ctx, self)
         cols = self._columns()
@@ -651,10 +660,13 @@ class Table(Part):
             export_columns=_export_columns(cols),
             export_kinds={label: _EXPORT_KIND[kinds_by_key[field]] for field, label in _export_columns(cols)
                           if kinds_by_key.get(field) in _EXPORT_KIND},
-            query_param="q" if (self.search and ctx.page_search and ctx.route) else "",
+            query_param="q" if (self.search and self.finder is None and ctx.page_search and ctx.route) else "",
             searchable=bool(self.search), exportable=bool(self.export),
             entity=self.source.fn.__name__.replace("_", " "), requires=tuple(ctx.requires or ()), **more,
-            **({"live_seconds": self.live} if self.live else {}))
+            **({"live_seconds": self.live} if self.live else {}),
+            **({"search_feed": self.finder.feed(ctx)} if self.finder is not None else {}))
+        if self.finder is not None:
+            self.finder.searches(ctx, state)    # the page's box searches this table, as the build says
         rows_table._CACHE_BY_TABLE[self] = state
         if not ctx.under_load:          # under a load the table appears again after it, and reads then
             rows_table.on_route(ctx.route, state)
@@ -912,7 +924,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
           select: str | None = None, select_if: str | None = None, actions: Any = (), group_by: str | None = None,
           group_actions: Any = (), more_after: int | None = None, expand: Any = None, expand_columns: Any = (),
           remember: str | None = None, total_row: Any = None, sticky_header: bool = True, live: Any = None,
-          group_cells: dict | None = None, group_label: Any = None, group_tick: bool = False) -> Table:
+          group_cells: dict | None = None, group_label: Any = None, group_tick: bool = False,
+          ticked: Any = None) -> Table:
     """Rows from a model, or from a ``@ui.rows`` handler, paged on the server and read as the user.
 
     Where the rows come from:
@@ -922,7 +935,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       ``ui.table(FundState.holdings, ...)`` -- a ``@ui.rows`` handler's list of dicts.
 
     What the user can do:
-      ``search=True`` a search box; ``filters=["kind", "created"]`` a filter per column - a dropdown of
+      ``search=True`` a search box (``search=FIND``, a ``ui.find`` box the page shows, searches several tables at
+      once); ``filters=["kind", "created"]`` a filter per column - a dropdown of
       its values, or a range of days for a ``date`` or ``datetime`` column; ``export=True``
       CSV and Excel of every matching row, every column under its own header ("Currency (Commit)"
       when two amounts carry currencies, "Value (2)" for a repeated label); ``open=`` a page (the row's key goes into its one
@@ -945,7 +959,10 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       the row's field saying it can be ticked; ``actions=[ui.button("Send", State.send, needs="many")]``
       in the toolbar, greyed until the ticks fit ("Choose a row in the table first.", "Choose one
       row."). The handler takes ``keys`` (``needs="one"``: ``key``): the ticked rows' keys, as text,
-      checked on the server against the rows the table holds now. The ticks belong to the visit.
+      checked on the server against the rows the table holds now. The ticks belong to the visit, unless
+      ``ticked=State.chosen`` (a ``list[str]`` field of the rows handler's state) keeps them: each read takes the
+      ticks from that field (a handler may set it: rows ticked by a rule) and each tick is written back to it, only
+      keys of rows the table holds and may tick.
       ``group_by="folder"`` a group row per value, with its count, opened and closed;
       ``group_actions=[ui.button("Approve all", State.approve)]`` on each group row, the handler
       taking ``group`` (the value as text, checked likewise; it acts on the whole group, so a handler
@@ -1008,8 +1025,16 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
                                expand_columns=expand_columns, remember=remember, total_row=total_row,
                                sticky_header=sticky_header, views=views, group_cells=group_cells,
                                group_label=group_label, group_tick=group_tick)
+    from lex.lex_app.reflex.ui.pages.finds import Find
     from lex.lex_app.reflex.ui.pages.live import seconds_of
 
+    if ticked is not None and not isinstance(ticked, rx.Var):
+        raise TypeError(f"ui.table(ticked=) is a list[str] field of the rows handler's state (ticked=State.chosen); "
+                        f"got {ticked!r}")
+    if isinstance(search, (Part, rx.Var)) and not isinstance(search, Find):
+        raise TypeError(f"ui.table(search=) is True (a box of its own) or a ui.find(...) box the page shows; "
+                        f"got {search!r}")
     return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),
                  totals, row_actions, page_size, bool(choose_columns), totals_of_all, **more,
-                 live=seconds_of("ui.table(", live))
+                 live=seconds_of("ui.table(", live), ticked=ticked,
+                 finder=search if isinstance(search, Find) else None)

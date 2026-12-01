@@ -3,6 +3,7 @@ title: "Respond to a click"
 description: "A handler that runs when the user clicks."
 api:
   - "@ui.action"
+  - "ui.keys"
 ---
 
 `@ui.action` marks a short handler - under about a second - that runs when the user clicks a
@@ -166,3 +167,69 @@ details, with jobs.
 
 In a page, `ui.running(Sizes.grow)` is true while the action runs, and `ui.failed(Sizes.grow)` is
 the message of its last failure. A button in `row_actions` shows its own row's run as loading.
+
+## Keys that press a button
+
+A list a person works through - a document beside its preview - is quicker with keys: the arrows move, Enter opens.
+`ui.keys` wraps one part of the page in a region where, while the focus is inside it, a key presses a button:
+
+```python exec
+class Reading(ui.State):
+    at: int = 0
+    names: list[str] = ["Fund I", "Fund II", "Fund III"]
+
+    @ui.action
+    def next(self):
+        self.at = min(self.at + 1, len(self.names) - 1)
+
+    @ui.action
+    def previous(self):
+        self.at = max(self.at - 1, 0)
+
+    @ui.action
+    def open_current(self):
+        return ui.toast(f"Opening {self.names[self.at]}.")
+```
+
+```python
+class Reading(ui.State):
+    at: int = 0
+    names: list[str] = ["Fund I", "Fund II", "Fund III"]
+
+    @ui.action
+    def next(self):
+        self.at = min(self.at + 1, len(self.names) - 1)
+
+    @ui.action
+    def previous(self):
+        self.at = max(self.at - 1, 0)
+
+    @ui.action
+    def open_current(self):
+        return ui.toast(f"Opening {self.names[self.at]}.")
+```
+
+```python demo
+ui.section("Funds",
+           ui.note("Down and up move through the list; Enter opens the fund."),
+           ui.keys(ui.each(Reading.names, lambda name: ui.text(name)),
+                   keys={"ArrowDown": ui.button("Next", Reading.next),
+                         "ArrowUp": ui.button("Previous", Reading.previous),
+                         "Enter": ui.button("Open", Reading.open_current)},
+                   label="Funds"))
+```
+
+Click into the list and press the down arrow, then Enter.
+
+- **A key presses the same button a click would**: its handler's `requires=`, `exclusive=`, its confirmation or
+  dialog all hold, on the server. A shortcut can do nothing a click could not.
+- **The browser's and the screen reader's keys stay theirs.** A key is Enter, an arrow, or one letter or digit;
+  Tab, Escape, Space, Home and End, the page keys, the function keys and anything with Ctrl, Alt, Meta or Shift are
+  refused when the page is built. A key does nothing while the focus is in a text field, a select, a list box or a
+  menu, and Enter does nothing on a button or a link, which Enter already presses.
+- **Say the keys.** The region is a labelled group whose shortcuts screen readers can announce
+  (`aria-keyshortcuts`); its buttons are not drawn, so put the keys in a `ui.note` beside the part, as above.
+
+Leave keys out where nothing is repeated many times in a row: a button is always found, a shortcut must be learned.
+The way out is a raw `on_key_down` in a [custom block](/make-it-your-app/your-own-reflex), which then has to keep
+these rules itself.

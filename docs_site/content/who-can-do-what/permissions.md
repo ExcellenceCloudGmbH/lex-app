@@ -242,6 +242,46 @@ def report_reader(user, params):
     return "Only report readers."
 ```
 
+### A role from the sign-in's token
+
+Some decisions belong to the identity provider: a realm role ("admin"), a role on this app's client, how long ago
+the person signed in. `user.claims` holds the claims of the access token lex-app's server holds for the sign-in -
+never a token the browser sends - verified with the identity provider's keys; `user.roles` lists the realm's roles,
+then this app's client's; `user.auth_time` is when the person signed in, as a UTC `datetime`:
+
+```python
+import datetime
+
+
+@ui.rule
+def admin(user, params):
+    return "admin" in user.roles or "Only administrators may do this."
+
+
+@ui.rule
+def signed_in_lately(user, params):
+    if user.auth_time and datetime.datetime.now(datetime.timezone.utc) - user.auth_time < datetime.timedelta(hours=1):
+        return True
+    return "Sign in again to do this."
+
+
+class Settings(ui.State):
+    last_sign_in: str = ""
+
+    @ui.load
+    def open(self):
+        self.last_sign_in = self.user.auth_time.isoformat() if self.user.auth_time else ""
+
+    @ui.action(requires=[admin, signed_in_lately])
+    def rotate_keys(self):
+        ...
+```
+
+A rule is the way into `requires=`, on a page and on any handler, so a toggle, a dialog's check and a page are
+guarded by the token's roles as by any rule. A token that cannot be verified gives no claims, so such a rule
+refuses. Prefer lex-app's permissions (`ui.read(Model)`) for what they cover: a role says who someone is, a
+permission what they may do with a model. Test a rule over claims with `ui.testing.run(..., claims={...})`.
+
 ```md alert info
 There is no live demo of a rule: a rule sees the user and the page's values, and on this site the
 user is the same in both roles and the demos have no address. Test a rule with

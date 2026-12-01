@@ -347,6 +347,15 @@ page opened again is not a leave. The leave is noticed when the tab opens its ne
 lex-app's frame, so closing the tab, or going to a site of its own, drops nothing until the stored
 state expires.
 
+**Leaving for a raw page.** A page your app adds itself - `app.add_page(tools, route="/tools")` or `@rx.page` - is
+a page of the app too: when the server starts, lex-app adds its opener (`ui.State.ui_open("/tools")`) to that page's
+load events, after the page's own `on_load`, unless the page sends it already. Opening it is then a leave of the
+lex.ui page before it, so that page's `on_leave` runs, given the address (`to="/tools"` when the action takes
+`to`). Nothing is reset for such a page - lex-app does not know what it shows, so it keeps every state - and the
+visit ends as for any page: a job declared `stop_on_leave=True` stops. Your page's code is unchanged and nothing is
+compiled again; there is no raw unmount handler to write. A page whose `on_load` already sends the opener (a
+[`ui.raw_build`](/make-it-your-app/your-own-reflex) page that names it) is left as you wrote it.
+
 A load with `requires=` that the user does not meet does not run its body: it fails as "not
 permitted", like any handler.
 

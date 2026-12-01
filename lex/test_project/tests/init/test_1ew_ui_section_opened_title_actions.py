@@ -98,7 +98,8 @@ class TestCluster01ew_SectionOpenedTitleActions(SimpleTestCase):
         When:  the page is built and compiled; then the same on a record page, in a tab and in the
                frame's navigation; then actions= that is not a button.
         Then:  the title is the state value and the button sits in RFDS's section actions; on a record
-               page and in a tab a state title and actions are refused, saying what to write; the
+               page a state title is refused, and in a form's tab a state title and actions (a record page's
+               section holds actions in its heading since 1.1689), saying what to write; the
                navigation refuses a state title; a text in actions= is refused.
         """
         form = ui.form(title="Figures", submit=FiguresState.read, fields=[ui.field("name")], result=[
@@ -113,9 +114,6 @@ class TestCluster01ew_SectionOpenedTitleActions(SimpleTestCase):
             "record title": (lambda: ui.record(title="Figure", sections=[
                 ui.section(FiguresState.lines_title, ui.text("x")), ui.section("Other", ui.text("y"))]),
                 "names its sections with fixed words"),
-            "record actions": (lambda: ui.record(title="Figure", sections=[
-                ui.section("Lines", ui.text("x"), actions=[ui.button("Again", FiguresState.again)])]),
-                "Put the buttons inside the section, or give the page `actions=[...]`"),
             "tab actions": (lambda: ui.form(title="Figures", submit=FiguresState.read, fields=[ui.field("name")],
                                             tabs=True, result=[ui.section("A", ui.text("a"),
                                                                           actions=[ui.button("Again", FiguresState.again)]),

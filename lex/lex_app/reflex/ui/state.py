@@ -401,6 +401,8 @@ class State(rx.State, metaclass=_StateMeta):
     #: while any is. ``_ui_following``: job key -> the id of the load that followed it (it runs again at the end).
     ui_following: list[str] = []
     _ui_following: dict[str, str] = {}
+    #: ``ui.find``: feed -> the text its box searches with in this visit (a table shown later starts with it).
+    ui_found: dict[str, str] = {}
 
     def __getstate__(self):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
@@ -422,6 +424,23 @@ class State(rx.State, metaclass=_StateMeta):
     progress = property(_progress)
     #: The tool's holding area for this tab and person: ``self.workspace(SYNC)`` (``ui.workspace``).
     workspace = property(lambda self: _reach_workspace)
+
+    @rx.event
+    def ui_find(self, feed: str, text: str):
+        """A ``ui.find`` box's text: the tables the page's build gave that box search with it, each on the server.
+
+        The feed names only what a build registered (an unknown one does nothing); the text is cut as a table's own
+        search cuts it. Each table's ``set_query`` reads its rows again.
+        """
+        from lex.lex_app.reflex.ui.pages import finds
+
+        tables = finds.tables_of(feed) if isinstance(feed, str) else []
+        if not tables:
+            return None
+        text = " ".join(str(text if isinstance(text, str) else "").split())[:finds.MOST]
+        if dict(self.ui_found).get(feed) != text:
+            self.ui_found = {**dict(self.ui_found), feed: text}
+        return [one.set_query(text) for one in tables]
 
     @rx.event
     async def ui_open(self, page: str):
@@ -494,6 +513,8 @@ class State(rx.State, metaclass=_StateMeta):
         runs.lines_clear_all(self)                 # the lines a handler said belong to the visit that pressed
         if self.ui_revealed:                        # a hidden section is hidden again on a new visit
             self.ui_revealed = []
+        if self.ui_found:                           # a ui.find box starts empty on a new visit
+            self.ui_found = {}
         if self.ui_paused:                          # a live part is live again on a new visit
             self.ui_paused = []
         # A refresh that never began, and the runs followed, belonged to the last visit: this one starts clean. A
@@ -528,6 +549,12 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui.pages import rows_table
 
         tables = [] if again else rows_table.reopen_events(page)    # a table on screen: the new record's rows
+        if not again and handlers._EXPORT_RECORD:
+            from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
+
+            shown = await self.get_state(OutcomeView)               # an export bound to the record: the new one's
+            if set(shown._keys) & set(handlers._EXPORT_RECORD):
+                tables.append(OutcomeView.load())
         # A table whose rows the stored state left out (a reconnect sent the browser the whole state again).
         tables += [one for one in rows_table.restore_events(page) if one not in tables]
         refused = entry is None or not await _page_permitted(self, entry.requires)

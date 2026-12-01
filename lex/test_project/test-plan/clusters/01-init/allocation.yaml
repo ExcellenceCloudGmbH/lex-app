@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1581
+max_scenario: 1700
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3718,3 +3718,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B10, fix round 1 (review I-1, I-2, m-1, m-2, m-3; 2026-12-01). These tests fail when a guarded form's run sends the browser its navigation directly (or ui_go answers none, or answers twice), a button in a table's expand= details may show the row's words in its dialog, the loop refusal prints a Var's raw text, a keyword-only parameter given a value is refused or a *args handler given values builds, or a form's action holds its toasts and downloads until it ends.
       All five failed at ee26b187 (run on a snapshot of that commit). Brought to the design: 1.1555 (1hy) accepts the guarded form's script, which asks for the redirect, as what sends the person on. Brought to the design: 1.1166 (1fi) opens anna's second tab with h.tab(); 1.1137 (1fd) signs bob in with h.sign_in(); 1.1309 and 1.1316 (1gr) and 1.1352 (1gy) assert through public entry points; 1.980 (1ef) no longer leaves a declared page behind; 1hy, 1hh, 1hs and 1el read h.events and h.sent instead of the private sink; 1gb, 1gi, 1gj and 1hw name their tab "tab1" or read it before the harness closes.
+  ig:
+    title: 'lex.ui family I2: a status''s tone from the state, an export bound to its record or offering a stored file, record sections by state with heading actions, ui.pick on a keyed ui.each, ticks the server keeps, on_leave before a raw page, markup in ui.messages, the token''s claims, cards with a picture and one link, ui.find, ui.keys'
+    scenarios: '1.1680-1.1700'
+    status: complete
+    tests:
+      pass: 21
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family I2 (G20, G24, G25, G26, G31, G32, G34, G36-G40; 2026-12-01; spec 2026-12-01-lex-ui-family-i2-design.md). These tests fail when a status cannot take a handler's tone, a marked notice becomes markup or an unmarked one is split, an export's file shows on another record or survives it, a stored file is read for someone the job refuses or read in a loop, a record section ignores a state visible= or drops its heading buttons, a pick runs for an item the state does not hold or a value not offered, a table's ticks ignore or do not write back their field, a raw page lacks lex-app's opener (its on_leave never runs), a handler or rule cannot read the verified token's claims, a card loads a picture from any address or is not one link, a find box searches a table its build did not give it, or a shortcut takes a browser or screen-reader key.
+      Brought to the design: 1.800 (1cs), 1.1033 (1ew) and 1.1035 (1ey), a record page's section takes a state visible= and actions= now.

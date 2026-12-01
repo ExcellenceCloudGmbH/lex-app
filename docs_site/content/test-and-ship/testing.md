@@ -120,7 +120,7 @@ import `lex.ui`.
 ## Running a handler
 
 ```python
-result = ui.testing.run(State, "handler", user=..., grants=..., params=..., fields=..., api=...,
+result = ui.testing.run(State, "handler", user=..., grants=..., params=..., fields=..., api=..., claims=...,
                         **arguments)
 ```
 
@@ -148,7 +148,8 @@ So a test passes only when the app would: pass what the page sends, and seed any
 | --- | --- |
 | `user="tester"` | the signed-in user's username; `self.user.name` is the same, and the e-mail is `<user>@example.test` |
 | `grants=()` | what the user is granted: `(Model, "scope")` pairs, or strings such as `"myproject.Fund:edit"`; without them the user is granted nothing. A string without its `:scope` raises `ValueError` |
-| `params=None` | the page's parameters, as `self.params` reads them: `{"fund": "7"}` |
+| `params=None` | the page's parameters, as `self.params` reads them: `{"fund": "7"}`. In a `Harness`, a tab reads them from its address too, as a browser's router does (`/funds/7?tab=notes`: `key` and `tab`); `params=` wins over the address |
+| `claims=None` | the claims of the person's access token, as the server verified them: `self.user.claims`, `.roles`, `.auth_time` and a `@ui.rule` read them (`{"realm_access": {"roles": ["admin"]}, "auth_time": 1764590400}`); without them, none |
 | `fields=None` | values for the state's fields before the handler runs: what the page already shows |
 | `api=None` | the object `self.api` returns. A handler that uses `self.api` needs one: without it, the call fails and the run ends as an unexpected error |
 
@@ -395,7 +396,10 @@ async def scenario():
   not `async with` it.
 - `h.sign_in("bob", grants=[...])` signs another person in on the same tab: it keeps its id, as a
   browser tab does, and the next events are bob's - to test what the server does when a tab
-  changes hands.
+  changes hands. `Harness(claims=...)`, `h.tab(claims=...)` and `h.sign_in(..., claims=...)` give the person's
+  token claims.
+- `await h.navigate("/funds/8")` moves the tab to another address: `self.params` follows it, as it does in the
+  browser (a `ui.export(record="key")` card then drops fund 7's file).
 - The app's event middleware does not run: the person is the one you name, and a raw handler's
   `lex_event(auth=...)` check (which that middleware makes) is not made here. lex.ui's own handlers
   check `requires=` themselves, so for them nothing changes.

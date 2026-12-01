@@ -365,3 +365,47 @@ Press **Prepare**: the card shows the progress with **Stop**; when the file is r
 
 For a file made in a moment, return `ui.download(...)` from a button's handler instead. The way out:
 `ui.outcome(Statements.build_csv)` and buttons of your own in a `ui.custom_block`.
+
+### A file for the record shown, or one stored earlier
+
+On a page that shows one of many records - `/funds/[key]` - a prepared file belongs to the record it was made
+for. `record="key"` names the page parameter that says which record that is:
+
+```python
+from myproject.models import Fund
+
+
+class FundReport(ui.State):
+    @ui.job(workspace=EXPORTS)
+    def make_report(self):
+        pdf = report_pdf(self.api.get(Fund, self.params.key))      # your own code
+        return ui.download(file=self.workspace(EXPORTS).stage_file(f"fund-{self.params.key}.pdf", pdf))
+
+    def _stored_report(self):
+        fund = self.api.get(Fund, self.params.key)
+        if not fund.get("report"):
+            return None                                             # nothing stored: the card offers Prepare
+        return ui.download(data=self.api.file(Fund, self.params.key, "report"), filename="report.pdf")
+
+
+@ui.page("/funds/[key]", requires=ui.read(Fund))
+def fund():
+    return ui.record(title="Fund", sections=[ui.section("Report", ui.export(
+        "Report", prepare=FundReport.make_report, record="key", stored="_stored_report"))])
+```
+
+- **`record=`**: the run keeps the parameter's value as the server read the page's address when it started -
+  never a value the browser sends with the press. The card offers the file only while the page shows that record;
+  opened on another record, it drops the outcome and removes the file, so record 7's report never shows on record
+  8's page. A run still going when the person moves on shows its progress until it ends, then goes the same way.
+- **`stored=`** names a method of the job's own state (start it with `_`: a public method would be a handler the
+  browser could call) for a file made earlier - yesterday's report - that should not be made again just to be
+  offered: for a job that writes, running it again is not the same thing. When the card opens and has nothing to
+  offer, lex-app calls it on the server, as the person and under the job's `requires=`, on a read-only copy of the
+  state (what it assigns is dropped). It returns `ui.download(data=..., filename=...)` or `None`. A file is staged
+  in the job's area and offered as a prepared one, with **Download** and **Prepare again**; a failure is the card's
+  failed outcome, with a reference and **Prepare again**. It is called only when the card opens with nothing to
+  offer, so a stored file is read once.
+
+Leave `record=` out on a page that is not about one record (an export of everything), and `stored=` out when
+nothing is kept between runs. The way out is the same: `ui.outcome(...)` and buttons of your own in a custom block.
