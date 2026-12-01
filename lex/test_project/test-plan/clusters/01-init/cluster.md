@@ -3334,3 +3334,16 @@ These tests fail when a handler guarded by a permission string refuses a user Ke
 | 1.1506 | The log dialog frames only a lex-app origin | lex_app_origins patched: https://evil.example, javascript:, a look-alike host, localhost.evil dropped; a listed origin with a path kept as its origin; http://localhost:3000 kept |
 
 **Scenario range:** 1.1497 – 1.1506. **Test file:** `lex/test_project/tests/init/test_1hs_ui_grants_sessions_targets.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1hs](batches.md).
+
+### 1ht. Final review fix B6, fix round 1: a bounded fault fallback, per-person bindings, raw uploads, nested requires ✅
+
+These tests fail when a long-unchecked or ended sign-in is honoured during a database fault, one person's bindings push out another's or one in use, raw Reflex uploads fill lex.ui's upload guard, or RFDS's requires() hidden in an auth expression is accepted.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1507 | A database fault honours only a recent sign-in, never an ended one | `_load_standing` raising: standing 3 days old -> nothing runs, "could not be checked", no /auth/start; 90 s old -> runs as Ada; ended binding with a revoke failing (read-only database) -> nothing runs, /auth/start, standing has no identity |
+| 1.1508 | One person's flood pushes out only their own, never a binding in use | Mallory's 200 bindings: at most `STANDINGS_PER_PERSON`, her newest kept, Bob's kept; `STANDINGS_LIMIT` 20 while Bob's background handler runs and 200 other people's bindings are checked: the handler still reads "bob" |
+| 1.1509 | Raw Reflex uploads never fill the upload guard | one port, Ada's tab: 30 uploads to a raw chunked `rx.UploadChunkIterator` handler all 202 and received; then a lex.ui field stages receipt.pdf |
+| 1.1510 | RFDS requires() refused wherever it appears | `all_of(requires)`, `all_of(browser_only, all_of(requires))`, a project function closing over one, a list holding `all_of(requires)`: TypeError naming access.requires; `all_of(access.requires(...), browser_only)`, `has_permission`, `[browser_only]` accepted |
+
+**Scenario range:** 1.1507 – 1.1510. **Test file:** `lex/test_project/tests/init/test_1ht_ui_grants_sessions_round_1.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1ht](batches.md).

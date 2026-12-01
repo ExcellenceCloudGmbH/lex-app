@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1506
+max_scenario: 1510
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3618,4 +3618,15 @@ letters:
       xfail: 0
     note: >-
       lex.ui final review, fix batch B6 (R15, R16, R17, R40; 2026-12-01). These tests fail when a handler guarded by a permission string refuses a user Keycloak grants it (fresh or six-minute-old grants), the grants are refreshed after RFDS's policy instead of before, RFDS's requires() is accepted by lex_event, a token without a subject receives another user's last grants, made-up handle cookies or many sign-ins grow the binding cache without bound, a database fault sends a signed-in user through the sign-in, an upload with another person's (or no) sign-in reaches a tab, a record is read for a user who may not read its model or "missing" tells whether it exists, ui.goto, ui.link or ui.download take javascript:, //host, /\host or a control character, a return address leaves the dashboards, or the log dialog frames a non-lex-app origin.
-      All ten failed at fbb3b9a9 (run on a snapshot of that commit). Brought to the design: 1.363 (1aq) grants read on its probe models, 1.366 (1aq) expects GrantsRefresh before Policy, 1.722 (1bv) lists its customer origin, 1.730 (1bx) a database fault is a toast (it asserted S1-M2), 1.748 (1cc) an outside goto is http:// (//host refused).
+      All ten failed at fbb3b9a9 (run on a snapshot of that commit). Brought to the design (see also ht): 1.363 (1aq) grants read on its probe models, 1.366 (1aq) expects GrantsRefresh before Policy, 1.722 (1bv) lists its customer origin, 1.730 (1bx) a database fault is a toast (it asserted S1-M2), 1.748 (1cc) an outside goto is http:// (//host refused).
+  ht:
+    title: 'Final review fix B6, fix round 1: a bounded fault fallback, per-person bindings, raw uploads, nested requires'
+    scenarios: '1.1507-1.1510'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B6, fix round 1 (review M1-M4; 2026-12-01). These tests fail when a sign-in last checked days ago is honoured during a database fault, an ended binding is kept signed in because its revoke could not be written, one person's flood of bindings evicts another person's or a binding whose handler is running, raw Reflex uploads fill lex.ui's upload guard (429), or RFDS's requires() inside all_of or a project's own check is accepted by lex_event.
+      All four failed at 17fa5064 (run on a snapshot of that commit).

@@ -42,6 +42,7 @@ The access token for lex-app's API comes from :func:`access_token`, only when a 
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import dataclasses
 import html
@@ -52,6 +53,7 @@ import re
 import secrets
 import threading
 import time
+import weakref
 from typing import Any, Mapping
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -241,11 +243,24 @@ class Standing:
     reason: str = ""
 
 
-#: The most bindings whose standing one process keeps; the least recently used leaves first (and its token).
+#: The most bindings whose standing one process keeps; the least recently used leaves first (and its token),
+#: never one an event is running for (:func:`_pinned`).
 STANDINGS_LIMIT = 10_000
+
+#: The most bindings of one person (one ``sub``) kept: a person who makes bindings without end pushes out only
+#: their own oldest, never another person's.
+STANDINGS_PER_PERSON = 50
+
+#: How long after its last successful check a binding's sign-in is still honoured while the database cannot be
+#: asked (:class:`LexSessionMiddleware`); older, that event is refused with an error toast.
+FAULT_GRACE_SECONDS = 300.0
 
 #: Kept standings, least recently used first. A handle that names no binding is never kept: anyone can make one up.
 _STANDINGS: "collections.OrderedDict[str, Standing]" = collections.OrderedDict()
+#: Per person (``sub``): their kept bindings' digests, least recently used first.
+_BY_PERSON: "dict[str, collections.OrderedDict[str, None]]" = {}
+#: Per binding digest: the asyncio tasks of the events running for it (weak), which keep it from being evicted.
+_PINS: "dict[str, list[weakref.ref]]" = {}
 _TOKENS: dict[int, tuple[str, int]] = {}
 _LOCK = threading.Lock()
 _SWEPT = [0.0]
@@ -261,13 +276,45 @@ def binding_digest(state: Any) -> str:
     return value if len(value) == 64 and all(c in "0123456789abcdef" for c in value) else ""
 
 
+def _sub(standing: Standing | None) -> str:
+    who = standing.identity if standing is not None else None
+    return str(getattr(who, "sub", "") or "") if who is not None else ""
+
+
 def cached(digest: str) -> Standing | None:
     """The binding's last standing this process read (however old), or ``None``; it counts as used now."""
     with _LOCK:
         known = _STANDINGS.get(digest) if digest else None
         if known is not None:
             _STANDINGS.move_to_end(digest)
+            mine = _BY_PERSON.get(_sub(known))
+            if mine is not None and digest in mine:
+                mine.move_to_end(digest)
         return known
+
+
+def pin(digest: str) -> None:
+    """Keep ``digest``'s standing from being evicted while the current asyncio task -- the event running for it,
+    and a job started in it -- is not done. :class:`LexSessionMiddleware` pins every signed-in event's binding."""
+    try:
+        task = asyncio.current_task()
+    except RuntimeError:  # no running loop
+        task = None
+    if task is None or not digest:
+        return
+    with _LOCK:
+        alive = [one for one in _PINS.get(digest, []) if (t := one()) is not None and not t.done() and t is not task]
+        _PINS[digest] = [*alive, weakref.ref(task)]
+
+
+def _pinned(digest: str) -> bool:
+    """Whether an event is still running for ``digest``. Call holding :data:`_LOCK`."""
+    alive = [one for one in _PINS.get(digest, []) if (t := one()) is not None and not t.done()]
+    if alive:
+        _PINS[digest] = alive
+    else:
+        _PINS.pop(digest, None)
+    return bool(alive)
 
 
 def forget(digest: str | None = None) -> None:
@@ -275,34 +322,64 @@ def forget(digest: str | None = None) -> None:
     with _LOCK:
         if digest is None:
             _STANDINGS.clear()
+            _BY_PERSON.clear()
+            _PINS.clear()
             _TOKENS.clear()
             _UPLOADS.clear()
             return
         _drop(digest)
 
 
+def _unindex(digest: str, standing: Standing | None) -> None:
+    """Take ``digest`` out of its person's list. Call holding :data:`_LOCK`."""
+    sub = _sub(standing)
+    mine = _BY_PERSON.get(sub)
+    if mine is not None:
+        mine.pop(digest, None)
+        if not mine:
+            del _BY_PERSON[sub]
+
+
 def _drop(digest: str) -> None:
     """Forget one standing and its token. Call holding :data:`_LOCK`."""
     standing = _STANDINGS.pop(digest, None)
+    _unindex(digest, standing)
     if standing is not None and standing.binding_id is not None:
         _TOKENS.pop(standing.binding_id, None)
 
 
-def _sweep(now: float) -> None:
-    """Bound what is kept. Call holding :data:`_LOCK`.
+def _evict(digests: Any, keep: str) -> bool:
+    """Drop the first of ``digests`` (oldest first) that no event is running for and is not ``keep``; whether one
+    was. Call holding :data:`_LOCK`."""
+    for digest in list(digests):
+        if digest != keep and not _pinned(digest):
+            _drop(digest)
+            return True
+    return False
+
+
+def _sweep(now: float, added: str) -> None:
+    """Bound what is kept, after ``added`` was remembered. Call holding :data:`_LOCK`.
 
     A standing that is no sign-in (ended, signed out) and is older than :data:`CHECK_SECONDS` would be
-    read again anyway: it goes. Past :data:`STANDINGS_LIMIT`, the least recently used go first. A
-    signed-in standing is otherwise kept however old: synchronous readers (:func:`identity`,
-    :func:`profile`) answer from it during a long job.
+    read again anyway: it goes. A person holds at most :data:`STANDINGS_PER_PERSON` bindings, their own
+    least recently used leaving first; past :data:`STANDINGS_LIMIT`, the least recently used of anyone's.
+    A binding an event is running for (:func:`pin`) never leaves -- the map may then exceed the limit for
+    as long as those events run. A signed-in standing is otherwise kept however old: synchronous readers
+    (:func:`identity`, :func:`profile`) answer from it during a long job.
     """
     if now - _SWEPT[0] >= CHECK_SECONDS:
         _SWEPT[0] = now
         for digest in [d for d, one in _STANDINGS.items() if one.identity is None and now - one.checked_at
                        >= CHECK_SECONDS]:
             _drop(digest)
-    while len(_STANDINGS) > STANDINGS_LIMIT:
-        _drop(next(iter(_STANDINGS)))
+        for digest in [d for d in _PINS if d not in _STANDINGS]:
+            _pinned(digest)                     # forgets pins whose events ended
+    mine = _BY_PERSON.get(_sub(_STANDINGS.get(added)))
+    while mine is not None and len(mine) > STANDINGS_PER_PERSON and _evict(mine, added):
+        pass
+    while len(_STANDINGS) > STANDINGS_LIMIT and _evict(_STANDINGS, added):
+        pass
 
 
 def _remember(digest: str, standing: Standing) -> Standing:
@@ -310,11 +387,15 @@ def _remember(digest: str, standing: Standing) -> Standing:
         if standing.reason == "unknown_handle":
             _drop(digest)                       # a handle anyone can make up is never kept
             return standing
+        _unindex(digest, _STANDINGS.get(digest))
         _STANDINGS[digest] = standing
         _STANDINGS.move_to_end(digest)
+        sub = _sub(standing)
+        if sub:
+            _BY_PERSON.setdefault(sub, collections.OrderedDict())[digest] = None
         if standing.identity is None and standing.binding_id is not None:
             _TOKENS.pop(standing.binding_id, None)
-        _sweep(time.monotonic())
+        _sweep(time.monotonic(), digest)
     return standing
 
 
@@ -345,7 +426,10 @@ def _load_standing(digest: str) -> Standing:
         return Standing(now, reason="unknown_handle")
     problem = broker.standing_problem(binding)
     if problem is not None:
-        handoff.revoke(binding, problem)
+        try:
+            handoff.revoke(binding, problem)
+        except Exception:  # noqa: BLE001 - a read-only database: the sign-in has still ended, revoked or not
+            logger.warning("Reflex dashboard: a binding whose sign-in ended could not be revoked", exc_info=True)
         return Standing(now, binding.pk, reason=problem)
     profile = handoff.identity(binding)
     if not profile.get("sub"):
@@ -581,9 +665,11 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
       event runs (``ui.tabs.hand_over``): whoever signs in next on a tab never sees the last
       person's states, whichever way the last sign-in ended. A page load also takes the hand-off
       counter off the address (:func:`marker_cleanup`).
-    * **The database cannot be asked.** The person last known on the binding stays signed in; a
-      binding nobody is known on gets an error toast for that event, which runs nothing. Neither is
-      sent through the sign-in.
+    * **The database cannot be asked.** The person checked on the binding at most
+      :data:`FAULT_GRACE_SECONDS` (five minutes) ago stays signed in; any other event -- nobody known,
+      or a check older than that -- gets an error toast and runs nothing. Neither is sent through the
+      sign-in. A binding whose sign-in ended is never kept signed in by a database that can be read but
+      not written: its standing says ended whether or not the revoke succeeds.
     """
 
     async def preprocess(self, app: Any, state: Any, event: Any) -> Any:
@@ -596,16 +682,19 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
         except Exception:  # noqa: BLE001 - the database could not be asked
             logger.warning("Reflex dashboard: the sign-in could not be checked", exc_info=True)
             known = cached(digest)
-            if known is None or known.identity is None:
-                # Nobody known on this tab: this one event runs nothing, and the browser is told -- never sent
-                # through the sign-in, which would mint a new binding per attempt and end at "blocked".
+            if known is None or known.identity is None or \
+                    time.monotonic() - known.checked_at > FAULT_GRACE_SECONDS:
+                # Nobody known on this tab, or not checked for too long: this one event runs nothing, and the
+                # browser is told -- never sent through the sign-in, which would mint a new binding per attempt and
+                # end at "blocked".
                 return _unchecked()
-            # The person last known on this binding stays signed in until the database answers again.
+            # The person checked on this binding at most FAULT_GRACE_SECONDS ago stays signed in meanwhile.
         who = known.identity if known is not None else None
         person = str(getattr(who, "sub", "") or "") if who is not None else ""
         if person:
             from lex.lex_app.reflex.ui import tabs
 
+            pin(digest)                         # its standing stays while this event (and a job it runs) goes on
             await tabs.hand_over(state._get_root_state(), person, _tab_tokens(state))
             if _is_page_load(state, event):
                 await _clean_address(state)
@@ -1073,6 +1162,20 @@ def upload_sent_by(state: Any, tab: str) -> bool:
         return True
 
 
+_UI_UPLOAD: list[str] = []
+
+
+def _ui_upload_handler() -> str:
+    """The name Reflex's upload route is sent for lex.ui's file fields (``State.ui_upload``)."""
+    if not _UI_UPLOAD:
+        from reflex.utils.format import format_event_handler
+
+        from lex.lex_app.reflex.ui.state import State
+
+        _UI_UPLOAD.append(format_event_handler(State.ui_upload))
+    return _UI_UPLOAD[0]
+
+
 def _upload_sender(scope: Mapping[str, Any]) -> str | None:
     """The binding digest an upload request came with (``""``: none; ``None``: none could be sent, see
     :func:`upload_sent_by`)."""
@@ -1123,8 +1226,12 @@ def transformer(app: Any) -> Any:
             await response(scope, receive, send)
             return
         if kind == "http" and path == upload_path:
-            tab = _header(_scope_headers(scope), "reflex-client-token")
-            if tab and not _note_upload(tab, _upload_sender(scope), time.monotonic()):
+            headers = _scope_headers(scope)
+            tab = _header(headers, "reflex-client-token")
+            # Only lex.ui's own upload handler takes the notes up (``uploads.receive``); a project's raw Reflex
+            # upload handler never would, so its uploads are not noted: they neither fill the tab's quota nor wait.
+            ours = _header(headers, "reflex-event-handler") == _ui_upload_handler()
+            if ours and tab and not _note_upload(tab, _upload_sender(scope), time.monotonic()):
                 await _refuse(scope, receive, send, 429, "Too many uploads are waiting. Try again in a moment.")
                 return
             scope = _guarded(scope)

@@ -164,10 +164,12 @@ the **Sign out** item.
   `/auth/blocked`: "This browser does not keep the dashboard's sign-in here, so it cannot stay
   signed in inside lex-app.", with a link that opens the dashboard in its own tab.
 - **The database cannot be reached.** `/auth/handoff` answers "Sign-in is temporarily
-  unavailable. Retrying..." and tries again after 5 seconds. A user already signed in stays signed
-  in while the database cannot be asked whether the sign-in still stands; a tab the server has not
-  met yet gets "Your sign-in could not be checked just now. Try again in a moment." for each event,
-  which runs nothing. Nobody is sent through the sign-in for a database fault.
+  unavailable. Retrying..." and tries again after 5 seconds. A user whose sign-in was checked at
+  most five minutes before the fault stays signed in while the database cannot be asked; any other
+  tab - one the server has not met, or one not checked for longer - gets "Your sign-in could not be
+  checked just now. Try again in a moment." for each event, which runs nothing. Nobody is sent
+  through the sign-in for a database fault, and a sign-in that has ended is never kept because the
+  database could be read but not written.
 - **An address the instance does not list.** `/auth/start` answers "This address is not one of
   this instance's dashboards." and sends the browser nowhere. Which addresses are listed is a
   deployment setting: see [Deploy](/test-and-ship/deploy).
@@ -189,10 +191,14 @@ sign-in it came with to the tab's: a file reaches a tab only from the person sig
 an upload from anyone else may still be waiting - at most a minute - every upload to that tab is
 refused, since the server cannot tell which request a handler serves. A development run on two
 ports cannot send the cookie with an upload, so there an upload without one counts as the tab's
-own; deployed, or on one port, it never does.
+own; deployed, or on one port, it never does. This guards lex.ui's file fields; an upload handler
+of your own Reflex code is not counted or held back by it and works as in plain Reflex: it runs
+for the tab's person, whoever holds the tab's token.
 
-The server remembers the bindings it has checked, at most 10,000 per process, the least recently
-used leaving first. A handle that names no binding is never remembered: anyone can make one up.
+The server remembers the bindings it has checked, at most 10,000 per process and 50 per person,
+the least recently used leaving first - a person's own before anyone else's - and never one an
+event or a job is running for. A handle that names no binding is never remembered: anyone can make
+one up.
 
 `self.api` calls lex-app's API with the user's access token for you, so lex-app's permissions
 apply to the dashboard exactly as they do in lex-app's own pages.

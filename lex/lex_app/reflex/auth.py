@@ -183,6 +183,36 @@ def has_permission(target: Any, scope: str = "read") -> Callable[[Any], Awaitabl
     return check
 
 
+def _rfds_requires_in(check: Any, depth: int = 0, seen: set | None = None) -> str | None:
+    """The name of an RFDS ``requires()`` check inside ``check`` -- itself, or anywhere in what it combines
+    (``rfds.auth.all_of(...)``, a function of the project's closing over checks) -- else ``None``."""
+    seen = set() if seen is None else seen
+    if depth > 8 or id(check) in seen:
+        return None
+    seen.add(id(check))
+    if isinstance(check, (list, tuple, set, frozenset)):
+        for one in check:
+            found = _rfds_requires_in(one, depth + 1, seen)
+            if found is not None:
+                return found
+        return None
+    if not callable(check):
+        return None
+    name = str(getattr(check, "__name__", ""))
+    if getattr(check, "__module__", "") == "rfds.auth.policy" and \
+            (name.startswith("requires__") or "__requires__" in name):
+        return name
+    for cell in getattr(check, "__closure__", None) or ():
+        try:
+            inner = cell.cell_contents
+        except ValueError:                      # an empty cell
+            continue
+        found = _rfds_requires_in(inner, depth + 1, seen)
+        if found is not None:
+            return found
+    return None
+
+
 def lex_event(fn: Callable[..., Any] | None = None, *, auth: Any = None, **event_kwargs: Any) -> Any:
     """``rx.event`` with an optional ``auth=`` check -- Reflex Enterprise's ``rxe.event(auth=)``.
 
@@ -197,7 +227,8 @@ def lex_event(fn: Callable[..., Any] | None = None, *, auth: Any = None, **event
         @lex_event(auth=access.requires(access.permission(Fund, "edit")))
         async def revalue(self): ...
 
-    RFDS's own ``rfds.auth.requires(...)`` is refused here: it reads roles from the sign-in, which
+    RFDS's own ``rfds.auth.requires(...)`` is refused here, also inside ``rfds.auth.all_of(...)`` or
+    a check of your own that wraps it: it reads roles from the sign-in, which
     a lex-app sign-in never carries, so it would refuse every user; ``access.requires`` takes the
     same permission strings and reads lex-app's Keycloak grants. Without ``auth`` it is
     ``rx.event``: every handler already requires a sign-in.
@@ -209,11 +240,11 @@ def lex_event(fn: Callable[..., Any] | None = None, *, auth: Any = None, **event
 
             checks = list(auth) if isinstance(auth, (list, tuple)) else [auth]
             for check in checks:
-                if getattr(check, "__module__", "") == "rfds.auth.policy" and \
-                        str(getattr(check, "__name__", "")).startswith("requires__"):
+                found = _rfds_requires_in(check)
+                if found is not None:
                     raise TypeError(
                         f"lex_event(auth=): RFDS's requires() reads roles a lex-app sign-in does not carry, so it "
-                        f"would refuse every user ({check.__name__}). Write "
+                        f"would refuse every user ({found}). Write "
                         f"auth=access.requires(access.permission(Model, \"scope\")) "
                         f"(from lex.lex_app.reflex import access): the same permission strings, lex-app's grants.")
             handler = policy(*checks)(handler)

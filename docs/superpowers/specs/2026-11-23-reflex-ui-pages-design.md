@@ -1228,6 +1228,14 @@ an `http(s)://` address with a host; no control character, no backslash, no surr
 `ui.goto`, `ui.download(url=)`, `ui.link(href=)` (http(s) only), "Try again", a step's address (the page's route
 when the browser's path is not safe), the sign-in's `next=`, and the log dialog's `base` (also against
 `lex_app_origins()`). `ui.goto("mailto:...")` is refused (it was never documented).
+*Review B6, round 1:* S2 is bounded in time -- a cached sign-in is honoured during a fault only within
+`FAULT_GRACE_SECONDS` (300) of its last successful check, else the toast -- and `_load_standing` returns the problem
+standing when its revoke cannot be written (a read-only database never routes an ended binding into the fallback).
+S1 adds `STANDINGS_PER_PERSON` (50: a flood evicts only its own person's oldest) and a pin: the middleware pins a
+signed-in binding to the event's asyncio task (and a job it runs); a pinned standing is never evicted, the map may
+exceed the cap meanwhile. S3 notes only uploads sent to `State.ui_upload` (a raw Reflex upload handler never consumes
+notes, so it is neither counted nor blocked). G1 walks the auth expression: RFDS's `requires()` is refused inside
+`rfds.auth.all_of(...)` and inside a project's check that closes over one (closures, lists, at most 8 deep).
 
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its

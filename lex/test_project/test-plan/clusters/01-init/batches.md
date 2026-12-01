@@ -5846,3 +5846,25 @@ brought to the design: 1.363 (1aq) grants read on its probe models; 1.366 (1aq) 
 | 1.1504 | goto, link and download take a path or an http(s) address only | javascript:/JavaScript:/ javascript:, data:, vbscript:, mailto:, //host, /\host, tab/newline, https: without host, relative, a tab in the host: ValueError from ui.goto, ui.download(url=), ui.link(href=); paths, ?query, http(s) pass; an outside goto is a full navigation, a path with an address in its query is not |
 | 1.1505 | Return addresses from the browser stay on the dashboards | a failing load opened at /hs/broken?x=1 returns there; at "/\t/evil.example" and "/\\evil.example" "Try again" is "/"; a steps page at "/\\evil.example/x?step=nope" is sent back to /hs/steps?step=...; /auth/start with such next= returns to "/" |
 | 1.1506 | The log dialog frames only a lex-app origin | lex_app_origins patched: https://evil.example, javascript:, a look-alike host, localhost.evil dropped; a listed origin with a path kept as its origin; http://localhost:3000 kept |
+
+### Batch 1ht — Final review fix B6, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1507 – 1.1510 |
+| Type | I (Reflex's event processor with `LexSessionMiddleware`, the ASGI layer) and U (`lex_event`) |
+| Files covered | `lex/lex_app/reflex/session.py` (`FAULT_GRACE_SECONDS`, `_load_standing`'s revoke, `STANDINGS_PER_PERSON`, `pin`, `_pinned`, `_sweep`, `_ui_upload_handler`), `reflex/auth.py` (`lex_event`, `_rfds_requires_in`) |
+| Test file | `lex/test_project/tests/init/test_1ht_ui_grants_sessions_round_1.py` |
+| Test classes | `TestCluster01ht_GrantsSessionsRound1` (1.1507–1.1510) |
+| Fixtures | 1hs's harness helpers (`_tab`, `_Chain`, `_stand`); `DashboardBinding`, `broker.standing_problem` and `handoff.revoke` patched for a read-only database; a raw chunked upload handler behind `session.transformer` |
+| Tests landed | **4 pass / 0 fail** (all four failed at 17fa5064) |
+| Status | ✅ Complete |
+
+Review B6 M1-M4 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1507 | A database fault honours only a recent sign-in, never an ended one | `_load_standing` raising: standing 3 days old -> nothing runs, "could not be checked", no /auth/start; 90 s old -> runs as Ada; ended binding with a revoke failing (read-only database) -> nothing runs, /auth/start, standing has no identity |
+| 1.1508 | One person's flood pushes out only their own, never a binding in use | Mallory's 200 bindings: at most `STANDINGS_PER_PERSON`, her newest kept, Bob's kept; `STANDINGS_LIMIT` 20 while Bob's background handler runs and 200 other people's bindings are checked: the handler still reads "bob" |
+| 1.1509 | Raw Reflex uploads never fill the upload guard | one port, Ada's tab: 30 uploads to a raw chunked `rx.UploadChunkIterator` handler all 202 and received; then a lex.ui field stages receipt.pdf |
+| 1.1510 | RFDS requires() refused wherever it appears | `all_of(requires)`, `all_of(browser_only, all_of(requires))`, a project function closing over one, a list holding `all_of(requires)`: TypeError naming access.requires; `all_of(access.requires(...), browser_only)`, `has_permission`, `[browser_only]` accepted |
