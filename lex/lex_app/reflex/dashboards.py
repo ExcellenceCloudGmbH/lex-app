@@ -90,6 +90,7 @@ def defines_hook(model: type, hook: str) -> bool:
     "no visualization" notice, which the page draws once for every such model
     instead of compiling a copy per model.
     """
+    # The same test as lex.lex_app.dashboard_surfaces.overrides, which Django imports without Reflex: change both.
     implementation = getattr(model, hook, None)
     if implementation is None:
         return False

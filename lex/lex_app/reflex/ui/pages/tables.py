@@ -368,9 +368,12 @@ class Table(Part):
                         label=label, name=f"filter_{name}", width="sm", recent_key=None))
                     continue
                 options = state.choices.get(name, []).to(list[dict]) if choices is True else choices[name]
-                boxes.append(rfds.select(options=options, value=state.chosen.get(name, rows_table.ALL).to(str),
-                                         on_change=lambda value, name=name: state.set_choice(name, value),
-                                         label=label, name=f"filter_{name}", width="sm"))
+                box = rfds.select(options=options, value=state.chosen.get(name, rows_table.ALL).to(str),
+                                  on_change=lambda value, name=name: state.set_choice(name, value),
+                                  label=label, name=f"filter_{name}", width="sm")
+                if choices is True:     # a rows table: a column holding too many values shows no dropdown
+                    box = rx.cond(state.crowded.contains(name), rx.fragment(), box)
+                boxes.append(box)
             filters = rfds.cluster(*boxes, gap="2")
         if self.views:                          # chips and switches: what the rows handler is asked for
             shown = table_parts.views_bar(ctx, state, self.views)
@@ -924,7 +927,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
 
     What the user can do:
       ``search=True`` a search box; ``filters=["kind", "created"]`` a filter per column - a dropdown of
-      its values, or a range of days for a ``date`` or ``datetime`` column; ``export=True``
+      its values (a rows table's column holding more than 50 shows none; search it), or a range of days for
+      a ``date`` or ``datetime`` column; ``export=True``
       CSV and Excel of every matching row, every column under its own header ("Currency (Commit)"
       when two amounts carry currencies, "Value (2)" for a repeated label); ``open=`` a page (the row's key goes into its one
       argument, a real link), or the name of a field holding each row's ``ui.address`` (the row is

@@ -338,6 +338,8 @@ def calculation(model: Any, *, title: Any, fields: Any = (), steps: Any = (), re
     page's ``requires=`` -- its permissions and a project's ``@ui.rule`` -- is theirs too: a user the
     page refuses cannot send its events either. It is a page of its own: built anywhere but a
     ``@ui.page`` (a ``@ui.dashboard``) it is refused, for its handlers would guard nothing there.
+    ``actions=[ui.button(...)]`` are buttons in the form's page header beside **Calculate**, none of them the
+    primary one (as on ``ui.form``); they show with the form, to users who may create the model.
     ``overlays=[...]`` are raw components drawn beside the page (a raw dialog), as on ``ui.record``.
     """
     from django.db import models

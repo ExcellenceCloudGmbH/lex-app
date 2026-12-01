@@ -32,7 +32,8 @@ def rows(fn: Callable[..., Any] | None = None, *, requires: Any = None) -> Any:
     """A table's rows: a plain function that returns them as a list of dicts.
 
     lex-app calls it when a table on the page asks -- when the table appears, on refresh
-    (``ui.refresh``), after a handler of the same state finishes, when the page opens again, and for
+    (``ui.refresh``), after an action of the same state succeeds or a job of it ends without failing,
+    when the page opens again, and for
     each search when it takes ``search`` -- as the user, off the event loop, on a read-only copy of
     the state. lex-app keeps the rows in the server's memory for that table and tab (never in a
     stored state) and searches, filters, sorts and pages them itself, sending the browser only the

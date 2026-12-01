@@ -743,7 +743,8 @@ def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (),
     """One thing: its key facts, then its parts.
 
     ``title`` is a sentence or a state value. ``load=`` is the ``@ui.load`` that fills the page;
-    until it has finished the page shows a skeleton, and its failure in place. ``status=`` is one
+    until it has finished the page shows a skeleton. If it fails on a ``@ui.page``, the person is taken
+    to the error page that says why; on a dashboard the failure shows in place. ``status=`` is one
     ``ui.status``; ``facts=`` a list of ``ui.fact``; ``sections=`` a list of ``ui.section``.
 
     The first of ``actions`` is the primary one, unless it is dangerous or a link. RFDS's header

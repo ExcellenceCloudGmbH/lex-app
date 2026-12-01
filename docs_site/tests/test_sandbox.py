@@ -68,6 +68,17 @@ def test_list_filters_searches_orders_and_pages():
     assert set(api.list(Fund, fields=["id", "name"])[0]) == {"id", "name"}
 
 
+def test_list_refuses_what_lex_apps_own_refuses():
+    """A control parameter as a filter, or a page size under 1, raises here as in lex-app (not an empty page)."""
+    api = _api()
+    for wrong in ({"perPage": 1000}, {"ordering": "name"}, {"page!": 2}, {"format": "csv"}):
+        with pytest.raises(ValueError, match="own list parameters"):
+            api.list(Fund, filters=wrong)
+    for page, per_page in ((1, 0), (0, 25), (1, -1)):
+        with pytest.raises(ValueError, match="1 or more"):
+            api.list(Fund, page=page, per_page=per_page)
+
+
 def test_create_update_delete_change_only_this_tab():
     store = Store()
     api = SandboxApi(store.tab("t"))

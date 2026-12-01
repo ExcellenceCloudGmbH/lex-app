@@ -1,4 +1,25 @@
-"""``ui.testing``: run a lex.ui handler in a unit test, without a browser."""
+"""``ui.testing``: run a lex.ui handler in a unit test, without a browser.
+
+Every function runs the handler through Reflex's own event processor, in a fresh browser tab of a fake
+signed-in user, as the browser would send it::
+
+    result = ui.testing.run(Desk, "close", user="anna", grants=[(Fund, "edit")], api=FakeApi(), pk=3)
+    assert [toast.message for toast in result.toasts] == ["Fund closed."]
+
+- ``run(State, "handler", ...)`` runs one handler and every handler it hands on, and returns a ``Result``
+  (``.fields``, ``.toasts``, ``.goto``, ``.downloads``, ``.refused``, ``.denied``, ``.invalid``, ``.error``).
+- ``rows(State.rows, ...)`` returns the rows a table over a ``@ui.rows`` handler would get (``search=``,
+  ``filters=``, ``table=ui.table(...)`` for the table's own rules).
+- ``search(State.submit, "field", "text")`` returns what a searched form field offers.
+- ``Harness(user=...)`` is a tab to drive step by step (``send``, ``fields``, ``tab``, ``sign_in``,
+  ``upload``), for a test of several events.
+- ``lex_api(client)`` is ``self.api`` answered by lex-app's own views, in this process.
+- ``GONE`` seeds a ``ui.private`` field whose value has gone.
+
+Use it for a project's tests of its handlers. Not for what only a browser shows (layout, focus, a script's
+effect): that needs an end-to-end test in a browser. The way out to raw Reflex: a raw ``rx.State``'s methods are
+tested as plain Python, or end to end.
+"""
 
 from __future__ import annotations
 

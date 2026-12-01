@@ -23,6 +23,13 @@ class Requirement:
 
 
 class _SignedIn:
+    """``requires=ui.signed_in``: any signed-in user, whatever their grants.
+
+    Use it for a handler or page every signed-in user may use, so it still declares what it requires (a handler
+    that queries the database directly must). Not for anything a grant should decide: name the grant instead
+    (``ui.read(Fund)``). In raw Reflex code, a page registered with ``lex_page`` already requires a sign-in.
+    """
+
     def __repr__(self) -> str:
         return "ui.signed_in"
 
@@ -83,22 +90,37 @@ def rule(fn: Any) -> Rule:
 
 
 def permission(target: Any, scope: str) -> Requirement:
+    """``requires=ui.permission(Fund, "export")``: the user holds Keycloak's ``scope`` on a model, or a resource named as text.
+
+    For a scope other than read/create/edit/delete, or a resource that is not a model. lex-app asks Keycloak's grants
+    for the whole model (or resource); a grant for single records does not meet it. Use ``ui.read``/``ui.create``/
+    ``ui.edit``/``ui.delete`` for the four model scopes. In raw Reflex code:
+    ``lex_event(auth=access.requires(access.permission(Fund, "export")))``.
+    """
     return Requirement(target, str(scope))
 
 
 def read(model: Any) -> Requirement:
+    """``requires=ui.read(Fund)``: the user is granted ``read`` on the whole model.
+
+    ``@ui.load(requires=ui.read(Fund))``, ``@ui.page("/funds", requires=ui.read(Fund))``; a list asks for all of
+    them: ``requires=[ui.read(Fund), ui.read(Investor)]``. Short for ``ui.permission(Fund, "read")``.
+    """
     return Requirement(model, "read")
 
 
 def create(model: Any) -> Requirement:
+    """``requires=ui.create(Fund)``: the user is granted ``create`` on the whole model (as ``ui.read``)."""
     return Requirement(model, "create")
 
 
 def edit(model: Any) -> Requirement:
+    """``requires=ui.edit(Fund)``: the user is granted ``edit`` on the whole model (as ``ui.read``)."""
     return Requirement(model, "edit")
 
 
 def delete(model: Any) -> Requirement:
+    """``requires=ui.delete(Fund)``: the user is granted ``delete`` on the whole model (as ``ui.read``)."""
     return Requirement(model, "delete")
 
 

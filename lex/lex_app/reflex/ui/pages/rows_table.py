@@ -11,6 +11,7 @@ import datetime
 import decimal
 import hashlib
 import json
+import logging
 import weakref
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
@@ -23,8 +24,13 @@ from rfds.state.table import DataTableMixin, fold, query_rows
 from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, _iso_day, rows_read
 from lex.lex_app.reflex.ui import rows as rows_mod
 
-#: Most distinct values a filter offers; a column with more is searched, not filtered.
+#: Most distinct values a filter offers. A column holding more shows no dropdown (its rows still show, a warning is
+#: logged): search it instead.
 MAX_CHOICES = 50
+
+_LOG = logging.getLogger(__name__)
+#: (table state, column) already logged as holding too many values: logged once per process, not on every read.
+_CROWDED_LOGGED: set[tuple[str, str]] = set()
 #: The value of a filter's "All" (a dropdown has no empty value).
 ALL = "__all__"
 
@@ -141,6 +147,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
     shown: bool = False
     totals_rows: list[dict] = []
     choices: dict[str, list[dict[str, str]]] = {}
+    #: The filtered columns holding more than MAX_CHOICES values when the rows were last read: no dropdown is drawn.
+    crowded: list[str] = []
     chosen: dict[str, str] = {}
     dates: dict[str, dict[str, str]] = {}             # a date filter's range, as its picker shows it
     _row_to: dict[str, str] = {}
@@ -176,6 +184,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         self.total_rows = 0
         self.totals_rows = []
         self.choices = {}
+        self.crowded = []
         self._row_to = {}
         if type(self).select == "many":
             self.page_tickable = []
@@ -417,9 +426,14 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                 for item in (value if isinstance(value, list) else [value]):
                     if item not in (None, ""):
                         values.add(str(item))
-            if len(values) > MAX_CHOICES:
-                raise rows_mod.RowsError(f"the column {name!r} has {len(values)} different values, more than a "
-                                         f"filter offers ({MAX_CHOICES}); search it instead (`search=True`).")
+            if len(values) > MAX_CHOICES:       # too many to choose from: no dropdown, the rows still show
+                if (cls.get_full_name(), name) not in _CROWDED_LOGGED:
+                    _CROWDED_LOGGED.add((cls.get_full_name(), name))
+                    key = getattr(cls.owner, cls.handler_name).fn.__ui_key__ if cls.owner is not None else cls.__name__
+                    _LOG.warning("%s: the column %r has %d different values, more than a filter offers (%d), so "
+                                 "the table shows no dropdown for it; search it instead (`search=True`).",
+                                 key, name, len(values), MAX_CHOICES)
+                continue
             found[name] = [{"value": ALL, "label": self._t("All")},
                            *({"value": v, "label": v} for v in sorted(values, key=str.casefold))]
         return found
@@ -485,13 +499,15 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                           query: str) -> tuple[list, int]:
         rows = await self._all(query)
         if type(self).choice_fields:
-            try:
-                self.choices = self._choices(rows)
-            except rows_mod.RowsError as exc:
-                from rfds.errors import RFDSUserError
-
-                key = getattr(type(self).owner, type(self).handler_name).fn.__ui_key__
-                raise RFDSUserError(rows_mod.describe(exc, key, "")) from None
+            self.choices = self._choices(rows)
+            crowded = [name for name in type(self).choice_fields if name not in self.choices]
+            if crowded != list(self.crowded):
+                self.crowded = crowded
+            if any(name in self.filters or name in self.chosen for name in crowded):
+                # A column without its dropdown filters nothing: no row is hidden by a choice the user cannot see.
+                self.filters = {k: v for k, v in self.filters.items() if k not in crowded}
+                self.chosen = {k: v for k, v in self.chosen.items() if k not in crowded}
+            filters = {k: v for k, v in (filters or {}).items() if k not in crowded}
         found = self._matching(rows, sort=sort, filters=filters, query=query)
         cls = type(self)
         searched = bool(query) and cls.searchable

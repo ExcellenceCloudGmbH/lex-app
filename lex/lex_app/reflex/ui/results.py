@@ -159,7 +159,8 @@ def goto(path: str, *, replace: bool = False) -> Goto:
 
     Anything else is refused here, before it reaches a browser: ``javascript:``, ``mailto:``, ``//host``,
     ``/\\host``, an address with a tab or a newline -- so ``ui.goto(row["website"])`` never runs what the
-    data holds. A path stays a page change; an outside address loads the whole page.
+    data holds. A path stays a page change; an outside address loads the whole page. ``replace=True`` replaces
+    the current entry of the browser's history instead of adding one, so Back skips the page left.
     """
     from lex.lex_app.reflex.ui.pages.links import safe_target
 

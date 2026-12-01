@@ -62,7 +62,29 @@ _DECLARED: dict[str, Workspace] = {}
 
 
 def workspace(name: str, *, idle_minutes: float = 30, max_hours: float = 8, max_mb: float = 200) -> Workspace:
-    """Declare a tool's workspace, once, at module level. See the module docstring."""
+    """Declare a tool's workspace: working data held on the server for one browser tab and one signed-in person.
+
+    Declare it once, at module level, under a name unique in the app; any lex.ui handler reaches its area with
+    ``self.workspace(SYNC)``, which works like a dict (``area["plan"] = plan``, ``area.get("plan", [])``) and stages
+    files (``area.stage_file(name, data)``, ``area.files``, ``area.file(name)``)::
+
+        SYNC = ui.workspace("sync", idle_minutes=30, max_hours=8, max_mb=200)
+
+        class SyncState(ui.State):
+            @ui.action
+            def choose(self, plan_id: int):
+                self.workspace(SYNC)["plan"] = load_plan(plan_id)
+
+    Use it for data a tool works on during a visit that is too big, too personal or too short-lived for the page's
+    state: values stay plain Python in this process's memory, never in Reflex state, Redis or a pickle. An area is
+    dropped after ``idle_minutes`` unused, at ``max_hours``, at sign-out, when another person signs in on the tab,
+    when the process holds too much for its person (``LEX_UI_PRIVATE_MB_PER_USER``), and on ``area.drop()`` --
+    never while a claim holds it. ``max_mb`` bounds its staged files (mebibytes).
+
+    When not to use it: for one value a single page shows, ``ui.private`` is enough; for data that must outlive the
+    visit or be seen by others, write a model through ``self.api``. The way out to raw Reflex: ``ui.area_of(SYNC,
+    state)`` in a raw handler and ``await ui.area_for_request(SYNC, request)`` in a raw route reach the same area.
+    """
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"ui.workspace() takes the tool's name first: ui.workspace(\"sync\"); got {name!r}")
     for option, given in (("idle_minutes", idle_minutes), ("max_hours", max_hours), ("max_mb", max_mb)):

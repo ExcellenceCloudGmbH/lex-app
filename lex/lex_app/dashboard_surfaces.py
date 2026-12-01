@@ -43,6 +43,8 @@ def surface_setting() -> str:
 
 def overrides(model: Any, hook: str) -> bool:
     """Whether ``model`` supplies its own ``hook`` rather than LexModel's default."""
+    # The same test as lex.lex_app.reflex.dashboards.defines_hook: kept apart because Django imports this module
+    # and must not import Reflex. Change both together.
     from lex.core.models.LexModel import LexModel
 
     implementation = getattr(model, hook, None)

@@ -374,7 +374,7 @@ def queue(fn: Callable[..., Any] | None = None, *, rows: Any, key: str = "id", w
         class Reader(ui.State):
             @ui.rows
             def files(self):
-                return [{"id": f.name, "name": f.name} for f in self.workspace(FILES).files()]
+                return [{"id": f.key, "name": f.name} for f in self.workspace(FILES).files]
 
             @ui.queue(rows="files", workspace=FILES)
             def read_one(self, row):

@@ -184,7 +184,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             checked on the server); ``group_by=``, ``expand=``, ``total_row=``,
                             ``remember="browser"``, ``sticky_header=``, ``live=10`` (read again while
                             watched); ``group_cells=`` a group row's sums, counts or values,
-                            ``group_label=`` its second line, a group tick with ``select="many"``;
+                            ``group_label=`` its second line, ``group_tick=True`` a tick per group
+                            (with ``select="many"``);
                             ``ui.column(hidden=True)`` (shown from the Columns menu),
                             ``ui.column(visible=State.flag)``
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with

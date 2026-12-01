@@ -396,7 +396,8 @@ def steps(items: Any, *, query: str = "step", bar: Any = None, label: Any = None
     it, and the server refuses a locked one however it is asked for, with its reason. A person opens a step by
     clicking a done or the open one in the list; a handler moves on with ``return ui.goto("?step=review")``.
     ``bar=`` is RFDS's sticky bar at the page's bottom: one sentence and one button. One ``ui.steps`` per
-    page, on a ``@ui.page``.
+    page, on a ``@ui.page`` or embedded in a raw ``lex_page`` (``ui.embed``): the address holds the open step,
+    so a dashboard or a plain ``rx.page`` refuses them.
 
     Use it for a tool whose work comes in stages the person returns to. For input entered once in steps, use a
     wizard (``ui.form(steps=[ui.step(title, fields=[...])])``). The way out: ``rfds.stepper`` in a

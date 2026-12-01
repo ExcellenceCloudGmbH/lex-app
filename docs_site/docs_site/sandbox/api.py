@@ -10,7 +10,7 @@ from typing import Any
 
 from docs_site.sandbox.models import MODELS
 from docs_site.sandbox.store import TabData
-from lex.lex_app.reflex.data import LexApiError
+from lex.lex_app.reflex.data import LexApiError, is_control
 from lex.lex_app.reflex.ui.context import Api, Rows
 
 
@@ -50,6 +50,14 @@ class SandboxApi:
     def list(self, model: Any, *, filters: Mapping[str, Any] | None = None, search: str | None = None,
              ordering: str | None = None, page: int = 1, per_page: int = 25,
              fields: Sequence[str] | None = None) -> Rows:
+        # Refused as lex-app's own self.api.list refuses them, so a reader trying it here sees the same error.
+        own = [key for key in (filters or {}) if is_control(key)]
+        if own:
+            raise ValueError(f"self.api.list(filters=...): {own[0]!r} is one of lex-app's own list parameters, not a "
+                             f"filter; the page, the page size and the order are page=, per_page= and ordering=")
+        page, per_page = int(page), int(per_page)
+        if page < 1 or per_page < 1:
+            raise ValueError(f"list(page={page}, per_page={per_page}): the page and the page size are 1 or more")
         model, rows = self._rows(model)
         found = [r for r in rows if all(_matches(r, k, v) for k, v in (filters or {}).items())]
         if search:
@@ -59,7 +67,7 @@ class SandboxApi:
         for key in reversed([k for k in (ordering or "").split(",") if k]):
             name = key.lstrip("-")
             found.sort(key=lambda r: (r.get(name) is None, r.get(name)), reverse=key.startswith("-"))
-        start = (max(page, 1) - 1) * per_page
+        start = (page - 1) * per_page
         out = Rows({k: v for k, v in r.items() if fields is None or k in fields}
                    for r in found[start:start + per_page])
         out.count = len(found)

@@ -878,7 +878,8 @@ class Button(Part):
             if self.disabled._var_type in (bool, int, float):
                 raise ctx.fail(f"a button's `disabled=` is a {self.disabled._var_type.__name__} from the state.",
                                "Give the reason as text: a field holding the sentence, and \"\" when the "
-                               "button can be pressed.")
+                               "button can be pressed -- or a yes/no value with its sentence, "
+                               "disabled=(State.flag, \"Why it cannot be pressed.\").")
             reason = self.disabled.to(str)
             return exclusive_why_not(ctx, self.runs_handler,
                                      {"disabled": reason != "", "disabled_reason": rx.cond(reason != "", reason, None)})
@@ -934,7 +935,8 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     """Runs a handler, or opens a page (``to=``, with the page's parameters by name).
 
     A button shows its handler running. ``confirm="Close this order?"`` asks that question before
-    the handler runs; a ``tone="danger"`` button must have one. ``ask=[ui.field("reason",
+    the handler runs; a ``tone="danger"`` button must ask first (``confirm=``, ``ask=``, ``opens=`` or a
+    job reviewed with ``@ui.job(confirm=ui.review(...))``). ``ask=[ui.field("reason",
     required=True)]`` opens a small dialog with those fields; the handler receives what was
     entered as its last argument, ``values``, checked as a form's values are::
 
