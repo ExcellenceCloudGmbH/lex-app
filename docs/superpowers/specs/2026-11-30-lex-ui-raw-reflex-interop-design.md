@@ -223,3 +223,20 @@ every `ui.raw_build` page (added after `create_app`, when `install` had already 
 - I32. **Tests** (B2-7): the reconnect's `learn_all`, and a subprocess that starts a backend as production does
   (`import lex.reflex_app`, a page added after `create_app`, `app()` with `__REFLEX_SKIP_COMPILE`, the stateful
   marker empty: Reflex evaluates nothing) and finds `main()`'s and the plain page's handlers guarded.
+
+### Fix round 2 (re-review RB-1..RB-5; batch 1hl, scenarios 1.1448-1.1452)
+
+- I33. **Never built on the event loop** (RB-1). The served hook calls `declare.learn_off_loop()`: with no running
+  loop on the thread (granian, gunicorn `--preload`) it learns there; inside one (uvicorn's factory) it learns on a
+  one-thread executor with the context copied, waits for it, and closes that thread's database connections. The
+  reconnect learns through `run_orm` (Django's thread for synchronous work). A database read at build is then no
+  failure; a genuine build error still fails closed.
+- I34. **The first event learns when the server did not** (RB-2). `LexSessionMiddleware.preprocess` awaits
+  `declare.ensure_learned()` first: once per process (`_SERVED`, set by the served hook too), under an asyncio lock,
+  through `run_orm`.
+- I35. **lex.ui's own follow-ups are shown by the run that sends them** (RB-3): a job's `on_end=` handler is marked
+  seen when its run hands it on, and a summary's `then=` handlers when the review that hands them on opens.
+- I36. **Raw components' own events are tested** (RB-4): 1.1451 fails when `_handler_state` stops marking them seen.
+- I37. **`raw._LOOSE` holds no tree** (RB-5, ruling): a `WeakValueDictionary`. Emptying it once the app had started
+  was tried and dropped: a second `install` in the process (a test, a reload) would no longer see a module's own
+  loose embed, which is what the check exists for; weak entries keep nothing alive and vanish with the component.

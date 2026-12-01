@@ -3204,3 +3204,17 @@ These tests fail when a documented ui.raw_build page stops Reflex's own compile,
 
 **Scenario range:** 1.1441 – 1.1447. **Test file:** `lex/test_project/tests/init/test_1hk_ui_learned_at_start_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hk](batches.md).
 
+### 1hl. Final review fix B2, fix round 2: learning off the event loop and at the first event; follow-ups and raw buttons in refusal mode; loose embeds held weakly ✅
+
+These tests fail when a page that reads the database is built on the event loop and turns the worker to refusals, the first event leaves a plain page unlearned after the transformers were replaced, refusal mode refuses a job's on_end= or a summary's then=, an action a raw page's build sends is not marked shown, or a dropped plain page's embed is kept.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1448 | A page that reads the database is learned when the app is made inside a running loop | as uvicorn's factory: a plain page counting rows with the ORM is built off the loop, its handler guarded, nothing logged, no refusal mode |
+| 1.1449 | The first event learns when the server did not | transformers replaced: making the app learns nothing; the first event through LexSessionMiddleware learns the page; the second learns nothing again |
+| 1.1450 | lex.ui's own follow-ups of an allowed handler are never refused | in refusal mode a shown job runs and its on_end= action runs; a review opens and its summary's then= action runs |
+| 1.1451 | An action a learned raw page sends runs in refusal mode | a raw lex_page's on_click=RawDesk.act(3) is shown by its build: Act runs although another raw page failed at the start |
+| 1.1452 | Loose embeds are not kept | a plain page's embedded table is listed while the page exists and gone once it is dropped |
+
+**Scenario range:** 1.1448 – 1.1452. **Test file:** `lex/test_project/tests/init/test_1hl_ui_learned_at_start_round_2.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hl](batches.md).
+

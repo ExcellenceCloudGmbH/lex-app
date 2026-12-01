@@ -277,8 +277,13 @@ check, a confirmation's ticks), gates by a locked step or hands to a table, and 
   model's dashboard hook and the frame's header. A `ui.raw_build` page is learned the moment it is handed over.
 - **When the server makes the app**, after your module has added its pages and before the first request: the app's
   own pages - `app.add_page(fn)` and `@rx.page` - so a `ui.embed` in them (a confirmation's ticks, a dialog
-  declared in the function) is guarded too.
+  declared in the function) is guarded too. If your project replaces `app.api_transformer`, the first event the
+  process handles learns them instead, before it runs.
 - **On a tab's reconnect**, anything added since.
+
+These builds never run on the server's event loop: where the server makes the app inside its loop, and on a
+reconnect, lex-app builds on a worker thread and waits for it, so a page function that reads the database is built
+as it would be anywhere else.
 
 A handler guarded there runs only from its dialog before any tab has opened the page, and the page's dialogs open in
 every process. A process that compiles uses the start's build of a `@ui.page`, `main()` and the hooks, so those
@@ -296,7 +301,10 @@ and the process fails closed:
   where a working page shows it (its table's action, for instance): the failed page might have guarded it;
 - every lex.ui action or job that no page built in that process shows is refused too, saying that a page of the
   app could not be started. A handler cannot tell it is guarded until its button is built, and the failed page may
-  have been about to build it. Handlers the working pages show run as usual.
+  have been about to build it. Handlers the working pages show run as usual - a button's, a form's, a table's, an
+  action a raw component sends - and so do lex.ui's own follow-ups of a handler that ran: a job's `on_end=` and
+  what a review's summary hands on (`ui.summary(then=)`). An action that only your raw Reflex code hands on is
+  refused.
 
 The refusals last until the process restarts; the error in the log names the page and the cause.
 

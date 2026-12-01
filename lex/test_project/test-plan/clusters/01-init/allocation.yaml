@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1447
+max_scenario: 1452
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3529,3 +3529,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B2, fix round 1 (review B2-1..B2-7; 2026-12-01). These tests fail when a documented ui.raw_build page stops Reflex's own compile, an embedded confirmation or a function-declared dialog of a plain app.add_page page can be bypassed in a backend, a handler a failed main() never reached runs, a reconnect learns nothing, a real backend start (a subprocess, Reflex's app() with the compile skipped) leaves a guarded handler unlearned, a backend keeps page trees, or a module-level embedded table shows on a page with requires=.
       All seven failed at 40c42bd6. Test 1.1436 (1hj) also counts the one error that says what is refused.
+  hl:
+    title: 'Final review fix B2, fix round 2: learning off the event loop and at the first event; follow-ups and raw buttons in refusal mode; loose embeds held weakly'
+    scenarios: '1.1448-1.1452'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B2, fix round 2 (re-review RB-1..RB-5; 2026-12-01). These tests fail when a page that reads the database is built on the event loop (uvicorn's factory) and turns the worker to refusals, the first event leaves a plain page unlearned after the transformers were replaced, refusal mode refuses a job's on_end= or a summary's then=, an action a raw page's build sends is not marked shown, or a dropped plain page's embed is kept.
+      1.1448, 1.1449, 1.1450 and 1.1452 failed at e6cc6aa2; 1.1451 guards behaviour that existed and fails when the raw handlers' seen() is removed (re-review mutation R8).

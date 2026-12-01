@@ -5634,3 +5634,26 @@ Review B2-1..B2-7 (2026-12-01). Test 1.1436 (1hj) also counts the single error t
 | 1.1445 | A backend started as production starts it has learned | a subprocess imports the app, adds a plain page, and Reflex makes the app with its compile skipped and no stateful page: no page evaluated; main()'s and the plain page's handlers are guarded |
 | 1.1446 | A backend keeps no page tree it will never compile | with the compile skipped the start learns a @ui.page and main() and keeps neither tree |
 | 1.1447 | An embedded table made outside the page function is refused on a guarded page | a module-level ui.embed table in a custom block: refused at the start on a page with requires=, built on one without |
+
+### Batch 1hl — Final review fix B2, fix round 2 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1448 – 1.1452 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/pages/declare.py` (`learn_off_loop`, `ensure_learned`, `learn_again`, `_learn_when_served`), `lex/lex_app/reflex/session.py` (`LexSessionMiddleware.preprocess`), `lex/lex_app/reflex/ui/handlers.py` (on_end follow-up), `ui/pages/jobparts.py` (`ReviewView.open` then=), `ui/pages/raw.py` (`_LOOSE`), `ui/state.py` (`ui_open`'s reconnect), `ui/leave.py` (`_handler_state`) |
+| Test file | `lex/test_project/tests/init/test_1hl_ui_learned_at_start_round_2.py` |
+| Test classes | `TestCluster01hl_LearnedOffTheLoop` (1.1448, a Django TestCase: the page reads the database), `TestCluster01hl_LearnedAtStartRound2` (1.1449–1.1452) |
+| Fixtures | a bare app keyed like Reflex whose transformers are applied inside `asyncio.run` (uvicorn's factory); the real `LexSessionMiddleware.preprocess` with the binding patched to none; `ui.testing.Harness`; refusal mode set by a failed part or raw page; `gc.collect()` |
+| Tests landed | **5 pass / 0 fail** (1.1448, 1.1449, 1.1450, 1.1452 failed at e6cc6aa2; 1.1451 fails with the raw handlers' `seen()` removed) |
+| Status | ✅ Complete |
+
+Re-review RB-1..RB-5 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1448 | A page that reads the database is learned when the app is made inside a running loop | as uvicorn's factory: a plain page counting rows with the ORM is built off the loop, its handler guarded, nothing logged, no refusal mode |
+| 1.1449 | The first event learns when the server did not | transformers replaced: making the app learns nothing; the first event through LexSessionMiddleware learns the page; the second learns nothing again |
+| 1.1450 | lex.ui's own follow-ups of an allowed handler are never refused | in refusal mode a shown job runs and its on_end= action runs; a review opens and its summary's then= action runs |
+| 1.1451 | An action a learned raw page sends runs in refusal mode | a raw lex_page's on_click=RawDesk.act(3) is shown by its build: Act runs although another raw page failed at the start |
+| 1.1452 | Loose embeds are not kept | a plain page's embedded table is listed while the page exists and gone once it is dropped |
