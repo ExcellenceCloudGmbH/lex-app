@@ -6278,3 +6278,23 @@ B12 review m-1, m-2, m-4, n-1, n-2, n-3 (2026-12-01); the docs items m-3 (the St
 and n-4 (positional-only parameters) went with B13's docs. Decision X16 in the adoption-gaps-2 spec; roadmap row 55.
 The whole-cluster run of this round found 1.817 (1cw) pinning the table error R60 (B13) replaced: brought to the design
 (commit before this one).
+
+### Batch 1ij — Final review fix B13, fix round 1: Stop only for a job whose own run can stop ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1827 |
+| Type | U (`runs.can_stop`; a form's job progress built) |
+| Files covered | `lex/lex_app/reflex/ui/runs.py` (`can_stop`: `reports`, `returned`, `hands_back`), `lex/lex_app/reflex/ui/pages/forms.py` (`job_progress`) |
+| Test file | `lex/test_project/tests/init/test_1ij_ui_b13_review_round_1.py` |
+| Test classes | `TestCluster01ij_B13ReviewRound1` (1.1827) |
+| Fixtures | `B13rJobs` (seven jobs over the generator methods `_chunks`, `_names`, `_ticking` and `_delegate`) |
+| Tests landed | **1 pass / 0 fail** (its looped, joined and listed subtests failed before the fix) |
+| Status | ✅ Complete |
+
+B13 review m-1, I-1, m-2, m-3 (2026-12-01). I-1: `.github/workflows/docs_site.yml` names its empty project
+`no_project` (the folder's name is the project's Django app label; `no-project` is refused). m-2: "When not to use
+it" and "The way out to raw Reflex" on addresses, clicks, jobs, on-open, testing, records and what-code-knows.
+m-3: the renumbered 1ad tests' methods carry their scenario numbers (`test_1_1753_...`-`test_1_1808_...`,
+`test_01_1809_...`-`test_01_1820_...`); BUG-033 cites `test_1_1787`/`test_1_1788`.
+

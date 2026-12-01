@@ -3646,3 +3646,12 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1826 | A catch-all reaches a handler as a browser sends it | `/b12r/docs/[[...splat]]`: `/b12r/docs/a/b` → `{"splat": ["a", "b"]}`, `/b12r/docs/x` → `{"splat": ["x"]}`, `/b12r/docs` → no `splat` |
 
 **Scenario range:** 1.1821 – 1.1826. **Test file:** `lex/test_project/tests/init/test_1ii_ui_b12_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ii](batches.md).
+
+### 1ij. Final review fix B13, fix round 1: Stop only for a job whose own run can stop ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1827 | Stop only for a job whose own run can stop | `for chunk in self._chunks()`, `",".join(self._names())`, `list(self._chunks())`: `can_stop` False, no `ui_cancel` drawn; `return self._chunks()`, `return self._delegate()` (returning `self._chunks()`), a loop over `_ticking` (which calls `self.progress`), a yielding body: `can_stop` True, `ui_cancel` drawn |
+
+**Scenario range:** 1.1827. **Test file:** `lex/test_project/tests/init/test_1ij_ui_b13_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ij](batches.md).
+

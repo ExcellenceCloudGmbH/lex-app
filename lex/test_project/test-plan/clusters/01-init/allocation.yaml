@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1826
+max_scenario: 1827
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -359,7 +359,8 @@ letters:
       1.1753-1.1808 (test file, its cluster.md and batches.md sections, this note and known-bugs.md's
       BUG-030/BUG-033 lines; 1.281/1.282 of older commit messages are 1.1787/1.1788). The letter and the
       file name stay. The theme follower's 1.283-1.294 collided with 1ae's own and are now 1.1809-1.1820
-      (+1526); it keeps 1.261-1.269.
+      (+1526); it keeps 1.261-1.269. The test methods carry the new numbers too (test_1_1753_... to
+      test_1_1808_..., test_01_1809_... to test_01_1820_...; renamed in lex.ui review B13 fix round 1).
 
       -- test_1ad_streamlit_theme_follower.py, 1.261-1.269 and 1.1809-1.1820 (first 1.283-1.294): Python side of lex-app <-> Streamlit theme
       agreement. Streamlit's theme is boot-time config, so a page can only follow a change by reloading
@@ -3822,3 +3823,19 @@ letters:
       run or calling a helper that reports progress shows no Stop (or a job that cannot stop shows one), a code
       piece holding {name} is sent for translation, a held reset outlives HOLDING_SECONDS, or the harness sends a
       catch-all route value other than a browser's splat list. Five failed at 14d79280 (1.1821, 1.1822, 1.1823's three stopping jobs, 1.1824, 1.1826; run on a snapshot of it); 1.1825 pins a bound that held, and fails there with the bound removed (a mutation of runs.sweep).
+  ij:
+    title: 'Final review fix B13, fix round 1: Stop only for a job whose own run can stop -- a loop over a generator method is no yield'
+    scenarios: '1.1827'
+    status: complete
+    tests:
+      pass: 1
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B13, fix round 1 (B13 review m-1; 2026-12-01). This test fails when a job that
+      loops over, joins or lists a generator method of its state (without yielding or calling self.progress) is
+      offered Stop, or when a job that returns a generator method's run (directly or through a method returning
+      one), loops over a generator method that calls self.progress, or yields itself is not. The three no-Stop
+      jobs failed before the fix (runs.can_stop counted any generator method the body named). The same round:
+      the docs CI's empty project named no_project (I-1), the remaining docs pages' "When not to use it" and way
+      out (m-2), and 1ad's test methods renamed to their scenario numbers (m-3, see ad).
