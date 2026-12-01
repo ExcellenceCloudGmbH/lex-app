@@ -92,7 +92,9 @@ happens - the job is already running. Click **Cancel** and it stops at its next 
   `ui.refresh`, as an [action](/let-people-act/clicks#what-it-returns) can.
 - **Cancelling** takes effect at the job's next `yield`: what it changed since the last `yield` is
   discarded, and its `finally` blocks run. With `@ui.job(stop_on_leave=True)`, leaving the page
-  stops it the same way.
+  stops it the same way. Such a job started again in the new visit - the same page at another
+  address, `?run=2` after `?run=1` - is a run of that visit: it starts at once, while the last
+  visit's run stops at its next `yield`; it is never taken for a repeat of the run that stops.
 - **When it ends**, the tables over its state's `@ui.rows` handlers read again. If it fails, the
   user is told, as for an action; what it wrote to the state at earlier `yield`s stays.
 - **`requires=`** works as on an action: the job runs only if the user is granted it, and it
@@ -409,7 +411,17 @@ the server counts.
   `workspace=`, `stop_on_leave=`, `exclusive=` and `on_end=` are a job's; with `workspace=`, the run's end is
   recorded as an [outcome](/long-running-work/job-options) and `ui.outcome(Checks.check_one)` shows it.
 - Each row's status is kept in the server's memory for the tab and the person, never in the stored state; the
-  rows reach the browser with the table's columns only. A queue runs at most 1,000 rows at a time.
+  rows reach the browser with the table's columns only. A queue runs at most 1,000 rows at a time. Rows no table
+  read and no run touched for an hour leave memory, and a person's rows leave when they sign out (a run's rows
+  stay while it goes).
+- **Several backend processes.** The rows' statuses are in the memory of the process that runs the queue. When a
+  tab's connection comes back to another process (a network blip, with Reflex running several workers), that
+  process shows every row Waiting - it cannot see the statuses - but the tab's running mark is stored with the
+  state, which every process reads: while it is on, the table offers no **Start**, **Continue** or **Retry**, and
+  a start sent anyway is refused ("Send one is running. Its rows show here when it has finished."). No row runs
+  twice. Once the run has ended, its rows' last statuses show where the run ran; open the page again to see
+  them. lex-app logs a warning at start-up when it runs in several processes and a queue is declared. To see the
+  statuses live after a reconnect, route each tab to one process, or run one backend process.
 
 The way out: a `@ui.job` that loops over the rows itself and keeps their statuses in a field, shown by a
 `ui.table` over a `@ui.rows` handler that reads it.
@@ -435,7 +447,8 @@ When the person has a run of `Exports.build` going in another tab, this page sho
 button spins, a form's progress bar moves, `ui.running(Exports.build)` is true, and **Stop** stops it. lex-app's
 frame asks every two seconds while the tab is visible; when the run has ended, the page stops following it and its
 load runs again, so it shows what the run produced. With no such run, `ui.follow` does nothing. Only the person's
-own runs in this server process are followed - never another person's.
+own runs in this server process are followed - never another person's. Starting the job in this tab too while it
+is followed is a run of this tab, shown beside the followed one; once both have ended nothing stays marked running.
 
 ## Saying how it went
 
@@ -451,7 +464,7 @@ or `yield` it as a step - says how a run went, a sentence each, in a tone: info,
 - They replace the handler's lines before them, and leave with its next run and with a new visit. They reach the
   browser and are never stored with the state: their text is held in the memory of the backend process that ran
   the handler, and only which handlers have lines is stored. A reconnect to another backend process can drop older
-  lines from the page; a clear always arrives.
+  lines from the page; a clear always arrives. A tab's lines nobody wrote to for an hour leave that memory.
 
 For what happened to each item of a run, one line each in a dialog, return
 [`ui.results`](/long-running-work/job-options#what-happened-to-each-item-ui-results).

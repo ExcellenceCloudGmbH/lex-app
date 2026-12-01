@@ -164,3 +164,10 @@ processes, a reload that reaches another process finds the area gone, Stop canno
 first, and a staged file's download that reaches another process gets "not found". When a workspace is declared
 and more than one backend process runs, each process logs one warning at start-up. Route a tab to one process,
 or run one, where that matters.
+
+The same holds for the other things lex.ui keeps in one process's memory, and the same warning names them: a
+[queue's rows](/long-running-work/jobs) (another process shows them Waiting and offers no Start while the run
+goes, so no row runs twice), and the one-time keys of
+[reviews, dialogs and confirmations](/long-running-work/job-options) (one that reaches another process is no
+longer current; the person opens it again). What a tab shows running is stored with the state, so every process
+sees it.

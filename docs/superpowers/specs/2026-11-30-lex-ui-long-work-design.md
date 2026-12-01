@@ -167,3 +167,40 @@ F1-F3 in batch 1gs (tables spec section 5).
   entry whose run is going (when every entry is running, none is dropped).
 - **F5 (review) A queue from a mixin works on its own**: two states taking one mixin's queue, with no table built,
   each keep their rows under their own key (1.1354).
+
+### Final review, fix batch B7 (batch 1hu, 1.1511-1.1519; 2026-12-01)
+
+- **B7-1 (S3-3) A follow's mark is its own.** A follow places one running mark of its own (`follow.FOLLOWED`, the
+  `""` a job without arguments marks) beside the tab's own runs' marks, and removes that one -- always -- when the
+  follow ends (a tick that finds the run ended or this tab running the job, a new visit). A run of this tab keeps
+  its marks and its progress. Before, `_show` replaced the list with `[""]` and a follow dropped because the tab ran
+  the job itself left that mark for ever, with the page's leave reset waiting on it (D1).
+- **B7-2 (S3-4) A `stop_on_leave` run is claimed per visit.** Its claim is its call and the visit it started in
+  (`handlers._claimed_as(..., visit)`, read under the tab's lock), so a start in a new visit runs while the last
+  visit's run stops at its next yield -- never ignored as a repeat. Two presses in one visit are still a repeat.
+- **B7-3 (S3-5, S3-DC2) A calculation's run view is a live part.** It follows the run from the browser (pages spec
+  6.20): `live.ticker(State.ui_refresh(<open's id>), 2 s)` while the run goes, the tab visible; no job, no pool
+  thread. The calculation state has no `follow` handler any more.
+- **B7-4 (S3-6) A queue's rows stay process-local; a reconnect never runs them twice.** *Ruling:* the statuses stay
+  in the memory of the process running the queue (keeping them where every process sees them would put each row's
+  fields -- personal data -- into Redis, and every row's write through it; more than the risk is worth). What every
+  process sees is the tab's stored running mark: while it is on, `ui.queue_table` draws no Start, Continue, Retry
+  all failed or row Retry, and the job wrapper refuses a queue's start ("Send one is running. Its rows show here
+  when it has finished.", a toast only), so a reconnect to another process can show every row Waiting but can never
+  run them again. A run in a process that died is cleared by the sweep at the next page open (the heartbeat). This
+  also refuses a start in a tab that follows (`ui.follow`) the person's run of the queue in another tab.
+  `warn_if_many_processes` now warns for queues and for review/dialog/confirmation keys too, naming each.
+- **B7-5 (S3-9) A run's queue entry is made running under the lock** (`queues.put(run=True)`); a target refusal
+  still ends it.
+- **B7-6 (S3-8) Process memory leaves with the clock.** The heartbeat's clock drops a tab's lines nobody wrote to for
+  an hour (`runs.sweep_lines`) and queue rows no table or run used for an hour (`queues.sweep`, never a running
+  run's); `private.forget(owner)` (sign-out) drops the person's queue rows; all queues' rows together are bounded
+  at `queues.MAX_MB` (200), the oldest idle first.
+- **B7-7 (S4-9) Model table and grid classes are named by a digest of what they are** (`data._state_for`: sha256 of
+  the cache key, filters keyed by `stable()`, grid columns by `repr(stable(c))`), never a process counter.
+- **B7-8 (S3-10) A step's merge writes all or none.** `workcopy.merge` copies every value and checks every private
+  value's size (`private.check_room`) before writing any field, and puts back what it wrote if a later field
+  fails; `private.put` refuses a value too big before dropping the field's last value.
+- **Deferred (S3-11, minor):** a job writing another state through `self.state(Other)` is not counted by the leave
+  reset of `Other`, and a job's `on_end` runs after `after_job` reset its own state. Needs the run's drafts recorded
+  per tab and a reset event placed after the follow-ups; left for a later batch.

@@ -134,6 +134,10 @@ cannot open there.", with what to write instead. A table's ticked-rows action (`
   cannot be started without a confirmed review, even by an event sent straight to the server. The key is bound to
   the values the job's body receives, by their names, so a parameter's type hint or a parameter the button does not
   pass never makes the review stale.
+- The keys of reviews - and those of dialogs and confirmations - live in the memory of the backend process that
+  issued them. With several backend processes, a Confirm that reaches another process (a reconnect in between) is
+  refused as no longer current, and the person opens the review again: it fails safe, it never runs unreviewed.
+  lex-app logs a warning at start-up when it runs in several processes and a review is declared.
 - A start that is refused after Confirm (another run holds the claim, the page's exclusive run, a locked step, for
   example) ends that review - its key and its snapshot - and says so: press the button again to review again. That
   includes Confirm for a run of the job that is already going with the same values: "Send the plan is running.

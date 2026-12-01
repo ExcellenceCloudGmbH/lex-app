@@ -1005,15 +1005,22 @@ record as it is).
 
 **Following a run is reading the record until it settles: the same with Celery and without.** The
 page never talks to the process that runs the calculation; it reads the record through lex-app's API,
-as the user, every `calculations.POLL_SECONDS` (1 s), until its status is no longer `IN_PROGRESS`.
+as the user, every `calculations.TICK_SECONDS` (2 s), until its status is no longer `IN_PROGRESS`.
 Without Celery the run goes on lex-app's calculation thread pool, in the API's process; with Celery
 on a worker, which writes the status when it ends (`CallbackTask`). Either way the record's status is
-the truth, and the page shows it. The reading is a `@ui.job(stop_on_leave=True)` that starts when the
-run's view appears while the run goes (the progress part's `on_mount`): leaving the page stops the
-watching, never the run; coming back to the run's address watches again. *Considered:* lex-app's
-websocket of status changes, which the Reflex process does not hold a connection to and which carries
-no permission check of the reader; a Reflex background task per run without a job's run
-bookkeeping.
+the truth, and the page shows it. The reading is the browser's: the run's view is a live part (family
+E's ticker, `live.ticker`), drawn while the run goes, which sends `State.ui_refresh` with the page's
+load (`open`) while the tab is visible; the server decides what it reads (the page's `requires=` and
+rules asked again, as a Try again is). Leaving the page stops the watching (the ticker goes with the
+view), never the run; coming back to the run's address watches again, and so does another run's
+address. *Considered:* lex-app's websocket of status changes, which the Reflex process does not hold a
+connection to and which carries no permission check of the reader; a Reflex background task per run
+without a job's run bookkeeping; and (built first, replaced by the final review's fix batch B7, S3-5,
+S3-DC2) a `@ui.job(stop_on_leave=True)` started by the progress part's `on_mount`, which slept on a
+thread of the jobs pool between readings: a few watched -- or abandoned, a closed tab never stops it --
+runs held every thread of the pool and starved every `@ui.job` of the process, and a new visit's
+`follow` was taken for a repeat of the last visit's, still sleeping (S3-4): the second run's view said
+Running for ever.
 
 **Progress is the run's own log.** lex-app reports no fraction, so the bar is RFDS's indeterminate
 bar, and its message is the newest line the run has logged -- from the live log while it runs (what the
@@ -1061,8 +1068,8 @@ write of the page is the user's.
 - *The page's `requires=` is its handlers' too* (1.978). A project writes `requires=` on its own
   handlers; a calculation page's handlers are lex-app's, so lex-app gives them the page's -- its
   permissions and its `@ui.rule`s. A user the page refuses cannot send its events by name either
-  (Calculate, the run's load, Stop, the download, the following): each is refused with the rule's
-  sentence before lex-app's API is called. Before the merge, a rule on the page hid the page and left
+  (Calculate, the run's load, Stop, the download): each is refused with the rule's sentence before
+  lex-app's API is called, and the run view's refresh reads nothing. Before the merge, a rule on the page hid the page and left
   its handlers open. The state is one per page and requirements: the same title and fields under
   another `requires=` is another state. The requirements are bound when the page is *built*
   (`Build.requires`, set by `declare.finalize`), not when `ui.calculation(...)` is called (review 2,
@@ -1075,9 +1082,8 @@ write of the page is the user's.
 - *The past runs after the review's table changes* (1.998): the author's first column stays in place
   and the added status column does not; the pager shows only while the runs do not fit one page;
   `totals=` stays refused, as on every model table.
-- *A reconnect while a run is followed is the same visit* (6.18; 1.999): the following goes on, the
-  progress part's second `follow` is a repeat, the load reads the run again, and `ui.frame(opened=)`
-  is not called again -- it is called once a visit (1.977).
+- *A reconnect while a run is followed is the same visit* (6.18; 1.999): the ticker goes on, the load
+  reads the run again, and `ui.frame(opened=)` is not called again -- it is called once a visit (1.977).
 
 **What a reader of a past run sees** is that run's view, as it stands: the same badge, inputs, result,
 error and log as the user who ran it saw at the end -- read now, as the reader, so a field the reader
@@ -1096,6 +1102,11 @@ the field's `verbose_name` and shown only when the run has a file; the handler a
 **Built in four batches:** 1ef the kind, the form and the start (`self.api.calculate`); 1eg the run's
 view, following with and without Celery, the result, the error, the log (`self.api.log`); 1eh the past
 runs; 1ei a file of the result, and Stop.
+
+**Review B7 (final review, 2026-12-01; 1hu).** The run's view follows its run from the browser (above):
+no server loop, no job, no thread held between readings (1.1513, 1.1514). The log is read every
+`LOG_EVERY` (3) readings of a running record, the counter (`_run_reads`) restarting with another run.
+*Downstream:* the page reads every 2 s while the tab is visible instead of every second while open.
 
 **Not built:**
 - *A review between the inputs and the run that depends on the inputs* (rows found for the region,

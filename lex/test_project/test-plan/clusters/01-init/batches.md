@@ -5868,3 +5868,33 @@ Review B6 M1-M4 (2026-12-01).
 | 1.1508 | One person's flood pushes out only their own, never a binding in use | Mallory's 200 bindings: at most `STANDINGS_PER_PERSON`, her newest kept, Bob's kept; `STANDINGS_LIMIT` 20 while Bob's background handler runs and 200 other people's bindings are checked: the handler still reads "bob" |
 | 1.1509 | Raw Reflex uploads never fill the upload guard | one port, Ada's tab: 30 uploads to a raw chunked `rx.UploadChunkIterator` handler all 202 and received; then a lex.ui field stages receipt.pdf |
 | 1.1510 | RFDS requires() refused wherever it appears | `all_of(requires)`, `all_of(browser_only, all_of(requires))`, a project function closing over one, a list holding `all_of(requires)`: TypeError naming access.requires; `all_of(access.requires(...), browser_only)`, `has_permission`, `[browser_only]` accepted |
+
+### Batch 1hu — Final review fix B7: long work's lifecycle ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1511 – 1.1519 |
+| Type | I (Reflex's event processor through `ui.testing.Harness`) and U (1.1516, 1.1518, 1.1519) |
+| Files covered | `lex/lex_app/reflex/ui/follow.py` (`FOLLOWED`, `_show`, `_unmark`, `tick`, `leave_all`), `ui/handlers.py` (`_claimed_as(visit)`, `_queue_going`, `_REVIEWED`), `ui/calculations.py` (`open`, `TICK_SECONDS`, no `follow`), `ui/pages/calculation.py` (the run view's ticker), `ui/pages/queueparts.py` (Start/Retry hidden while running), `ui/queues.py` (`put(run=)`, `forget`, `sweep`, `MAX_MB`), `ui/runs.py` (`sweep_lines`, the heartbeat), `ui/workcopy.py` (`merge`), `ui/private.py` (`check_room`, `forget`), `ui/workspace.py` (`warn_if_many_processes`), `reflex/data.py` (`_state_for` names), `ui/testing.py` (`_load_app_states`) |
+| Test file | `lex/test_project/tests/init/test_1hu_ui_long_work_lifecycle.py` |
+| Test classes | `TestCluster01hu_LongWorkLifecycle` (1.1511–1.1519) |
+| Fixtures | gated jobs (`threading.Event`), a stub API of runs (`_RunsApi`) with a resolver reading the address's parameters (`_CalcHarness`), the built page's mount and ticker events read from its components (`_screen_events`), `LEX_UI_JOB_THREADS=1`, a forked Reflex registry per "process" |
+| Tests landed | **9 pass / 0 fail** (all nine failed at 3f306d9b) |
+| Status | ✅ Complete |
+
+Review findings S3-3, S3-4, S3-5, S3-6, S3-8, S3-9, S3-10, S4-9, S2-10e (2026-12-01); S3-11 deferred. Existing tests
+brought to the design: 1.985, 1.986, 1.987, 1.990, 1.999, 1.1116 (1eg), 1.995 (1ei), 1.978 (1ef) send the run view's
+ticker (`ui_refresh` with the page's load) instead of the removed `follow` job; 1.1153 (1ff) clears the queues and
+reviews the start-up warning now names.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1511 | A followed mark goes once the tab ran the job itself | anna's export in tab-2 followed here (`[""]`); row 7 pressed here: `"7"` marked beside it; the tick lands; both end: `ui_running` {} and nothing followed; two other pages opened: the left page reset, nothing pending |
+| 1.1512 | A stop_on_leave job started again in a new visit runs | `/t1hu/watch?run=1` running and waiting before its yield; `?run=2` opened and the job started: two starts of the body; the old run stops; at the end `ui_running` {} |
+| 1.1513 | From one run's address to another, the second is watched to its end | the built calculation page sends on its own only `on_tick` `ui_refresh(load=<open's id>)`, nothing of its state on mount; ?run=1 then ?run=2 with ticks; run 2 ends: ticks read it again, SUCCESS, its log, `ui_running` {} |
+| 1.1514 | A run view holds no thread of the jobs pool | `LEX_UI_JOB_THREADS=1`; a stuck run's view opened, mounted, ticked once; another tab's plain job starts and ends within 3 s; `ui_running` {}; the hooks hold setInterval, visibilityState, ui_refresh, 2000 |
+| 1.1515 | A queue running elsewhere offers no Start and runs no row again | the built table: Start, Retry all failed, Continue and a row's Retry each drawn under `!(... ui_running["HuLetters.send"] ... .length > 0)`; the stored mark set under another process's id; Start sent: no row run, "is running" toast, the mark kept |
+| 1.1516 | Model table class names do not depend on the building order | two filtered tables of one model built north-then-south and south-then-north, each in its own registry fork and cache: the same two names, and different from each other |
+| 1.1517 | A step whose fields cannot all be written writes none | a step setting `count = 5` and a private value over `per_user()`: the run failed, `count` 0, no private value kept |
+| 1.1518 | Many processes are warned of for queues and reviews too | no workspace declared, a queue and a reviewed job declared: two workers warn once naming queue and review; one worker: no warning |
+| 1.1519 | Process memory leaves with the clock and sign-out | `private.forget("anna")` drops her queue rows, not bob's; past `queues.IDLE_SECONDS` on the lex.ui clock: bob's idle rows and an idle tab's lines go, a running queue's rows stay |

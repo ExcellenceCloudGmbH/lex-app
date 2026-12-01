@@ -3347,3 +3347,21 @@ These tests fail when a long-unchecked or ended sign-in is honoured during a dat
 | 1.1510 | RFDS requires() refused wherever it appears | `all_of(requires)`, `all_of(browser_only, all_of(requires))`, a project function closing over one, a list holding `all_of(requires)`: TypeError naming access.requires; `all_of(access.requires(...), browser_only)`, `has_permission`, `[browser_only]` accepted |
 
 **Scenario range:** 1.1507 – 1.1510. **Test file:** `lex/test_project/tests/init/test_1ht_ui_grants_sessions_round_1.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1ht](batches.md).
+
+### 1hu. Final review fix B7: long work's lifecycle -- a follow's own mark, a stop_on_leave run per visit, the calculation view as a live part, a queue running elsewhere ✅
+
+These tests fail when a followed run's mark stays for ever after the tab ran the job itself, a stop_on_leave job started in a new visit is ignored as a repeat, a calculation's run view follows on a jobs-pool thread or loses the second run's address, a queue running in another process offers Start or runs its rows twice, a model table's class name depends on the building order, a failed merge leaves half a step's writes, or process memory never lets go of lines and queue rows.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1511 | A followed mark goes once the tab ran the job itself | anna's export in tab-2 followed here (`[""]`); row 7 pressed here: `"7"` marked beside it; the tick lands; both end: `ui_running` {} and nothing followed; two other pages opened: the left page reset, nothing pending |
+| 1.1512 | A stop_on_leave job started again in a new visit runs | `/t1hu/watch?run=1` running and waiting before its yield; `?run=2` opened and the job started: two starts of the body; the old run stops; at the end `ui_running` {} |
+| 1.1513 | From one run's address to another, the second is watched to its end | the built calculation page sends on its own only `on_tick` `ui_refresh(load=<open's id>)`, nothing of its state on mount; ?run=1 then ?run=2 with ticks; run 2 ends: ticks read it again, SUCCESS, its log, `ui_running` {} |
+| 1.1514 | A run view holds no thread of the jobs pool | `LEX_UI_JOB_THREADS=1`; a stuck run's view opened, mounted, ticked once; another tab's plain job starts and ends within 3 s; `ui_running` {}; the hooks hold setInterval, visibilityState, ui_refresh, 2000 |
+| 1.1515 | A queue running elsewhere offers no Start and runs no row again | the built table: Start, Retry all failed, Continue and a row's Retry each drawn under `!(... ui_running["HuLetters.send"] ... .length > 0)`; the stored mark set under another process's id; Start sent: no row run, "is running" toast, the mark kept |
+| 1.1516 | Model table class names do not depend on the building order | two filtered tables of one model built north-then-south and south-then-north, each in its own registry fork and cache: the same two names, and different from each other |
+| 1.1517 | A step whose fields cannot all be written writes none | a step setting `count = 5` and a private value over `per_user()`: the run failed, `count` 0, no private value kept |
+| 1.1518 | Many processes are warned of for queues and reviews too | no workspace declared, a queue and a reviewed job declared: two workers warn once naming queue and review; one worker: no warning |
+| 1.1519 | Process memory leaves with the clock and sign-out | `private.forget("anna")` drops her queue rows, not bob's; past `queues.IDLE_SECONDS` on the lex.ui clock: bob's idle rows and an idle tab's lines go, a running queue's rows stay |
+
+**Scenario range:** 1.1511 – 1.1519. **Test file:** `lex/test_project/tests/init/test_1hu_ui_long_work_lifecycle.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1hu](batches.md).

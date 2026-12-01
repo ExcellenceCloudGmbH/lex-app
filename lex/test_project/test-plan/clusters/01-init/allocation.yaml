@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1510
+max_scenario: 1519
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3630,3 +3630,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B6, fix round 1 (review M1-M4; 2026-12-01). These tests fail when a sign-in last checked days ago is honoured during a database fault, an ended binding is kept signed in because its revoke could not be written, one person's flood of bindings evicts another person's or a binding whose handler is running, raw Reflex uploads fill lex.ui's upload guard (429), or RFDS's requires() inside all_of or a project's own check is accepted by lex_event.
       All four failed at 17fa5064 (run on a snapshot of that commit).
+  hu:
+    title: 'Final review fix B7: long work''s lifecycle -- a follow''s own mark, a stop_on_leave run per visit, the calculation view as a live part, a queue running elsewhere'
+    scenarios: '1.1511-1.1519'
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B7 (R18, R19, R20, R21; minor R43, R44's merge; 2026-12-01). These tests fail when a followed run's mark stays after the tab ran the job itself (and holds back the leave reset), a stop_on_leave job started in a new visit is ignored as a repeat, a calculation's run view follows its run on a jobs-pool thread or stops watching the second run's address, a queue whose stored running mark is on offers Start or runs its rows again, a model table's class name depends on the building order, a job step's failed merge leaves half its writes, the start-up warning omits queues and review keys, or a tab's lines and a queue's rows never leave process memory.
+      All nine failed at 3f306d9b (run on a snapshot of that commit). Brought to the design: 1.985, 1.986, 1.987, 1.990, 1.999, 1.1116 (1eg), 1.995 (1ei) and 1.978 (1ef) drive the run view's ticker (ui_refresh with the page's load) instead of the removed follow job; 1.1153 (1ff) clears the queues and reviews it now also warns about. ui.testing's harness loads the dashboards' state before the first event (the isolation gap noted at B6 round 1).
