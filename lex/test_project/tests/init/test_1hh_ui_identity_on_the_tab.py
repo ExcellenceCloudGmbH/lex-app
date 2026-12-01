@@ -181,21 +181,11 @@ async def _tab(token="the-shared-tab"):
     holds every delta sent, per state."""
     from lex.lex_app.reflex import session
 
-    events: list = []
     async with testing.Harness(token=token) as h:
         h._processor.middleware = _Chain(session.LexSessionMiddleware())
         resolver, user_of = context.set_resolver(None), context.set_user_id_of(None)
-        original = h._sink.emit_update
-
-        h.deltas = []           # every delta as sent, per state (the sink's own record merges fields by name)
-
-        async def record(update, token, **kwargs):
-            events.extend(getattr(update, "events", None) or [])
-            if getattr(update, "delta", None):
-                h.deltas.append(update.delta)
-            await original(update, token, **kwargs)
-
-        h._sink.emit_update = record
+        events = _Since(lambda: h.events)
+        h.deltas = _Since(lambda: [one.states for one in h.sent if one.states])     # every delta as sent, per state
         try:
             yield h, events
         finally:
@@ -208,8 +198,21 @@ async def _send(h, state_cls, handler, url, binding, **arguments):
     return await h.send(state_cls, handler, _router_data=_data(url, binding), **arguments)
 
 
+class _Since:
+    """What the tab received from a point on, read from the harness's public record; ``clear()`` moves the point."""
+
+    def __init__(self, read):
+        self._read, self._from = read, 0
+
+    def clear(self) -> None:
+        self._from = len(self._read())
+
+    def __iter__(self):
+        return iter(self._read()[self._from:])
+
+
 def _text(items) -> str:
-    return json.dumps(items, default=str)
+    return json.dumps(list(items) if isinstance(items, _Since) else items, default=str)
 
 
 async def _until(check, what, seconds=5):

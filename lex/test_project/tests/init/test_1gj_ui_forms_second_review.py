@@ -89,7 +89,7 @@ def _steps(route: str, first: list, second: list, bar=None):
 
 def _session(steps, page):
     async def scenario():
-        async with testing.Harness(user="anna") as harness:
+        async with testing.Harness(user="anna", token="tab1") as harness:
             await harness.navigate(page)
             await (await harness.send(State, "ui_open", page=page))
             return await steps(harness)

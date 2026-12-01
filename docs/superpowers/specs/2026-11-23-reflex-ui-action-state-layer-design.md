@@ -543,6 +543,37 @@ Keycloak-signed, so the real API cannot answer in a unit test.
 is now on `url`; no page load runs) and `h.mount(State, "handler", url=, sent_from=, route=)` (a
 component's `on_mount` on `url`, followed by the page's opener, in Reflex's real order).
 
+**The harness is a browser tab (final review B11, 2026-12-01).** A gap between the harness and the app is a
+public-API defect, not test style: a project's test that passes under the harness must pass in the app, and the
+reverse. So:
+
+- Each `Harness` (and each `run`, `rows`, `search`) is a new server and a new tab: a fresh tab id
+  (`token=` names one), carried by every event as Reflex's socket carries it (`self.tab_id` equals the router's
+  client token; the router names the page by its route). The next Harness, as it opens, forgets everything the
+  process kept for the last one's tabs (`tabs.forget_tab`, the same path as a person change), so nothing one test
+  leaves reaches the next. Not at close: a download link a run handed out still answers for the test holding it
+  (ruled over "forget at close", which broke `run(...)` then fetching `result.downloads[0].url`).
+- `run` awaits the whole chain of hand-ons (`wait_all`), never a fixed delay.
+- Arguments cross JSON as Reflex serializes them; an unserializable value raises in the test.
+- **One Harness at a time** (ruled over "truly isolated harnesses"): a Harness stands for the server, whose
+  process-wide stores, resolver, recorders and pools are one; two would be one server with two answers to "who is
+  this?". A second raises and points at `h.tab(user=...)`: another tab on the same server, of the same or another
+  person, whose events resolve their session from the event's tab id, and whose updates, events, results and
+  outcomes are its own. This covers every test two harnesses were used for (two tabs of one person, two people).
+  `h.sign_in(user, grants=...)` signs another person in on the same tab (the id kept), for what two harnesses on
+  one `token=` had stood for: a tab changing hands.
+- What the browser is sent is public: `h.sent` (each update: fields, per-state changes, events, time), `h.events`,
+  `result.events`; tests no longer replace the harness's private sink.
+- A grant string without `:scope` raises. The app's event middleware stays out (documented): lex.ui's handlers
+  check `requires=` themselves.
+- The forked registry a harness runs in is merged back into the process's when it closes: a state class first
+  imported or defined during a test stays registered, so a later harness's tab tree has it (it had failed with
+  "Invalid path" -- whichever test imported the module first). The preloads of `_load_app_states` stay for the
+  harness that imports a module midway.
+
+Downstream: tests relying on the shared `"tab1"`, on Python objects as event arguments, on two open harnesses or on
+`h._sink` change (testing.md, "Tests written for the earlier `ui.testing`").
+
 **Proof on real code.**
 
 1. *Live.* A project already on the new stack has its Reflex example converted to `ui.State`; every

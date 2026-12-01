@@ -483,14 +483,14 @@ class TestCluster01dv_Private(SimpleTestCase):
         def held(owner):
             return sorted(key[2] for key, entry in private._STORE.items() if entry.owner == owner)
 
-        async def as_user(user, token, steps):
-            previous = context.set_user_id_of(lambda state: user)
-            try:
-                async with testing.Harness(user=user, token=token) as harness:
-                    await harness.open_tab()
-                    return await steps(harness)
-            finally:
-                context.set_user_id_of(previous)
+        async def both():
+            # anna's and bob's tabs on one server: bob's value is held while anna writes and signs out.
+            async with testing.Harness(user="anna", token="tab-anna") as harness:
+                bobs = harness.tab(user="bob", token="tab-bob")
+                await bobs.open_tab()
+                await bob(bobs)
+                await harness.open_tab()
+                return (*await anna(harness), held("bob"))
 
         async def write(harness, name, kilobytes):
             await (await harness.send(QuotaState, "write", name=name, kilobytes=kilobytes))
@@ -512,16 +512,15 @@ class TestCluster01dv_Private(SimpleTestCase):
             return after_three, logged.records, after_big, held("anna")
 
         with patch.dict(os.environ, {"LEX_UI_PRIVATE_MB_PER_USER": "1"}):
-            asyncio.run(as_user("bob", "tab-bob", bob))
-            after_three, records, after_big, signed_out = asyncio.run(as_user("anna", "tab-anna", anna))
+            after_three, records, after_big, signed_out, bobs_after = asyncio.run(both())
         self.assertEqual(after_three, ["_b", "_c"], "anna's own oldest value went to make room")
-        self.assertEqual(held("bob"), ["_report"], "never another user's, though it is older")
+        self.assertEqual(bobs_after, ["_report"], "never another user's, though it is older")
         reason = str(records[0].exc_info[1])
         self.assertIn("LEX_UI_PRIVATE_MB_PER_USER", reason, "a value too large names the setting")
         self.assertRegex(reason, r"QuotaState\._a holds about 2\.0 MB")
         self.assertEqual(after_big, ["_b", "_c"], "and is not kept")
         self.assertEqual(signed_out, [], "signing out drops every value of the user")
-        self.assertEqual(held("bob"), ["_report"], "and only theirs")
+        self.assertEqual(bobs_after, ["_report"], "and only theirs: read after anna signed out")
 
     # -- 1.938 ---------------------------------------------------------
     def test_1_938_an_inherited_private_field_is_one_value_in_every_handler(self) -> None:

@@ -6036,3 +6036,36 @@ Review of B9: I-1, m-1, m-2 (2026-12-01).
 | 1.1561 | Too many ids are refused at once | 100,000 distinct ids to `select_page` and `set_selection` of a five-row table: each event < 2 s under a 30 s hard timeout, nothing ticked; a real row still ticks |
 | 1.1562 | A list naming ids over and over is bounded | rows 1-3 named 150,000 times: < 2 s, refused, nothing ticked; 4,000 entries (rows 1-3 and 1,997 unknown ids, each twice): rows 1, 2, 3 ticked once |
 | 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |
+
+### Batch 1ia — Final review fix B11: ui.testing behaves as a browser tab does ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1564 – 1.1576 |
+| Type | U (`ui.testing.run`/`rows`/`Harness`; 1.1574 the E2E test helper) |
+| Files covered | `lex/lex_app/reflex/ui/testing.py` (`Harness`: `token`, `tab`, `sign_in`, `send`, `sent`, `events`, `updates`, `__aenter__`/`__aexit__`/`_close`, `_session`; `_ByTab`, `_TabRecord`, `Sent`, `_router_data`, `_route_of`, `_as_browser_sends`, `_registry_with_app`, `_keep_registered`, `_grants`; `run`, `rows`, `Result.events`), `lex/lex_app/reflex/ui/uploads.py` (`_refusal`, pinned), `lex/test_project/tests/_e2e_test_case.py` (`_rebuild_urls`) |
+| Test file | `lex/test_project/tests/init/test_1ia_ui_testing_a_real_tab.py` |
+| Test classes | `TestCluster01ia_TestingARealTab` (1.1564–1.1576) |
+| Fixtures | `TabB11` (handlers reporting their tab, router, arguments; hand-ons; a file field; rows), `filing_open_b11` (a page rule), pages `/b11/orders/[key]`, `/b11/permitted`, `/b11/ruled` |
+| Tests landed | **13 pass / 0 fail** (twelve failed at e4ac8820; 1.1572 pins refusals that held) |
+| Status | ✅ Complete |
+
+Review findings S9-1 (R35), S9-2..S9-6, S9-12 (R36), S9-8, S9-11, S9-14 (R38); the suite's order dependence found in
+B3-B10 (2026-12-01). Existing tests brought to the design: 1.1166 (1fi), 1.1137 (1fd), 1.1309 and 1.1316 (1gr),
+1.1352 (1gy), 1.980 (1ef), 1.1555 (1hy), 1hh, 1hs, 1el, 1gb, 1gi, 1gj, 1hw.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1564 | Each run is a fresh tab; a closed Harness leaves nothing | a run writes a workspace plan and a private report, the next run sees "nothing\|no report"; two runs, two tab ids; a Harness `token="tab-b11"` writes them, a new Harness with the same token sees nothing |
+| 1.1565 | run() waits for every hand-on | first → second_slow (0.3 s) → third: `done == "third ran"` |
+| 1.1566 | Arguments arrive as a browser sends them | a date → `str:2026-11-30` (a `date`-typed parameter → `date:2026-11-30`); a Decimal → `float:1.0`, adding a Decimal fails (`result.error`); int keys → str; `object()` → `TypeError` naming `when` and "browser" |
+| 1.1567 | The router knows the tab and the page | a page at `/b11/orders/[key]`, the tab on `/b11/orders/7?view=all`: `tab_id == client_token == h.token`; `page.path == "/b11/orders/[key]"`, `raw_path` the address |
+| 1.1568 | One Harness at a time; its tabs are their own | a second Harness raises naming `h.tab(`; anna, bob (`h.tab(user="bob")`), anna run as themselves in their tabs; bob's refusal only in bob's outcomes; bob's change only in bob's updates |
+| 1.1569 | What the browser is told to do is public | `ui.goto` → `result.events` and `h.events` hold the navigation (names start with `_`); `h.sent` has updates with fields, with events, and per-state changes |
+| 1.1570 | A grant without its scope is refused | `grants=["auth.Group"]` → `ValueError` naming `:scope` |
+| 1.1571 | A drop after the page's grant or rule changed stages nothing | anna opened `/b11/permitted` (auth.Group:read) and `/b11/ruled` (filing open); grant gone (`h.sign_in("anna")`) / filing closed: field says "You are not permitted to do this." / "Statements are closed for today.", lists nothing, nothing on disk; controls taken |
+| 1.1572 | ui.testing.rows refuses what it promises | a table over another handler → "must read that handler"; `filters={"colour": ...}` → names colour and kind; `filters={"kind": "a"}` → One |
+| 1.1573 | A failed test leaves no Harness open | a `KeyError` inside a Harness; the next `run` opens and runs |
+| 1.1574 | Rebuilt URLs leave the URLconf importable | URLconf not imported, Django's own `register_converter`: `_rebuild_urls`, then importing the URLconf succeeds (was "Converter 'model' is already registered") |
+| 1.1575 | A state first defined in one test does not break the next | a state with a computed var on the router, defined inside one Harness: the next Harness moves its tab and runs a handler; the state follows the address (was "Invalid path") |
+| 1.1576 | Another person signs in on the same tab | `h.sign_in("bob")` after anna chose a plan: bob runs in the same tab id; anna's plan not in his area; her private report "This is no longer available" |

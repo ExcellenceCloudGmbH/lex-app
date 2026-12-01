@@ -33,6 +33,7 @@ from django.test import SimpleTestCase
 from lex import ui
 from lex.lex_app.reflex.ui import handlers, private, queues, review, table_actions, testing, workspace
 from lex.lex_app.reflex.ui.pages import dialogs
+from lex.lex_app.reflex.ui.pages import jobparts as dialogs_review
 from lex.lex_app.reflex.ui.pages.parts import Build
 from lex.lex_app.reflex.ui.state import State
 
@@ -99,6 +100,20 @@ class AloneB(AloneMixin, ui.State):
 
 
 MOVE = ui.dialog("Readdress the letter", fields=[ui.field("to")], submit=Letters.readdress)
+
+
+PAID: list = []
+
+
+class Keys(ui.State):
+    """A reviewed job: each review opened holds one key in the process."""
+
+    def _facts(self, plan: str = ""):
+        return [ui.fact("Plan", plan)]
+
+    @ui.job(confirm=ui.review("Pay", summary="_facts"))
+    def pay(self, plan: str = ""):
+        PAID.append(plan)
 
 
 def _session(steps, user="anna"):
@@ -174,18 +189,15 @@ class TestCluster01gy_FinalReviewLongWork(SimpleTestCase):
 
     def test_02_1352_review_keys_stay_bounded_and_are_found_by_tab(self):
         """
-        Scenario 1.1352 (M10): the keys are capped by count, oldest first; a spend reads only the tab's own keys
-        Given: room for 5 keys
-        When: 8 keys are issued; then the keys are spent while reading every key at once is made to fail
-        Then: 5 keys are kept, the 3 oldest are no longer live; the armed key of the tab is spent ("ok"), without
-              reading anyone else's
+        Scenario 1.1352 (M10): the keys are capped by count, oldest first; a confirm reads only the tab's own keys
+        Given: room for 5 keys in the process
+        When: anna opens the review of Keys.pay in 8 tabs, one after the other (P-0 ... P-7); then confirms each,
+              while reading every key at once is made to fail
+        Then: the 3 oldest reviews are told "This review is no longer current" and their jobs do not run; the 5
+              newest run -- found by their tab, without reading anyone else's key
         """
-        with mock.patch.object(review, "MOST_KEYS", 5):
-            keys = [review.issue(tab=f"t{n}", owner="anna", job="m.S.j", call="c") for n in range(8)]
-        self.assertEqual(len(review._KEYS), 5)
-        self.assertEqual([review.live(key, tab=f"t{n}", owner="anna") for n, key in enumerate(keys)],
-                         [False] * 3 + [True] * 5)
-        review.arm_for(tab="t9", owner="anna", job="m.S.j", call="c")
+        PAID.clear()
+        job = f"{__name__}.Keys.pay"
 
         class Unread(type(review._KEYS)):
             def values(self):
@@ -194,8 +206,28 @@ class TestCluster01gy_FinalReviewLongWork(SimpleTestCase):
             def items(self):
                 raise AssertionError("every key read")
 
-        with mock.patch.object(review, "_KEYS", Unread(review._KEYS)):
-            self.assertEqual(review.spend_bound(tab="t9", owner="anna", job="m.S.j", call="c"), "ok")
+        async def steps(h):
+            tabs = [h] + [h.tab() for _ in range(7)]
+            for n, tab in enumerate(tabs):
+                await tab.open_tab("/")
+                await (await tab.send(dialogs_review.ReviewView, "open", dialog="d", job=job,
+                                      args=[f"P-{n}"])).wait_all()
+            told = []
+            with mock.patch.object(review, "_KEYS", Unread(review._KEYS)):
+                for tab in tabs:
+                    await (await tab.send(dialogs_review.ReviewView, "confirm")).wait_all()
+                    told.append([one.message for one in tab.results if type(one).__name__ == "Toast"])
+            for _ in range(100):
+                if len(PAID) >= 5:
+                    break
+                await asyncio.sleep(0.02)
+            return told
+
+        with mock.patch.object(review, "MOST_KEYS", 5):
+            told = _session(steps)
+        stale = "This review is no longer current. Open it again."
+        self.assertEqual([stale in one for one in told], [True] * 3 + [False] * 5)
+        self.assertEqual(sorted(PAID), [f"P-{n}" for n in range(3, 8)])
 
     def test_03_1353_queue_memory_keeps_running_runs_and_a_wrong_row_fails_alone(self):
         """

@@ -613,23 +613,24 @@ class TestCluster01hw_WorkspaceDisk(SimpleTestCase):
                 time.sleep(0.0005)
 
         async def scenario():
-            async with testing.Harness(user="anna") as h:
+            async with testing.Harness(user="anna", token="tab1") as h:
                 await h.open_tab("/t1hw/drops")
                 await (await h.send(State, "ui_open", page="/t1hw/drops"))
                 pdf = b"%PDF-1.7\n" + b"x" * 60_000
-                return await asyncio.gather(*(h.upload(_Scans.keep, "scans", {f"s{n}.pdf": pdf}, chunk=2048)
-                                              for n in range(3)))
+                statuses = await asyncio.gather(*(h.upload(_Scans.keep, "scans", {f"s{n}.pdf": pdf}, chunk=2048)
+                                                  for n in range(3)))
+                kept = workspace.find("drops-1hw", tab=h.token, owner="anna")     # before the tab is forgotten
+                return statuses, len(kept.files) if kept is not None else 0
 
         watcher = threading.Thread(target=watch, daemon=True)
         watcher.start()
         try:
-            statuses = asyncio.run(scenario())
+            statuses, kept = asyncio.run(scenario())
         finally:
             watching.set()
             watcher.join(5)
         self.assertLessEqual(peak[0], LIMIT, f"the drops never held more than max_mb on disk: {peak[0]}")
-        kept = workspace.find("drops-1hw", tab="tab1", owner="anna")
-        self.assertLessEqual(len(kept.files) if kept is not None else 0, 1, f"at most one 60 KB drop fits: {statuses}")
+        self.assertLessEqual(kept, 1, f"at most one 60 KB drop fits: {statuses}")
 
     # -- 1.1538 --------------------------------------------------------
     def test_1_1538_a_download_whose_file_went_meanwhile_is_a_404(self) -> None:

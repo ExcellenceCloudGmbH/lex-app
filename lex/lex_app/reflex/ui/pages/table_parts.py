@@ -507,16 +507,18 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
         props["expandable"] = _details(ctx, table, state) if served else _parts(ctx, table)
     if not (table.select_if or table.group_by or served):     # (group cells, labels and ticks need group_by=)
         return rfds.data_table(state=state, **props)
-    base = getattr(module, "_Builder", None)
-    missing = [name for name in ("select_all", "select_cell", "disclosure_cell", "row", "body_cells", "row_id",
-                                 "identity_text")
-               if base is None or not callable(getattr(base, name, None))]
-    code = getattr(getattr(module, "data_table", None), "__code__", None)
-    if base is None or code is None or "_Builder" not in code.co_names:
-        missing.insert(0, "a `_Builder` that `data_table` uses")
-    if missing:
-        raise _unread(missing[0])
-    with _SWAP:                                 # one builder swapped in at a time, put back whatever happens
+    # One builder swapped in at a time, put back whatever happens -- and RFDS's own read under the same lock: read
+    # while another thread's build has its builder swapped in, that one would be "put back" for good.
+    with _SWAP:
+        base = getattr(module, "_Builder", None)
+        missing = [name for name in ("select_all", "select_cell", "disclosure_cell", "row", "body_cells", "row_id",
+                                     "identity_text")
+                   if base is None or not callable(getattr(base, name, None))]
+        code = getattr(getattr(module, "data_table", None), "__code__", None)
+        if base is None or code is None or "_Builder" not in code.co_names:
+            missing.insert(0, "a `_Builder` that `data_table` uses")
+        if missing:
+            raise _unread(missing[0])
         module._Builder = _builder(base, ctx, table, state, served)
         try:
             return module.data_table(state=state, **props)

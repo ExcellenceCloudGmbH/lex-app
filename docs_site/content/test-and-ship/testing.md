@@ -125,12 +125,29 @@ result = ui.testing.run(State, "handler", user=..., grants=..., params=..., fiel
 ```
 
 It runs the handler to the end - an action, a load or a job - and returns what it did. The
-handler's own arguments are passed as keywords: `pk=1` above.
+handler's own arguments are passed as keywords: `pk=1` above. A handler that hands on to another
+(`return Other.handler`) has ended only when that one has too: `run` returns once every handler
+it handed on has run, however long they take.
+
+Each call runs in a fresh browser tab, against a server that remembers nothing of the last test:
+no workspace area, private value, review key or running job of an earlier `run` is seen.
+
+The arguments reach the handler as a browser sends them - through JSON:
+
+| You pass | The handler receives |
+| --- | --- |
+| `when=date(2026, 11, 30)` | `"2026-11-30"` (text; a parameter typed `date` is converted back, as in the app) |
+| `amount=Decimal("1.00")` | `1.0` (a number) |
+| `picks={7: True}` | `{"7": True}` (a dict's keys are text) |
+| `item=object()` | nothing: `run` raises `TypeError`, since no browser can send it |
+
+So a test passes only when the app would: pass what the page sends, and seed anything else with
+`fields=`.
 
 | Argument | What it does |
 | --- | --- |
 | `user="tester"` | the signed-in user's username; `self.user.name` is the same, and the e-mail is `<user>@example.test` |
-| `grants=()` | what the user is granted: `(Model, "scope")` pairs, or strings such as `"myproject.Fund:edit"`; without them the user is granted nothing |
+| `grants=()` | what the user is granted: `(Model, "scope")` pairs, or strings such as `"myproject.Fund:edit"`; without them the user is granted nothing. A string without its `:scope` raises `ValueError` |
 | `params=None` | the page's parameters, as `self.params` reads them: `{"fund": "7"}` |
 | `fields=None` | values for the state's fields before the handler runs: what the page already shows |
 | `api=None` | the object `self.api` returns. A handler that uses `self.api` needs one: without it, the call fails and the run ends as an unexpected error |
@@ -152,6 +169,7 @@ handler's own arguments are passed as keywords: `pk=1` above.
 | `error` | the "Something went wrong" message of an unexpected error, with its reference, else `""` |
 | `running`, `failed` | what `ui.running` and `ui.failed` read after the run |
 | `updates` | each change the browser was sent, in order, as a dict of field values |
+| `events` | what the browser was told to run itself, in order - a navigation (`_redirect`), a script - each Reflex's `Event`, with `.name` and `.payload` |
 
 A failure does not raise in the test: it is reported, as the user would see it. When a handler
 breaks unexpectedly, `result.error` is set and the traceback is logged.
@@ -329,7 +347,58 @@ def test_open_then_close():
 
 `Harness` takes the same `user`, `grants`, `params` and `api` as `run`. `send` sends one event and
 returns something to `await` until it has run; `fields` reads a state; `h.updates` and `h.results`
-hold what the browser was sent and what the handlers returned.
+hold what the browser was sent and what the handlers returned. `send` passes its arguments through
+JSON, as `run` does.
+
+What the tab's browser received is public:
+
+| `h.` | Holds |
+| --- | --- |
+| `updates`, `update_times` | each change the tab was sent, as a dict of field values, and when (seconds since the harness opened) |
+| `events` | what the tab was told to run itself - a navigation (`_redirect`), a script - each Reflex's `Event` |
+| `sent` | every update in order, changes and events alike: each has `.fields`, `.states` (the changes per state, as sent), `.events` and `.time` |
+| `results`, `outcomes` | what the tab's handlers returned, and how each ended |
+
+`.clear()` on any of `updates`, `update_times`, `events` or `sent` forgets what the tab was sent
+so far, so the next read starts there.
+
+### A Harness is a server and a tab
+
+A `Harness` stands for a new server process and a new browser tab:
+
+- Its tab has an id of its own: `h.token`, a fresh one each time unless you pass `token=`. Every
+  event carries it as Reflex's socket does, so `self.tab_id` and `self.router.session.client_token`
+  are the same, and the router names the page by its route (`/orders/[key]` for `/orders/7`), as
+  in the app.
+- When the next `Harness` opens (or `run`, `rows`, `search`), everything the process kept for the
+  last one's tabs ends, as when the person leaves: running jobs stop, private values, workspace
+  areas, review keys, followed runs, queue rows and kept table rows go. A later `Harness` - even
+  with the same `token=` - starts with nothing. Until then, a link the handlers handed out still
+  answers: a test may fetch the file of `result.downloads[0].url` after `run` returned.
+- **One `Harness` is open at a time.** Opening a second while one is open raises `RuntimeError`:
+  the two would be one server. For another tab, of the same person or another, use `h.tab()`:
+
+```python
+async def scenario():
+    async with ui.testing.Harness(user="anna", grants=[(Fund, "edit")], api=api) as anna:
+        await anna.open_tab()
+        bob = anna.tab(user="bob", grants=[(Fund, "read")])     # bob's tab, on the same server
+        await bob.open_tab()
+        await (await anna.send(Funds, "close", pk=1))
+        await (await bob.send(Funds, "close", pk=2))
+        return anna.outcomes, bob.outcomes
+```
+
+  A tab's events run as its person, in its tab; its `updates`, `events`, `results` and `outcomes`
+  are its own. `h.tab()` alone is another tab of the same person, with the harness's grants,
+  parameters and API; for another `user=` they default to none. A tab closes with its harness: do
+  not `async with` it.
+- `h.sign_in("bob", grants=[...])` signs another person in on the same tab: it keeps its id, as a
+  browser tab does, and the next events are bob's - to test what the server does when a tab
+  changes hands.
+- The app's event middleware does not run: the person is the one you name, and a raw handler's
+  `lex_event(auth=...)` check (which that middleware makes) is not made here. lex.ui's own handlers
+  check `requires=` themselves, so for them nothing changes.
 
 `await h.search(Orders.create, "customer", "acme")` is `ui.testing.search` inside a longer test,
 as `send` is `run`.
@@ -340,3 +409,18 @@ event itself only; await its `.wait_all()` to wait for those too:
 
 `ui.testing.run`, `ui.testing.rows` and `ui.testing.search` start their own event loop, so call them from ordinary
 test functions, not from `async def` tests.
+
+## Tests written for the earlier `ui.testing`
+
+`ui.testing` now behaves as a browser tab does in more ways. A test that leaned on the old
+shortcuts fails where the app would; this is what to change:
+
+| Before | Now | What to write |
+| --- | --- | --- |
+| Every `run`, `rows`, `search` and `Harness` used the tab `"tab1"`, and what one test left for it - workspace areas, private values, review keys, runs - was there for the next | each has a fresh tab; the next one to open forgets everything kept for the last one's tabs | do several steps in one `Harness`; use `h.token` as the tab's id; pass `token="tab1"` only where a test needs a fixed id |
+| `run` read the result 50 ms after the handler, whether or not what it handed on had ended | `run` returns when the handler and everything it handed on have run | nothing; drop any `sleep` added to wait for a hand-on |
+| arguments reached the handler as the Python objects passed | they cross JSON, as from a browser | pass what the page sends (`"2026-11-30"`, `"7"`), or type the parameter (`when: date`); seed other objects with `fields=` |
+| `self.router.session.client_token` was `""` and the page's path was the address | the token is the tab id and the path is the page's route | nothing; code keyed by the router's token is now tested as it runs |
+| two `Harness` objects could be open at once and shared one person | a second raises `RuntimeError` | open another tab with `h.tab(user=...)` |
+| `grants=["app.Model"]` granted an empty scope | it raises `ValueError` | write `"app.Model:read"` |
+| the events the browser was sent could only be read by replacing the harness's private record | `h.events`, `h.sent` and `result.events` | read them |

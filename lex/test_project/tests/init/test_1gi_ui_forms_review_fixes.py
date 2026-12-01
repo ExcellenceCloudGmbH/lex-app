@@ -148,7 +148,7 @@ def _ident(handler, key="scan") -> str:
 
 def _session(steps, user="anna", page="/fix-here"):
     async def scenario():
-        async with testing.Harness(user=user) as harness:
+        async with testing.Harness(user=user, token="tab1") as harness:
             await harness.navigate(page)
             await (await harness.send(State, "ui_open", page=page))
             return await steps(harness)

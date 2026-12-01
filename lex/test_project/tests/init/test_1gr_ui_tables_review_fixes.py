@@ -192,17 +192,18 @@ class TestCluster01gr_TablesReviewFixes(FrameCase):
         declare.finalize()
         compiled = self.page_named("/review-moved")
         compiled()
-        self.assertTrue(any("moved" in ident for ident in table_actions._HELD))
-        LAYOUT["table"] = False
-        compiled()
-        self.assertFalse(any("moved" in ident for ident in table_actions._HELD), "forgotten with the old build")
 
         async def steps(h):
             await (await h.send(ReviewState, "moved", keys="x"))
             return _refused(h)
 
-        self.assertEqual(_session("/review-moved", steps), [])
-        self.assertEqual(RAN, [("moved", "x")])
+        held = _session("/review-moved", steps)
+        self.assertEqual(RAN, [], "held by the table: a call that does not come from its rows does not run")
+        self.assertTrue(held, "and is refused")
+        LAYOUT["table"] = False
+        compiled()
+        self.assertEqual(_session("/review-moved", steps), [], "the new build's plain button: not refused")
+        self.assertEqual(RAN, [("moved", "x")], "forgotten with the old build: a plain call runs")
 
     def test_03_1310_a_handler_a_table_holds_is_used_nowhere_else(self):
         """
@@ -377,10 +378,9 @@ class TestCluster01gr_TablesReviewFixes(FrameCase):
         Given: a table with select_if= (drawn by RFDS's builder, swapped for the call)
         When: RFDS's data_table no longer uses `_Builder`; then as it is
         Then: the build stops with "RFDS's data table is not built as lex.ui reads it"; as it is, it builds and the
-              builder is put back; the swap is serialised by a lock
+              builder is put back; eight builds at once on threads all build, and RFDS's builder is its own after
         """
         module = importlib.import_module("rfds.components.tables.data_table")
-        from lex.lex_app.reflex.ui.pages import table_parts
 
         original, base = module.data_table, module._Builder
 
@@ -393,7 +393,21 @@ class TestCluster01gr_TablesReviewFixes(FrameCase):
         self.assertIn("not built as lex.ui reads it", str(caught.exception))
         made().build(Build(page="r", route="/review-guard"))
         self.assertIs(module._Builder, base, "put back after the call")
-        self.assertIsInstance(table_parts._SWAP, type(threading.RLock()))
+        failures: list = []
+
+        def build(n):
+            try:
+                made().build(Build(page=f"r{n}", route=f"/review-guard-{n}"))
+            except Exception as wrong:  # noqa: BLE001 - collected: the assertion names it
+                failures.append(repr(wrong))
+
+        threads = [threading.Thread(target=build, args=(n,)) for n in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+        self.assertEqual(failures, [], "builds at once each swap RFDS's builder in turn")
+        self.assertIs(module._Builder, base, "and RFDS's own builder is back after them")
 
 
 def _kept(table):

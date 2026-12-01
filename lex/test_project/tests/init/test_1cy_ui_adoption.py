@@ -91,8 +91,9 @@ class TestCluster01cy_Adoption(SimpleTestCase):
         (row,) = testing.rows(AdoptionState.items, grants=grants)
         self.assertEqual(row["by"], "auth.Group,auth.User", "a rows handler reads the user's permission list")
         ran = testing.run(AdoptionState, "remember", grants=grants)
-        self.assertEqual(sorted(ran.fields["granted"]), ["auth.Group", "auth.User", "tab:tab1"],
-                         "so does an action, and self.tab_id is the browser tab it runs for")
+        granted = sorted(ran.fields["granted"])
+        self.assertEqual(granted[:2], ["auth.Group", "auth.User"], "so does an action")
+        self.assertRegex(granted[2], r"^tab:tab-[0-9a-f]{32}$", "and self.tab_id is the browser tab it runs for")
         from lex.lex_app.reflex.ui.context import User
 
         with self.assertRaises(RuntimeError, msg="only inside a handler body"):

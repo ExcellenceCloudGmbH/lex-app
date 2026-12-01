@@ -210,25 +210,31 @@ def _root(url="http://localhost:8502/", binding=""):
     return root
 
 
+class _Since:
+    """What the tab received from a point on, read from the harness's public record; ``clear()`` moves the point."""
+
+    def __init__(self, read):
+        self._read, self._from = read, 0
+
+    def clear(self) -> None:
+        self._from = len(self._read())
+
+    def __iter__(self):
+        return iter(self._read()[self._from:])
+
+
 def _text(items) -> str:
-    return json.dumps(items, default=str)
+    return json.dumps(list(items) if isinstance(items, _Since) else items, default=str)
 
 
 @contextlib.asynccontextmanager
 async def _tab(chain, token="the-1hs-tab"):
     """A harness whose events pass ``chain``, with the user read from the session (as deployed); yields it and the
     frontend events the server sent the browser."""
-    events: list = []
     async with testing.Harness(token=token) as h:
         h._processor.middleware = chain
         resolver, user_of = context.set_resolver(None), context.set_user_id_of(None)
-        original = h._sink.emit_update
-
-        async def record(update, token, **kwargs):
-            events.extend(getattr(update, "events", None) or [])
-            await original(update, token, **kwargs)
-
-        h._sink.emit_update = record
+        events = _Since(lambda: h.events)
         try:
             yield h, events
         finally:
@@ -239,16 +245,8 @@ async def _tab(chain, token="the-1hs-tab"):
 @contextlib.asynccontextmanager
 async def _recorded(**harness):
     """A harness with lex.ui's test user; yields it and the frontend events the server sent the browser."""
-    events: list = []
     async with testing.Harness(**harness) as h:
-        original = h._sink.emit_update
-
-        async def record(update, token, **kwargs):
-            events.extend(getattr(update, "events", None) or [])
-            await original(update, token, **kwargs)
-
-        h._sink.emit_update = record
-        yield h, events
+        yield h, _Since(lambda: h.events)
 
 
 async def _send(h, state_cls, handler, url, binding, **arguments):

@@ -156,17 +156,9 @@ class TestCluster01el_FrameHeader(FrameCase):
         async def press(text):
             async with testing.Harness(user="anna") as harness:
                 await harness.open_tab("/orders")
-                sent: list = []                         # the events the server sends the browser
-                emit = harness._sink.emit_update
-
-                async def capture(update, token, **kwargs):
-                    sent.extend(getattr(update, "events", None) or [])
-                    await emit(update, token, **kwargs)
-
-                harness._sink.emit_update = capture
                 # What was typed comes with the Enter alone (review 2: no event per key).
                 await (await harness.send(State, "ui_frame_search", form_data={"lex_frame_query": text}))
-                return [str(event) for event in sent]
+                return [str(event) for event in harness.events]     # what the server told the browser to do
 
         typed = "\n".join(asyncio.run(press("north east & co")))
         self.assertIn("/search?q=north%20east%20%26%20co", typed, "the search page, with what was typed")

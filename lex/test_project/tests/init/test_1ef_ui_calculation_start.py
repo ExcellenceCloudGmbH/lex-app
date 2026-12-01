@@ -104,7 +104,10 @@ class TestCluster01ef_CalculationStart(E2ETestCase):
         again.build(CTX)
         self.assertIs(again.state, page.state, "one state per page, whatever the number of builds")
         self.assertEqual([load.fn.__name__ for load in page.loads()[0]], ["open"], "the page's load is lex-app's")
-        with self.assertRaises(PageError) as other:
+        from lex.lex_app.reflex.ui.pages import declare
+
+        # Declared only for this check: a page left declared would be built by every later test's finalize().
+        with self.assertRaises(PageError) as other, patch.dict(declare._DECLARED):
             ui.page("/groups/run")(lambda: ui.calculation(Group, title="Groups", fields=[ui.field("name")]))
             from lex.lex_app.reflex.ui.pages.declare import _kind_of
 

@@ -14,7 +14,7 @@ Provides:
 import os
 import sys
 from contextlib import suppress
-from importlib import reload
+from importlib import import_module, reload
 from unittest.mock import patch
 
 from django.conf import settings
@@ -574,8 +574,12 @@ class E2ETestCase(TransactionTestCase):
             from django.conf import settings
 
             clear_url_caches()
+            # Built here, under the patch, whether or not anything imported it before: imported later, outside the
+            # patch, it would register the "model" converter a second time and fail every request of the process.
             if settings.ROOT_URLCONF in sys.modules:
                 reload(sys.modules[settings.ROOT_URLCONF])
+            else:
+                import_module(settings.ROOT_URLCONF)
         finally:
             converter_patch.stop()
 

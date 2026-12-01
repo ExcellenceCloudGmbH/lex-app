@@ -87,7 +87,7 @@ def _build() -> str:
 
 def _session(steps, user="anna"):
     async def scenario():
-        async with testing.Harness(user=user) as harness:
+        async with testing.Harness(user=user, token="tab1") as harness:
             await harness.open_tab("/statement")
             await (await harness.send(State, "ui_open", page="/statement"))
             return await steps(harness)
@@ -179,9 +179,10 @@ class TestCluster01gb_FileField(SimpleTestCase):
             area = _area()
             stored = _on_disk(area)
             await (await h.send(StatementState, "send", values={"month": "March", "statement": "forged"}))
-            return status, listed, stored, area, dict((await _ui(h)).ui_uploads), await h.fields(StatementState)
+            return (status, listed, stored, _on_disk(area), dict((await _ui(h)).ui_uploads),     # while the tab is open
+                    await h.fields(StatementState))
 
-        status, listed, stored, area, after, fields = _session(steps)
+        status, listed, stored, left, after, fields = _session(steps)
         ident = _ident(StatementState.send, "statement")
         self.assertEqual(status, 202)
         self.assertEqual([(one["name"], one["size"]) for one in listed[ident]], [("march.pdf", "20 KB")])
@@ -193,7 +194,7 @@ class TestCluster01gb_FileField(SimpleTestCase):
         self.assertEqual((handle.name, handle.size, data), ("march.pdf", len(PDF), PDF))
         self.assertEqual(fields["sent"], f"march.pdf:{len(PDF)}", "the browser's value for the field is never used")
         self.assertNotIn(ident, after, "a success empties the field")
-        self.assertEqual(_on_disk(area), [], "lex.ui's own area deletes what the handler received")
+        self.assertEqual(left, [], "lex.ui's own area deletes what the handler received")
 
     def test_03_1253_each_problem_is_a_sentence_at_the_field_and_leaves_nothing(self):
         """

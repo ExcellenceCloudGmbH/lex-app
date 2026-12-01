@@ -155,11 +155,11 @@ class TestCluster01fi_JobClaims(SimpleTestCase):
             async with testing.Harness(user="anna", token="tab1") as one:
                 await one.open_tab("/")
                 future = await _started(one, SyncState, "send")
-                async with testing.Harness(user="anna", token="tab2") as two:
-                    await two.open_tab("/")
-                    await (await two.send(SyncState, "send"))
-                    failed = (await two.fields(SyncState))["ui_failed"].get("SyncState.send", "")
-                    self.assertIn("is running in another of your tabs", failed)
+                two = one.tab(token="tab2")                 # anna's second tab on the same server
+                await two.open_tab("/")
+                await (await two.send(SyncState, "send"))
+                failed = (await two.fields(SyncState))["ui_failed"].get("SyncState.send", "")
+                self.assertIn("is running in another of your tabs", failed)
                 GATE.set()
                 await future
 

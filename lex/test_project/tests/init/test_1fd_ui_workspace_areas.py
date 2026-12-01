@@ -160,11 +160,11 @@ class TestCluster01fd_WorkspaceAreas(SimpleTestCase):
             async with testing.Harness(user="anna", token="tab1") as h:
                 await h.open_tab("/")
                 await (await h.send(ToolState, "choose", plan="Q4"))
-            async with testing.Harness(user="bob", token="tab1") as h:
-                await h.open_tab("/")
+                self.assertIsNotNone(workspace.find(TOOL.name, tab="tab1", owner="anna"), "anna's area holds Q4")
+                h.sign_in("bob")                            # bob signs in on the same tab
                 await (await h.send(ToolState, "show"))
                 self.assertIn(GONE_SENTENCE, _refused(h), "bob is refused")
-            self.assertIsNone(workspace.find(TOOL.name, tab="tab1", owner="anna"), "anna's area was dropped")
+                self.assertIsNone(workspace.find(TOOL.name, tab="tab1", owner="anna"), "anna's area was dropped")
 
         asyncio.run(scenario())
 

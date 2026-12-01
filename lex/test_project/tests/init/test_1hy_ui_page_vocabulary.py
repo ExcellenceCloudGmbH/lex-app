@@ -212,20 +212,11 @@ def _keys(payload: str) -> set[str]:
     return set(re.findall(r'\["(\w+)"\] :', payload))
 
 
-def _recording(h) -> list:
-    """Every update the harness's browser receives: (the ui_sent values it changes, its events' names)."""
-    seen: list = []
-    original = h._sink.emit_update
-
-    async def emit(update, token, **kwargs):
-        delta = getattr(update, "delta", None) or {}
-        sent = [value for values in delta.values() for name, value in values.items() if name.startswith("ui_sent")]
-        events = [getattr(event, "name", str(event)) for event in (getattr(update, "events", None) or [])]
-        seen.append((sent, events))
-        return await original(update, token, **kwargs)
-
-    h._sink.emit_update = emit
-    return seen
+def _received(h) -> list:
+    """Every update the harness's browser received, in order (``h.sent``): (the ui_sent values it changes, its
+    events' names)."""
+    return [([value for name, value in one.fields.items() if name.startswith("ui_sent")],
+             [event.name for event in one.events]) for one in h.sent]
 
 
 class TestCluster01hy_PageVocabulary(SimpleTestCase):
@@ -337,10 +328,9 @@ class TestCluster01hy_PageVocabulary(SimpleTestCase):
         async def send(route, handler):
             async with testing.Harness() as h:
                 await h.open_tab(route)
-                seen = _recording(h)
                 await (await h.send(FormsB10, handler, values={"name": "x"})).wait_all()
                 await asyncio.sleep(0.1)
-                return seen
+                return _received(h)
 
         for route, handler in (("/b10/new", "create"), ("/b10/new-slowly", "create_slowly")):
             with self.subTest(handler=handler):

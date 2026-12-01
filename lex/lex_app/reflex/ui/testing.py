@@ -132,6 +132,9 @@ def _grants(grants: Any) -> list[dict]:
     for grant in grants or ():
         if isinstance(grant, str):
             resource, _, scope = grant.rpartition(":")
+            if not resource or not scope:
+                raise ValueError(f"ui.testing: the grant {grant!r} names no scope, so it grants nothing in the app. "
+                                 "Write \"app_label.Model:scope\" (\"myproject.Fund:read\"), or (Fund, \"read\").")
         else:
             target, scope = grant
             from lex.lex_app.reflex.auth import _resource_name
@@ -141,38 +144,120 @@ def _grants(grants: Any) -> list[dict]:
     return out
 
 
-def _router_data(url: str) -> dict:
-    """What a browser on ``url`` sends with its events: the path, the full path, the query."""
+def _route_of(path: str) -> str:
+    """The route a page at ``path`` is registered under (``/orders/[key]`` for ``/orders/7``), as Reflex's router names
+    it for every event; the path itself when no lex.ui or ``ui.reflex_page`` page matches it."""
+    from reflex.route import get_router
+
+    from lex.lex_app.reflex.ui.pages import declare, links
+
+    # Keyed as Reflex keys an app's pages: no slashes around them, "index" for "/".
+    routes = tuple(dict.fromkeys(links._route_key(str(route)) for route in
+                                 [*handlers._PAGES, *declare._DECLARED, *links._REFLEX_PAGES] if route))
+    if not routes:
+        return path
+    if _ROUTER[0] != routes:
+        _ROUTER[:] = [routes, get_router(list(routes))]
+    found = _ROUTER[1](path)
+    if not found:
+        return path
+    return "/" if found == "index" else "/" + found.strip("/")
+
+
+_ROUTER: list = [None, None]
+
+
+def _router_data(url: str, token: str | None = None) -> dict:
+    """What a browser on ``url`` sends with its events: the page's route, the full path, the query -- and, as Reflex's
+    socket adds it to every event, the tab's client token."""
     from urllib.parse import parse_qsl, urlsplit
 
     parts = urlsplit(url)
-    return {"pathname": parts.path or "/", "asPath": url, "query": dict(parse_qsl(parts.query))}
+    data = {"pathname": _route_of(parts.path or "/"), "asPath": url, "query": dict(parse_qsl(parts.query))}
+    if token is not None:
+        data["token"] = token
+    return data
+
+
+#: :func:`_router_data` under a name ``Harness.send``'s own ``_router_data=`` parameter does not hide.
+_tab_router_data = _router_data
+
+
+def _as_browser_sends(name: str, arguments: dict) -> dict:
+    """``arguments`` as they reach the server from a browser: through JSON, as Reflex serializes them (a date as its
+    ISO text, a Decimal as a number, a dict's keys as text). A value Reflex cannot serialize is refused: no browser
+    can send it."""
+    import json
+
+    from reflex_base.utils import serializers
+
+    def default(value: Any) -> Any:
+        out = serializers.serialize(value)
+        if out is None:
+            raise TypeError(type(value).__name__)
+        return out
+
+    picked = {}
+    for key, value in arguments.items():
+        try:
+            picked[key] = json.loads(json.dumps(value, default=default, ensure_ascii=False))
+        except (TypeError, ValueError) as wrong:
+            raise TypeError(f"ui.testing: {name}({key}=...) holds a value a browser cannot send ({wrong}). An event "
+                            "argument reaches the server as JSON: pass what the page sends -- text, numbers, lists, "
+                            "dicts -- and seed anything else with fields=.") from None
+    return picked
+
+
+@dataclasses.dataclass
+class Sent:
+    """One update the server sent a tab: what the browser receives over its socket."""
+
+    #: The fields it changes, by name (every state's merged), ``{}`` when it carries only events.
+    fields: dict
+    #: The same changes per state, as sent: ``{state's full name: {field: value}}``.
+    states: dict
+    #: The events the browser is told to run itself -- a navigation (``_redirect``), a script, a download -- as
+    #: Reflex's ``Event`` (``.name``, ``.payload``).
+    events: list
+    #: Seconds since the harness opened.
+    time: float
 
 
 class _Sink:
-    """Stands in for the browser socket: records every update with its time."""
+    """Stands in for the browser socket: records every update with its tab and its time."""
 
     def __init__(self) -> None:
-        self.updates: list[dict] = []
-        self.times: list[float] = []
+        self.sent: list[tuple[str, Sent]] = []
         self._start = time.perf_counter()
 
     async def emit_update(self, update: Any, token: str, **_: Any) -> None:
-        delta = getattr(update, "delta", None)
-        if not delta:
+        delta = getattr(update, "delta", None) or {}
+        events = list(getattr(update, "events", None) or [])
+        if not delta and not events:
             return
         merged: dict[str, Any] = {}
         for state_values in delta.values():
             for name, value in state_values.items():
                 merged[name.removesuffix("_rx_state_")] = value
-        self.updates.append(merged)
-        self.times.append(time.perf_counter() - self._start)
+        states = {name: dict(values) for name, values in delta.items()}
+        self.sent.append((str(token), Sent(merged, states, events, time.perf_counter() - self._start)))
+
+    def of(self, token: str) -> list[Sent]:
+        return [one for tab, one in self.sent if tab == token]
+
+    def clear(self, token: str) -> None:
+        self.sent = [(tab, one) for tab, one in self.sent if tab != token]
 
 
 class _NoBrowserApp:
     """The App Reflex looks up after each event to update other tabs of a shared state; there are none."""
 
     event_namespace = None
+
+    def get_load_events(self, path: str) -> list:
+        """A page's ``on_load`` events, which Reflex asks for when an event arrives on a tab not yet hydrated: none.
+        A test sends a page's loads itself (``h.mount``, ``State.ui_open``), as the page it builds would."""
+        return []
 
 
 def _load_app_states() -> None:
@@ -195,19 +280,37 @@ def _load_app_states() -> None:
     rfds.toast  # noqa: B018 - the lazy import is the point
 
 
-def _registry_with_app() -> Any:
-    """Reflex's registry of states and handlers, with a stand-in App (a test has no real one)."""
+def _registry_with_app() -> tuple[Any, Any]:
+    """Reflex's registry of states and handlers, with a stand-in App (a test has no real one); and the registry it
+    was forked from (``None`` when the process's own has an App already)."""
     from reflex_base.registry import RegistrationContext
 
     _load_app_states()
     current = RegistrationContext.ensure_context()
     if current._app is not None:
-        return current
+        return current, None
     fork = current.fork()
     if current._config is not None:
         fork._set_config(current._config)
     fork._set_app(_NoBrowserApp())
-    return fork
+    return fork, current
+
+
+def _keep_registered(fork: Any, base: Any) -> None:
+    """What was registered in a harness's fork -- a state class first imported or defined during the test, its
+    handlers -- is registered in the process's registry too.
+
+    A Python class outlives the harness: its computed vars stay in Reflex's class-wide record of which states a
+    router change makes dirty. Left out of the registry the next harness forks, every later tab's state tree would
+    lack it and an event would fail with "Invalid path" -- whichever test happened to import it first. (The running
+    app has one registry, filled before its first event; this keeps the tests' registries as whole.)
+    """
+    for name, state_cls in fork.base_states.items():
+        base.base_states.setdefault(name, state_cls)
+    for name, substates in fork.base_state_substates.items():
+        base.base_state_substates.setdefault(name, set()).update(substates)
+    for name, handler in fork.event_handlers.items():
+        base.event_handlers.setdefault(name, handler)
 
 
 #: Longest one event may take in a test before the harness fails it (a stuck event, a dead processor).
@@ -258,87 +361,261 @@ class _Watched:
         return await self._guard(self._future.wait_all())
 
 
+#: The Harness open in this process, if any: one at a time (see :class:`Harness`).
+_OPEN: "Harness | None" = None
+#: The tabs of the harnesses that closed since the last one opened: forgotten when the next one opens.
+_CLOSED: list[str] = []
+
+
+def _new_tab() -> str:
+    import uuid
+
+    return f"tab-{uuid.uuid4().hex}"
+
+
+def _event_tab() -> str:
+    """The client token of the event being handled, '' outside one."""
+    try:
+        from reflex_base.event.context import EventContext
+
+        return str(EventContext.get().token or "")
+    except Exception:  # noqa: BLE001 - outside an event
+        return ""
+
+
+class _TabRecord(list):
+    """A copy of what a tab was sent; ``clear()`` also forgets it in the harness, as clearing the record did."""
+
+    def __init__(self, items: list, forget: Any):
+        super().__init__(items)
+        self._forget = forget
+
+    def clear(self) -> None:
+        super().clear()
+        self._forget()
+
+
+class _ByTab:
+    """``results.RECORDER`` / ``handlers.OUTCOMES`` while a Harness is open: each item goes to the tab whose event
+    produced it (the harness's first tab when no event is known)."""
+
+    def __init__(self, harness: "Harness", attribute: str):
+        self._harness, self._attribute = harness, attribute
+
+    def _target(self) -> list:
+        return getattr(self._harness._tab_of(_event_tab()), self._attribute)
+
+    def append(self, item: Any) -> None:
+        self._target().append(item)
+
+    def extend(self, items: Any) -> None:
+        self._target().extend(items)
+
+
 class Harness:
-    """Reflex's own event processor, with a fake browser and a fake signed-in user.
+    """Reflex's own event processor, with a fake browser tab and a fake signed-in user.
 
     ``async with Harness(user="anna", grants=[(Ticket, "read")]) as h:`` then ``await (await
     h.send(State, "handler", code="X"))``.
+
+    Each Harness is a new server process and a new browser tab: its tab has an id of its own (``token=``, a fresh one
+    by default), every event carries it as Reflex's socket does (``self.tab_id`` and the router's client token are
+    the same), and when the next Harness opens, everything the process kept for the last one's tabs -- runs, private
+    values, workspace areas, review keys, followed runs, queue rows, kept table rows -- is forgotten, as when the
+    person leaves (until then a link a handler handed out, a download, still answers). One Harness is open at a
+    time: opening a second while one is open raises. :meth:`tab` opens another tab on the same server, of the same
+    person or another; :meth:`sign_in` signs another person in on a tab.
     """
 
     def __init__(self, *, user: str = "tester", grants: Any = (), params: dict | None = None,
-                 api: Any = None, token: str = "tab1"):
-        self.token = token
+                 api: Any = None, token: str | None = None):
+        self.token = str(token) if token else _new_tab()
         self._session_args = (user, _grants(grants), dict(params or {}), api)
         self._sink = _Sink()
         self._opened = False
+        self._url = "/"
+        self._root: Harness = self
+        self._tabs: list[Harness] = [self]
+        self._processor: Any = None
         self.results: list = []
         self.outcomes: list = []
 
+    def _record(self, items: list) -> "_TabRecord":
+        return _TabRecord(items, lambda: self._sink.clear(self.token))
+
     @property
     def updates(self) -> list[dict]:
-        return self._sink.updates
+        """Each change this tab's browser was sent since the tab opened, in order: the fields it changes.
+
+        This and :attr:`update_times`, :attr:`sent` and :attr:`events` are read from one record of the tab;
+        ``.clear()`` on any of them forgets what the tab was sent so far, so the next read starts there.
+        """
+        return self._record([one.fields for one in self._sink.of(self.token) if one.fields])
 
     @property
     def update_times(self) -> list[float]:
-        return self._sink.times
+        """When each of :attr:`updates` was sent: seconds since the harness opened."""
+        return self._record([one.time for one in self._sink.of(self.token) if one.fields])
+
+    @property
+    def sent(self) -> list[Sent]:
+        """Every update this tab's browser was sent since the tab opened -- changes and events alike -- in order."""
+        return self._record(self._sink.of(self.token))
+
+    @property
+    def events(self) -> list:
+        """The events the server told this tab's browser to run itself, in order: a navigation (``_redirect``), a
+        script (``_call_script``), a download. Each is Reflex's ``Event``: ``.name`` and ``.payload``."""
+        return self._record([event for one in self._sink.of(self.token) for event in one.events])
 
     @property
     def not_found(self) -> str:
-        """The sentence of the first ``ui.NotFound`` a handler raised in this harness, else ``""``."""
+        """The sentence of the first ``ui.NotFound`` a handler raised in this tab, else ``""``."""
         return next((o.message for o in self.outcomes if o.kind == "missing"), "")
 
+    def tab(self, *, user: str | None = None, grants: Any = None, params: dict | None = None, api: Any = None,
+            token: str | None = None) -> "Harness":
+        """Another browser tab on this harness's server: of the same person by default, or of ``user``.
+
+        ``two = h.tab()`` -- then ``await two.open_tab()`` and ``await two.send(...)`` as with ``h``. ``user``,
+        ``grants``, ``params`` and ``api`` default to the harness's own (``grants=``/``params=``/``api=`` of another
+        ``user`` default to none). Its events run as its person, in its tab; ``two.updates``, ``two.events``,
+        ``two.results`` and ``two.outcomes`` are its own. It closes with the harness: do not ``async with`` it.
+        """
+        root = self._root
+        if root._processor is None:
+            raise RuntimeError("h.tab(): open the harness first (async with ui.testing.Harness(...) as h)")
+        own_user, own_grants, own_params, own_api = root._session_args
+        other = user is not None and user != own_user
+        tab = Harness.__new__(Harness)
+        tab.token = str(token) if token else _new_tab()
+        if any(one.token == tab.token for one in root._tabs):
+            raise ValueError(f"h.tab(token={tab.token!r}): the harness has a tab of that id already")
+        tab._session_args = (user if user is not None else own_user,
+                             _grants(grants) if grants is not None else [] if other else own_grants,
+                             dict(params) if params is not None else {} if other else own_params,
+                             api if api is not None else None if other else own_api)
+        if isinstance(tab._session_args[3], LexViews):
+            tab._session_args[3].acting_for = tab._session_args[0]
+        tab._sink, tab._processor, tab._root, tab._tabs = root._sink, root._processor, root, root._tabs
+        tab._opened, tab._url, tab.results, tab.outcomes = False, "/", [], []
+        root._tabs.append(tab)
+        return tab
+
+    def sign_in(self, user: str, *, grants: Any = (), params: dict | None = None, api: Any = None) -> None:
+        """Another person signs in on this tab: its next events are ``user``'s, with ``grants``, ``params`` and
+        ``api`` (none by default). The tab keeps its id, as a browser tab does across a sign-in; what the server
+        does when a tab changes hands is what the test then sees."""
+        if isinstance(api, LexViews):
+            api.acting_for = user
+        self._session_args = (user, _grants(grants), dict(params or {}), api)
+
+    def _tab_of(self, token: str) -> "Harness":
+        return next((one for one in self._root._tabs if one.token == token), self._root)
+
+    def _session(self, state: Any) -> context.Session:
+        """The session of the tab ``state``'s event came from: its person, grants, page parameters and API."""
+        from lex.lex_app.reflex.ui import workcopy
+
+        try:
+            token = str(workcopy.raw(state).router.session.client_token or "")
+        except Exception:  # noqa: BLE001 - a state without router data: the event's tab
+            token = ""
+        tab = self._tab_of(token or _event_tab())
+        user, grants, params, api = tab._session_args
+
+        async def access_token() -> str:
+            return "test-token"
+
+        async def permissions() -> list:
+            return list(grants)
+
+        views = api if isinstance(api, LexViews) else None
+        stand_in = None if views is not None else api if api is not None else _NoApi()
+        return context.Session(user=context.User(id=user, name=user, username=user, email=f"{user}@example.test"),
+                               params=context.Params(params), token=access_token, permissions=permissions,
+                               api=stand_in, api_client=views, tab=tab.token)
+
+    def _user_of(self, state: Any) -> str:
+        return self._session(state).user.id
+
     async def __aenter__(self) -> "Harness":
+        global _OPEN
         from reflex_base.event.processor import BaseStateEventProcessor
         from reflex_base.registry import RegistrationContext
 
-        user, grants, params, api = self._session_args
-        from lex.lex_app.reflex.ui import forms, state
+        if self._root is not self:
+            raise TypeError("h.tab() opens and closes with its harness: use it without async with")
+        if _OPEN is not None:
+            raise RuntimeError(
+                f"ui.testing: a Harness is open already (user {_OPEN._session_args[0]!r}); one is open at a time, "
+                "since it stands for the whole server. For another tab -- of the same person or another -- use "
+                "h.tab(user=...) on the open one; for a new server, open the next Harness after this one closed.")
+        _OPEN = self
+        try:
+            user, grants, params, api = self._session_args
+            from lex.lex_app.reflex.ui import forms, state, tabs
 
-        # A new browser and a new server: what the server process remembers per tab starts empty too.
-        state._FRAME_DECIDED.clear()
-        state._FRAME_DECIDING.clear()
-        forms._SEARCHED.clear()
-        forms._SEARCHING.clear()
+            # A new browser and a new server: what the server process remembers per tab starts empty too -- every
+            # tab of the harnesses before this one is forgotten, as when its person left (runs stop and write nothing).
+            for token in list(_CLOSED):
+                tabs.forget_tab(token)
+            _CLOSED.clear()
+            state._FRAME_DECIDED.clear()
+            state._FRAME_DECIDING.clear()
+            forms._SEARCHED.clear()
+            forms._SEARCHING.clear()
 
-        if isinstance(api, LexViews):
-            api.acting_for = user               # the API acts as the client's user: the same one, or refused
+            if isinstance(api, LexViews):
+                api.acting_for = user               # the API acts as the client's user: the same one, or refused
 
-        async def resolve(state: Any) -> context.Session:
-            async def token() -> str:
-                return "test-token"
+            async def resolve(state: Any) -> context.Session:
+                return self._session(state)
 
-            async def permissions() -> list:
-                return list(grants)
-
-            views = api if isinstance(api, LexViews) else None
-            stand_in = None if views is not None else api if api is not None else _NoApi()
-            return context.Session(user=context.User(id=user, name=user, username=user, email=f"{user}@example.test"),
-                                   params=context.Params(params), token=token, permissions=permissions,
-                                   api=stand_in, api_client=views, tab=self.token)
-
-        self._previous = (context.set_resolver(resolve), results.RECORDER, handlers.OUTCOMES,
-                          context.set_user_id_of(lambda state: user))
-        results.RECORDER = self.results
-        handlers.OUTCOMES = self.outcomes
-        self._registry = RegistrationContext.set(_registry_with_app())
-        self._processor = BaseStateEventProcessor()
-        self._running = self._processor.configure(event_namespace=self._sink)
-        await self._running.__aenter__()
+            self._previous = (context.set_resolver(resolve), results.RECORDER, handlers.OUTCOMES,
+                              context.set_user_id_of(self._user_of))
+            results.RECORDER = _ByTab(self, "results")
+            handlers.OUTCOMES = _ByTab(self, "outcomes")
+            self._fork, self._forked_from = _registry_with_app()
+            self._registry = RegistrationContext.set(self._fork)
+            self._processor = BaseStateEventProcessor()
+            self._running = self._processor.configure(event_namespace=self._sink)
+            await self._running.__aenter__()
+        except BaseException:
+            self._close()
+            raise
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
-        from reflex_base.registry import RegistrationContext
-
         try:
             await self._running.__aexit__(*exc)
         finally:
-            RegistrationContext.reset(self._registry)
-            resolver, recorder, outcomes, user_id_of = self._previous
-            context.set_resolver(resolver)
-            context.set_user_id_of(user_id_of)
-            results.RECORDER = recorder
-            handlers.OUTCOMES = outcomes
+            self._close()
+
+    def _close(self) -> None:
+        """Put back what the harness replaced, stop its pools and forget everything kept for its tabs."""
+        global _OPEN
+        from reflex_base.registry import RegistrationContext
+
+        try:
+            if hasattr(self, "_registry"):
+                RegistrationContext.reset(self._registry)
+                if self._forked_from is not None:
+                    _keep_registered(self._fork, self._forked_from)
+            if hasattr(self, "_previous"):
+                resolver, recorder, outcomes, user_id_of = self._previous
+                context.set_resolver(resolver)
+                context.set_user_id_of(user_id_of)
+                results.RECORDER = recorder
+                handlers.OUTCOMES = outcomes
             pools.shutdown()
+            # Forgotten when the next Harness opens, not now: a link the run handed out (a download) still answers
+            # for the test that holds it, as it would while the person's tab is open.
+            _CLOSED.extend(one.token for one in self._tabs)
+        finally:
+            self._processor = None
+            if _OPEN is self:
+                _OPEN = None
 
     async def _state(self, state_cls: Any) -> Any:
         from reflex.istate.manager.token import BaseStateToken
@@ -349,12 +626,19 @@ class Harness:
 
     async def send(self, state_cls: Any, handler: str, *, _router_data: dict | None = None,
                    **arguments: Any) -> Any:
-        """Send one event, as the browser would; returns a future that resolves when it has run."""
+        """Send one event, as the browser would; returns a future that resolves when it has run.
+
+        The arguments travel as a browser sends them, through JSON: a date arrives as its ISO text, a Decimal as a
+        number, a dict's keys as text; a value no browser can send raises ``TypeError``. The event carries the
+        tab's page (the last :meth:`open_tab` or :meth:`navigate`) and its id, as Reflex's socket adds them.
+        """
         from reflex_base.event import Event
 
         name = f"{state_cls.get_full_name()}.{handler}"
-        future = await self._processor.enqueue(self.token, Event(name=name, router_data=_router_data or {},
-                                                                 payload=arguments))
+        router = _tab_router_data(self._url, self.token)
+        router.update(_router_data or {})
+        future = await self._processor.enqueue(self.token, Event(name=name, router_data=router,
+                                                                 payload=_as_browser_sends(name, arguments)))
         return _Watched(future, self._processor, name)
 
     async def fields(self, state_cls: Any) -> dict:
@@ -376,11 +660,11 @@ class Harness:
         """
         import reflex as rx
 
+        self._url = url
         await (await self.send(rx.State, "hydrate", _router_data=_router_data(url)))
         await (await self.send(rx.State, "set_is_hydrated", _router_data=_router_data(url), value=True))
         self._opened = True
-        self._sink.updates.clear()
-        self._sink.times.clear()
+        self._sink.clear(self.token)
 
     async def navigate(self, url: str) -> None:
         """The browser is now on ``url`` (a path, with a query string or not); no page load runs."""
@@ -389,6 +673,7 @@ class Harness:
         if not self._opened:
             await self.open_tab(url)
             return
+        self._url = url
         await (await self.send(rx.State, "set_is_hydrated", _router_data=_router_data(url), value=True))
 
     async def mount(self, state_cls: Any, handler: str, *, url: str = "/", sent_from: str | None = None,
@@ -537,6 +822,8 @@ class Result:
     update_times: list
     results: list
     outcomes: list
+    #: The events the browser was told to run itself (a navigation, a script), as ``Harness.events``.
+    events: list = dataclasses.field(default_factory=list)
 
     @property
     def goto(self) -> str | None:
@@ -584,11 +871,12 @@ class Result:
 
 def run(state_cls: Any, handler: str, *, user: str = "tester", grants: Any = (), params: dict | None = None,
         fields: dict | None = None, api: Any = None, **arguments: Any) -> Result:
-    """Run one handler to completion and report what it did.
+    """Run one handler to completion, in a fresh browser tab, and report what it did.
 
     ``grants`` are ``(Model, "read")`` pairs or ``"app_label.Model:scope"`` strings. ``fields``
     seeds the state. ``api`` is the stand-in ``self.api`` returns; a handler that uses
-    ``self.api`` needs one.
+    ``self.api`` needs one. The arguments reach the handler as a browser sends them (through
+    JSON); the run ends when the handler and every handler it handed on have run.
     """
 
     async def scenario() -> Result:
@@ -597,11 +885,11 @@ def run(state_cls: Any, handler: str, *, user: str = "tester", grants: Any = (),
             if fields:
                 await harness.set_fields(state_cls, **fields)
             future = await harness.send(state_cls, handler, **arguments)
-            await future             # a handler's own failure is in the outcomes; anything else is a bug
-            await asyncio.sleep(0.05)
+            # The handler and every handler it handed on (a handler's own failure is in the outcomes).
+            await future.wait_all()
             return Result(fields=await harness.fields(state_cls), updates=list(harness.updates),
                           update_times=list(harness.update_times), results=list(harness.results),
-                          outcomes=list(harness.outcomes))
+                          outcomes=list(harness.outcomes), events=list(harness.events))
 
     return asyncio.run(scenario())
 
@@ -649,8 +937,9 @@ def rows(handler: Any, *, user: str = "tester", grants: Any = (), params: dict |
             if fields:
                 await harness.set_fields(handler.state, **fields)
             owner = await harness._state(handler.state)
+            sent = _as_browser_sends(f"ui.testing.rows({handler.fn.__ui_key__})", {"view": view, "key": key})
             try:
-                got = await rows_mod.read(handler, owner, search=search, view=view, key=key)
+                got = await rows_mod.read(handler, owner, search=search, view=sent["view"], key=sent["key"])
             except handlers._NotPermitted:
                 raise PermissionError(f"{handler.fn.__ui_key__} requires a permission the user does not have") from None
             for outcome in harness.outcomes:

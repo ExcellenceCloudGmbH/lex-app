@@ -3454,3 +3454,25 @@ These tests fail when a large list of row ids holds the event loop, a list far l
 | 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |
 
 **Scenario range:** 1.1561 – 1.1563. **Test file:** `lex/test_project/tests/init/test_1hz_ui_tables_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hz](batches.md).
+
+### 1ia. Final review fix B11: ui.testing behaves as a browser tab does, and the suite runs in any order ✅
+
+These tests fail when one test's tab leaks into the next, run() reads a result before a hand-on ended, arguments skip JSON, the router does not know the tab, two harnesses share one person, the browser's events are not public, a grant without its scope passes, a refused person's drop is staged, ui.testing.rows takes what it should refuse, or a state or URLconf imported by one test breaks the next.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1564 | Each run is a fresh tab; a closed Harness leaves nothing | a run writes a workspace plan and a private report, the next run sees "nothing\|no report"; two runs, two tab ids; a Harness `token="tab-b11"` writes them, a new Harness with the same token sees nothing |
+| 1.1565 | run() waits for every hand-on | first → second_slow (0.3 s) → third: `done == "third ran"` |
+| 1.1566 | Arguments arrive as a browser sends them | a date → `str:2026-11-30` (a `date`-typed parameter → `date:2026-11-30`); a Decimal → `float:1.0`, adding a Decimal fails (`result.error`); int keys → str; `object()` → `TypeError` naming `when` and "browser" |
+| 1.1567 | The router knows the tab and the page | a page at `/b11/orders/[key]`, the tab on `/b11/orders/7?view=all`: `tab_id == client_token == h.token`; `page.path == "/b11/orders/[key]"`, `raw_path` the address |
+| 1.1568 | One Harness at a time; its tabs are their own | a second Harness raises naming `h.tab(`; anna, bob (`h.tab(user="bob")`), anna run as themselves in their tabs; bob's refusal only in bob's outcomes; bob's change only in bob's updates |
+| 1.1569 | What the browser is told to do is public | `ui.goto` → `result.events` and `h.events` hold the navigation (names start with `_`); `h.sent` has updates with fields, with events, and per-state changes |
+| 1.1570 | A grant without its scope is refused | `grants=["auth.Group"]` → `ValueError` naming `:scope` |
+| 1.1571 | A drop after the page's grant or rule changed stages nothing | anna opened `/b11/permitted` (auth.Group:read) and `/b11/ruled` (filing open); grant gone (`h.sign_in("anna")`) / filing closed: field says "You are not permitted to do this." / "Statements are closed for today.", lists nothing, nothing on disk; controls taken |
+| 1.1572 | ui.testing.rows refuses what it promises | a table over another handler → "must read that handler"; `filters={"colour": ...}` → names colour and kind; `filters={"kind": "a"}` → One |
+| 1.1573 | A failed test leaves no Harness open | a `KeyError` inside a Harness; the next `run` opens and runs |
+| 1.1574 | Rebuilt URLs leave the URLconf importable | URLconf not imported, Django's own `register_converter`: `_rebuild_urls`, then importing the URLconf succeeds (was "Converter 'model' is already registered") |
+| 1.1575 | A state first defined in one test does not break the next | a state with a computed var on the router, defined inside one Harness: the next Harness moves its tab and runs a handler; the state follows the address (was "Invalid path") |
+| 1.1576 | Another person signs in on the same tab | `h.sign_in("bob")` after anna chose a plan: bob runs in the same tab id; anna's plan not in his area; her private report "This is no longer available" |
+
+**Scenario range:** 1.1564 – 1.1576. **Test file:** `lex/test_project/tests/init/test_1ia_ui_testing_a_real_tab.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ia](batches.md).
