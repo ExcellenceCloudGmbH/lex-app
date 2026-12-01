@@ -43,7 +43,9 @@ given `table._view()` -- the chips' and switches' values the server holds, each 
 it). Because `ReviewView.open` and the job's start both go through `given`, the review's summary receives `view` in
 the job's parameter order and the review's key is bound to it: a chip changed while a review is open makes it "no
 longer current". A table without chips or switches refuses such a handler at build (`view` would always be empty).
-Toggles (cards) are unchanged.
+Toggles (cards) are unchanged. *Changed by the final review's fix B5 (actions-and-dialogs spec K1, K2, K8): the summary
+receives the table's values by name, the key is computed by name, and a plain toolbar or row button whose handler
+takes `view` is refused at build.*
 
 ## H-5 Emphasis in a sentence
 

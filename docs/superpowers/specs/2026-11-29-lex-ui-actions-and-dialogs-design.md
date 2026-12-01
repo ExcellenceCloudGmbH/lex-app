@@ -322,3 +322,43 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - T8 (round 1, N3). Batch 1hn 1.1462-1.1464 pins the outcome decisions: reverting `ui_dialog` to the `ui_failed` text
   test fails 1.1463/1.1464, a text-decided file check fails 1.1462. `uploads._refusal`'s `None` vs `""` is equivalent
   to the old truthiness under T1's invariant (an outcome is never wordless), so no test can tell those two apart.
+
+### Final review fix B5 rulings (binding; K1-K9, batch 1hq 1.1478-1.1493)
+
+- K1. **One way to compute the call a one-time key is bound to** (`review.call_of`): the handler's values bound to its
+  parameters by name, its first parameter left out by position (whatever it is called), the parameters not given at
+  their defaults; `convert=True` converts each given value to its hint as Reflex converts an event (all or nothing,
+  as Reflex does). Both sides of every key use it: a review (`jobparts.review_call`, opening and the job's start), a
+  dialog's or confirmation's guarded handler (`state._guarded_call`, `handlers._spend_guard`). A table's values are
+  bound as `table_actions.given` returns them (unconverted, `view` included), a page button's values converted as
+  Reflex will convert them on the way to the job. Replaces `review.bound_call`/`named_args` and `jobparts._call_of`.
+- K2. **A review's summary is called the way the job is**: a page button's values in order, a table's values by name
+  (`keys=`/`key=`/`group=`, `view=`). This changes G-1 and H-4 ("the summary takes the job's parameters
+  positionally, in the job's order"): a summary that named a table's values otherwise is renamed. Keys stay text
+  whatever the hint (tables.md says so); no hint is refused at build.
+- K3. **A reviewed start refused before its key is spent ends the review**: `review_pending` is set before the first
+  refusal, so any refusal (busy, locked step, denied, the page's hold, a changed selection) ends the key and the
+  snapshot. A Confirm for a run already going with the same values (`runs.claim` finds it) and a Confirm while any
+  exclusive run holds the page are told ("... is running. Open the review again when it has finished.") instead of
+  being ignored; the same, spent key again is still a second press, ignored silently. `ReviewView.open` ends a key it
+  issued when a later step fails.
+- K4. **A table's action is claimed once the table gave its rows**: another selection while a run goes is another
+  run (one run per set of arguments, as for any job); the same rows again are a repeat. The plan's "second press with
+  another selection -> told" is read this way: the press is no longer swallowed as a repeat of the token -- it runs.
+  A start that never claimed releases nothing (a repeat no longer touches the running run's claim).
+- K5. **Key lives**: a review's key 15 minutes from opening (`KEY_SECONDS`, now tested at 14:59/15:01); an armed key
+  30 seconds from arming (`ARMED_SECONDS`): Confirm's key at the job's first look (`review.check`; the spend in the
+  same start may follow a claim's `wait=`), a dialog's armed key at its spend. A held-back handed-on event can no
+  longer run the job once the checks may have changed.
+- K6. **Key cap per person before the process cap** (`MOST_KEYS_PER_PERSON` = 500, over all the person's tabs; their
+  own oldest go first). Per person, not per (tab, person) as the plan said: the tab is the browser's token, so a
+  person can make up tabs; per person is the bound that keeps one person from pushing out another's keys.
+- K7. `review.arm` with another person's key or another tab's is refused (it was; now tested, S2-10d).
+- K8. **Only an action the table holds is given `view`**: a toolbar button without `needs=` or a row's button whose
+  handler takes `view` stops the build (`table_parts.view_only_when_held`), naming `needs=` and group actions as the
+  way. Holding plain buttons as a `view` kind was not done (it would make them "refused elsewhere").
+- K9. **What a run was handed is released however it ends**: `uploads._SENT` is keyed by the job's start, and a start
+  refused after its form handed it files ends them (`uploads.ended(run=)`), so Remove and a new visit delete them; one
+  run's success never releases another's files. A `ui.export` job's file handed over before its run failed or
+  stopped is removed (it is never offered). `_drive` forgets its reporter in an inner `finally`, also when cancelled
+  while it waits for the body's cleanup.

@@ -491,21 +491,27 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   button (`needs=` or plain) or a group action shows its progress bar and **Stop** beside the buttons
   while it runs, as a page's button does under it; the progress is the job's own (`yield
   ui.progress(...)`), and a job that reports nothing shows an unfinished bar. An `@ui.action` shows none.
-- **An action may take `view`**: what the person chose with the table's chips and switches
-  (`view["scope"]`), read from the server when the button is pressed, never from the browser. The
-  toolbar action, the group action and the review of one (the summary takes it too, in the job's
-  parameter order) all see it, so an action whose meaning depends on the chip can use chips. A reviewed job's key
-  binds to it: if the chip changes while the review is open, the review is no longer current. A table
-  without chips or switches refuses a handler that takes `view`.
+- **An action the table holds may take `view`**: what the person chose with the table's chips and switches
+  (`view["scope"]`), read from the server when the button is pressed, never from the browser. A toolbar
+  action with `needs=`, a group action and the review of one (the summary takes `view` by name too) all see
+  it, so an action whose meaning depends on the chip can use chips. A reviewed job's key binds to it: if the
+  chip changes while the review is open, the review is no longer current. A table without chips or switches
+  refuses a handler that takes `view`.
+- **A plain button is not given `view`.** A toolbar button without `needs=` and a row's button
+  (`row_actions=`) run their handler with what the browser sends, so a handler of theirs that takes `view`
+  stops the page when it is built: hold it in the table (`needs="many"`, or a group action), or read what it
+  needs on the server.
 
 ### A reviewed job on ticked rows
 
 A write that changes another system is a [reviewed job](/long-running-work/job-options#confirm-ui-review-a-review-that-the-server-enforces),
 and it may be a table's action: a `needs="many"` (or `"one"`) button, or a group's action. Pressing the button
 opens the review, and the summary is given what the server found for the ticked rows - `keys` (`key`, or `group`) -
-never the table's token. The summary takes the job's parameters positionally, in the job's order, whatever it
-calls them. The keys come sorted, so the order the rows were ticked in never matters, and the review's key is bound to
-the rows and to the table: another table's selection cannot spend it. The review's one-time key is bound to exactly those rows.
+never the table's token. The summary receives them **by name**, as the job does: `keys=` (`key=`, `group=`), and
+`view=` when the job takes `view`; name its parameters the same way, in any order. It never receives the review's
+note (the person writes it after the summary). The keys come sorted, so the order the rows were ticked in never
+matters, and the review's key is bound to the rows and to the table: another table's selection cannot spend it. The
+review's one-time key is bound to exactly those rows.
 
 ```python exec
 class Payments(ui.State):
@@ -549,6 +555,28 @@ starts the job with the same two keys. The job takes the rows from the table aga
   ..."), and the review ends with it.
 - A group action works the same way: the summary takes `group`, the group's value. The button gives the review
   no question of its own: leave `confirm=` and `ask=` off it, the review asks.
+- **The keys are text.** `key` and `keys` arrive as the text the table holds (`"2"`), whatever the parameter's type
+  hint says: a `def pay(self, key: int)` gets `"2"`. Convert them in the body (`int(key)`).
+- **Other rows are another run.** While a run goes, a second press with other rows ticked starts its own run; the
+  same rows again are a repeat and are ignored (for a reviewed job, Confirm says "Send payments is running. Open
+  the review again when it has finished.").
+
+Before this release a table's reviewed job called its summary with the values in the job's order; now it calls it
+with them by name. A summary written in another order, or with other names, is renamed:
+
+```python
+# before: positional, in the job's order -- the names did not matter
+def _send_summary(self, rows, chips):
+    return [ui.fact("Payments", len(rows)), ui.fact("Scope", chips["scope"])]
+
+# now: by name -- the job's own parameter names, in any order
+def _send_summary(self, keys, view):
+    return [ui.fact("Payments", len(keys)), ui.fact("Scope", view["scope"])]
+
+@ui.job(confirm=ui.review("Send the payments", summary="_send_summary", note=ui.field("note", label="Note")))
+def pay(self, keys, note="", view=None):
+    ...
+```
 - A reviewed job is still refused where its review cannot open: a dialog's or form's `submit=`, a toast's button
   and a card's switch.
 
@@ -797,7 +825,8 @@ above, choose "Dollar" and reload the page.
   signed in, and another person in the same browser starts afresh. Signing out clears nothing in the
   browser, but the entry no longer applies. The digest is made with the server's `SECRET_KEY`: a new
   key starts every person afresh, once.
-- A table's own toolbar and group actions may take `view` too (see "Rows people tick and act on").
+- A table's own `needs=` toolbar actions and group actions may take `view` too (see "Rows people tick and act
+  on"); a plain toolbar button and a row's button may not.
 - A handler that takes `view` belongs to a table with chips or switches, and one that takes `key`
   to `expand=`: given anywhere else, the page is refused when built.
 - The search is not kept, and nothing is kept on the server: another browser starts afresh.

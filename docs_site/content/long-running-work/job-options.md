@@ -118,13 +118,26 @@ cannot open there.", with what to write instead. A table's ticked-rows action (`
   an underscore (`"_plan_summary"`) so that it is not something the browser can call. A handler is refused.
   It runs on the server, as the person, when the review opens, and only reads. It returns the facts to show, as
   `ui.fact(...)` items.
+- The summary is called the way the job is. A page's button passes its values in order:
+  `ui.button("Send", PlanState.send, plan.id)` calls `_plan_summary(plan_id)`. A table's action passes what the
+  table gives **by name**: `keys=` (`key=`, `group=`) and `view=`, so the summary names its parameters as the job
+  does, in any order (`def _payment_summary(self, keys, view)`). Before this release a table's values were passed
+  in the job's order whatever the summary called them; a summary that named them otherwise is renamed (see
+  [a reviewed job on ticked rows](/show-your-data/tables#a-reviewed-job-on-ticked-rows)). The summary never
+  receives `note=`.
 - `acknowledge=` lines become tick boxes; `type_word=` adds a field where the person types a word. Confirm is
   enabled when everything is ticked and typed, and the server checks the same again when Confirm arrives.
 - Opening the review issues a one-time key, good for 15 minutes or until the person cancels. Confirm runs the job
-  exactly once with that key. A second press is ignored; a stale or invented key is refused with "This review is
-  no longer current. Open it again." The job cannot be started without a confirmed review, even by an event sent
-  straight to the server. A start that is refused after Confirm (another run holds the claim, for example) ends
-  that review: press the button again to review again.
+  exactly once with that key: the key Confirm arms is good for 30 seconds, the time the job's start takes to arrive,
+  so an event held back cannot run the job later, when what was checked may no longer hold. A second press is
+  ignored; a stale or invented key is refused with "This review is no longer current. Open it again." The job
+  cannot be started without a confirmed review, even by an event sent straight to the server. The key is bound to
+  the values the job's body receives, by their names, so a parameter's type hint or a parameter the button does not
+  pass never makes the review stale.
+- A start that is refused after Confirm (another run holds the claim, the page's exclusive run, a locked step, for
+  example) ends that review - its key and its snapshot - and says so: press the button again to review again. That
+  includes Confirm for a run of the job that is already going with the same values: "Send the plan is running.
+  Open the review again when it has finished." (without a review such a repeat is ignored).
 - With `snapshot=True` (which needs `workspace=`), the summary returns `ui.summary(*facts, value=...)`, and the
   job receives that value as `reviewed=`. What the person looked at is exactly what runs.
 

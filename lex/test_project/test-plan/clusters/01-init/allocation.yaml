@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1477
+max_scenario: 1493
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3585,3 +3585,15 @@ letters:
     note: >-
       lex.ui final review, fix batch B4, fix round 1 (review N1, N2, N4; 2026-12-01). These tests fail when a date and time with an offset at the year 1 or 9999 edge fails a submit or a search instead of being refused at its field, an unchanged datetime loses its seconds or moves out of a repeated autumn hour, a carried start that disagrees with what was sent is taken, or a hostile value a browser stored for remember="browser" fails the table.
       All three failed at a6f73883 (1.1470 too).
+  hq:
+    title: 'Final review fix B5: reviews, one-time keys and the table hand-over'
+    scenarios: '1.1478-1.1493'
+    status: complete
+    tests:
+      pass: 16
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B5 (R12, R13, R37, R39; minor R41; 2026-12-01). These tests fail when a confirmed review never runs because its key was computed another way than the job's start (a type hint, a parameter not sent, a first parameter not called self), a review summary is called by position, a confirmed review that cannot start says nothing or leaves its key and snapshot, a table's second press with other rows is swallowed, a key outlives 15 minutes or an armed one 30 seconds, one person's keys push out another's, a plain button taking `view` builds, or a handed-over file is never released.
+      14 failed at f3b328a7; 1.1486 (the 15-minute life, S9-7) and 1.1488 (arm with a foreign key, S2-10d) pass there:
+      they pin behaviour that was right and untested.

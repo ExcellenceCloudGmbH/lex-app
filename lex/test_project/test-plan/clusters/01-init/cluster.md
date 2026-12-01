@@ -3278,3 +3278,28 @@ These tests fail when a date and time with an offset at the year 1 or 9999 edge 
 | 1.1477 | A hostile kept value is ignored and the table opens | remember="browser" with 30,000 or 200,000 nested brackets or a 100,000-character string: both rows, no failure; the person's real kept value still filters |
 
 **Scenario range:** 1.1475 – 1.1477. **Test file:** `lex/test_project/tests/init/test_1hp_ui_form_values_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hp](batches.md).
+
+### 1hq. Final review fix B5: reviews, one-time keys and the table hand-over ✅
+
+These tests fail when a confirmed review never runs because its key was computed another way than the job's start (a type hint, a parameter not sent, a first parameter not called self), a review summary is called by position, a confirmed review that cannot start says nothing or leaves its key and snapshot, a table's second press with other rows is swallowed, a key outlives 15 minutes or an armed one 30 seconds, one person's keys push out another's, a plain button taking `view` builds, or a handed-over file is never released.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1478 | A reviewed table job with a type hint runs once confirmed | needs="one" `pay_one(self, key: int)`, Grace ticked: the summary got "2", the job ran once with "2", no "no longer current" |
+| 1.1479 | A reviewed table job with a note and `view` last runs; its summary takes names | `send(self, keys, note="", view=None)`, summary `_sent(self, view, keys)`: facts Scope mine / People 1; the job ran with ["1"], "hello", {"scope": "mine"} |
+| 1.1480 | A guarded handler whose first parameter is not `self` runs once confirmed | `purge(this, key: int)` behind ui.confirm(acknowledge=): ticked and confirmed, it ran once with 3; no "This dialog is no longer current" |
+| 1.1481 | An exclusive reviewed job confirmed while it runs is told; its review ends | send_plan (exclusive, snapshot) running for P-1; its review for P-2 confirmed: nothing more ran, "... is running. Open the review again when it has finished.", the key and its snapshot gone |
+| 1.1482 | A reviewed job confirmed again for the same values is told; a spent key is ignored | pay running for P-1, confirmed again for P-1: told, the second key gone; the first (spent) key's event again: no toast; ran once |
+| 1.1483 | A reviewed job confirmed while another holds the page is told to open the review again | hold (exclusive) running; pay's review confirmed: pay did not run, "Hold is running. Open the review again when it has finished.", its key gone |
+| 1.1484 | A second press with other rows is another run; the same rows a repeat | export running for Ada; Grace ticked instead and pressed: a run for ["2"]; pressed again with Grace: ignored |
+| 1.1485 | A review whose later step fails leaves no key | snapshot value over the person's room: a toast, the review closed, no key of the tab left |
+| 1.1486 | A review key lives 15 minutes from opening | review._now moved: confirmed at 14:59 runs; at 15:01 "This review is no longer current. Open it again.", not run |
+| 1.1487 | An armed key lives 30 seconds | the clock moved after arming: a review's job event 31 s late is stale (29 s runs); a confirmation's handler event 31 s late is "This dialog is no longer current" (29 s runs) |
+| 1.1488 | A key is armed only by its own tab and person | anna's review key armed for bob, for another tab: refused; for anna on her tab: armed |
+| 1.1489 | One person's keys never push out another's | room for 8, 4 per person: after mallory's 10 keys anna's is live, mallory holds her 4 newest |
+| 1.1490 | A plain toolbar or row button taking `view` is refused at build | toolbar `export_all(self, view=None)` without needs=, row `peek(self, key, view=None)`: PageError naming `view` and needs=; needs= and group actions with view build |
+| 1.1491 | A file handed to a job refused late can be removed | a form job waiting for its claim receives a.pdf and is refused by an exclusive run that took the page: never ran, the file stays listed; Remove deletes it from the area |
+| 1.1492 | An export's file handed over before its run failed is removed | build_broken yields a staged broken.zip then fails: the area holds only fine.zip (from build_fine) |
+| 1.1493 | `_drive` forgets its reporter when cancelled while the body cleans up | the consumer cancelled twice, the second time while it waits for the body's cleanup: no reporter left once the body ended |
+
+**Scenario range:** 1.1478 – 1.1493. **Test file:** `lex/test_project/tests/init/test_1hq_ui_reviews_keys_handover.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hq](batches.md).

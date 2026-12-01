@@ -5760,3 +5760,37 @@ Review B4 N1-N4 (2026-12-01).
 | 1.1475 | An offset at the year edges is refused at the field | Berlin: 9999-12-31T23:30Z, 0001-01-01T00:30+01:00, 0001-01-01T00:00+23:59 in a submit: "Enter a date and a time.", nothing run; in a search's values: the search runs with the value left out; no failure logged |
 | 1.1476 | An unchanged date and time comes back exactly | a state start carries its value; sent back with the carry, 10:00:15.123456Z arrives with its seconds and fraction and 01:30Z (the second 02:30) with fold 1; a carry disagreeing with 11:01 is ignored; the wall time alone is its first occurrence; a repeat row carries too |
 | 1.1477 | A hostile kept value is ignored and the table opens | remember="browser" with 30,000 or 200,000 nested brackets or a 100,000-character string: both rows, no failure; the person's real kept value still filters |
+
+### Batch 1hq — Final review fix B5: reviews, one-time keys and the table hand-over ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1478 – 1.1493 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/review.py` (`call_of`, `ARMED_SECONDS`, `MOST_KEYS_PER_PERSON`, `arm`, `_verdict`), `ui/pages/jobparts.py` (`review_call`, `ReviewView.open`), `ui/handlers.py` (job start: `_claimed_as`, `_again_refusal`, `_review_call`, `review_pending`; `_spend_guard`; the prepared file; `_drive`), `ui/state.py` (`_guarded_call`), `ui/pages/table_parts.py` (`view_only_when_held`), `ui/pages/tables.py` (`_check`), `ui/uploads.py` (`_SENT` by run, `ended`, `sent`), `ui/forms.py` (`receive`/`done` `run=`) |
+| Test file | `lex/test_project/tests/init/test_1hq_ui_reviews_keys_handover.py` |
+| Test classes | `TestCluster01hq_ReviewsKeysHandover` (1.1478–1.1493) |
+| Fixtures | `ui.testing.Harness` over rows tables built with `Build`, `ReviewView.open/confirm`, `State.ui_ask/ui_confirm`, a form with a file field (`Harness.upload`), `ui.export`; `review._now`/`arm`/`arm_for` patched to move the clock; `private.per_user` patched small; 1.1493 drives `handlers._drive` directly |
+| Tests landed | **16 pass / 0 fail** (14 failed at f3b328a7; 1.1486 and 1.1488 pin right, untested behaviour) |
+| Status | ✅ Complete |
+
+Review findings S2-2, S2-4, S2-6, S2-7, S2-8, S2-10b/c/d, S3-13a/b, S4-6, S6-13, S9-7, S10-2, S10-3 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1478 | A reviewed table job with a type hint runs once confirmed | needs="one" `pay_one(self, key: int)`, Grace ticked: the summary got "2", the job ran once with "2", no "no longer current" |
+| 1.1479 | A reviewed table job with a note and `view` last runs; its summary takes names | `send(self, keys, note="", view=None)`, summary `_sent(self, view, keys)`: facts Scope mine / People 1; the job ran with ["1"], "hello", {"scope": "mine"} |
+| 1.1480 | A guarded handler whose first parameter is not `self` runs once confirmed | `purge(this, key: int)` behind ui.confirm(acknowledge=): ticked and confirmed, it ran once with 3; no "This dialog is no longer current" |
+| 1.1481 | An exclusive reviewed job confirmed while it runs is told; its review ends | send_plan (exclusive, snapshot) running for P-1; its review for P-2 confirmed: nothing more ran, "... is running. Open the review again when it has finished.", the key and its snapshot gone |
+| 1.1482 | A reviewed job confirmed again for the same values is told; a spent key is ignored | pay running for P-1, confirmed again for P-1: told, the second key gone; the first (spent) key's event again: no toast; ran once |
+| 1.1483 | A reviewed job confirmed while another holds the page is told to open the review again | hold (exclusive) running; pay's review confirmed: pay did not run, "Hold is running. Open the review again when it has finished.", its key gone |
+| 1.1484 | A second press with other rows is another run; the same rows a repeat | export running for Ada; Grace ticked instead and pressed: a run for ["2"]; pressed again with Grace: ignored |
+| 1.1485 | A review whose later step fails leaves no key | snapshot value over the person's room: a toast, the review closed, no key of the tab left |
+| 1.1486 | A review key lives 15 minutes from opening | review._now moved: confirmed at 14:59 runs; at 15:01 "This review is no longer current. Open it again.", not run |
+| 1.1487 | An armed key lives 30 seconds | the clock moved after arming: a review's job event 31 s late is stale (29 s runs); a confirmation's handler event 31 s late is "This dialog is no longer current" (29 s runs) |
+| 1.1488 | A key is armed only by its own tab and person | anna's review key armed for bob, for another tab: refused; for anna on her tab: armed |
+| 1.1489 | One person's keys never push out another's | room for 8, 4 per person: after mallory's 10 keys anna's is live, mallory holds her 4 newest |
+| 1.1490 | A plain toolbar or row button taking `view` is refused at build | toolbar `export_all(self, view=None)` without needs=, row `peek(self, key, view=None)`: PageError naming `view` and needs=; needs= and group actions with view build |
+| 1.1491 | A file handed to a job refused late can be removed | a form job waiting for its claim receives a.pdf and is refused by an exclusive run that took the page: never ran, the file stays listed; Remove deletes it from the area |
+| 1.1492 | An export's file handed over before its run failed is removed | build_broken yields a staged broken.zip then fails: the area holds only fine.zip (from build_fine) |
+| 1.1493 | `_drive` forgets its reporter when cancelled while the body cleans up | the consumer cancelled twice, the second time while it waits for the body's cleanup: no reporter left once the body ended |

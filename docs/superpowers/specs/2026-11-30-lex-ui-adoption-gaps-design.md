@@ -59,4 +59,4 @@ allowed; an empty list is a `ValueError`. `help=` on other parts is still a sent
 - The request named `plan=` inside `ui.summary(...)`; it was read as the state field the summary writes, not an
   argument.
 - A summary of a table-action review takes the job's parameters positionally in the job's order; it should name them as
-  the job does.
+  the job does. *Done by the final review's fix B5 (actions-and-dialogs spec K2): it receives them by name.*
