@@ -311,8 +311,9 @@ class TestCluster01cw_RowsTable(SimpleTestCase):
         Given: rows handlers that refuse, fail, and offer a filter of 60 values.
         When:  their tables appear.
         Then:  a refusal shows its own words in the table; a failure shows a message with a
-               reference and never its detail; a filter of more than 50 values is the table's
-               error too (the advice to search goes to the log, with the reference).
+               reference and never its detail; a filter of more than 50 values drops only its
+               dropdown: the table shows its rows and no error (brought to R60, decision S6-DC2, B13;
+               it was the table's error before).
         """
         refusing, failing, crowded = (simple_table(PeopleState.refusing), simple_table(PeopleState.failing),
                                       simple_table(PeopleState.crowded))
@@ -324,10 +325,12 @@ class TestCluster01cw_RowsTable(SimpleTestCase):
                 for state in (refusing, failing, crowded):
                     await (await h.send(state, "open"))
                     errors.append((await h._state(state)).error)
-                return errors
+                shown = await h._state(crowded)
+                return (*errors, (shown.total_rows, list(shown.crowded)))
 
-        refused, failed, too_many = asyncio.run(scenario())
+        refused, failed, too_many, crowded_shown = asyncio.run(scenario())
         self.assertEqual(refused, "The directory is closed today.", "a refusal shows its own words")
         self.assertIn("Reference:", failed, "a failure shows a reference")
         self.assertNotIn("secret detail", failed, "and never the exception's text")
-        self.assertIn("Reference:", too_many, "a filter of too many values is the table's error, logged")
+        self.assertEqual(too_many, "", "a filter of too many values is no error of the table")
+        self.assertEqual(crowded_shown, (60, ["kind"]), "its rows show; only the dropdown of `kind` is left out")
