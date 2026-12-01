@@ -704,7 +704,8 @@ def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (),
 
     ``overlays=[...]`` are raw components drawn beside the page, outside every section: a raw dialog
     (``rfds.dialog(...)``) holding a grid or a PDF frame, opened by a ``ui.opens`` or a raw button. They are
-    not part of any section, so their grids are not counted among the page's tables (RFDS allows four).
+    not part of any section, so their grids are not counted among the page's tables (RFDS allows four). A lex.ui
+    table placed there with ``ui.embed`` follows the page's ``requires=``, as a section's table does.
     """
     return overlaid(Record(title, load, status, _many(facts), _many(sections), bool(tabs), _many(actions)), overlays)
 

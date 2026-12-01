@@ -94,7 +94,9 @@ def create_app():
 
     _load_lazy_states()  # rfds.toast defines states; imported mid-event, they would register too late
     structure = load_structure()
-    # The project's module is loaded: its @ui.page pages, /ui-error, the jobs' clock and the route check.
+    # The project's module is loaded: its @ui.page pages, /ui-error, the jobs' clock and the route check; and what
+    # every build registers -- raw pages, main(), the models' hooks, the frame's header -- learned in this process,
+    # which a production backend never compiles (it evaluates only stateful routes, often not `/`).
     declare.install(app)
     register_page("/", [], [], "")
     app.add_page(

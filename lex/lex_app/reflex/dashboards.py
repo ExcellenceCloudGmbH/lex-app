@@ -271,6 +271,38 @@ def topbar() -> rx.Component:
     )
 
 
+#: What :func:`learn_dashboards` built as the app started -- ``main`` and each ``(model, hook)`` -- until the compile
+#: takes it: a process that compiles builds each once per start, as it does a ``@ui.page``.
+_FIRST: dict[Any, rx.Component] = {}
+
+
+def learn_dashboards(structure: ModuleType | None, models: dict[str, type] | None = None) -> None:
+    """Build ``main()`` and every model's dashboard hook once, as the app starts (``declare.learn_all``).
+
+    A production backend never compiles and evaluates only the routes the compile marked as stateful -- often not ``/``
+    -- so what these build registers (the handlers a confirmation or a table guards, the dialogs their buttons open)
+    would otherwise never be known there. Each is built once per process; one that fails is logged and fails closed
+    (``leave.learn_part``), and the others are still learned. What is built is kept for the compile, which then
+    builds nothing twice.
+    """
+    from lex.lex_app.reflex.ui import leave
+
+    main = getattr(structure, "main", None) if structure is not None else None
+    if callable(main):
+        built = leave.learn_part(("main", main), f"The dashboard main() ({getattr(main, '__name__', 'main')})",
+                                 lambda: _checked_main(structure, main()))
+        if built is not None:
+            _FIRST[main] = built
+    for _, model in sorted((models if models is not None else dashboard_models()).items()):
+        for hook in (RECORD_HOOK, TABLE_HOOK):
+            if not defines_hook(model, hook):
+                continue
+            built = leave.learn_part(("hook", model, hook), f"The dashboard hook {model.__name__}.{hook}",
+                                     lambda model=model, hook=hook: _built_hook(model, hook))
+            if built is not None:
+                _FIRST[(model, hook)] = built
+
+
 def structure_main(structure: ModuleType | None) -> rx.Component:
     """The project's own dashboard: ``_reflex_structure.main()``, or a pointer to it."""
     main = getattr(structure, "main", None) if structure is not None else None
@@ -283,17 +315,26 @@ def structure_main(structure: ModuleType | None) -> rx.Component:
         raise TypeError(
             f"{structure.__name__}.main must be a function returning a Reflex component."
         )
-    component = main()
+    first = _FIRST.pop(main, None)          # built as the app started (learn_dashboards): the same build
+    return first if first is not None else _checked_main(structure, main())
+
+
+def _checked_main(structure: ModuleType, component: Any) -> rx.Component:
     if not isinstance(component, rx.Component):
         raise TypeError(
             f"{structure.__name__}.main() must return a Reflex component, got "
             f"{type(component).__name__}. Build the page and return it -- the "
-            "module's main() is called once, when the app compiles."
+            "module's main() is called once per start, when the app starts or compiles."
         )
     return component
 
 
 def _hook_component(model: type, hook: str) -> rx.Component:
+    first = _FIRST.pop((model, hook), None)     # built as the app started (learn_dashboards): the same build
+    return first if first is not None else _built_hook(model, hook)
+
+
+def _built_hook(model: type, hook: str) -> rx.Component:
     # The page is compiled once, with no record in hand, so an instance method
     # -- the shape `streamlit_main` has -- cannot be called here at all. Say so,
     # rather than letting it fail as a missing `self`.
@@ -325,7 +366,8 @@ def dashboard_page(
 ) -> Callable[[], rx.Component]:
     """The component function for ``/``: every dashboard, chosen at run time.
 
-    Evaluated once, when the app compiles. Each model that supplies a hook
+    Evaluated when the app compiles; ``main()`` and the hooks were built as the app
+    started (:func:`learn_dashboards`), and that build is the one used. Each model that supplies a hook
     contributes its component; which one is on screen follows ``view`` and
     ``model``, which :meth:`LexDashboardState.resolve` sets from the URL.
     ``models`` defaults to :func:`dashboard_models`.

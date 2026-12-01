@@ -11,7 +11,9 @@ from its table, is refused before the handler runs.
 
 from __future__ import annotations
 
-from typing import Any
+import contextlib
+import contextvars
+from typing import Any, Iterator
 
 #: What a table's click sends as the handler's first value: this, then the table state's full name.
 TOKEN = "lex.ui.table:"
@@ -27,6 +29,27 @@ _HELD: dict[str, dict[tuple[str, str], str]] = {}
 _PLAIN: dict[str, set[str]] = {}
 #: Table state full name -> its class.
 _TABLES: dict[str, type] = {}
+#: While lex-app learns a page as the app starts (``leave.learn_part``): the handlers the tables made so far will hold.
+_EXPECTING: contextvars.ContextVar["set[str] | None"] = contextvars.ContextVar("lex_ui_expecting", default=None)
+
+
+@contextlib.contextmanager
+def expecting() -> Iterator[set[str]]:
+    """Collect the handlers the tables made inside the block will hold (:func:`expect`): when the build fails before a
+    table is built, they are refused rather than run with the browser's keys."""
+    token = _EXPECTING.set(set())
+    try:
+        yield _EXPECTING.get()
+    finally:
+        _EXPECTING.reset(token)
+
+
+def expect(*handlers: Any) -> None:
+    """A table was made that will hold ``handlers`` once it is built (its ``needs=`` actions, group actions, a card's
+    toggle); noted only while lex-app learns a page (:func:`expecting`)."""
+    found = _EXPECTING.get()
+    if found is not None:
+        found.update(ident(one) for one in handlers if one is not None)
 
 
 def ident(handler: Any) -> str:

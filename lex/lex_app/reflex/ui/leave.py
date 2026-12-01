@@ -19,10 +19,11 @@ nor the tables' states: a table forgets its rows on every new visit already. ``@
 action once on the leave, before the reset. A reload or a reconnect of the same page, and the same route opened
 again, is no leave. Only a page declared with ``@ui.page`` drops what it showed; a raw page (``lex_page``) is
 learned so that a state it shares with a lex.ui page is kept, and so that what it guards, gates by a step or hands to a
-table is known: from its function, as the app starts (``declare.install``), in every process (a production server
-does not compile the pages), and again on a tab's reconnect. A raw page that cannot be built so is logged once and
-unknown: a leave for it resets nothing, and a handler it had guarded, gated or handed to a table before it failed
-runs only from where it is known.
+table is known: from its function, as the app starts (``declare.learn_all``), in every process (a production server
+does not compile the pages), and again on a tab's reconnect; a ``ui.raw_build`` page as soon as it is handed over. A
+raw page that cannot be built so is logged once and unknown: a leave for it resets nothing, and a handler it had
+guarded, gated or handed to a table before it failed -- or that a table it had made would hold -- runs nowhere. The
+project's ``main()``, the models' dashboard hooks and the frame's header are learned the same way (:func:`learn_part`).
 
 Each leave is noted with a number of the tab's (``_ui_leaving``) and reset by the ``ui_left`` carrying that number,
 after the left page's own ``on_leave``: a second page opened before the first leave's events ran is a leave of its
@@ -66,6 +67,9 @@ _UNKNOWN: set[str] = set()
 #: step or handed to a table before it failed: what else it holds is unknown, so they run only from where they are
 #: known (:func:`unlearned`).
 _UNKNOWN_USES: set[str] = set()
+#: The parts lex-app learned (or failed to learn) as the app started, each once per process (:func:`learn_part`): the
+#: project's ``main()``, a model's dashboard hook, the frame's header.
+_PARTS: set = set()
 #: The most leaves a tab keeps waiting for their reset; an older one is dropped without its reset (fail safe).
 MAX_LEAVES = 8
 
@@ -116,16 +120,44 @@ def page(route: str) -> PageStates | None:
         return None
     found = _PAGES.get(route)
     if found is None and route in _RAW and route not in _UNKNOWN:
+        from lex.lex_app.reflex.ui import table_actions
+
         before = _protected()
-        try:
-            learn_raw(route, _RAW[route]())
-        except Exception as exc:  # noqa: BLE001 - unknown: a leave for it resets nothing
-            _UNKNOWN.add(route)
-            _UNKNOWN_USES.update(_protected() - before)
-            logger.warning("lex.ui: the raw page %s could not be built to learn the states it shows (%s); a leave "
-                           "for it resets nothing", route, type(exc).__name__)
+        with table_actions.expecting() as expected:
+            try:
+                learn_raw(route, _RAW[route]())
+            except Exception as exc:  # noqa: BLE001 - unknown: a leave for it resets nothing
+                _UNKNOWN.add(route)
+                _UNKNOWN_USES.update((_protected() - before) | expected)
+                logger.warning("lex.ui: the raw page %s could not be built to learn the states it shows (%s); a "
+                               "leave for it resets nothing", route, type(exc).__name__)
         found = _PAGES.get(route)
     return found
+
+
+def learn_part(key: Any, name: str, build: Any) -> Any:
+    """Build a part of the app that is no route of its own -- the project's ``main()``, a model's dashboard hook, the
+    frame's header -- once per process (``key`` names it), as the app starts: what it guards or hands to a table is
+    known before any tab shows it. Returns what ``build()`` returned; ``None`` when it was learned before or failed.
+
+    A part that cannot be built does not stop the start: it is logged once as an error naming it (``name``), and fails
+    closed -- the handlers it had guarded, gated or handed to a table before it failed, and those of the tables it had
+    made, run nowhere in this process (:func:`unlearned`).
+    """
+    if key in _PARTS:
+        return None
+    _PARTS.add(key)
+    from lex.lex_app.reflex.ui import table_actions
+
+    before = _protected()
+    with table_actions.expecting() as expected:
+        try:
+            return build()
+        except Exception as exc:  # noqa: BLE001 - fail closed: what it held runs nowhere
+            _UNKNOWN_USES.update((_protected() - before) | expected)
+            logger.error("lex.ui: %s could not be built as the app started (%s); the handlers it guards or hands to "
+                         "a table run nowhere in this process", name, type(exc).__name__, exc_info=True)
+            return None
 
 
 def _protected() -> set[str]:
@@ -138,15 +170,15 @@ def _protected() -> set[str]:
 
 def learn_all_raw() -> None:
     """Learn every registered raw page now, each once: what a page guards, gates by a step or hands to a table is
-    known in this process before any tab opens the page (``declare.install``, and a tab's reconnect). A page that
-    cannot be built is logged once and unknown (see :func:`page`)."""
+    known in this process before any tab opens the page (``declare.learn_all``). A page that cannot be built is logged
+    once and unknown (see :func:`page`)."""
     for route in list(_RAW):
         page(route)
 
 
 def unlearned(fn: Any) -> bool:
-    """Whether the handler whose body is ``fn`` was guarded, gated or held by a raw page that could not be built:
-    it runs only from where it is known."""
+    """Whether the handler whose body is ``fn`` was guarded, gated or held by a page or part that could not be built
+    (a raw page, ``main()``, a dashboard hook, the frame's header): it runs nowhere."""
     return f"{fn.__module__}.{fn.__qualname__}" in _UNKNOWN_USES
 
 

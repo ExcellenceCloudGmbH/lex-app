@@ -29,7 +29,7 @@ from reflex.compiler.compiler import compile_page
 
 from lex import ui
 from lex.lex_app.reflex._js import HERE
-from lex.lex_app.reflex.ui import leave, private, review, runs, table_actions, testing, workspace
+from lex.lex_app.reflex.ui import handlers, leave, private, review, runs, table_actions, testing, workspace
 from lex.lex_app.reflex.ui.pages import jobparts, rows_table, tables
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
 
@@ -471,11 +471,15 @@ class TestCluster01hg_AdoptionGaps2(SimpleTestCase):
         try:
             page = ui.raw_build(hand_page, route="/handmade")
             self.assertEqual(page.__name__, "hand_page")
+            # Learned at once, before anything builds the page: a production server never compiles it (B2, 1.1435).
+            self.assertIsNotNone(leave._PAGES.get("/handmade"), "the page is learned for its route")
+            self.assertIn(ShipState.get_full_name(), leave._PAGES["/handmade"].states, "from what its function built")
             built = page()
             self.assertIn("Close it?", str(built), "the question's dialog is drawn beside the page")
-            self.assertIn("/handmade", leave._RAW)
         finally:
             leave._RAW.pop("/handmade", None)
+            leave._PAGES.pop("/handmade", None)
+            handlers._PAGES.pop("/handmade", None)
         for args, kwargs in (((3,), {"route": "/x"}), ((hand_page,), {"route": "x"})):
             with self.subTest(args=repr(args)), self.assertRaises((TypeError, ValueError)):
                 ui.raw_build(*args, **kwargs)

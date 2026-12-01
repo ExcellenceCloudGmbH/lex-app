@@ -31,6 +31,9 @@ class Declared:
 
 #: Route -> the page declared for it, until :func:`finalize` hands it to lex-app.
 _DECLARED: dict[str, Declared] = {}
+#: The app lex-app made (``create_app``), once :func:`install` ran: a page handed over by ``ui.raw_build`` checks
+#: that the app added it at its own route.
+_APP: Any = None
 
 _PAGES_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -258,7 +261,7 @@ def finalize() -> None:
         # That build is the page the app compiles first: a page function runs once per start, as a raw
         # Reflex page's does (half the work, and page code that registers something for the process -
         # RFDS's hotkeys - is not run twice). A later compile in the same process builds it again.
-        first = [kind.build(ctx)]
+        first = [_build(kind, ctx)]
         required, optional = _loads(name, kind)
         from lex.lex_app.reflex.ui import leave
 
@@ -270,7 +273,7 @@ def finalize() -> None:
             if first:
                 return first.pop()
             again, at = _page_kind(declared, route)
-            return again.build(at)
+            return _build(again, at)
 
         body.__name__ = name
         body.__qualname__ = declared.fn.__qualname__
@@ -300,6 +303,15 @@ def _page_kind(declared: Declared, route: str) -> tuple[Any, Build]:
     with raw.building(ctx):
         kind = _kind_of(declared.fn)
     return kind, ctx
+
+
+def _build(kind: Any, ctx: Build) -> Any:
+    """``kind`` built in ``ctx``, as its page's raw build: a raw part the build itself makes (``ui.each``'s function, a
+    ``ui.switch`` case) may use ``ui.opens`` and ``ui.asks``, as one the page function made does."""
+    from lex.lex_app.reflex.ui.pages import raw
+
+    with raw.building(ctx):
+        return kind.build(ctx)
 
 
 def forget_built(where: str) -> None:
@@ -377,9 +389,8 @@ def install(app: Any) -> None:
     """lex.ui's part of lex-app's app (``create_app``): the declared ``@ui.page`` pages, the page a
     failed load goes to (``/ui-error``), the clock that ends abandoned jobs (once), and the route check.
 
-    Called by ``create_app`` once the project's module is loaded; a project does not call it. It also learns every
-    raw ``lex_page`` -- builds it once -- so what the page guards, gates by a step or hands to a table is known in
-    this process before a tab opens it; a page that cannot be built is logged once, as a warning.
+    Called by ``create_app`` once the project's module is loaded; a project does not call it. It also learns
+    everything else lex-app builds (:func:`learn_all`), in every process.
     """
     import rfds
 
@@ -387,17 +398,43 @@ def install(app: Any) -> None:
     from lex.lex_app.reflex.ui import runs
     from lex.lex_app.reflex.ui.state import ERROR_ROUTE, check_app_routes, error_page
 
+    global _APP
+    _APP = app
     rfds.toast  # noqa: B018 - defines states on first use; imported mid-event they would register too late
     if not getattr(app, "_lex_ui_installed", False):
         app.register_lifespan_task(runs.heartbeat)
         app._lex_ui_installed = True
     finalize()                                     # the project's @ui.page pages
-    from lex.lex_app.reflex.ui import leave
-
-    leave.learn_all_raw()                          # the raw pages' guards, step gates and table holds: every process
+    learn_all()                                    # raw pages, main(), the hooks, the header: every process
     app.add_page(error_page, route=ERROR_ROUTE, title="This page could not be opened",
                  on_load=[LexAccessState.load])
     check_app_routes(app)
+
+
+def learn_all() -> None:
+    """Learn everything lex-app builds, in this process, now: what each build guards (a dialog's check, a
+    confirmation's ticks), gates by a step, hands to a table, and the dialogs its buttons open.
+
+    A production backend never compiles the pages: it evaluates only the routes the compile marked as stateful -- often
+    not ``/``. So nothing waits for Reflex to build a page: as the app starts (:func:`install`), and again on a tab's
+    reconnect, lex-app builds each raw ``lex_page`` and ``ui.raw_build`` page, the project's ``main()``, every model's
+    dashboard hook and the frame's header -- each once per process (``@ui.page`` pages are built by :func:`finalize`).
+    One that cannot be built does not stop the start: it is logged, and fails closed -- the handlers it had guarded,
+    gated or handed to a table run nowhere in this process (``leave.unlearned``). Building them reads no database
+    of lex-app's: it runs the project's page functions, as the compile does.
+    """
+    from lex.lex_app.reflex import dashboards, shell
+    from lex.lex_app.reflex.ui import leave
+    from lex.lex_app.reflex.ui.pages import frame
+
+    leave.learn_all_raw()                          # raw lex_page and ui.raw_build pages
+    try:
+        structure = dashboards.load_structure()    # imported already by create_app: no second import
+    except Exception:  # noqa: BLE001 - create_app has raised on it already; learn what can be learned
+        structure = None
+    dashboards.learn_dashboards(structure)         # main() and every model's dashboard hook
+    # The header as ui.frame() configured it (its id: a frame holds lists, so it has no hash).
+    leave.learn_part(("frame", id(frame._FRAME)), "The frame's header (ui.frame(actions=))", shell.header_actions)
 
 
 def embed(part: Any, *, name: str = "embedded") -> Any:
@@ -413,7 +450,9 @@ def embed(part: Any, *, name: str = "embedded") -> Any:
 
     In a raw ``lex_page`` (or a ``@ui.page``'s custom block) the embed knows the page's address: its handlers'
     ``ui.lines`` show where it has a place for them (a section's top), and ``ui.steps`` keep the open step in the
-    address. Elsewhere its lines are toasts and steps are refused. ``name`` names it in an error and is a table's
+    address. Elsewhere its lines are toasts and steps are refused. On a ``@ui.page`` (a custom block, the page's
+    ``overlays=``) it also takes the page's ``requires=``: its tables read only for users the page grants, as a
+    section's table does. ``name`` names it in an error and is a table's
     caption, shown above it; give every embed of a page its own. Without ``name`` a table shows no caption: it is
     named for screen readers by its model or its ``@ui.rows`` handler, and the raw page's own heading says what it
     is. A ``ui.dialog`` is opened from a raw component with ``ui.opens(DIALOG, ...)``, not embedded.
@@ -433,7 +472,9 @@ def embed(part: Any, *, name: str = "embedded") -> Any:
     if not isinstance(part, (Part, Form)):
         raise TypeError(f"ui.embed() takes a lex.ui part such as ui.table(...); got {called(part)}")
     caption = "" if name == "embedded" else str(name)       # a table's caption: the name it is given
-    ctx = Build(page=str(name), mounts=True, caption=caption, exclusive=holds_exclusive(part), address=raw.address())
+    outer = raw.current()           # the page it is built in: its tables read only for users that page grants
+    ctx = Build(page=str(name), mounts=True, caption=caption, exclusive=holds_exclusive(part), address=raw.address(),
+                requires=outer.requires if outer is not None else None)
     built = part.build(ctx)
     if ctx.exclusive and not isinstance(part, Form):         # a form says it under its own header
         built = rx.fragment(*kinds.working_line(ctx), built)
@@ -450,8 +491,12 @@ def raw_build(fn: Callable[[], Any], *, route: str) -> Callable[[], Any]:
         app.add_page(ui.raw_build(tools_page, route="/tools"), route="/tools")
 
     lex-app runs ``fn`` under a raw build -- the dialogs its ``ui.asks`` / ``ui.opens`` make are placed after what it
-    returns -- every time the page is built, and learns the page in every process (what it guards, gates or hands to a
-    table), as for a ``lex_page``. The page's access, chrome and navigation stay yours: only the building is lex-app's.
+    returns -- every time the page is built, and learns the page at once, in every process (what it guards, gates or
+    hands to a table): a production server never builds it, and ``app`` exists only once the app has started. A page
+    that cannot be built is logged, and what it guarded runs nowhere. The page's access, chrome and navigation stay
+    yours: only the building is lex-app's. ``route=`` is ``add_page``'s route: a page added at another one is refused
+    when the app compiles it. Give it lex.ui's visit too, as a ``lex_page`` has it -- a new visit drops what the last
+    page showed, and its lines and steps find their place: ``on_load=ui.State.ui_open("/tools")``.
     A page that is not hand-registered is a ``@ui.page`` with a ``ui.custom_block`` or a ``lex_page``.
     """
     if not callable(fn):
@@ -459,10 +504,14 @@ def raw_build(fn: Callable[[], Any], *, route: str) -> Callable[[], Any]:
                         f"`app.add_page(ui.raw_build(tools_page, route=\"/tools\"), route=\"/tools\")`; got {fn!r}")
     if not (isinstance(route, str) and route.startswith("/")):
         raise ValueError(f"ui.raw_build(route=) is the page's route, starting with '/', as add_page's; got {route!r}")
-    from lex.lex_app.reflex.ui import leave
+    from lex.lex_app.reflex.ui import handlers, leave
     from lex.lex_app.reflex.ui.pages import raw
+    from lex.lex_app.reflex.ui.state import check_route
+
+    check_route(route)              # a route argument named like a ui.State helper would hide it
 
     def page() -> Any:
+        _added_at(page, route)
         body = raw.page_body(fn, route)
         leave.learn_raw(route, body)            # a state it shares with a lex.ui page is kept on a leave
         return body
@@ -470,8 +519,24 @@ def raw_build(fn: Callable[[], Any], *, route: str) -> Callable[[], Any]:
     page.__name__ = getattr(fn, "__name__", "page")
     page.__qualname__ = getattr(fn, "__qualname__", page.__name__)
     page.__doc__ = getattr(fn, "__doc__", None)
-    leave.raw_page(route, lambda: raw.page_body(fn, route))     # learned when a tab first opens it, as a lex_page is
+    if handlers.page_of(route) is None:         # ui_open's visit for it: no loads, no requirements of lex-app's
+        handlers.register_page(route, [], [], "")
+    leave.raw_page(route, lambda: raw.page_body(fn, route))
+    leave.page(route)                           # learned now, in every process: nothing else builds it there
     return page
+
+
+def _added_at(page: Any, route: str) -> None:
+    """Refuse a ``ui.raw_build`` page that lex-app's app added at another route than its own: it would be learned (and
+    its lines and steps placed) under the wrong one."""
+    pages = getattr(_APP, "_unevaluated_pages", None)
+    if not isinstance(pages, dict):
+        return
+    at = sorted(str(key) for key, one in pages.items() if getattr(one, "component", None) is page)
+    if at and route not in at:
+        raise ValueError(f"ui.raw_build(route={route!r}) is added with app.add_page(..., route={at[0]!r}): give both "
+                         f"the same route, `app.add_page(ui.raw_build({page.__name__}, route={at[0]!r}), "
+                         f"route={at[0]!r})`.")
 
 
 def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -492,7 +557,7 @@ def dashboard(fn: Callable[..., Any]) -> Callable[..., Any]:
         ctx = Build(page=fn.__name__, mounts=True)
         with raw.building(ctx):                     # its raw parts' dialogs (ui.opens, ui.asks) go beside it
             kind = _kind_of(fn, *args)
-        component = kind.build(ctx)
+        component = _build(kind, ctx)
         page_loads, part_loads = _loads(fn.__name__, kind)
         owners: dict[str, str] = {}
         for load in (*page_loads, *part_loads):

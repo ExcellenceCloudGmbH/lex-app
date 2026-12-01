@@ -212,6 +212,15 @@ class Table(Part):
     #: Family E: seconds between two reads while the table is watched (``live=``); ``None``: not live.
     live: int | None = None
 
+    def __post_init__(self) -> None:
+        # The handlers this table will hold once built: a start that fails before it is built refuses them.
+        from lex.lex_app.reflex.ui import table_actions
+
+        toggle = getattr(self, "toggle", None)
+        table_actions.expect(*(getattr(one, "handler", None) for one in self.actions if getattr(one, "needs", None)),
+                             *(getattr(one, "handler", None) for one in self.group_actions),
+                             getattr(toggle, "handler", None))
+
     def build(self, ctx: Build) -> rx.Component:
         # A model table reads through the API as the user; without the grant it could only show an error.
         from lex.lex_app.reflex.ui import guard
