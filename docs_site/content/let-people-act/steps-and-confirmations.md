@@ -185,7 +185,8 @@ A `tone="danger"` button must have `confirm=` or `ask=`. A question is written s
 action and ends in `?`: "Are you sure?" stops the page with an error. More in
 [Buttons and links](/let-people-act/buttons-and-links).
 
-A button repeated for every item - in `ui.each`, a table's `row_actions=` or a card's `actions=` - has
+A button repeated for every item - in `ui.each`, a table's `row_actions=` or `expand=` details, or a
+card's `actions=` - has
 one dialog for all of its copies, drawn once beside the page: the item's values travel with the open
 dialog, but its words cannot. Give such a button fixed words - its label, its question, the body of
 `ui.confirm`, its fields - and the item's values after the handler, as `row["id"]` above. A button

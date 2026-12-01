@@ -784,9 +784,18 @@ class Button(Part):
         except (TypeError, ValueError):
             return
         body = getattr(handler.fn, "__ui_fn__", handler.fn)
-        try:
-            signature.bind(None, *self.args)
-        except TypeError:
+        params = list(signature.parameters.values())[1:]
+        spread = next((one for one in params if one.kind is inspect.Parameter.VAR_POSITIONAL), None)
+        if spread is not None and self.args:
+            raise ctx.fail(f"the button `{self.label}` gives `{body.__name__}` values, and it takes them as "
+                           f"`*{spread.name}`: the browser hands each value to a parameter by its name, so "
+                           f"`*{spread.name}` would get one value under its name and the call would fail.",
+                           f"Name the parameters the values go to: `def {body.__name__}(self, key, note=\"\")`.")
+        # As Reflex hands a button's values on: in order, to the parameters by name -- keyword-only ones too.
+        named = [one for one in params if one.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                                       inspect.Parameter.KEYWORD_ONLY)]
+        left = named[len(self.args):]
+        if len(self.args) > len(named) or any(one.default is inspect.Parameter.empty for one in left):
             names = list(signature.parameters)[1:]
             given = len(self.args)
             raise ctx.fail(f"the button `{self.label}` runs `{body.__name__}`, which takes "

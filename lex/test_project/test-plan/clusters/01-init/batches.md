@@ -6069,3 +6069,26 @@ B3-B10 (2026-12-01). Existing tests brought to the design: 1.1166 (1fi), 1.1137 
 | 1.1574 | Rebuilt URLs leave the URLconf importable | URLconf not imported, Django's own `register_converter`: `_rebuild_urls`, then importing the URLconf succeeds (was "Converter 'model' is already registered") |
 | 1.1575 | A state first defined in one test does not break the next | a state with a computed var on the router, defined inside one Harness: the next Harness moves its tab and runs a handler; the state follows the address (was "Invalid path") |
 | 1.1576 | Another person signs in on the same tab | `h.sign_in("bob")` after anna chose a plan: bob runs in the same tab id; anna's plan not in his area; her private report "This is no longer available" |
+
+### Batch 1ib — Final review fix B10, fix round 1: leaving a guarded form, every loop, values as Reflex binds them ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1577 – 1.1581 |
+| Type | U (pages built, their events through `ui.testing.Harness`) |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`_held_goto`, `_sending_on`, `AFTER_SNAPSHOT_JS`, the action's and the form job's ending), `lex/lex_app/reflex/ui/state.py` (`ui_go`, `_ui_going`), `lex/lex_app/reflex/ui/forms.py` (`GUARDED`, `guarded`), `lex/lex_app/reflex/ui/pages/forms.py` (`_guard`, `own_words`, `_button_named`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`_parts`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Button.takes_values`) |
+| Test file | `lex/test_project/tests/init/test_1ib_ui_page_vocabulary_round_1.py` |
+| Test classes | `TestCluster01ib_PageVocabularyRound1` (1.1577–1.1581) |
+| Fixtures | `LeaveB10r` (guarded/unguarded submits returning `ui.goto`, a form action yielding a toast and a download, keyword-only and `*args` handlers, rows and items) |
+| Tests landed | **5 pass / 0 fail** (all five failed at ee26b187) |
+| Status | ✅ Complete |
+
+Review of B10: I-1, I-2, m-1, m-2, m-3 (2026-12-01). 1.1555 (1hy) brought to the design.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1577 | A guarded form sends the person on after its snapshot | guarded action and `stop_on_leave` job returning `ui.goto`: no `_redirect` in the run's updates; the `ui_sent` change, then a `_call_script` (`requestAnimationFrame`, callback `ui_go`); `State.ui_go` → `_redirect` to /b10r/orders, a second → nothing; an unguarded form's `_redirect` after its mark |
+| 1.1578 | A button in a table's details has fixed words | `expand=lambda row: [ui.button(row["name"], ..., confirm=...)]` and a `ui.confirm` body with the row's name: `PageError` "fixed words"; fixed words with `row["id"]` build |
+| 1.1579 | The loop refusal names the button readably | `ui.each` button labelled `item["name"]`: no `<reflex.Var>`, no `_rx_state_`; "whose label comes from the item", names `approve` |
+| 1.1580 | A button's values bind as Reflex binds them | `kw(self, *, mode="x")` bare and with "a", `kw_required(self, key, *, mode)` with "k", "m": build, compiled payloads `{}`/`{mode}`/`{key, mode}`, pressed → 'x', 'a', ('k', 'm'); `star(self, *keys)` with values: `PageError` naming `*keys`, "Name the parameters" |
+| 1.1581 | A form's action shows its news as it goes | a guarded form's action yields a toast and a download, waits, then `ui.goto`: while it waits the browser has the download and the toast, no `_redirect`, the form not yet marked sent |

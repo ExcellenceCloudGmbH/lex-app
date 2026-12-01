@@ -412,3 +412,22 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
   handler's arguments with a before/after in buttons-and-links.md ("What the handler receives"); the check's values
   in dialogs.md.
 - W8. A guard's "sent" is documented in forms.md (a handler sending the person on counts as sent first).
+
+### Final review fix B10, round 1 (binding; W9-W13, batch 1ib 1.1577-1.1581)
+
+- W9. **A guarded form's navigation waits for the page's new snapshot** (review I-1; replaces W4's server order for
+  guarded forms). The browser applies `_redirect` in the same task it receives it, before React has drawn the
+  "sent" mark and RFDS's guard re-took its snapshot, so the server order alone could still ask "Leave without
+  sending?" (or let `blocker.reset()` drop the navigation). The guard's own state is RFDS's (vendored) and cannot
+  be set from outside in the same task, so the fix is on the event path: the run keeps the navigation server-side
+  (`State._ui_going`) and ends with a `_call_script` that waits two animation frames and calls back `State.ui_go`,
+  which hands the navigation out once. The browser names nothing (a tab cannot send itself elsewhere this way). An
+  unguarded form's navigation goes at once, after its mark (`forms.GUARDED`, filled by `_guard` at build).
+- W10. Only a navigation is held (review m-3): a form's toasts and downloads yielded partway reach the browser when
+  yielded.
+- W11. A table's `expand=` details are a loop like `row_actions` (review I-2): `_parts` draws them with the row in
+  `Build.loop`, so a dialog using the row's words is refused at build.
+- W12. The loop refusal names a button whose label is a Var by where its label comes from and its handler
+  (review m-1), never the Var's raw text.
+- W13. A button's values bind as Reflex binds them (review m-2): in order to the named parameters, keyword-only ones
+  included; a `*args` handler given values is refused (Reflex hands it one value under its name and the call fails).

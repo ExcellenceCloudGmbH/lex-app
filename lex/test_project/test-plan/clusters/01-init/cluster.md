@@ -3476,3 +3476,17 @@ These tests fail when one test's tab leaks into the next, run() reads a result b
 | 1.1576 | Another person signs in on the same tab | `h.sign_in("bob")` after anna chose a plan: bob runs in the same tab id; anna's plan not in his area; her private report "This is no longer available" |
 
 **Scenario range:** 1.1564 – 1.1576. **Test file:** `lex/test_project/tests/init/test_1ia_ui_testing_a_real_tab.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ia](batches.md).
+
+### 1ib. Final review fix B10, fix round 1: a guarded form leaves cleanly, every loop's dialogs have fixed words, a button's values bind as Reflex binds them ✅
+
+These tests fail when a guarded form can be asked "Leave without sending?" after a success, a table's details show a row's words in a dialog drawn once, a refusal prints a Var's raw text, a keyword-only handler is refused or a `*args` handler builds, or a form's news waits for its end.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1577 | A guarded form sends the person on after its snapshot | guarded action and `stop_on_leave` job returning `ui.goto`: no `_redirect` in the run's updates; the `ui_sent` change, then a `_call_script` (`requestAnimationFrame`, callback `ui_go`); `State.ui_go` → `_redirect` to /b10r/orders, a second → nothing; an unguarded form's `_redirect` after its mark |
+| 1.1578 | A button in a table's details has fixed words | `expand=lambda row: [ui.button(row["name"], ..., confirm=...)]` and a `ui.confirm` body with the row's name: `PageError` "fixed words"; fixed words with `row["id"]` build |
+| 1.1579 | The loop refusal names the button readably | `ui.each` button labelled `item["name"]`: no `<reflex.Var>`, no `_rx_state_`; "whose label comes from the item", names `approve` |
+| 1.1580 | A button's values bind as Reflex binds them | `kw(self, *, mode="x")` bare and with "a", `kw_required(self, key, *, mode)` with "k", "m": build, compiled payloads `{}`/`{mode}`/`{key, mode}`, pressed → 'x', 'a', ('k', 'm'); `star(self, *keys)` with values: `PageError` naming `*keys`, "Name the parameters" |
+| 1.1581 | A form's action shows its news as it goes | a guarded form's action yields a toast and a download, waits, then `ui.goto`: while it waits the browser has the download and the toast, no `_redirect`, the form not yet marked sent |
+
+**Scenario range:** 1.1577 – 1.1581. **Test file:** `lex/test_project/tests/init/test_1ib_ui_page_vocabulary_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ib](batches.md).

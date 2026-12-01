@@ -455,8 +455,11 @@ What arrives:
 what was not sent: a reload, closing the tab, a link, the navigation, Back, another step of the
 page. It compares what the form holds -- the files a file field holds included -- with what it held
 when it opened or was last sent with success, so a form the user has not touched, or has just sent,
-never asks -- also when its handler sends the user on (`return ui.goto(...)`): the form counts as sent
-before the browser leaves; one whose handler refused (`ui.Refuse`) still holds what was not taken, and asks. A
+never asks -- also when its handler sends the user on (`return ui.goto(...)`): the browser leaves
+only once the page has drawn the form as sent (a moment later, two frames), so the guard never takes
+the navigation for unsent input; one whose handler refused (`ui.Refuse`) still holds what was not taken, and asks.
+Only the navigation waits for the end: a toast or a download the handler yields partway reaches the
+browser at once. A
 form whose `@ui.job` was started counts as sent from then on, unless the job is
 `stop_on_leave=True` (leaving would stop it, so the guard still asks while it runs). The
 account form above is guarded: type a name and click a link in the navigation. What a page step

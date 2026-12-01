@@ -332,6 +332,16 @@ def of(fn: Any) -> Receives | None:
     return _RECEIVES.get(f"{fn.__module__}.{fn.__qualname__}")
 
 
+#: The ids (:func:`ident`) of the handlers a guarded form (``ui.form(guard=True)``) sends to, as its page was built.
+GUARDED: set[str] = set()
+
+
+def guarded(fn: Any) -> bool:
+    """Whether the handler whose body is ``fn`` is the submit of a guarded form: its navigation waits for the page to
+    re-take the form's snapshot (``State.ui_go``)."""
+    return f"{fn.__module__}.{fn.__qualname__}" in GUARDED
+
+
 def _say(key: str, default: str, **params: Any) -> str:
     return results.message(f"lex.ui.field.{key}", default, **params)
 

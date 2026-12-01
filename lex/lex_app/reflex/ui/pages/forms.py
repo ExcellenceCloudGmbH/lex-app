@@ -1135,8 +1135,10 @@ def _guard(form_id: str, handler: Any) -> rx.Component:
     new visit: a refused submit stays unsent."""
     from rfds.patterns.forms.guard import _guard_class
 
+    from lex.lex_app.reflex.ui import forms as receiving
     from lex.lex_app.reflex.ui.state import State
 
+    receiving.GUARDED.add(receiving.ident(handler))     # its navigation waits for the new snapshot (State.ui_go)
     done = State.ui_sent.get(runs.key_of(handler), 0)
     data = rx.vars.VarData.merge(done._get_all_var_data(), State.ui_visit._get_all_var_data())
     sent = rx.Var(_js_expr=f"((Number({done}) || 0) * 100000 + Number({State.ui_visit}))", _var_type=int,
@@ -1294,6 +1296,17 @@ def dialog(ctx: Build, button: Any) -> Any:
     return ctx.asked[written]
 
 
+def _button_named(button: Any, loop: tuple = ()) -> str:
+    """A button as a sentence names it: by its label, or -- a label from the item, a state value -- by its handler."""
+    if isinstance(button.label, str):
+        return f"the button `{button.label}`"
+    fn = getattr(getattr(button, "handler", None), "fn", None)
+    name = getattr(getattr(fn, "__ui_fn__", fn), "__name__", "")
+    text = str(button.label)
+    whose = "comes from the item" if any(one in text for one in loop) else "is a state value"
+    return f"a button whose label {whose}{f' (running `{name}`)' if name else ''}"
+
+
 def own_words(ctx: Build, button: Any, shown_dialog: Any) -> None:
     """Refuse a dialog drawn once beside the page that uses the words of one item of a loop.
 
@@ -1307,8 +1320,9 @@ def own_words(ctx: Build, button: Any, shown_dialog: Any) -> None:
     text = str(shown_dialog)
     for name in ctx.loop:
         if re.search(rf"(?<![\w$.\"']){re.escape(name)}(?![\w$\"'])", text):
-            raise ctx.fail(f"the button `{button.label}` is drawn for every item (`ui.each`, a table's rows), and its "
-                           "dialog once, beside the page, for all of them: it cannot show the words of one item.",
+            raise ctx.fail(f"{_button_named(button, ctx.loop)} is drawn for every item (`ui.each`, a table's rows "
+                           "or their details), and its dialog once, beside the page, for all of them: it cannot show "
+                           "the words of one item.",
                            "Give the button fixed words -- its label, its question, the body of `ui.confirm` -- and "
                            "put the item's values after the handler, which receives them: `ui.button(\"Remove\", "
                            "State.remove, item[\"id\"], confirm=\"Remove this item?\")`. To name the item, ask on a "

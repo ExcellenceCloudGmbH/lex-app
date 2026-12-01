@@ -85,7 +85,9 @@ ui.button(label, handler=None, *values, to=None, confirm=None, ask=(), tone="neu
   Cancel button. Values after it are passed to it - `row["id"]` above. They come back from the
   browser, so check them in the handler. The handler receives those values and nothing else: a
   parameter with a default that the button leaves out receives its default, and a parameter without
-  one needs its value on the button (or the page stops with an error naming it).
+  one needs its value on the button (or the page stops with an error naming it). The values go to
+  the parameters in order, keyword-only ones (after `*`) included; a handler taking `*args` cannot
+  be given values - the page stops, saying to name its parameters.
 - **`to=`** opens a page instead of running a handler, with the page's values by name:
   `ui.button("New fund", to=new_fund)`. A button takes a handler or `to=`, not both.
 - **`confirm=`** asks a question before the handler runs, in a dialog with the button's label and

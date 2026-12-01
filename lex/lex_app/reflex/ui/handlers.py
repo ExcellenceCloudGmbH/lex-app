@@ -758,6 +758,37 @@ async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
     return rest, last
 
 
+#: What a guarded form's page runs once its "sent" mark arrived: two animation frames -- React has drawn the mark and
+#: RFDS's guard has re-taken the form's snapshot -- then it asks for the navigation (``State.ui_go``).
+AFTER_SNAPSHOT_JS = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))"
+
+
+def _held_goto(found: list) -> tuple[list, list]:
+    """A form's handler's results: (what reaches the browser at once, the navigations held until the form is sent)."""
+    gotos = [one for one in found if isinstance(one, results.Goto)]
+    return [one for one in found if not isinstance(one, results.Goto)], gotos
+
+
+def _sending_on(state: Any, fn: Any, gotos: list) -> list:
+    """The events that send the person on once the form ``fn`` receives for was marked sent.
+
+    An unguarded form's navigation goes at once. A guarded form's (``ui.form(guard=True)``) is kept here and the page
+    asks for it two frames later (:data:`AFTER_SNAPSHOT_JS`, ``State.ui_go``): the browser applies a navigation in the
+    same task it receives it, before React has drawn the form clean, and RFDS's guard would then ask "Leave without
+    sending?" -- or drop the navigation -- after a successful send. Call holding the state's lock.
+    """
+    if not gotos:
+        return []
+    events = results.to_events(gotos)                    # recorded (``result.goto``), and what an unguarded form sends
+    if not forms.guarded(fn):
+        return events
+    from lex.lex_app.reflex.ui.state import State as UiState
+
+    last = gotos[-1]
+    state._ui_going = [str(last.path), bool(last.replace)]
+    return [rx.call_script(AFTER_SNAPSHOT_JS, callback=UiState.ui_go)]
+
+
 def _tables_of(state: Any) -> list:
     """The events that make the tables reading this state's ``@ui.rows`` handlers read again."""
     from lex.lex_app.reflex.ui.pages import rows_table
@@ -1066,8 +1097,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             outcome: Outcome | None = None           # how it failed (a refusal included), whatever its words
             ended = ""                               # how it ended, for a caller that runs it itself (a dialog's check)
             held = None                              # exclusive=True: the page this run holds
-            # A form's or a dialog's handler: what its body sends (a ui.goto) goes after the form is marked sent,
-            # in the same update -- a guarded form leaving the page is clean by then, never "Leave without sending?".
+            # A form's or a dialog's handler: the navigations its body returns (ui.goto) go after the form is marked
+            # sent -- a guarded form's once the page has re-taken its snapshot (_sending_on); everything else at once.
             after_sent: list | None = [] if receives is not None else None
             try:
                 if failure is None:
@@ -1092,10 +1123,10 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                                 found, _ = await _shown(self, key, found)     # ui.results, ui.lines: in the page
                                 _handed_on(key, found)
                                 if after_sent is not None:
-                                    after_sent.extend(results.to_events(found))
-                                else:
-                                    for event in results.to_events(found):
-                                        yield event
+                                    found, gotos = _held_goto(found)
+                                    after_sent.extend(gotos)
+                                for event in results.to_events(found):
+                                    yield event
                                 if isinstance(step, _Step):
                                     inv.saved = {ident: (state, workcopy.snapshot(state))
                                                  for ident, (state, _) in inv.saved.items()}
@@ -1113,7 +1144,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 if failure is not None:
                     outcome = _classify(key, failure, user=_user_id(session))
                     ended = outcome.kind
-                    for event in after_sent or ():  # what the body sent before it failed, in its order
+                    for event in results.to_events(after_sent or []):  # its navigation: the form was not sent
                         yield event
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
@@ -1124,7 +1155,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     ended = "done"
                     if receives is not None:
                         forms.done(self, key, close=receives.dialog)
-                    for event in after_sent or ():  # with the form marked sent
+                    for event in _sending_on(self, fn, after_sent or []):   # with the form marked sent
                         yield event
                     for event in _tables_of(self):        # its state's tables read again
                         yield event
@@ -1446,7 +1477,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             started = False
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
-            final_events: list = []                        # a form's job: what its end sends, after the form is sent
+            final_events: list = []                        # a form's job: its navigations (ui.goto), after it is sent
             returned: Any = None                           # what the body returned (a done run's words)
             shown_items: tuple = ()                        # the run's ui.results, recorded with its outcome
             ended_outcome: Outcome | None = None           # how it failed, refused before the start too: told
@@ -1747,12 +1778,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                         shown_items = shown.items
                             # Results, lines' toasts, hand-ons: only while the tab is still the starter's.
                             if not discard and found and await _reaches_tab(self, session, run):
-                                if final and receives is not None:
+                                if receives is not None:
                                     # a form's job sending the person on: after the form is marked sent (below)
-                                    final_events = results.to_events(found)
-                                else:
-                                    for event in results.to_events(found):
-                                        yield event
+                                    found, gotos = _held_goto(found)
+                                    final_events.extend(gotos)
+                                for event in results.to_events(found):
+                                    yield event
                     if run.superseded or not await _reaches_tab(self, session, run):
                         return                            # a newer run took over, or the tab is another person's
                     if stopped and stopped_with and job_workspace is None:   # the stopped body's own sentence
@@ -1761,7 +1792,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if receives is not None and not stopped:
                         async with self:
                             forms.done(self, key, run=run_ident)
-                    for event in final_events:                # a guarded form is clean before it is left
+                            leaving = _sending_on(self, fn, final_events)   # a guarded form is clean before it is left
+                    else:
+                        leaving = results.to_events(final_events)
+                    for event in leaving:
                         yield event
                     for event in _tables_of(self):            # its state's tables read again
                         yield event

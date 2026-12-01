@@ -358,6 +358,9 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_offered: dict[str, dict] = {}
     #: The signed-in user the offers and the matches were for: another user of the tab starts without them.
     _ui_offered_to: str = ""
+    #: Where a guarded form's successful submit sends the person, ``[path, replace]``, until the browser has re-taken
+    #: the form's snapshot and asks for it (:meth:`ui_go`); ``[]`` when nothing waits.
+    _ui_going: list = []
     #: Searched field id -> [the number of its latest search, what was typed]: an older search's
     #: matches, arriving later, are dropped.
     _ui_searching: dict[str, list] = {}
@@ -651,6 +654,18 @@ class State(rx.State, metaclass=_StateMeta):
         route, name = search
         text = " ".join(str(dict(form_data or {}).get(SEARCH_FIELD) or "").split())[:500]
         return rx.redirect(f"{route}?{name}={quote(text, safe='')}" if text else route)
+
+    @rx.event
+    def ui_go(self, done: Any = None):
+        """A guarded form was sent and its page has re-taken the form's snapshot (two frames after the "sent" mark
+        arrived): the browser asks for the navigation its submit returned, which is handed out once. The browser
+        names nothing: where it goes was kept here, so a tab cannot send itself anywhere this way."""
+        from lex.lex_app.reflex.ui import results
+
+        going, self._ui_going = list(self._ui_going or []), []
+        if not going:
+            return None
+        return results.to_events([results.Goto(str(going[0]), replace=bool(going[1]))])
 
     @rx.event
     def ui_cancel(self, key: str):

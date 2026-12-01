@@ -317,7 +317,8 @@ class TestCluster01hy_PageVocabulary(SimpleTestCase):
         Given: guarded forms (`guard=True`) whose submit returns `ui.goto(...)`: an action, and a job that stops when
                the page is left.
         When:  each is sent.
-        Then:  the form is clean (its `ui_sent` changes) in an update the browser receives before the redirect
+        Then:  the form is clean (its `ui_sent` changes) in an update the browser receives before what sends it on (a
+               guarded form: the script that asks for the redirect, 1.1577)
                (Reflex sends a handler's changes and its events as separate updates, in the order they happen).
         """
         ui.form(title="New order", submit=FormsB10.create, guard=True, fields=[ui.field("name")]).build(
@@ -335,7 +336,8 @@ class TestCluster01hy_PageVocabulary(SimpleTestCase):
         for route, handler in (("/b10/new", "create"), ("/b10/new-slowly", "create_slowly")):
             with self.subTest(handler=handler):
                 seen = asyncio.run(send(route, handler))
-                redirect = next(i for i, (_, events) in enumerate(seen) if "_redirect" in events)
+                redirect = next(i for i, (_, events) in enumerate(seen)
+                                if {"_redirect", "_call_script"} & set(events))
                 clean = next((i for i, (sent, _) in enumerate(seen) if sent), None)
                 self.assertIsNotNone(clean, "the form is clean again")
                 self.assertLess(clean, redirect, f"marked sent before the browser is sent on: {seen}")

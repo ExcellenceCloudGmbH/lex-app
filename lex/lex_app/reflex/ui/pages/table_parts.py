@@ -546,7 +546,8 @@ def _parts(ctx: Build, table: Any) -> Callable[[Any], rx.Component]:
         parts = parts if isinstance(parts, (list, tuple)) else [parts]
         from lex.lex_app.reflex.ui.pages import kinds
 
-        return rfds.stack(*kinds._stacked(at, list(parts)))
+        here = dataclasses.replace(at, loop=(*at.loop, str(row)))     # drawn once per row, as row_actions
+        return rfds.stack(*kinds._stacked(here, list(parts)))
 
     return draw
 
