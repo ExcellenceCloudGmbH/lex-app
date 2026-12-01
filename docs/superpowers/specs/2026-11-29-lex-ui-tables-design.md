@@ -257,3 +257,16 @@ challenge S6-DC1 (docs now). Rulings:
   group events' 200 (B9-5), RFDS's 128 in the tick events (B9-5). Left: a model table's dropdown value goes to the
   API as a filter (B8's field allow-list) unchecked against values; `ui_reveal`'s 200-character cut on a section
   id lex.ui makes itself (ids are short digests); search texts' 200 (a search, not an id).
+
+**Fix round 1 (review of B9: I-1, m-1, m-2; batch 1hz, 1.1561-1.1563).**
+
+- **B9-9 The work one event may cost is bounded, not each id** (I-1, a regression of B9-5): `_ids` tells ids apart
+  with a set (time in the list's length; the list version was quadratic: 40,000 ids held the event loop ~5.5 s), refuses
+  a list longer than twice `max_selected` before looking at any id, stops as soon as more than `max_selected`
+  distinct ids are taken, and bounds all ids together to `IDS_TEXT_MOST` (1,000,000 characters, a socket frame).
+  One id of any length is still ticked as the data has it.
+- **B9-10 A model table's dropdown value is bounded** (m-1): `data.CHOICE_MOST` (1,000 characters) -- far past any
+  model value a dropdown offers, short of a megabyte stored with the state and sent to the API; a longer value is
+  ignored. Ruled 1,000 rather than the plan's 200: B9-7 takes a rows table's 250-character value its column holds,
+  and a model's text field may hold one as long. The membership check stays a rows table's (B9-7).
+- m-2: the comment above `REMEMBERED_MOST` no longer names the removed 200-character cut.

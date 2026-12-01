@@ -6015,3 +6015,24 @@ Review findings S5-5, S5-7, S5-9 (R24), S5-3 (R25), S5-4 (R26), S7-4, S7-10 (R32
 | 1.1558 | A refused load reaches the browser as a missing page | `denied_as_missing=True`, a page load requiring Group:read, carl: outcome "denied", `ui_error` = kind "missing", no title, no message, the path; without the switch "denied" with the refusal's sentence |
 | 1.1559 | Page actions are placed as RFDS draws them, and the docs say so | [export, remind]: Button + Fragment; three: Button + 2 menu entries; [danger, export] and [link, export]: 2 menu entries; "besides the primary one" in `ui.record`'s docstring, one-record.md, list.md, buttons-and-links.md; no "after the first two" |
 | 1.1560 | A list page's search in the address is a rows table's | a list over a `@ui.rows` handler with search: `query_param` "q"; list.md says so for `@ui.rows`/`ui.cards` and that a model table's search is not kept |
+
+### Batch 1hz — Final review fix B9, fix round 1: bounded ids and dropdown values ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1561 – 1.1563 |
+| Type | U (a table's events through `ui.testing.Harness`, under a hard timeout) |
+| Files covered | `lex/lex_app/reflex/ui/pages/rows_table.py` (`_ids`, `IDS_TEXT_MOST`, `SelectRows.select_page`, `set_selection`), `lex/lex_app/reflex/data.py` (`CHOICE_MOST`, `LexTableState.set_choice`) |
+| Test file | `lex/test_project/tests/init/test_1hz_ui_tables_review_round_1.py` |
+| Test classes | `TestCluster01hz_TablesReviewRound1` (1.1561–1.1563) |
+| Fixtures | `TicksB9r` (five files, a `needs="many"` action), a model table over `Group` |
+| Tests landed | **3 pass / 0 fail** (all three failed at 7eae84d3) |
+| Status | ✅ Complete |
+
+Review of B9: I-1, m-1, m-2 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1561 | Too many ids are refused at once | 100,000 distinct ids to `select_page` and `set_selection` of a five-row table: each event < 2 s under a 30 s hard timeout, nothing ticked; a real row still ticks |
+| 1.1562 | A list naming ids over and over is bounded | rows 1-3 named 150,000 times: < 2 s, refused, nothing ticked; 4,000 entries (rows 1-3 and 1,997 unknown ids, each twice): rows 1, 2, 3 ticked once |
+| 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |

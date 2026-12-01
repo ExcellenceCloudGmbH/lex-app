@@ -794,24 +794,41 @@ def _short(value: str) -> str:
     return hashlib.sha1(value.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
 
+#: The most characters of row ids one event may name, all ids together (an id of any length is ticked as the data has
+#: it; together they are bounded, as is the work of looking at them).
+IDS_TEXT_MOST = 1_000_000
+
+
 def _ids(ids: Any, *, limit: int) -> list[str]:
-    """Row ids from the browser: a list of text (numbers become text), each once, at most ``limit``. No length cap:
-    every id is then checked against the rows the table holds, so a key of any length is ticked as the data has it.
+    """Row ids from the browser: a list of text (numbers become text), each once, at most ``limit``. No length cap
+    per id: every id is then checked against the rows the table holds, so a key of any length is ticked as the data
+    has it. The work is bounded by the list: a list longer than twice ``limit`` is refused before any id is looked
+    at, the ids are told apart with a set (time in the list's length, never its square), and the count and the
+    characters (:data:`IDS_TEXT_MOST`) are checked as each id is taken.
 
     Raises:
-        ValueError: not a list, an id that is not text or a number, or more than ``limit`` ids.
+        ValueError: not a list, an id that is not text or a number, more than ``limit`` ids, or more than
+        :data:`IDS_TEXT_MOST` characters of ids.
     """
     if isinstance(ids, str) or not isinstance(ids, Sequence):
         raise ValueError("ids must be a list")
+    if len(ids) > 2 * limit:                        # a browser names each id once: no list is this long
+        raise ValueError(f"at most {limit} ids")
     out: list[str] = []
+    seen: set[str] = set()
+    text = 0
     for raw in ids:
         if isinstance(raw, bool) or not isinstance(raw, (str, int)):
             raise ValueError(f"invalid row id {raw!r}")
         rid = str(raw)
-        if rid and rid not in out:
+        text += len(rid)
+        if text > IDS_TEXT_MOST:
+            raise ValueError(f"at most {IDS_TEXT_MOST} characters of ids")
+        if rid and rid not in seen:
+            seen.add(rid)
             out.append(rid)
-    if len(out) > limit:
-        raise ValueError(f"at most {limit} ids")
+            if len(out) > limit:
+                raise ValueError(f"at most {limit} ids")
     return out
 
 
@@ -1112,7 +1129,7 @@ class RememberRows(rx.State, mixin=True):
 
 
 #: The longest kept filters a table reads back from the browser (``remember="browser"``), in characters: what it
-#: keeps -- a choice of at most 200 characters per filter, dates, chips -- is far shorter; anything longer is ignored.
+#: keeps -- its choices (each a value its column holds), dates, chips -- is far shorter; anything longer is ignored.
 REMEMBERED_MOST = 64_000
 
 #: The key when the server has no secret of its own: random per process, so kept filters then last for the process.

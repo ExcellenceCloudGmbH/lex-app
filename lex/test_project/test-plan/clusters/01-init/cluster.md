@@ -3442,3 +3442,15 @@ These tests fail when a button hands Reflex's click to a parameter it leaves out
 | 1.1560 | A list page's search in the address is a rows table's | a list over a `@ui.rows` handler with search: `query_param` "q"; list.md says so for `@ui.rows`/`ui.cards` and that a model table's search is not kept |
 
 **Scenario range:** 1.1551 – 1.1560. **Test file:** `lex/test_project/tests/init/test_1hy_ui_page_vocabulary.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hy](batches.md).
+
+### 1hz. Final review fix B9, fix round 1: a browser's row ids cost time in their number, never its square; a model table's dropdown value is bounded ✅
+
+These tests fail when a large list of row ids holds the event loop, a list far longer than the table may tick is taken, or a model table's dropdown stores a value of any length.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1561 | Too many ids are refused at once | 100,000 distinct ids to `select_page` and `set_selection` of a five-row table: each event < 2 s under a 30 s hard timeout, nothing ticked; a real row still ticks |
+| 1.1562 | A list naming ids over and over is bounded | rows 1-3 named 150,000 times: < 2 s, refused, nothing ticked; 4,000 entries (rows 1-3 and 1,997 unknown ids, each twice): rows 1, 2, 3 ticked once |
+| 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |
+
+**Scenario range:** 1.1561 – 1.1563. **Test file:** `lex/test_project/tests/init/test_1hz_ui_tables_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hz](batches.md).

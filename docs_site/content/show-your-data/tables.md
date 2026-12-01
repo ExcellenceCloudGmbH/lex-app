@@ -502,7 +502,8 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   a tick on a row the search, a filter or a new read leaves out is dropped.
 - **The header's tick ticks the page's rows that may be ticked**: never a group row or a row
   `select_if` greys, and it shows fully ticked once they all are. A row's key may be as long as
-  your data has it.
+  your data has it; one event names at most the table's 2,000 ticked rows (and 1,000,000
+  characters of keys), so a browser cannot keep the server busy with one.
 - `confirm=` and `ask=` work on such a button as on any other; with `ask=` the handler takes
   `keys` and then `values`.
 - **A handler a table holds runs only from that table.** A toolbar action with `needs=`, a group

@@ -65,6 +65,11 @@ def is_control(key: Any) -> bool:
     return str(key).removesuffix("!") in control_params()
 
 
+#: The longest value a model table's filter dropdown takes from the browser, in characters: a longer one is ignored
+#: (never stored with the state nor sent to the API). A `@ui.rows` table checks its values against its rows instead.
+CHOICE_MOST = 1_000
+
+
 def _filters_on(key: Any, fields: Iterable[str]) -> bool:
     """Whether a browser's filter ``key`` (``fund``, ``fund__name__icontains``, ``status!``) may reach the list API.
 
@@ -743,6 +748,8 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
 
         allowed = type(self).choice_fields
         if (allowed is not None and field not in allowed) or not _filters_on(field, type(self).api_fields):
+            return
+        if len(str(value or "")) > CHOICE_MOST:     # no model's value offered here is this long: ignored, never stored
             return
         async for _ in choose(self, field, value):
             yield
