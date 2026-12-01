@@ -17,6 +17,8 @@ class Refuse(Exception):
     ``title`` is an optional short heading above it: ``ui.Refuse("No order in this region has an
     invoice.", title="Nothing to export")``. A form's handler's refusal is shown in the form, above
     its submit button, until the form is sent again; elsewhere it is a toast, headed by the title.
+    It refuses whatever its words: without a message its title is the sentence, and without either
+    (``ui.Refuse(self.reason)`` with an empty reason) lex-app's standard sentence, "This cannot be done.".
     """
 
     def __init__(self, message: str, *, title: str = ""):

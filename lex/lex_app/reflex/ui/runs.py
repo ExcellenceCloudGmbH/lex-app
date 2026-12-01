@@ -73,7 +73,10 @@ def mark_progress(s: Any, key: str, report: Any) -> None:
     s.ui_progress_message = {**dict(s.ui_progress_message), key: str(report.message)}
 
 
-def mark_finished(s: Any, key: str, arg: str, error: str = "") -> None:
+def mark_finished(s: Any, key: str, arg: str, error: Any = None) -> None:
+    """One run of ``key`` for ``arg`` ended. ``error`` is how it failed -- the run's ``handlers.Outcome`` (a refusal
+    is one), or a message -- and ``None`` when it did not: a failed run is marked as failed whatever its words, with
+    its outcome's sentence (never empty)."""
     running = dict(s.ui_running)
     left = list(running.get(key, []))
     if arg in left:
@@ -89,8 +92,11 @@ def mark_finished(s: Any, key: str, arg: str, error: str = "") -> None:
         messages.pop(key, None)
         s.ui_progress_message = messages
     s.ui_running = running
-    if error:
-        s.ui_failed = {**dict(s.ui_failed), key: error}
+    if error is not None and error != "":
+        from lex.lex_app.reflex.ui import handlers
+
+        told = error if isinstance(error, handlers.Outcome) else handlers.Outcome("error", "", str(error))
+        s.ui_failed = {**dict(s.ui_failed), key: told.message}
     if arg not in left:                     # another run with this key and argument keeps the record
         boots = dict(s._ui_boots)
         boots.pop(f"{key}|{arg}", None)

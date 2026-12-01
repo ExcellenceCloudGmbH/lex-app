@@ -112,9 +112,10 @@ def _on_page(ident: str, page: str) -> bool:
     return "" in routes and page not in vocab._SLOTS
 
 
-async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str:
+async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str | None:
     """Why this person may not drop a file on ``field`` now: the receiving handler's ``requires=`` and the page's
-    own permission and rules, asked as they are asked when the form is sent. ``""`` when they may."""
+    own permission and rules, asked as they are asked when the form is sent. ``None`` when they may; a refusal
+    always has words (lex-app's standard sentence when it has none of its own)."""
     from lex.lex_app.reflex.ui import handlers
     from lex.lex_app.reflex.ui import state as ui_state
 
@@ -129,7 +130,7 @@ async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str:
                 failure = results.Refuse(said or results.message(
                     "lex.ui.denied", "You are not permitted to do this."))
     if failure is None:
-        return ""
+        return None
     return handlers._classify(field.invalid, failure, user=owner).message
 
 
@@ -242,7 +243,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
     if field is None or not tab or not owner or int(visit) != current or not _on_page(field.ident, page):
         return                                  # unknown, nobody, a page left, or a field of another page
     refused = await _refusal(state, field, page, owner)
-    if refused:                                 # not for this person: refused before a byte is read
+    if refused is not None:                     # not for this person: refused before a byte is read
         async with state:
             _invalid(state, field, refused)
         return
@@ -320,7 +321,9 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
             else:
                 problem = await close()
         except results.Refuse as refused:        # the area is full
-            problem = refused.message
+            from lex.lex_app.reflex.ui import handlers
+
+            problem = handlers.said(refused)
         except Exception:  # noqa: BLE001 - the area went, or the disk refused: nothing is kept
             logger.exception("lex.ui: an upload to the file field %s could not be staged", field.ident)
             problem = _say("failed", "The file could not be received. Try again.")

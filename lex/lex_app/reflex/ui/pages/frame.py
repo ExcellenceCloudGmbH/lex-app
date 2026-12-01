@@ -139,10 +139,12 @@ def frame(*, nav: Any = None, nav_footer: Any = None, logo: Any = None, logo_lab
     open, or it is left out).
 
     ``opened(user, page)`` is for a "recently used" list or an audit entry: ``page.route``, ``page.title``
-    (a state title as the page's load left it), ``page.area``; ``page.address`` and ``page.params`` are
-    the browser's (what it asked for, never a decision). It runs after the page's loads have succeeded (at
-    once on a page without them), on a worker thread, and the page does not wait for it; its failure is
-    logged, never shown. It is not called for a refused page or one whose load failed.
+    (a state title -- a field or a computed var -- as the page's load left it; ``""`` for a title
+    written as an expression, such as ``rx.cond(...)``: make it a computed var), ``page.area``;
+    ``page.address`` and ``page.params`` are the browser's (what it asked for, never a decision). It
+    runs after the page's loads have succeeded (at once on a page without them), on a worker thread,
+    and the page does not wait for it; its failure is logged, never shown. It is not called for a refused
+    page or one whose load failed.
 
     ``denied_as_missing=True`` is for applications that must not reveal which pages exist: a page the user
     may not open -- by a permission or a rule -- shows lex-app's not-found page, with the browser tab's
@@ -482,18 +484,17 @@ async def page_opened(state: Any, route: str, address: str, session: Any = None)
 
 
 async def _title_of(state: Any, title: Any) -> str:
-    """A page's title as text: as written, or the value of the state field it names."""
-    import reflex as rx
+    """A page's title as text: as written, or the value of the field or computed var it is; ``""`` for a title
+    worked out from state values (``rx.cond``, ``+``): never guessed from one of the values it is made of."""
+    from lex.lex_app.reflex.ui.pages.parts import state_field
 
     if isinstance(title, str):
         return title
-    if not isinstance(title, rx.Var):
+    source = state_field(title)
+    if source is None:
         return ""
-    data = title._get_all_var_data()
-    if data is None or not data.state or not data.field_name:
-        return ""
-    owner = await state.get_state(rx.State.get_class_substate(data.state))
-    value = getattr(owner, data.field_name.removesuffix("_rx_state_"), "")
+    owner = await state.get_state(source[0])
+    value = getattr(owner, source[1], "")
     return "" if value is None else str(value)
 
 

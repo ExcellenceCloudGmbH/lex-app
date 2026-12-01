@@ -901,7 +901,14 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
             isinstance(confirm, (str, rx.Var)) and (isinstance(confirm, rx.Var) or confirm.strip())):
         raise TypeError(f"ui.button(confirm=) takes the question to ask: `confirm=\"Close this order?\"`, or "
                         f"`ui.confirm(...)`; got {confirm!r}")
-    if getattr(getattr(handler, "fn", None), "__ui_kind__", "") in ("action", "job"):
+    lex_handler = getattr(getattr(handler, "fn", None), "__ui_kind__", "") in ("action", "job")
+    if isinstance(confirm, Confirm) and confirm.acknowledge and not lex_handler:
+        raise TypeError(f"ui.button({label!r}): ui.confirm(acknowledge=) is enforced on the server for a @ui.action "
+                        f"or @ui.job -- its event sent straight runs nothing -- and {called(handler)} is not one, so "
+                        f"nothing would count the ticks. Use a plain confirm=ui.confirm(...) (without acknowledge=) "
+                        f"and check what matters in the handler, or give the button a @ui.action or @ui.job handler "
+                        f"(not a call of one with its values: put the values after it).")
+    if lex_handler:
         from lex.lex_app.reflex.ui import review
 
         if isinstance(confirm, Confirm) and confirm.acknowledge:     # it runs only from this confirmation
@@ -957,8 +964,11 @@ def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknow
     enforced on the server: the ticks are counted when the dialog is sent, a one-time key is armed for the values
     held for the open dialog, and the handler starts only by spending it -- its event sent straight to the server
     runs nothing ("This dialog is no longer current. Open it again."), a second press is ignored. Such a handler
-    runs only from its confirmation, on every page. A plain string, ``confirm="Delete this draft?"``, stays the
-    short form, and is a question in the browser only: there the handler checks what matters.
+    runs only from its confirmation, on every page. Only an ``@ui.action`` or ``@ui.job`` can be guarded so:
+    ``acknowledge=`` on a button whose handler is ``@ui.custom``, raw Reflex or a call with values
+    (``State.close(3)``) is refused when the button is declared -- nothing would count its ticks. A plain string,
+    ``confirm="Delete this draft?"``, stays the short form, and is a question in the browser only: there the
+    handler checks what matters.
 
     A job that must show facts the server computed before it runs is ``@ui.job(confirm=ui.review(...))``. A
     confirmation drawn otherwise is ``rfds.confirm_dialog(...)`` in a ``ui.custom_block``.

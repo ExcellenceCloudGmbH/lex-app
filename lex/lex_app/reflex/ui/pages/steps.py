@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 import reflex as rx
 
 from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
-from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, slug, take
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, say, slug, state_field, take
 
 #: RFDS's stepper draws 2 to 25 steps.
 MOST_STEPS = 25
@@ -41,11 +41,11 @@ def of(route: str) -> Spec | None:
     return _STEPS.get(str(route or ""))
 
 
-def _source(var: Any) -> tuple[str, str] | None:
-    data = var._get_all_var_data() if isinstance(var, rx.Var) else None
-    if data is None or not data.state or not data.field_name:
-        return None
-    return data.state, data.field_name.removesuffix("_rx_state_")
+def _source(var: Any, kind: type = str) -> tuple[str, str] | None:
+    """(the state's full name, the field) a step's ``locked=`` (``kind`` str) or ``done=`` (bool) is read from on
+    the server: only a field or a computed var of that type, which the server reads as the browser shows it."""
+    found = state_field(var, kind)
+    return None if found is None else (found[0].get_full_name(), found[1])
 
 
 async def why_locked(state: Any, spec: Spec, index: int) -> str:
@@ -314,18 +314,22 @@ class Steps(Part):
         twice = sorted({ident for ident in ids if ids.count(ident) > 1})
         if twice:
             raise ctx.fail(f"two steps are both called `{twice[0]}`.", "Give each step its own title.")
+        for one in given:                   # read on the server as the browser shows them: a field or computed var
+            for name, value, kind, words in (("done", one.done, bool, "yes/no"), ("locked", one.locked, str, "text")):
+                if value is not None and _source(value, kind) is None:
+                    example = "chosen" if name == "done" else "why_review_waits"
+                    raise ctx.fail(f"the step `{one.title}` has `{name}=` {called(value)}.",
+                                   f"`{name}=` is a field or a computed var of a state, of {words} "
+                                   f"(`{name}=PlanState.{example}`): the server reads it as the browser shows it. "
+                                   f"For a value worked out from others (an `rx.cond`, a comparison, an item of a "
+                                   f"dict), write a computed var: `@rx.var def {example}(self) -> "
+                                   f"{kind.__name__}: ...`.")
         known = of(route)
         spec = Spec(route, self.query, tuple(ids), tuple(one.title for one in given),
                     tuple(_source(one.locked) for one in given))
         if known is not None and known != spec:
             raise ctx.fail("the page has a second `ui.steps`.", "A page walks through one set of steps: put the other "
                                                                 "process on a page of its own.")
-        for one in given:
-            for name, value in (("done", one.done), ("locked", one.locked)):
-                if value is not None and _source(value) is None:
-                    raise ctx.fail(f"the step `{one.title}` has `{name}=` {called(value)}.",
-                                   f"`{name}=` is a field of a state, set by its handlers: "
-                                   f"`{name}=PlanState.{'plan_chosen' if name == 'done' else 'why_review_waits'}`.")
         _STEPS[route] = spec
         for number, one in enumerate(given):       # every step holding a handler counts for its gate
             for handler in handlers_in(list(one.body)):
@@ -380,6 +384,9 @@ def steps(items: Any, *, query: str = "step", bar: Any = None, label: Any = None
 
     The step list (RFDS's stepper) marks each step done (``done=`` a state value that is true), locked
     (``locked=`` a state value holding the reason, ``""`` when open; the reason shows under the list) or open.
+    Each is a field or a computed var -- ``done=`` of yes/no, ``locked=`` of text -- which the server reads as
+    the browser shows it; a value worked out from others (``rx.cond``, ``State.rows > 0``, ``State.reasons["x"]``)
+    is refused when the page is built: write a computed var (``@rx.var def why_review_waits(self) -> str``).
     Only the open step's body is shown. The open step is in the address -- ``?step=review`` (``query=`` names
     the parameter; the step's id is its title in lower case, joined by dashes) -- so a reload or a link opens
     it, and the server refuses a locked one however it is asked for, with its reason. A person opens a step by

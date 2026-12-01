@@ -224,11 +224,11 @@ def _one(fn: Callable[..., Any], target: Any, row: dict, qid: str, user: str) ->
     try:
         out = fn(target, dict(row))
     except results.Refuse as exc:
-        return "failed", exc.message
+        return "failed", handlers.said(exc)           # a refusal without words: lex-app's standard sentence
     except Exception as exc:  # noqa: BLE001 - this row failed; the others go on
         return "failed", handlers._classify(qid, exc, user=user).message
     if isinstance(out, results.Refuse):
-        return "failed", out.message
+        return "failed", handlers.said(out)
     if out is None or isinstance(out, str):
         return "done", out or ""
     wrong = TypeError(f"{qid} returned {type(out).__name__} for a row; a queue's function returns a sentence (the "

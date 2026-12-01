@@ -728,10 +728,11 @@ class State(rx.State, metaclass=_StateMeta):
 
         Only the dialog's id comes from the browser, with the button's values: the check and the submit are the
         ones the page built under that id. The check is the project's ``@ui.action``, run as it runs when pressed
-        (its ``requires=``, its refusal as a toast); it refused, the dialog stays closed. A dialog with a check
+        (its ``requires=``, its refusal as a toast); unless its body ran and ended without a refusal -- told by how it
+        ended, never by its words: ``ui.Refuse("")`` refuses too -- the dialog stays closed. A dialog with a check
         gets a one-time key: its submit runs only through :meth:`ui_dialog_submit`, which checks again.
         """
-        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui import handlers
         from lex.lex_app.reflex.ui.pages import dialogs
 
         declared = dialogs.registered(dialog)
@@ -739,10 +740,10 @@ class State(rx.State, metaclass=_StateMeta):
             return
         values = list(args or [])
         if declared.check is not None:
-            owner = await self.get_state(declared.check.state)
-            async for event in declared.check.fn(owner, *values):
+            events, passed = await handlers.run_check(self, declared.check, values)
+            for event in events:
                 yield event
-            if dict(self.ui_failed).get(runs.key_of(declared.check)):
+            if not passed:                       # refused (with words or without), denied, failed, or ran nothing
                 return
         self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = dialog, values
@@ -758,7 +759,7 @@ class State(rx.State, metaclass=_StateMeta):
         the server's. With a check, the submit runs only by spending the key armed here: an event sent straight to
         it, or one whose check now refuses, runs nothing.
         """
-        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui import handlers
         from lex.lex_app.reflex.ui.pages import dialogs
 
         declared = dialogs.registered(dialog)
@@ -766,10 +767,10 @@ class State(rx.State, metaclass=_StateMeta):
             return
         args = list(self.ui_asking_args)
         if declared.check is not None:
-            owner = await self.get_state(declared.check.state)
-            async for event in declared.check.fn(owner, *args):     # what held when it opened may not hold now
+            events, passed = await handlers.run_check(self, declared.check, args)   # what held may not hold now
+            for event in events:
                 yield event
-            if dict(self.ui_failed).get(runs.key_of(declared.check)):
+            if not passed:
                 self._ui_drop_key()
                 self.ui_asking, self.ui_asking_args = "", []
                 return

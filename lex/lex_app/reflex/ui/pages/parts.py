@@ -225,6 +225,39 @@ def called(value: Any) -> str:
     return f"`{text[:60]}...`" if len(text) > 60 else f"`{text}`"
 
 
+def state_field(var: Any, *types: type) -> tuple[type, str] | None:
+    """(the state class, the field's name) when ``var`` is exactly one field or computed var of a state -- what the
+    server reads with ``getattr`` is then what the browser shows; ``None`` for anything else.
+
+    An expression over a field (``rx.cond(State.rows > 0, ...)``, ``State.rows > 0``, ``State.reasons["send"]``,
+    ``State.items[:3]``) carries that field's name too, but its value is not the field's: read on the server it
+    would be another value than the browser shows. ``types``: the value's types accepted (``str`` also accepts
+    ``str | None``); none given, any.
+    """
+    import types as python_types
+    import typing
+
+    data = var._get_all_var_data() if isinstance(var, rx.Var) else None
+    if data is None or not data.state or not data.field_name:
+        return None
+    try:
+        cls = rx.State.get_class_substate(data.state)
+    except Exception:  # noqa: BLE001 - not a state of this app's tree
+        return None
+    name = data.field_name.removesuffix("_rx_state_")
+    own = getattr(cls, name, None)
+    if not isinstance(own, rx.Var) or str(own) != str(var):
+        return None
+    if types:
+        given = own._var_type
+        if typing.get_origin(given) in (typing.Union, python_types.UnionType):      # str | None: a str
+            given = tuple(one for one in typing.get_args(given) if one is not type(None))
+            given = given[0] if len(given) == 1 else None
+        if given not in types:
+            return None
+    return cls, name
+
+
 def take(ctx: Build, value: Any, kinds: tuple[type, ...], instead: str) -> list:
     """The parts given for a list slot, checked: each must be one of ``kinds``."""
     items = [] if value is None else list(value) if isinstance(value, (list, tuple)) else [value]

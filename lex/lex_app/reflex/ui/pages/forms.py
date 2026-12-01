@@ -17,7 +17,7 @@ import reflex as rx
 from lex.lex_app.reflex.ui import forms as rules
 from lex.lex_app.reflex.ui import rows, runs
 from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
-from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, shown, slug, take
+from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, shown, slug, state_field, take
 
 #: Up to this many fixed options are a dropdown (several: boxes to tick); more, or options from the
 #: state, a box to type in (several: RFDS's multi-select). RFDS draws the line at the same number.
@@ -152,13 +152,22 @@ class Field(Part):
         given = self.options
         if isinstance(given, rx.Var):
             data = given._get_all_var_data()
-            if data is None or not data.field_name or data.state != handler.state_full_name:
+            source = state_field(given)
+            if source is None:              # the server would check the value against another list than is shown
+                raise ctx.fail(f"field `{self.key}` takes its options from {called(given)}, worked out from a "
+                               "state's values.",
+                               "Taken from the state, the options are a field or a computed var of the state whose "
+                               "handler receives the form -- lex-app checks the chosen value against that list, as "
+                               "the browser shows it: for a list worked out from others (an `rx.cond`, an item of "
+                               "a dict, a part of a list), write a computed var, "
+                               "`@rx.var def open_regions(self) -> list[str]: ...`.")
+            if source[0].get_full_name() != handler.state_full_name:
                 raise ctx.fail(f"field `{self.key}` takes its options from another state.",
                                "The options are a fixed list, or a field of the state whose handler receives "
                                "the form: lex-app checks the chosen value against it.")
             listed = rx.Var(_js_expr=f"(({given!s}) || []).map((one) => ({{value: String(one), label: String(one)}}))",
                             _var_type=list[dict[str, str]], _var_data=data)
-            return listed, None, data.field_name.removesuffix("_rx_state_")
+            return listed, None, source[1]
         pairs = list(given.items()) if isinstance(given, dict) else [(one, None) for one in (given or ())]
         values = [value for value, _ in pairs]
         own = all((isinstance(value, str) and value) or (isinstance(value, int) and not isinstance(value, bool))
@@ -735,8 +744,9 @@ def step(title: str, *, fields: Any = None, body: Any = None, done: Any = None, 
     A wizard's: ``ui.form(steps=[ui.step("Details", fields=[...]), ...])`` -- one form shown a step at a time.
     A page's: ``ui.steps([ui.step("Review", body=[...], done=State.reviewed,
     locked=State.why_review_waits)])`` -- ``done=`` a state value true once the step is done, ``locked=`` a
-    state value holding why it cannot be opened yet (``""`` when it can). A step has one or the other: both
-    are refused.
+    state value holding why it cannot be opened yet (``""`` when it can), each a field or a computed var (an
+    expression is refused when the page is built: the server reads the lock as the browser shows it). A step
+    has one or the other: both are refused.
     """
     if not isinstance(title, str) or not title:
         raise TypeError(f"ui.step() takes its title first, a sentence; got {title!r}")
@@ -1246,6 +1256,11 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
     from lex.lex_app.reflex.ui.state import State
 
     handler = button.handler
+    if getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):   # nothing counts its ticks
+        raise ctx.fail(f"the button `{button.label}` asks for ticks (`ui.confirm(acknowledge=...)`) before "
+                       f"{called(handler)}.",
+                       "The ticks are enforced on the server for a @ui.action or @ui.job: use a plain "
+                       "`confirm=ui.confirm(...)` and check what matters in the handler, or give it a lex.ui handler.")
     opening: list = []
     boxes = [Field(f"ack_{index}", line, "bool", required=True) for index, line in enumerate(richer.acknowledge)]
     with form_scope(ident):

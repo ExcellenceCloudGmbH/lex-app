@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import dataclasses
 import datetime
 import functools
@@ -33,13 +34,64 @@ _FALSY = {"0", "false", "no", "n", "off"}
 
 @dataclasses.dataclass(frozen=True)
 class Outcome:
-    """How a handler ended, besides success: ``kind`` is refused, denied or error; ``reference`` is an
-    error's incident reference (as in ``message`` and the log line), else ''."""
+    """How a handler ended, besides success: ``kind`` is refused, missing, denied or error; ``reference`` is an
+    error's incident reference (as in ``message`` and the log line), else ''.
+
+    ``message`` is never empty: a refusal without words (``ui.Refuse("")``) says its title, or lex-app's standard
+    sentence (:func:`refused_words`). What happened is the kind, never whether there are words.
+    """
 
     kind: str
     title: str
     message: str
     reference: str = ""
+
+    def __post_init__(self) -> None:
+        if not str(self.message or "").strip():           # a refusal without words: its title is its sentence
+            object.__setattr__(self, "message", self.title if str(self.title or "").strip() else refused_words())
+            object.__setattr__(self, "title", "")
+
+
+def refused_words() -> str:
+    """lex-app's standard sentence for a refusal that has no words of its own."""
+    return results.message("lex.ui.refused", "This cannot be done.")
+
+
+def said(refusal: results.Refuse) -> str:
+    """What a ``ui.Refuse`` says, in one sentence: its message, else its title, else lex-app's standard sentence."""
+    return Outcome("refused", refusal.title, refusal.message).message
+
+
+#: How the actions a caller runs itself ended (:func:`run_check`), by key: "done", or the kind of their outcome. Set
+#: only for that call; an action that ran nothing (a second press ignored, a wizard's step) records nothing.
+_ENDINGS: contextvars.ContextVar[dict | None] = contextvars.ContextVar("lex_ui_endings", default=None)
+
+
+def _ended(key: str, kind: str) -> None:
+    endings = _ENDINGS.get()
+    if endings is not None and kind:
+        endings[key] = kind
+
+
+async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
+    """Run a dialog's check -- an ``@ui.action`` -- as a press runs it, with ``args``: the events it sends, and
+    whether it passed.
+
+    Passed means its body ran and ended without a refusal, a denial or a failure. That is decided by how the run
+    ended, never by its words: a ``ui.Refuse("")`` refuses as any refusal does, and a check that ran nothing (its
+    press ignored) has not passed.
+    """
+    owner = await state.get_state(handler.state)
+    endings: dict = {}
+    token = _ENDINGS.set(endings)
+    events: list = []
+    try:
+        async for event in handler.fn(owner, *args):
+            if event is not None:
+                events.append(event)
+    finally:
+        _ENDINGS.reset(token)
+    return events, endings.get(runs.key_of(handler)) == "done"
 
 
 class Stopped(GeneratorExit):
@@ -896,7 +948,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     inv.saved[id(self)] = (self, workcopy.snapshot(self))
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc
-            message = ""
+            outcome: Outcome | None = None           # how it failed (a refusal included), whatever its words
+            ended = ""                               # how it ended, for a caller that runs it itself (a dialog's check)
             held = None                              # exclusive=True: the page this run holds
             try:
                 if failure is None:
@@ -937,13 +990,14 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                                        "Make it a @ui.job.", key, elapsed)
                 if failure is not None:
                     outcome = _classify(key, failure, user=_user_id(session))
-                    message = outcome.message
+                    ended = outcome.kind
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
                         for event in results.to_events([_toast(outcome)]):
                             yield event
                 else:
+                    ended = "done"
                     if receives is not None:
                         forms.done(self, key, close=receives.dialog)
                     for event in _tables_of(self):        # its state's tables read again
@@ -951,7 +1005,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             finally:
                 if held is not None:
                     _exclusive_release(self, key, held)
-                runs.mark_finished(self, key, arg, error=message)
+                runs.mark_finished(self, key, arg, error=outcome)
+                _ended(key, ended)
 
         @functools.wraps(fn)
         def wrapper(self, *args: Any, **kwargs: Any):
@@ -1246,7 +1301,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             stopped_with = ""                              # what a stopped body returned: its sentence
             returned: Any = None                           # what the body returned (a done run's words)
             shown_items: tuple = ()                        # the run's ui.results, recorded with its outcome
-            ended_outcome: Outcome | None = None           # a run that started and failed: what the person was told
+            ended_outcome: Outcome | None = None           # how it failed, refused before the start too: told
             placed = False                                 # holds one of the job's places under limit=
             busy: Exception | None = None                  # refused for limit=/claim=: a toast, also for a form's job
             area: Any = None                               # workspace=: the job's area, pinned while it runs
@@ -1257,7 +1312,6 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
             prepared: Any = None                           # ui.export: the staged file the run handed over
-            message = ""
             session: context.Session | None = None
 
             async def wind_up() -> None:
@@ -1274,13 +1328,13 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         if held is not None:
                             _exclusive_release(self, key, held)
                         if started:
-                            runs.mark_finished(self, key, arg, error=message)
+                            runs.mark_finished(self, key, arg, error=ended_outcome)
                             from lex.lex_app.reflex.ui import leave
 
                             follows.ended(_user_id(session), key, token)   # another tab following it sees it end
                             leave.after_job(self, type(workcopy.raw(self)))   # a reset that waited for the job
-                        elif message:
-                            self.ui_failed = {**dict(self.ui_failed), key: message}
+                        elif ended_outcome is not None:   # refused before it started: what it said stays
+                            self.ui_failed = {**dict(self.ui_failed), key: ended_outcome.message}
                             if busy is not None:          # about this press only: it leaves with the visit
                                 self._ui_busy = sorted({*self._ui_busy, key})
                 finally:
@@ -1500,8 +1554,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     outcome = _classify(key, exc, user=_user_id(session))   # logged, also for a superseded run
                     if run.superseded:
                         return
-                    message = outcome.message             # recorded by the wind-up, which runs even if cancelled
-                    ended_outcome = outcome
+                    ended_outcome = outcome               # recorded by the wind-up, which runs even if cancelled
                     if not await _reaches_tab(self, session, run):
                         return                            # no toast, no refusal, no ending, no on_end for the tab
                     if _in_place(outcome, receives, "job") and exc is not busy:
@@ -1745,9 +1798,9 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                 follow: list = []
                 async with self:
                     current = is_current()
-                    message = outcome.message if outcome is not None and current else ""
+                    told = outcome if current else None     # how it failed (a refusal too), for this view
                     if started and _keeps_tab(self, session):    # the tab started over for another person: no mark
-                        runs.mark_finished(self, key, arg, error=message)
+                        runs.mark_finished(self, key, arg, error=told)
                     if current and key in self.ui_slow:   # it ended: no longer "taking longer than usual"
                         self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                     if current and succeeded:
@@ -1759,8 +1812,8 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
 
                             for one in following:
                                 follows.start(self, one, ident, session, getattr(own, fn.__name__, None))
-                    elif message:
-                        self.ui_failed = {**dict(self.ui_failed), key: message}
+                    elif told is not None:
+                        self.ui_failed = {**dict(self.ui_failed), key: told.message}
                     # Started on mount, or optional: the failure stays in place, in ui_failed.
                     if current and outcome is not None and page_bound:
                         if _location(self) == opened_on:  # the browser is still on the page it failed for
