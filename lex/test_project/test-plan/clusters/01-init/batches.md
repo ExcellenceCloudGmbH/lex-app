@@ -5815,3 +5815,34 @@ Review B5 N1, N2, N5 (2026-12-01); N3 is docs (tables.md), N4 documented already
 | 1.1494 | A replayed start is ignored and the first start runs | book (reviewed, claim "write", wait=5) confirmed while hold_slot holds the claim; the same event with the same key sent again; claim freed: book ran once, no "... is running", no "no longer current" |
 | 1.1495 | A told Confirm is no failure once the run succeeds | pay confirmed again for P-1, send (exclusive) confirmed for P-2 while running: each told "... Open the review again when it has finished."; after both ran done neither is in ui_failed |
 | 1.1496 | A plain button passing `view` itself builds | toolbar ui.button("Grid", show, "grid") and row ui.button("Open", open_as, row["id"], "detail") build; ui.button("Show", show) stops the build naming `view` |
+
+### Batch 1hs — Final review fix B6: grants that grant, a bounded and fault-tolerant session layer, safe targets ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1497 – 1.1506 |
+| Type | I (the compiled app's middlewares in Reflex's event processor, the ASGI layer) and U |
+| Files covered | `lex/lex_app/reflex/access.py` (`requires`, `fresh_grants`, `GrantsRefreshMiddleware`), `reflex/auth.py` (`lex_event`, `permissions_of`), `reflex/app.py` (middleware order), `reflex/session.py` (`STANDINGS_LIMIT`, `_remember`, `_sweep`, `LexSessionMiddleware` on a fault, `_note_upload`, `upload_sent_by`, `transformer`, `_safe_next`), `ui/uploads.py` (`receive`), `reflex/dashboards.py` (`current_record`, `resolve_view(may_read=)`), `ui/pages/links.py` (`safe_target`), `ui/results.py` (`goto`, `download`, `_external`), `ui/pages/vocab.py` (`link(href=)`), `ui/handlers.py` (`_return_path`), `ui/pages/steps.py` (`address`), `reflex/embed.py` (`open_log`) |
+| Test file | `lex/test_project/tests/init/test_1hs_ui_grants_sessions_targets.py` |
+| Test classes | `TestCluster01hs_GrantsSessionsTargets` (1.1497–1.1506) |
+| Fixtures | `ui.testing.Harness` whose processor runs the compiled app's middlewares (or `LexSessionMiddleware`) with the user read from the session; `auth._fetch_uma_permissions` as Keycloak; standings and tokens seeded; Reflex's upload route behind `session.transformer`; `design.lex_app_origins` patched |
+| Tests landed | **10 pass / 0 fail** (all ten failed at fbb3b9a9) |
+| Status | ✅ Complete |
+
+Review findings S1-4, S1-5, S1-M1, S1-M2, S1-M6, S1-M7 (docs), S1-M10, S2-9, S4-10, S7-7 (2026-12-01). Existing tests
+brought to the design: 1.363 (1aq) grants read on its probe models; 1.366 (1aq) expects GrantsRefresh before Policy;
+1.722 (1bv) lists its customer origin; 1.730 (1bx) a database fault is a toast, not the sign-in (it asserted S1-M2);
+1.748 (1cc) an outside goto is `http://`, `//host` being refused.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1497 | A handler guarded by a permission string grants to whom Keycloak grants it | the compiled app's middlewares in order; `lex_event(auth=access.requires(permission(Fund, "edit")))`: runs with a fresh grant and with grants remembered six minutes ago; refused with RFDS's denied toast once Keycloak grants only read |
+| 1.1498 | Grants are refreshed before the checks; RFDS's requires() is refused when written | LexSession < GrantsRefresh < Policy in the app; a check asking RFDS's resolver passes with six-minute-old grants; `lex_event(auth=rfds.auth.requires(...))` (alone or in a list) raises TypeError naming access.requires; `access.requires` refuses non-permissions, honours `any_of`, denies nobody |
+| 1.1499 | A token without a subject never receives another user's grants | two sub-less tokens: the admin's answered, the clerk's Keycloak lookup fails: the clerk gets [] and `has_permission` denies; Ada's renewed token (with sub) keeps her last grants |
+| 1.1500 | Made-up cookies and many sign-ins keep the binding memory bounded | 5,000 events with random handles through LexSessionMiddleware: each sent through the sign-in, none remembered; 200 signed-in bindings with `STANDINGS_LIMIT` 50: at most 50 kept, the newest kept, no token outlives its standing |
+| 1.1501 | A database fault keeps the person or refuses one event | Ada's standing two minutes old, `_load_standing` raising: her handler runs, no /auth/start; a binding never checked: nothing runs, "could not be checked" toast, no /auth/start |
+| 1.1502 | An upload reaches a tab only from the person signed in on it | through `session.transformer` and Reflex's upload route, one port: Ada's own file staged; Bob's cookie with her token and a cookie-less one not staged; her next within the minute refused too |
+| 1.1503 | A record the user may not read is not read; missing tells nothing | edit-only grant, the manager's `filter` failing if called: `current_record` None (also pinned); `resolve` "missing_record" for pk 1 and 999999 alike |
+| 1.1504 | goto, link and download take a path or an http(s) address only | javascript:/JavaScript:/ javascript:, data:, vbscript:, mailto:, //host, /\host, tab/newline, https: without host, relative, a tab in the host: ValueError from ui.goto, ui.download(url=), ui.link(href=); paths, ?query, http(s) pass; an outside goto is a full navigation, a path with an address in its query is not |
+| 1.1505 | Return addresses from the browser stay on the dashboards | a failing load opened at /hs/broken?x=1 returns there; at "/\t/evil.example" and "/\\evil.example" "Try again" is "/"; a steps page at "/\\evil.example/x?step=nope" is sent back to /hs/steps?step=...; /auth/start with such next= returns to "/" |
+| 1.1506 | The log dialog frames only a lex-app origin | lex_app_origins patched: https://evil.example, javascript:, a look-alike host, localhost.evil dropped; a listed origin with a path kept as its origin; http://localhost:3000 kept |

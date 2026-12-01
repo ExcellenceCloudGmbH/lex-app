@@ -3315,3 +3315,22 @@ These tests fail when a replayed reviewed job event ends the key its first start
 | 1.1496 | A plain button passing `view` itself builds | toolbar ui.button("Grid", show, "grid") and row ui.button("Open", open_as, row["id"], "detail") build; ui.button("Show", show) stops the build naming `view` |
 
 **Scenario range:** 1.1494 – 1.1496. **Test file:** `lex/test_project/tests/init/test_1hr_ui_reviews_keys_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hr](batches.md).
+
+### 1hs. Final review fix B6: grants that grant, a bounded and fault-tolerant session layer, safe targets ✅
+
+These tests fail when a handler guarded by a permission string refuses a user Keycloak grants it, grants are refreshed after RFDS's policy, RFDS's requires() is accepted by lex_event, a token without a subject receives another user's last grants, made-up cookies grow the binding cache, a database fault sends a signed-in user through the sign-in, an upload with another person's sign-in reaches a tab, a record is read for a non-reader, ui.goto/ui.link/ui.download take a non-path, non-http(s) address, a return address leaves the dashboards, or the log dialog frames a non-lex-app origin.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1497 | A handler guarded by a permission string grants to whom Keycloak grants it | the compiled app's middlewares in order; `lex_event(auth=access.requires(permission(Fund, "edit")))`: runs with a fresh grant and with grants remembered six minutes ago; refused with RFDS's denied toast once Keycloak grants only read |
+| 1.1498 | Grants are refreshed before the checks; RFDS's requires() is refused when written | LexSession < GrantsRefresh < Policy in the app; a check asking RFDS's resolver passes with six-minute-old grants; `lex_event(auth=rfds.auth.requires(...))` (alone or in a list) raises TypeError naming access.requires; `access.requires` refuses non-permissions, honours `any_of`, denies nobody |
+| 1.1499 | A token without a subject never receives another user's grants | two sub-less tokens: the admin's answered, the clerk's Keycloak lookup fails: the clerk gets [] and `has_permission` denies; Ada's renewed token (with sub) keeps her last grants |
+| 1.1500 | Made-up cookies and many sign-ins keep the binding memory bounded | 5,000 events with random handles through LexSessionMiddleware: each sent through the sign-in, none remembered; 200 signed-in bindings with `STANDINGS_LIMIT` 50: at most 50 kept, the newest kept, no token outlives its standing |
+| 1.1501 | A database fault keeps the person or refuses one event | Ada's standing two minutes old, `_load_standing` raising: her handler runs, no /auth/start; a binding never checked: nothing runs, "could not be checked" toast, no /auth/start |
+| 1.1502 | An upload reaches a tab only from the person signed in on it | through `session.transformer` and Reflex's upload route, one port: Ada's own file staged; Bob's cookie with her token and a cookie-less one not staged; her next within the minute refused too |
+| 1.1503 | A record the user may not read is not read; missing tells nothing | edit-only grant, the manager's `filter` failing if called: `current_record` None (also pinned); `resolve` "missing_record" for pk 1 and 999999 alike |
+| 1.1504 | goto, link and download take a path or an http(s) address only | javascript:/JavaScript:/ javascript:, data:, vbscript:, mailto:, //host, /\host, tab/newline, https: without host, relative, a tab in the host: ValueError from ui.goto, ui.download(url=), ui.link(href=); paths, ?query, http(s) pass; an outside goto is a full navigation, a path with an address in its query is not |
+| 1.1505 | Return addresses from the browser stay on the dashboards | a failing load opened at /hs/broken?x=1 returns there; at "/\t/evil.example" and "/\\evil.example" "Try again" is "/"; a steps page at "/\\evil.example/x?step=nope" is sent back to /hs/steps?step=...; /auth/start with such next= returns to "/" |
+| 1.1506 | The log dialog frames only a lex-app origin | lex_app_origins patched: https://evil.example, javascript:, a look-alike host, localhost.evil dropped; a listed origin with a path kept as its origin; http://localhost:3000 kept |
+
+**Scenario range:** 1.1497 – 1.1506. **Test file:** `lex/test_project/tests/init/test_1hs_ui_grants_sessions_targets.py`. **Type:** I/U. **Status:** ✅ Complete (2026-12-01). Batch: [1hs](batches.md).

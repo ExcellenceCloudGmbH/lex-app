@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1496
+max_scenario: 1506
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3608,3 +3608,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B5, fix round 1 (review N1, N2, N5; 2026-12-01). These tests fail when a replayed reviewed job event ends the key its first start is about to spend, a Confirm told "... is running" leaves those words as the job's failure after its run succeeded, or a plain table button that passes `view` itself is refused at build.
       All three failed at 10708f65.
+  hs:
+    title: 'Final review fix B6: grants that grant, a bounded and fault-tolerant session layer, safe targets'
+    scenarios: '1.1497-1.1506'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B6 (R15, R16, R17, R40; 2026-12-01). These tests fail when a handler guarded by a permission string refuses a user Keycloak grants it (fresh or six-minute-old grants), the grants are refreshed after RFDS's policy instead of before, RFDS's requires() is accepted by lex_event, a token without a subject receives another user's last grants, made-up handle cookies or many sign-ins grow the binding cache without bound, a database fault sends a signed-in user through the sign-in, an upload with another person's (or no) sign-in reaches a tab, a record is read for a user who may not read its model or "missing" tells whether it exists, ui.goto, ui.link or ui.download take javascript:, //host, /\host or a control character, a return address leaves the dashboards, or the log dialog frames a non-lex-app origin.
+      All ten failed at fbb3b9a9 (run on a snapshot of that commit). Brought to the design: 1.363 (1aq) grants read on its probe models, 1.366 (1aq) expects GrantsRefresh before Policy, 1.722 (1bv) lists its customer origin, 1.730 (1bx) a database fault is a toast (it asserted S1-M2), 1.748 (1cc) an outside goto is http:// (//host refused).

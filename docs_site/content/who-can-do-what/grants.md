@@ -82,10 +82,43 @@ return those records to the user. So a handler that should work for such a user 
 - **In handlers**, grants are fetched once per access token. lex-app renews the token while the
   user is signed in, and the renewed token's grants are fetched again: a grant given or taken away
   in Keycloak reaches the handlers within one token lifetime. If Keycloak cannot be reached, the
-  user keeps the grants they were last given; a user it never answered for has none.
+  user keeps the grants they were last given - but only while their current access token has more
+  than a minute left: a token that must be renewed cannot be renewed without Keycloak, and without
+  a token the user holds none until Keycloak answers again. A user Keycloak never answered for has
+  none, and so does an access token that names no user (no `sub`): it never receives the grants
+  another user was last given.
 - **On the page** - `visible=`, a page's `requires=`, the navigation - grants are loaded each time
-  a page opens, and refreshed when they are more than a minute old. Grants that have not been
-  refreshed for five minutes count as none until they are loaded again.
+  a page opens, and refreshed before an event's checks run once they are more than a minute old.
+  Grants that could not be refreshed for five minutes count as none until they are loaded again.
+
+## In raw Reflex code
+
+A handler of your own `rx.State` is guarded with `lex_event(auth=...)`. For a permission string
+- what `permission(Model, scope)` spells - write `access.requires`; it reads the same grants,
+refreshed at most a minute before the handler runs:
+
+```python
+import reflex as rx
+
+from lex.lex_app.reflex import access, lex_event
+from myproject.Fund import Fund
+
+
+class FundDesk(rx.State):
+    @lex_event(auth=access.requires(access.permission(Fund, "edit")))
+    async def revalue(self):
+        ...
+
+    @lex_event(auth=access.requires(access.permission(Fund, "edit"), access.permission(Fund, "create"),
+                                    any_of=True))
+    async def copy(self):
+        ...
+```
+
+A user who does not hold it gets "You do not have permission to do this." and the handler never
+runs. RFDS's own `rfds.auth.requires()` reads roles from the sign-in, which a lex-app sign-in never
+carries, so it would refuse everyone: `lex_event` refuses it when the handler is written, and
+names `access.requires`. In a `ui.State`, write `requires=ui.edit(Fund)` on the handler instead.
 
 ## The Viewer and Editor switch on this site
 

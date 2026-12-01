@@ -70,6 +70,13 @@ string says which one.
 A load reads those values from `self.params`: `self.params.get("pk")`. A dashboard's loads start
 when their part of the page appears; see [`@ui.load`](/show-your-data/on-open#when-it-runs).
 
+A dashboard written in raw Reflex reads the record with
+`await current_record(self)` (`from lex.lex_app.reflex import current_record`). It reads the row
+through the ORM only for a user Keycloak grants `read` on the whole model, and returns `None`
+otherwise; your model's `permission_*` methods are not asked, so read through lex-app's API as
+the user (`current_access_token`) when they matter. For a user who may not read the model, the page says the record was not found whether or
+not it exists.
+
 lex-app shows the Reflex dashboard when `IS_REFLEX_ENABLED` is `true` and the model defines the
 method itself; otherwise it falls back to the model's Streamlit dashboard, if it has one.
 `LEX_DASHBOARD_SURFACE=streamlit` keeps every model on Streamlit, for a project that moves its

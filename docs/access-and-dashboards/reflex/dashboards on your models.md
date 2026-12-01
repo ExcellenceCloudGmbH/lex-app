@@ -87,7 +87,7 @@ def fund_table() -> rx.Component:
 
 `on_mount` runs the handler when the dashboard appears, for the user looking at it. The table's rows link to each fund's record dashboard; following one mounts `fund_record`, which reads that fund.
 
-`current_record(self)` returns the record `?model=&pk=` names, fetched through the ORM — the Reflex counterpart of the `self` a `streamlit_main` receives — or `None` when there is no `pk`, or no such record. Pass the class as well, `current_record(self, Fund)`, when one component serves several models' pages.
+`current_record(self)` returns the record `?model=&pk=` names, fetched through the ORM — the Reflex counterpart of the `self` a `streamlit_main` receives — or `None` when there is no `pk`, no such record, or the user is not granted `read` on the whole model in Keycloak (the row is then never read; the page shows a missing record alike, whether or not it exists). The model's `permission_*` methods are not asked: read through lex-app's API as the user when they matter. Pass the class as well, `current_record(self, Fund)`, when one component serves several models' pages.
 
 > [!warning] Keep Reflex states out of Django's model discovery
 > Django imports every module of the project in **every** process it starts —

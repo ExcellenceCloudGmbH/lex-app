@@ -334,8 +334,11 @@ def new_fund(self):
     return [ui.toast("Fund created.", tone="success"), ui.goto(ui.address(fund_page, key=fund["id"]))]
 ```
 
-The path is a page of your dashboards, or a full address such as `https://example.com`, which
-loads that site in place of the dashboard. For a page of your dashboards, `replace=True` replaces
+The path is a page of your dashboards, or a full `http://` or `https://` address such as
+`https://example.com`, which loads that site in place of the dashboard. Nothing else is taken:
+`ui.goto(row["website"])` with `javascript:...`, `mailto:...`, `//another.site` or an address
+holding a tab or newline in the data raises a `ValueError` naming what it got, instead of reaching
+the browser. For a page of your dashboards, `replace=True` replaces
 the current page in the browser's history, so **Back** skips it. Use `ui.link` when the destination is known before the
 click, and `ui.goto` when the handler decides it.
 

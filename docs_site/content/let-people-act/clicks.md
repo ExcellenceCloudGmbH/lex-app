@@ -117,8 +117,8 @@ An action returns nothing, or one or a list of these:
 | Return | What happens |
 | --- | --- |
 | `ui.toast("Saved.", tone="success")` | a short message; tones are info, success, warning, error; `description=` adds a second line; `link=` adds a button ([below](/let-people-act/clicks#a-toast-that-opens-something)) |
-| `ui.goto("/funds/7")` | the browser goes to that page; `replace=True` replaces the current entry in its history |
-| `ui.download(data=..., filename="x.csv")` | the user gets a file, or `ui.download(url=...)` for one at an address; the file's name tells the browser what it is (`report.pdf` is a PDF) |
+| `ui.goto("/funds/7")` | the browser goes to that page; `replace=True` replaces the current entry in its history. It takes a path of the dashboards, a query of the page (`"?step=2"`) or an `http://`/`https://` address; anything else - `javascript:`, `mailto:`, `//host`, an address with a tab or newline - is refused when the handler returns it, so an address from your data never runs as script |
+| `ui.download(data=..., filename="x.csv")` | the user gets a file, or `ui.download(url=...)` for one at an address (a path or `http(s)://`, as `ui.goto`); the file's name tells the browser what it is (`report.pdf` is a PDF) |
 | `ui.refresh(Other.rows)` | the tables over another state's `@ui.rows` handler read again ([Keep other tables up to date](/let-people-act/keep-tables-current)) |
 | `ui.scroll_to("Errors found")`, `ui.scroll_to(State.rows)` | the section with that title, or the table over that `@ui.rows` handler, comes into view ([Bringing a part into view](/long-running-work/tools#bringing-a-part-into-view)) |
 | `ui.lines(ui.line("3 sent.", tone="success"), ui.line("2 had no address.", tone="warning"))` | how the run went, a sentence each: all success is one toast, anything else shows above the section of the button that ran it ([Saying how it went](/long-running-work/jobs#saying-how-it-went)) |

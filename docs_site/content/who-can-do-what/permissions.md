@@ -146,6 +146,11 @@ to do this.", or a rule's own sentence. When it is a page kind's `load=`, they g
 instead. `requires=` also lets the
 body query the database directly; see [`self.api`](/show-your-data/records#querying-the-database-directly).
 
+A handler of your own raw `rx.State` is guarded with
+`lex_event(auth=access.requires(access.permission(Fund, "edit")))`, which reads the same grants; see
+[In raw Reflex code](/who-can-do-what/grants#in-raw-reflex-code). RFDS's own `requires()` never
+grants under lex-app and is refused.
+
 ## `requires=` on a page
 
 `@ui.page(requires=...)` takes what a handler's takes: a permission, `ui.signed_in`, a rule, or a

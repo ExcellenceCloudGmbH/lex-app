@@ -1202,6 +1202,33 @@ and is reset otherwise. The tab's links to shared states end with the person, an
 counts as nobody. *Round 2 (B1-9):* the reset also drops every computed var's cache, and a filled cache counts
 as data when a tree without a record is judged.
 
+**Grants, the session layer under faults, and where a browser may be sent (final review, fix batch B6: R15, R16,
+R17, R40).** G1: a raw handler guarded by a permission string is written `lex_event(auth=access.requires(...))`,
+which reads lex-app's grants through `access.fresh_grants` (refreshed when a minute old); RFDS's `requires()` --
+roles and groups, which a lex-app sign-in never carries -- is refused by `lex_event` with that sentence.
+*Considered:* only dropping it from the docstring (the always-deny trap stays silent). G2: `GrantsRefreshMiddleware`
+runs right after the session middleware, before RFDS's `PolicyMiddleware`; kept rather than removed, because
+RFDS's `permissions_of`/`principal()` and a project's own checks read the resolver at event time. G3: Keycloak's
+last grants stand in only for the same `sub`; a token without one gets none and is never stored. S1: a handle
+naming no binding is never cached; the cache is an LRU of `STANDINGS_LIMIT` (10,000) with its tokens; a standing
+that is no sign-in leaves after `CHECK_SECONDS`. A signed-in standing is otherwise kept however old (synchronous
+readers answer from it during a long job). S2: a standing check that raises keeps the person last known on the
+binding; nobody known: an error toast for that event, never the sign-in (it mints a binding per attempt and ends
+at "blocked"). S3: `/_upload` passes the ASGI layer like `/_event` and notes the binding each request came with
+per tab token; `uploads.receive` takes a file only when every upload waiting for the tab came with the tab's own
+binding. A handler cannot tell which request it serves (Reflex's upload event carries no request), so a foreign
+upload keeps the tab's uploads refused for `UPLOAD_SECONDS` (60) -- refusing one would otherwise let the other
+through. Two-port development cannot send the cookie with an upload (cross-origin XHR without credentials): there
+an upload without one is the tab's own; deployed or on one port never. At most 16 waiting per tab and 10,000 tabs
+(429 beyond). *Considered:* reading the tab's state from Reflex's state manager in the ASGI layer (exact per
+request, but reaches into Reflex's state manager from outside an event). R1: `current_record` reads only for a
+user granted `read` on the whole model; `resolve` says "missing record" alike for a non-reader. T1: one rule for
+every address a browser is sent to, `links.safe_target`: a path (one `/`, then not `/`), a query of the page, or
+an `http(s)://` address with a host; no control character, no backslash, no surrounding white space. Used by
+`ui.goto`, `ui.download(url=)`, `ui.link(href=)` (http(s) only), "Try again", a step's address (the page's route
+when the browser's path is not safe), the sign-in's `next=`, and the log dialog's `base` (also against
+`lex_app_origins()`). `ui.goto("mailto:...")` is refused (it was never documented).
+
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its
   pages, or a function of the user that returns `ui.link`s -- a per-user section ("Favourites", "Topics

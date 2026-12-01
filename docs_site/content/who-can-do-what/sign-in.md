@@ -164,7 +164,10 @@ the **Sign out** item.
   `/auth/blocked`: "This browser does not keep the dashboard's sign-in here, so it cannot stay
   signed in inside lex-app.", with a link that opens the dashboard in its own tab.
 - **The database cannot be reached.** `/auth/handoff` answers "Sign-in is temporarily
-  unavailable. Retrying..." and tries again after 5 seconds.
+  unavailable. Retrying..." and tries again after 5 seconds. A user already signed in stays signed
+  in while the database cannot be asked whether the sign-in still stands; a tab the server has not
+  met yet gets "Your sign-in could not be checked just now. Try again in a moment." for each event,
+  which runs nothing. Nobody is sent through the sign-in for a database fault.
 - **An address the instance does not list.** `/auth/start` answers "This address is not one of
   this instance's dashboards." and sends the browser nowhere. Which addresses are listed is a
   deployment setting: see [Deploy](/test-and-ship/deploy).
@@ -179,6 +182,17 @@ Even that does not reach Reflex. Reflex copies the event connection's request he
 state it sends to the browser, so the backend removes every cookie from that connection first and
 passes on only the handle's SHA-256 digest, in an `X-Lex-Binding` header. A digest is of no use
 outside the server, and a browser that sends its own `X-Lex-Binding` has it dropped.
+
+A file dropped on a file field travels by a separate request to Reflex's upload route, which names
+the tab only by its client token. The backend guards that request the same way and compares the
+sign-in it came with to the tab's: a file reaches a tab only from the person signed in on it. While
+an upload from anyone else may still be waiting - at most a minute - every upload to that tab is
+refused, since the server cannot tell which request a handler serves. A development run on two
+ports cannot send the cookie with an upload, so there an upload without one counts as the tab's
+own; deployed, or on one port, it never does.
+
+The server remembers the bindings it has checked, at most 10,000 per process, the least recently
+used leaving first. A handle that names no binding is never remembered: anyone can make one up.
 
 `self.api` calls lex-app's API with the user's access token for you, so lex-app's permissions
 apply to the dashboard exactly as they do in lex-app's own pages.
@@ -252,6 +266,7 @@ project written for that changes in these places:
 | `lex reflex login`, or `REFLEX_ACCESS_TOKEN` in a deployment | nothing: no Reflex account is needed |
 | the dashboard's `/callback` among the Keycloak client's redirect URIs | no longer used: the dashboard never talks to Keycloak |
 | `import reflex_enterprise as rxe`, `@rxe.event(auth=check)` | `from lex.lex_app.reflex import lex_event`, `@lex_event(auth=check)`; in a `ui.State`, `requires=` on the handler |
+| `auth=rfds.auth.requires("x:scope")` | `auth=access.requires(access.permission(Model, "scope"))`: RFDS's own reads roles a lex-app sign-in does not carry, and `lex_event` refuses it |
 | `rxe.field(auth=...)`, `rxe.var(auth=...)` | no counterpart: check in the handler that fills the field |
 | `@rxe.page(..., auth=False)` for a public page | no counterpart: a page's events always need a sign-in |
 | `from reflex_enterprise.auth import User`; `User.email`, `User.sub` | `LexUser.email`, `LexUser.sub`, `LexUser.display_name`, `LexUser.username`; `self.user` in a `ui.State` |
