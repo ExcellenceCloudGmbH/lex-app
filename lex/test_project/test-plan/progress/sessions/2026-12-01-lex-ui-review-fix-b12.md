@@ -2,7 +2,7 @@
 date: 2026-12-01
 clusters: [1]
 tests_added: 28
-suite_tally: "Cluster 1: see the batches (whole init cluster run at the end of B12)"
+suite_tally: "Cluster 1: 1685 pass / 0 fail / 15 skipped"
 ---
 
 Fix batch B12 of the lex.ui final review (Minor: R47, R48, R49, R52, R56, R57, and the parked Minor findings of the

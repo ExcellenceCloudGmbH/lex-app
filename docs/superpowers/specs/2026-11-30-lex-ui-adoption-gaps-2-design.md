@@ -135,3 +135,10 @@ The Minor groups R47, R48, R49, R52, R56, R57 and the parked Minor findings of t
   drops those of a process that ended (and unstamped ones), and `_ui_holding` entries older than
   `runs.HOLDING_SECONDS` (120 s); a sweep that cleared anything runs the waiting resets (B7 n-2).
 - X13. A key of only dots is sent `%2E` (B8 R1); `format` and `api_key` are control parameters (B8 N1).
+- X14. From the B11 review: `ui.testing` writes the router as the app does (`/index` for `/`, `/404` for a path no
+  page has, the route's values in the page's params, `-` in a query key as `_`); NaN and Infinity are sent as `None`
+  (a browser's `JSON.stringify`); a handler with positional-only parameters is refused a button (Reflex hands values
+  by name); the plain `rfds.data_table` build takes the builder swap's lock too. Upload visit check (U4) pinned: it
+  refuses before a byte is read (the end-of-drop visit check alone already left nothing staged).
+- X15. `follow.running_elsewhere`'s own-tab exclusion is equivalent through the public entry (`follow._own`
+  refuses the same follow): kept as depth; 1.1616 pins the property.
