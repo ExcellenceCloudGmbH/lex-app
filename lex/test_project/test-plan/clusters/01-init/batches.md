@@ -5794,3 +5794,24 @@ Review findings S2-2, S2-4, S2-6, S2-7, S2-8, S2-10b/c/d, S3-13a/b, S4-6, S6-13,
 | 1.1491 | A file handed to a job refused late can be removed | a form job waiting for its claim receives a.pdf and is refused by an exclusive run that took the page: never ran, the file stays listed; Remove deletes it from the area |
 | 1.1492 | An export's file handed over before its run failed is removed | build_broken yields a staged broken.zip then fails: the area holds only fine.zip (from build_fine) |
 | 1.1493 | `_drive` forgets its reporter when cancelled while the body cleans up | the consumer cancelled twice, the second time while it waits for the body's cleanup: no reporter left once the body ended |
+
+### Batch 1hr — Final review fix B5, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1494 – 1.1496 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (job start: `_same_start`, `about_own`, the wind-up's `ui_failed`), `ui/runs.py` (`Run.review`, `active`), `ui/pages/table_parts.py` (`view_only_when_held`) |
+| Test file | `lex/test_project/tests/init/test_1hr_ui_reviews_keys_round_1.py` |
+| Test classes | `TestCluster01hr_ReviewsKeysRound1` (1.1494–1.1496) |
+| Fixtures | `ui.testing.Harness` with `ReviewView.open/confirm`, a workspace claim held by a gated job, rows tables built with `Build` |
+| Tests landed | **3 pass / 0 fail** (all three failed at 10708f65) |
+| Status | ✅ Complete |
+
+Review B5 N1, N2, N5 (2026-12-01); N3 is docs (tables.md), N4 documented already.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1494 | A replayed start is ignored and the first start runs | book (reviewed, claim "write", wait=5) confirmed while hold_slot holds the claim; the same event with the same key sent again; claim freed: book ran once, no "... is running", no "no longer current" |
+| 1.1495 | A told Confirm is no failure once the run succeeds | pay confirmed again for P-1, send (exclusive) confirmed for P-2 while running: each told "... Open the review again when it has finished."; after both ran done neither is in ui_failed |
+| 1.1496 | A plain button passing `view` itself builds | toolbar ui.button("Grid", show, "grid") and row ui.button("Open", open_as, row["id"], "detail") build; ui.button("Show", show) stops the build naming `view` |

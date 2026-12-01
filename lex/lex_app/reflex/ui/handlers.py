@@ -832,6 +832,13 @@ def _again_refusal(fn: Callable[..., Any]) -> results.Refuse:
                                           words=runs.words_of(fn)))
 
 
+def _same_start(token: str, key: str, claimed_as: str, review_key: str) -> bool:
+    """Whether the run going for this call was started with this very review key: the same job event sent again
+    (a replay) while the first start runs -- ignored, so it never ends the key the first start is about to spend."""
+    going = runs.active(token, key, claimed_as)
+    return going is not None and bool(review_key) and going.review == review_key
+
+
 def _claimed_as(fn: Callable[..., Any], args: tuple, kwargs: dict, latest: bool, queued: bool) -> str:
     """What a start claims in the tab (``runs.claim``): its call -- every argument, a table's rows once given -- so
     the same call again is a repeat; ``latest=True`` makes every start its own, a queue's job is one run per tab."""
@@ -1353,13 +1360,16 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             run: runs.Run | None = None                    # this start's claim of its run in the tab, once taken
             claimed_as = ""
             again = False                                  # a reviewed start of a run already going: told, not ignored
+            about_own = False                              # refused because this job's own run goes: a toast only
             if not held_by_table:
                 claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
                 run = runs.claim(token, key, claimed_as)
                 if run is None:
-                    if not review_key:
-                        return                            # already running: a repeat is ignored
-                    again = True
+                    if not review_key or _same_start(token, key, claimed_as, review_key):
+                        return                            # already running: a repeat (or the same start again)
+                    again = about_own = True
+                else:
+                    run.review = review_key or ""
             run_ident = uuid.uuid4().hex                   # this start: the files a form handed it are its own
             review_call = ""                               # what the review's key is bound to (a table's rows, once given)
             held: str | None = None                        # exclusive=True: the page this run holds
@@ -1400,7 +1410,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
 
                             follows.ended(_user_id(session), key, token)   # another tab following it sees it end
                             leave.after_job(self, type(workcopy.raw(self)))   # a reset that waited for the job
-                        elif ended_outcome is not None:   # refused before it started: what it said stays
+                        elif ended_outcome is not None and not about_own:   # refused before it started: it stays
+                            # (not when this job's own run goes: "... is running" would outlive that run's success)
                             self.ui_failed = {**dict(self.ui_failed), key: ended_outcome.message}
                             if busy is not None:          # about this press only: it leaves with the visit
                                 self._ui_busy = sorted({*self._ui_busy, key})
@@ -1452,6 +1463,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
                             if review_key:                # a reviewed start is told, whoever holds the page
+                                about_own = about_own or _exclusive_own(self, key)
                                 failure = busy = _late_refusal(self, key, fn)
                             elif _exclusive_own(self, key):
                                 return                    # the holder pressed again: ignored, as a repeat is
@@ -1473,9 +1485,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
                             run = runs.claim(token, key, claimed_as)
                             if run is None:
-                                if not review_key:
+                                if not review_key or _same_start(token, key, claimed_as, review_key):
                                     return                # the same rows again while they run: ignored
-                                again = True
+                                again = about_own = True
+                            else:
+                                run.review = review_key or ""
                         if failure is None and confirm is not None:
                             # the review was of these very rows of this very table
                             review_call = _review_call(fn, args, kwargs, sent_from)
@@ -1558,6 +1572,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             # The page's hold, checked again where it is taken: two quick presses cannot both start.
                             if _exclusive_own(self, key) and not review_spent:
                                 return                    # the holder pressed again: ignored, as a repeat is
+                            about_own = about_own or (review_spent and _exclusive_own(self, key))
                             failure = busy = _late_refusal(self, key, fn) if review_spent else \
                                 _exclusive_refusal(self, key)
                             try:

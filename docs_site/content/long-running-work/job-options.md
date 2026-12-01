@@ -121,8 +121,8 @@ cannot open there.", with what to write instead. A table's ticked-rows action (`
 - The summary is called the way the job is. A page's button passes its values in order:
   `ui.button("Send", PlanState.send, plan.id)` calls `_plan_summary(plan_id)`. A table's action passes what the
   table gives **by name**: `keys=` (`key=`, `group=`) and `view=`, so the summary names its parameters as the job
-  does, in any order (`def _payment_summary(self, keys, view)`). Before this release a table's values were passed
-  in the job's order whatever the summary called them; a summary that named them otherwise is renamed (see
+  does, in any order (`def _payment_summary(self, keys, view)`). A table's values used to be passed in the
+  job's order whatever the summary called them; a summary that named them otherwise is renamed (see
   [a reviewed job on ticked rows](/show-your-data/tables#a-reviewed-job-on-ticked-rows)). The summary never
   receives `note=`.
 - `acknowledge=` lines become tick boxes; `type_word=` adds a field where the person types a word. Confirm is

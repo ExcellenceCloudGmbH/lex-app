@@ -362,3 +362,11 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
   run's success never releases another's files. A `ui.export` job's file handed over before its run failed or
   stopped is removed (it is never offered). `_drive` forgets its reporter in an inner `finally`, also when cancelled
   while it waits for the body's cleanup.
+- K10 (round 1, N1). A run keeps the review key it started with (`runs.Run.review`): a reviewed start that finds the
+  run of its call going with its own key is that start sent twice (a replay) and is ignored, so it never ends the key
+  the first start is about to spend.
+- K11 (round 1, N2). A refusal because the job's own run goes (a reviewed repeat, the job itself holding the page) is
+  a toast only: it is not written to `ui_failed`, where it would outlive that run's success.
+- K12 (round 1, N5, ruling on the second press). A plain toolbar or row button whose own values reach `view`'s place
+  passes it itself and builds; only a button that would need lex.ui to supply `view` is refused. Two runs of one
+  table job with other rows are kept (K4): they share the toolbar's bar, and Stop stops both (tables.md says so).

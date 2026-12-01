@@ -3303,3 +3303,15 @@ These tests fail when a confirmed review never runs because its key was computed
 | 1.1493 | `_drive` forgets its reporter when cancelled while the body cleans up | the consumer cancelled twice, the second time while it waits for the body's cleanup: no reporter left once the body ended |
 
 **Scenario range:** 1.1478 – 1.1493. **Test file:** `lex/test_project/tests/init/test_1hq_ui_reviews_keys_handover.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hq](batches.md).
+
+### 1hr. Final review fix B5, fix round 1: a replayed start, a told Confirm, a button's own view ✅
+
+These tests fail when a replayed reviewed job event ends the key its first start is about to spend, a Confirm told "... is running" leaves those words as the job's failure after its run succeeded, or a plain table button that passes `view` itself is refused at build.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1494 | A replayed start is ignored and the first start runs | book (reviewed, claim "write", wait=5) confirmed while hold_slot holds the claim; the same event with the same key sent again; claim freed: book ran once, no "... is running", no "no longer current" |
+| 1.1495 | A told Confirm is no failure once the run succeeds | pay confirmed again for P-1, send (exclusive) confirmed for P-2 while running: each told "... Open the review again when it has finished."; after both ran done neither is in ui_failed |
+| 1.1496 | A plain button passing `view` itself builds | toolbar ui.button("Grid", show, "grid") and row ui.button("Open", open_as, row["id"], "detail") build; ui.button("Show", show) stops the build naming `view` |
+
+**Scenario range:** 1.1494 – 1.1496. **Test file:** `lex/test_project/tests/init/test_1hr_ui_reviews_keys_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hr](batches.md).

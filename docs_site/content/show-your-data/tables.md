@@ -559,26 +559,31 @@ starts the job with the same two keys. The job takes the rows from the table aga
   hint says: a `def pay(self, key: int)` gets `"2"`. Convert them in the body (`int(key)`).
 - **Other rows are another run.** While a run goes, a second press with other rows ticked starts its own run; the
   same rows again are a repeat and are ignored (for a reviewed job, Confirm says "Send payments is running. Open
-  the review again when it has finished.").
-
-Before this release a table's reviewed job called its summary with the values in the job's order; now it calls it
-with them by name. A summary written in another order, or with other names, is renamed:
-
-```python
-# before: positional, in the job's order -- the names did not matter
-def _send_summary(self, rows, chips):
-    return [ui.fact("Payments", len(rows)), ui.fact("Scope", chips["scope"])]
-
-# now: by name -- the job's own parameter names, in any order
-def _send_summary(self, keys, view):
-    return [ui.fact("Payments", len(keys)), ui.fact("Scope", view["scope"])]
-
-@ui.job(confirm=ui.review("Send the payments", summary="_send_summary", note=ui.field("note", label="Note")))
-def pay(self, keys, note="", view=None):
-    ...
-```
+  the review again when it has finished."). The runs share the toolbar's progress bar, which stays until the last
+  one ends, and **Stop** stops both.
 - A reviewed job is still refused where its review cannot open: a dialog's or form's `submit=`, a toast's button
   and a card's switch.
+
+The summary of a table's reviewed job used to be called with the table's values in the job's order, whatever its
+parameters were called; it is now called with them by name. A summary written for the positional call is renamed
+to the job's own parameter names (in any order):
+
+```python
+class Payments(ui.State):
+    # positional, as it used to be called -- the names did not matter
+    def _send_summary(self, rows, chips):
+        return [ui.fact("Payments", len(rows)), ui.fact("Scope", chips["scope"])]
+
+
+class Payments(ui.State):
+    # by name, as it is called now -- the job's parameter names
+    def _send_summary(self, keys, view):
+        return [ui.fact("Payments", len(keys)), ui.fact("Scope", view["scope"])]
+
+    @ui.job(confirm=ui.review("Send the payments", summary="_send_summary", note=ui.field("note", label="Note")))
+    def pay(self, keys, note="", view=None):
+        ...
+```
 
 ## Rows in groups
 

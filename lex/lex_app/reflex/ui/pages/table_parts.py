@@ -155,7 +155,8 @@ def view_only_when_held(ctx: Build, button: Any, where: str) -> None:
 
     Only a handler the table holds (a toolbar button with ``needs=``, a group action) is given ``view`` by the
     server, read from the table's state as the button is pressed. Any other button runs its handler with what the
-    browser sends: its ``view`` would be the browser's (or missing), never the chips the person chose."""
+    browser sends: its ``view`` would be the browser's (or missing), never the chips the person chose. A button
+    whose own values reach ``view`` (``ui.button("Grid", State.show, "grid")``) passes it itself and is kept."""
     handler = getattr(button, "handler", None)
     fn = getattr(handler, "fn", None)
     if fn is None:
@@ -165,11 +166,13 @@ def view_only_when_held(ctx: Build, button: Any, where: str) -> None:
         names = list(inspect.signature(body).parameters)[1:]
     except (TypeError, ValueError):
         return
-    if "view" in names:
+    if "view" in names and len(tuple(getattr(button, "args", ()) or ())) <= names.index("view"):
+        # (a button that passes `view` itself, ``ui.button("Grid", State.show, "grid")``, gives its own value)
         raise ctx.fail(f"`{body.__qualname__}` takes `view`, and `{button.label}` is {where}: the server gives "
                        f"`view` only to an action the table holds, so this one would get what the browser sent.",
                        "Hold it in the table: a toolbar button with `needs=\"many\"` (the handler takes `keys` "
-                       "first, then `view`) or a group action; or take no `view` and read what you need on the server.")
+                       "first, then `view`) or a group action; pass the value from the button yourself; or take "
+                       "no `view` and read what you need on the server.")
 
 
 # -- ui.table(...)'s new options, checked where they are written --------------------------------------------

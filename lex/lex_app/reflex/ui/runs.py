@@ -177,6 +177,8 @@ class Run:
     superseded: bool = False
     #: Another person signed in on the tab (:func:`forget_tab`): superseded, and its end leaves no mark on the tab.
     forgotten: bool = False
+    #: The review key the run was started with (``confirm=``): the same event again is that start, sent twice.
+    review: str = ""
 
 
 _ACTIVE: dict[tuple[str, str, str], Run] = {}
@@ -190,6 +192,12 @@ def claim(token: str, key: str, arg: str) -> Run | None:
             return None
         run = _ACTIVE[(token, key, arg)] = Run()
         return run
+
+
+def active(token: str, key: str, arg: str) -> Run | None:
+    """The run of ``key`` for ``arg`` going in one tab, or ``None``."""
+    with _LOCK:
+        return _ACTIVE.get((token, key, arg))
 
 
 def release(token: str, key: str, arg: str) -> None:
