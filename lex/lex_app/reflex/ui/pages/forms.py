@@ -225,13 +225,17 @@ class Field(Part):
         if self.is_a == "choices":
             return value.to(list[str]) if isinstance(value, rx.Var) else [str(one) for one in value or ()]
         if isinstance(value, rx.Var):
+            if self.is_a == "datetime":
+                return wall_time(value)
             return value if self.is_a == "bool" else value.to(str)
         if self.is_a == "bool":
             return bool(value)
         if value is None:
             return ""
         if isinstance(value, datetime.datetime):
-            return value.strftime("%Y-%m-%dT%H:%M")
+            # Shown as the app's wall time, to the minute, as the server reads it back: sent unchanged, the same instant.
+            moment = value.astimezone(rules._zone()) if value.tzinfo is not None else value
+            return moment.date().isoformat() if self.is_a == "date" else moment.strftime("%Y-%m-%dT%H:%M")
         if isinstance(value, datetime.date):
             return value.isoformat()
         return str(value)
@@ -409,6 +413,40 @@ class Field(Part):
                        "A field goes in `ui.form(fields=[...])`, a `ui.step(..., fields=[...])` or a button's `ask=[...]`.")
 
 
+#: The browser's side of :func:`wall_time`: Reflex sends a ``datetime`` state value as ``str(value)``
+#: ("2026-11-30 10:00:00+00:00", or naive "2026-11-30 10:00:00.123456"), which a ``datetime-local`` input drops.
+#: Without an offset it is the app's wall time already; with one it is that instant in the app's zone. Anything
+#: else is shown as nothing.
+_WALL_TIME = """(function lexWallTime(given, zone) {
+  const m = String(given ?? "").match(/^(\\d{4}-\\d{2}-\\d{2})[T ](\\d{2}:\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?$/);
+  if (!m) return "";
+  if (!m[4]) return m[1] + "T" + m[2];
+  const offset = m[4] === "Z" || m[4].includes(":") ? m[4] : m[4].slice(0, 3) + ":" + m[4].slice(3);
+  const at = new Date(m[1] + "T" + m[2] + ":" + (m[3] || "00") + offset);
+  if (isNaN(at.getTime())) return "";
+  try {
+    const parts = {};
+    for (const part of new Intl.DateTimeFormat("en-CA", {timeZone: zone, hourCycle: "h23", year: "numeric",
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"}).formatToParts(at)) {
+      parts[part.type] = part.value;
+    }
+    return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
+  } catch (failed) {
+    return "";
+  }
+})"""
+
+
+def wall_time(value: rx.Var) -> rx.Var:
+    """A ``datetime`` state value as a ``datetime-local`` input shows it: the app's wall time to the minute
+    (``YYYY-MM-DDTHH:MM``), worked out in the browser -- the zone the server reads the sent value back in
+    (:func:`lex.lex_app.reflex.ui.forms.zone_name`), so a form sent back unchanged keeps the instant."""
+    import json
+
+    return rx.Var(_js_expr=f"{_WALL_TIME}({value}, {json.dumps(rules.zone_name())})", _var_type=str,
+                  _var_data=value._get_all_var_data())
+
+
 def field(key: str, *, label: Any = None, kind: str | None = None, options: Any = None, required: bool = False,
           help: Any = None, value: Any = None, currency: Any = None,  # noqa: A002 - the design's word
           lines: int | None = None, accept: Any = None, max_mb: Any = None, max_files: int = 1, check: Any = None,
@@ -438,7 +476,16 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     several). ``options=`` is a list of texts or whole numbers, a dict of value to wording, or a
     field of the handler's own state; a field with options is a choice, and ``kind="choices"``
     lets the user choose several of them. The handler receives each option's own value, whatever
-    the browser showed: ``options=[2024, 2025]`` gives an ``int``, as does ``{1: "Q1"}``.
+    the browser showed: ``options=[2024, 2025]`` gives an ``int``, as does ``{1: "Q1"}``. A state
+    field that holds nothing yet (``None``: not loaded, or the load refused) offers nothing, so
+    every value is refused -- except with ``allow_new=True``, where what was typed is the user's own.
+
+    A number, an amount and a percent take at most 30 digits before the point and 12 after it,
+    written plainly: no exponent (``1e3``), no ``_``, no other script's digits -- anything else is
+    "Enter a number, such as 1250.50." at the field, at once. A year is four digits from 0001; a
+    date is ``YYYY-MM-DD``. A date and time is read as the app's wall time (``LEX_TIME_ZONE``), and
+    a fixed or state ``value=`` is shown in that zone, to the minute, so a form sent back unchanged
+    keeps the instant.
 
     One among thousands, or among names that must not all reach the browser, is searched on the
     server: ``options=`` names a ``@ui.rows`` handler, whose rows give ``id`` (what the handler

@@ -433,9 +433,9 @@ def scope_params(scope: Mapping[str, Any]) -> list[tuple[str, str]]:
 
 
 def _iso_day(value: Any) -> str:
-    """``value`` as an ISO day (``YYYY-MM-DD``), or ``""`` when it is not one."""
+    """``value`` as an ISO day (``YYYY-MM-DD``, ASCII digits), or ``""`` when it is not one."""
     text = str(value or "").strip()[:10]
-    return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else ""
+    return text if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text) else ""
 
 
 class ChosenColumns(rx.State, mixin=True):

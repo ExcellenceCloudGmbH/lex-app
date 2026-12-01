@@ -19,7 +19,9 @@ import asyncio
 import dataclasses
 import datetime
 import inspect
-from decimal import Decimal, InvalidOperation
+import math
+import re
+from decimal import Decimal
 from typing import Any
 
 from lex.lex_app.reflex.ui import results, runs
@@ -334,14 +336,70 @@ def _say(key: str, default: str, **params: Any) -> str:
     return results.message(f"lex.ui.field.{key}", default, **params)
 
 
+#: The most digits a number, an amount or a percent takes before its point, and after it. A value past them is refused
+#: at the field, so no value a browser sends makes the server work for long (lex.ui review B4).
+INTEGER_DIGITS = 30
+DECIMAL_DIGITS = 12
+#: The one grammar of a number a browser sends as text: an optional sign, ASCII digits, an optional point -- no
+#: exponent, no ``_``, no space inside, no other script's digits. RFDS's inputs send their canonical decimal text.
+_NUMBER = re.compile(rf"[+-]?(?:[0-9]{{1,{INTEGER_DIGITS}}}(?:\.[0-9]{{0,{DECIMAL_DIGITS}}})?"
+                     rf"|\.[0-9]{{1,{DECIMAL_DIGITS}}})")
+_LONGEST = 2 + INTEGER_DIGITS + DECIMAL_DIGITS
+#: A day, and a day with a time (seconds, their fraction and an offset optional), as the browser's inputs send them.
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?"
+                     r"(?:Z|[+-][0-9]{2}:[0-9]{2})?")
+_YEAR = re.compile(r"[0-9]{4}")
+#: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): a repeat has at most 50 rows.
+_ROW = re.compile(r"[0-9]{1,3}")
+
+
+def _text(raw: Any, most: int) -> str:
+    """``raw`` (text or a whole number) trimmed, or ``""`` when it is far longer than ``most`` characters: no rule
+    here reads more, so nothing longer is even looked at."""
+    if not isinstance(raw, (str, int)) or isinstance(raw, bool):
+        return ""
+    text = str(raw) if isinstance(raw, str) or abs(raw) < 10 ** most else ""
+    return text.strip() if len(text) <= 4 * most else ""
+
+
 def _number(raw: Any) -> Decimal | None:
+    """``raw`` as a number within :data:`INTEGER_DIGITS` and :data:`DECIMAL_DIGITS`, else ``None``.
+
+    Text must match the one grammar (:data:`_NUMBER`); a value already a number (a JSON number, a test's ``Decimal``)
+    must fit the same bounds. Each check takes a few steps whatever was sent, so a refusal is at once.
+    """
     if isinstance(raw, bool):
         return None
-    try:
-        number = raw if isinstance(raw, Decimal) else Decimal(str(raw).strip())
-    except (InvalidOperation, ValueError):
+    if isinstance(raw, Decimal):
+        number: Decimal | None = raw
+    elif isinstance(raw, int):
+        number = Decimal(raw) if abs(raw) < 10 ** INTEGER_DIGITS else None
+    elif isinstance(raw, float):
+        number = Decimal(repr(raw)) if math.isfinite(raw) else None
+    elif isinstance(raw, str):
+        text = _text(raw, _LONGEST)
+        number = Decimal(text) if len(text) <= _LONGEST and _NUMBER.fullmatch(text) else None
+    else:
+        number = None
+    if number is None or not number.is_finite():
         return None
-    return number if number.is_finite() else None
+    if (number and number.adjusted() >= INTEGER_DIGITS) or int(number.as_tuple().exponent) < -DECIMAL_DIGITS:
+        return None
+    return number
+
+
+def whole(raw: Any, most: int = 10 ** 9) -> int | None:
+    """A whole number a browser sent as an event's argument (a visit, a step, a leave's or a search's number): an
+    ``int`` from 0 to ``most``, or ASCII digits. Anything else is ``None``, so a made-up value is ignored, never a
+    failure."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if 0 <= raw <= most else None
+    if isinstance(raw, str) and len(raw) <= len(str(most)) and re.fullmatch(r"[0-9]+", raw):
+        return int(raw) if int(raw) <= most else None
+    return None
 
 
 def _zone() -> datetime.tzinfo:
@@ -354,6 +412,12 @@ def _zone() -> datetime.tzinfo:
         return ZoneInfo(format_settings()["timezone"])
     except Exception:  # noqa: BLE001 - no setting, or an unknown zone
         return datetime.timezone.utc
+
+
+def zone_name() -> str:
+    """The app's time zone by its IANA name, ``"UTC"`` when none is set or it is unknown: the zone a date and time is
+    shown in (``ui.field(kind="datetime")``'s start) and read back in."""
+    return str(getattr(_zone(), "key", "") or "UTC")
 
 
 def _several(expect: Expect, raw: Any, options: Any) -> tuple[list, str]:
@@ -370,11 +434,10 @@ def _several(expect: Expect, raw: Any, options: Any) -> tuple[list, str]:
     else:
         return [], _say("options", "Choose from the options.")
     allowed = expect.options if expect.options is not None else options
-    if allowed is not None:
-        own = {str(one): one for one in allowed}            # each option's own value, by the text the browser sent
-        if any(one not in own for one in chosen):
-            return [], _say("options", "Choose from the options.")
-        chosen = [one for text, one in own.items() if text in chosen]
+    own = {str(one): one for one in allowed or ()}          # each option's own value, by the text the browser sent
+    if any(one not in own for one in chosen):               # no options (a state field not filled yet): none is one
+        return [], _say("options", "Choose from the options.")
+    chosen = [one for text, one in own.items() if text in chosen]
     chosen = list(dict.fromkeys(chosen))
     if expect.required and not chosen:
         return [], _say("several", "Choose at least one.")
@@ -386,7 +449,10 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
 
     Nothing entered is ``""`` for text, ``False`` for a yes/no, ``[]`` for several choices and
     ``None`` for every other kind. A value that is already of its kind (a test passing a
-    ``Decimal``) is kept.
+    ``Decimal``) is kept, within the same bounds. Each kind has one strict form, read in a few steps
+    whatever was sent: a number by :data:`_NUMBER`, a year by four ASCII digits from 0001, a day as
+    ``YYYY-MM-DD``, a date and time as ``YYYY-MM-DDTHH:MM[:SS[.ffffff]][offset]`` in the app's zone.
+    ``options`` ``None`` (a state field not filled yet) is no option at all.
     """
     kind = expect.kind
     if kind == "choices":
@@ -408,8 +474,10 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
         allowed = expect.options if expect.options is not None else options
         if expect.search:                       # only what the server offered to this tab
             allowed = options or {}
-        if allowed is None:                     # no options at all: what was typed is the user's own
-            return ({"value": " ".join(value.split()), "new": True} if expect.new else value), ""
+        if allowed is None:                     # no options (a state field not filled yet): none is valid,
+            if expect.new:                      # and with allow_new=True what was typed is the user's own
+                return {"value": " ".join(value.split()), "new": True}, ""
+            allowed = ()
         own = dict(allowed) if expect.search else {str(one): one for one in allowed}
         if value not in own:
             if expect.new:                      # allow_new=True: what the user typed, as typed
@@ -426,23 +494,34 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
             return int(number), ""
         return number, ""
     if kind == "year":
-        text = str(raw).strip()
-        if not (text.isascii() and text.isdigit() and len(text) == 4):
+        text = _text(raw, 4)
+        if not _YEAR.fullmatch(text) or text == "0000":
             return None, _say("year", "Enter a year with four digits, such as 2026.")
         return int(text), ""
     if kind == "date":
         if isinstance(raw, datetime.date) and not isinstance(raw, datetime.datetime):
             return raw, ""
+        text = _text(raw, 10)
         try:
-            return datetime.date.fromisoformat(str(raw).strip()), ""
-        except ValueError:
-            return None, _say("date", "Enter a date.")
+            if _DAY.fullmatch(text):
+                return datetime.date.fromisoformat(text), ""
+        except ValueError:                      # a day that does not exist, such as 2026-02-30
+            pass
+        return None, _say("date", "Enter a date.")
     if kind == "datetime":
-        try:
-            moment = raw if isinstance(raw, datetime.datetime) else datetime.datetime.fromisoformat(str(raw).strip())
-        except ValueError:
+        moment = raw if isinstance(raw, datetime.datetime) else None
+        if moment is None:
+            text = _text(raw, 32)
+            try:
+                moment = datetime.datetime.fromisoformat(text) if _MOMENT.fullmatch(text) else None
+            except ValueError:
+                moment = None
+        if moment is None:
             return None, _say("datetime", "Enter a date and a time.")
-        return (moment if moment.tzinfo is not None else moment.replace(tzinfo=_zone())), ""
+        # Read in the app's time zone: typed without an offset it is meant there; sent with one, it is the same
+        # instant there -- as the field showed it (``ui.field``'s start is app-zone wall time).
+        zone = _zone()
+        return (moment.astimezone(zone) if moment.tzinfo is not None else moment.replace(tzinfo=zone)), ""
     raise ValueError(f"unknown field kind {kind!r}")
 
 
@@ -485,8 +564,8 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
     are checked like any field, the problem kept under ``key.<row>.<field>``.
     """
     prefix = f"{expect.key}."
-    numbers = sorted({int(name[len(prefix):].split(".", 1)[0]) for name in given
-                      if name.startswith(prefix) and name[len(prefix):].split(".", 1)[0].isdigit()})
+    named = (str(name)[len(prefix):].split(".", 1)[0] for name in given if str(name).startswith(prefix))
+    numbers = sorted({int(row) for row in named if _ROW.fullmatch(row)})     # any other row name is ignored
     most = max(expect.high, 1)
     rows: list = []
     problems: dict[str, str] = {}

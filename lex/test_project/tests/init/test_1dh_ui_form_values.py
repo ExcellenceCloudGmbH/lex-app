@@ -71,7 +71,9 @@ class TestCluster01dh_FormValues(SimpleTestCase):
         )
         for kind, sent, expected in cases:
             with self.subTest(kind=kind, sent=sent):
-                value, problem = forms.clean(Expect("f", kind), sent)
+                # A choice is always declared with its options (a choice without any is refused at build, and
+                # options a state field does not hold yet accept nothing: 1.1469).
+                value, problem = forms.clean(Expect("f", kind, options=("open",) if kind == "choice" else None), sent)
                 self.assertEqual((value, problem), (expected, ""), f"{kind}: {sent!r}")
                 self.assertIs(type(value), type(expected), f"{kind}: the Python type the handler can compute with")
         moment, problem = forms.clean(Expect("at", "datetime"), "2026-12-31T10:30")

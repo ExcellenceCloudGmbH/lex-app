@@ -7,7 +7,6 @@ page -- cut down to the fields the table uses -- in the state the browser receiv
 
 from __future__ import annotations
 
-import re
 import json
 import weakref
 from collections.abc import Mapping, Sequence
@@ -18,7 +17,7 @@ from rfds.patterns.exports.state import ExportMixin
 from rfds.state.selection import SelectionMixin, clean_ids
 from rfds.state.table import DataTableMixin, query_rows
 
-from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, rows_read
+from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, _iso_day, rows_read
 from lex.lex_app.reflex.ui import rows as rows_mod
 
 #: Most distinct values a filter offers; a column with more is searched, not filtered.
@@ -38,7 +37,6 @@ _CACHE: dict[tuple, type] = {}
 _CACHE_BY_TABLE: "weakref.WeakKeyDictionary[Any, type]" = weakref.WeakKeyDictionary()
 #: A table state's class name -> the table it was made for (:func:`_class_name`).
 _NAMES: dict[str, tuple] = {}
-_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 #: The most rows a table shows open with their details at once (``expand=`` a rows handler).
 MAX_OPEN = 20
@@ -1014,10 +1012,8 @@ def _secret() -> bytes:
     return key.encode() if key else _PROCESS_SECRET
 
 
-def _day(value: Any) -> str:
-    """``value`` as an ISO day (``YYYY-MM-DD``), or ``""`` when it is not one."""
-    text = str(value or "").strip()[:10]
-    return text if _ISO_DAY.fullmatch(text) else ""
+#: ``value`` as an ISO day (``YYYY-MM-DD``, ASCII digits), or ``""``: one rule with a model table's date filter.
+_day = _iso_day
 
 
 def _within(value: Any, start: str, end: str) -> bool:

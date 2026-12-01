@@ -568,9 +568,11 @@ class State(rx.State, metaclass=_StateMeta):
         Sent by ``ui_open`` after the left page's ``on_leave``, with the number the server gave that leave; the
         page is the one the server noted, never one named by the browser (see :mod:`lex.lex_app.reflex.ui.leave`).
         """
-        from lex.lex_app.reflex.ui import leave
+        from lex.lex_app.reflex.ui import forms, leave
 
-        await leave.reset_left(self, int(number or 0))
+        number = forms.whole(number)                # a made-up number is no leave this tab noted
+        if number is not None:
+            await leave.reset_left(self, number)
 
     @rx.event(background=True)
     async def ui_frame_open(self):
@@ -850,16 +852,20 @@ class State(rx.State, metaclass=_StateMeta):
         """Run the search ``number`` of ``field``; its matches count only while it is the field's latest."""
         from lex.lex_app.reflex.ui import forms
 
-        await forms.search(self, field, number)
+        number = forms.whole(number)
+        if number is not None:                      # a made-up number is no search this tab asked
+            await forms.search(self, str(field), number)
 
     @rx.event(background=True)
     async def ui_upload(self, chunks: rx.UploadChunkIterator, field: str = "", visit: int = 0):
         """A file field's drop: the files arrive in chunks (Reflex's chunked upload) and are staged in the field's
         workspace area, never in Reflex's upload folder. Only the field's id and the visit come from the browser;
         what the field takes is the server's (``uploads``)."""
-        from lex.lex_app.reflex.ui import uploads
+        from lex.lex_app.reflex.ui import forms, uploads
 
-        await uploads.receive(self, chunks, str(field or ""), int(visit or 0))
+        # A visit that is no number is no visit: -1 matches none, so nothing is staged (and nothing fails).
+        visit = forms.whole(visit)
+        await uploads.receive(self, chunks, str(field or ""), -1 if visit is None else visit)
 
     @rx.event
     def ui_upload_remove(self, field: str, file: str):
@@ -871,9 +877,11 @@ class State(rx.State, metaclass=_StateMeta):
     @rx.event
     async def ui_step_open(self, step: int):
         """A click on a step of the page's ``ui.steps``: opened unless it is locked (its reason is a toast)."""
+        from lex.lex_app.reflex.ui import forms
         from lex.lex_app.reflex.ui.pages import steps
 
-        return await steps.open_step(self, int(step or 0))
+        index = forms.whole(step, 1000)
+        return [] if index is None else await steps.open_step(self, index)
 
     @rx.event
     def ui_step_back(self, key: str):

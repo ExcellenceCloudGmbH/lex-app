@@ -44,6 +44,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -187,8 +188,10 @@ def _safe_next(raw: str | None) -> str:
 
 
 def _attempts(next_path: str) -> int:
+    """The hand-off counter (``lex_hs``) in ``next_path``: 1-3 ASCII digits, else 0 -- the address came from a link
+    anyone can write, so anything else (``²``, a thousand digits) is no counter, never a failure."""
     value = dict(parse_qsl(urlsplit(next_path).query)).get(dash_cookies.LOOP_MARKER, "0")
-    return int(value) if value.isdigit() else 0
+    return int(value) if re.fullmatch(r"[0-9]{1,3}", value) else 0
 
 
 def with_marker(next_path: str, attempts: int | None) -> str:
