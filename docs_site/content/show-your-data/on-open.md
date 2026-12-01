@@ -354,7 +354,7 @@ lex.ui page before it, so that page's `on_leave` runs, given the address (`to="/
 `to`). What the lex.ui page showed is reset once the tab opens a page lex-app knows - a lex.ui page, minus what that
 page shows too - since lex-app does not know what the raw page shows; back on the page itself, nothing of it is reset.
 The visit ends as for any page: a job declared `stop_on_leave=True` stops. lex-app's own pages (signing out, the error
-page) are left as they are. Your page's code is unchanged and nothing is
+page) are left as they are; a `ui.raw_build` page is your page, and gets the opener like any other. Your page's code is unchanged and nothing is
 compiled again; there is no raw unmount handler to write. A page whose `on_load` already sends the opener (a
 [`ui.raw_build`](/make-it-your-app/your-own-reflex) page that names it) is left as you wrote it.
 

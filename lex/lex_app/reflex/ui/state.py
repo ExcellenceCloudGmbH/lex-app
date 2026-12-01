@@ -1003,3 +1003,7 @@ def error_page() -> rx.Component:
 
 
 error_page.__lex_built__ = True       # lex-app's own page, not learned as an app page
+
+
+#: lex-app's own page: the opener of ``declare.opens_raw_pages`` is never added to it.
+error_page.__lex_own_page__ = True

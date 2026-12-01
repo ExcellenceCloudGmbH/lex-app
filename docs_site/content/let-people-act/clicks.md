@@ -229,9 +229,9 @@ Click into the list and press the down arrow, then Enter.
   menu, and Enter does nothing on a button or a link, which Enter already presses.
 - **The person decides about single keys.** A letter or digit follows the person's shortcut preference (RFDS's
   single-key setting, WCAG 2.1.4): set to "off", it does nothing. The arrows and Enter act only inside the region.
-- **Say the keys.** The region is RFDS's hotkey region (a stop of its mod+F6 cycle) around a labelled group whose
-  shortcuts screen readers can announce (`aria-keyshortcuts`); its buttons are not drawn, so put the keys in a
-  `ui.note` beside the part, as above.
+- **Say the keys.** The region is RFDS's hotkey region: it names the part once, by `label=`, and is a stop of its
+  mod+F6 cycle; the element inside it that takes the focus tells screen readers its shortcuts (`aria-keyshortcuts`).
+  Its buttons are not drawn, so put the keys in a `ui.note` beside the part, as above.
 
 Leave keys out where nothing is repeated many times in a row: a button is always found, a shortcut must be learned.
 The way out is a raw `on_key_down` in a [custom block](/make-it-your-app/your-own-reflex), which then has to keep

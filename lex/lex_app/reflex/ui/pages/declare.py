@@ -491,8 +491,10 @@ def opens_raw_pages(app: Any) -> None:
         if key.strip("/") in (error, "404") or key.startswith("_"):
             continue
         fn = getattr(unevaluated, "component", None)
-        if str(getattr(fn, "__module__", "") or "").startswith("lex.lex_app."):
-            continue                                # lex-app's own pages (signing out, not found): as lex-app made them
+        if getattr(fn, "__lex_own_page__", False):
+            # lex-app's own pages (signing out, not found), marked where they are defined -- never a project's page,
+            # ui.raw_build's wrapper included: left as lex-app made them
+            continue
         given = list(events.get(route) or [])
         if any(getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") == "ui_open"
                for one in given):

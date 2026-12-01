@@ -838,3 +838,7 @@ def lex_page(
         return page_fn
 
     return decorator
+
+
+#: lex-app's own page: the opener of ``declare.opens_raw_pages`` is never added to it.
+not_found_page.__lex_own_page__ = True

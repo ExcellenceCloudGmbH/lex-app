@@ -6097,13 +6097,13 @@ Review of B10: I-1, I-2, m-1, m-2, m-3 (2026-12-01). 1.1555 (1hy) brought to the
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.1680 – 1.1701 |
+| Scenario range | 1.1680 – 1.1702 |
 | Type | U (pages built and compiled; events through `ui.testing.Harness` and `ui.testing.run`) |
 | Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (status tone, `marked_text`, `Each(key=)`, `Pick`, `Keys`), `pages/exportparts.py`, `pages/jobparts.py` (`OutcomeView.load/stored/download`, `stored_file`), `workspace.py` (`Ending.record`, `drop_ending`), `handlers.py` (`export_record`, the pick check), `picks.py`, `pages/kinds.py` (`placed_sections`), `pages/table_parts.py`, `pages/rows_table.py` (`ticked_field`, `picture_address`, `search_feed`), `pages/tables.py`, `pages/cards.py`, `pages/finds.py`, `state.py` (`ui_find`, `ui_found`), `pages/declare.py` (`opens_raw_pages`), `context.py` + `auth.py` (claims), `testing.py` (params from the address, `claims=`), `_js/lex_rfds.css` |
 | Test file | `lex/test_project/tests/init/test_1ig_ui_family_i2.py` |
-| Test classes | `TestCluster01ig_FamilyI2` (1.1680–1.1701) |
+| Test classes | `TestCluster01ig_FamilyI2` (1.1680–1.1702) |
 | Fixtures | `I2Fund` (report job, `_stored_report`), `I2Guarded`, `I2Review` (documents, picks), `I2Pick` (`chosen`), `I2Find`, `I2Tiles`, `I2Claims` + rule `i2_admin`, `I2Keys`, `I2Leave`; pages /i2/funds/[key], /i2/tools/[tool] |
-| Tests landed | **22 pass / 0 fail** |
+| Tests landed | **23 pass / 0 fail** |
 | Status | ✅ Complete |
 
 Family I2 (G20, G24, G25, G26, G31, G32, G34, G36-G40; 2026-12-01). 1.800 (1cs), 1.1033 (1ew) and 1.1035 (1ey) brought to the design.
@@ -6132,5 +6132,8 @@ Family I2 (G20, G24, G25, G26, G31, G32, G34, G36-G40; 2026-12-01). 1.800 (1cs),
 | 1.1699 | Shortcuts press a region's buttons and never the browser's keys | group, `aria-keyshortcuts`, modifier, field, list box and Enter-on-control guards, disabled skip; Tab, Escape, Space, Home, PageDown, ctrl+s, F5, two letters, a key twice, a link, no label: refused |
 | 1.1700 | A shortcut's button keeps its server rules | a region over the rule-guarded purge builds with its event; purge runs for the admin only |
 | 1.1701 | A page without the record leaves the file | report-7.pdf prepared on fund 7; /i2/funds and /i2/tools/3: still in the area; back on fund 7: offered |
+| 1.1702 | A record-bound export outside a page lex-app builds is refused | no route or address: `PageError` naming ui.raw_build and "leave `record=` out"; with an address: builds, its route learned |
 
 Fix round 1 (review I2-1..I2-4, M1-M10): 1.1694 is now A -> raw page -> B with the opener lex-app added in a real served app (A reset on B, not on the raw page, nothing of A reset back on A); 1.1701 added (I2-2); 1.1681 (M1), 1.1686 and 1.1698 (M6), 1.1689/1.1690 (M2), 1.1691 (M3), 1.1693 (M9: lex-app's own pages get no opener), 1.1696 (M7), 1.1699 (M4: RFDS's hotkey region, the single-key preference) strengthened. Ten scenarios fail with the fix round's hunks reverted.
+
+Fix round 2 (re-review R1-1..R1-4): 1.1693 adds a ui.raw_build page (gets the opener) and lex-app's not-found page (none); 1.1699 two regions of one label (distinct ids, named once); 1.1681 both mark conditions; 1.1689's docstring; 1.1702 added. Each new check fails with its hunk reverted.

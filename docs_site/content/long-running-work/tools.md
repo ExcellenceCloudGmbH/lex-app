@@ -433,7 +433,10 @@ refuses with status 404 when the record has none.
   offers the file only while its page shows that record. Opened on another record, the card drops the outcome and
   removes the file, so record 7's report never shows on record 8's page; any other page (the list of funds, a page
   without the card) leaves it as it is, and back on record 7 it is still there. A run still going when the person
-  moves to another record shows its progress until it ends, then goes the same way.
+  moves to another record shows its progress until it ends, then goes the same way. The card must be on a page
+  lex-app builds - a `@ui.page`, a `lex_page` or a [`ui.raw_build`](/make-it-your-app/your-own-reflex) page - so that
+  it knows that page; in a page added with a plain `app.add_page(fn)` a `record=` card stops the page with that
+  sentence.
 - **`stored=`** names a method of the job's own state (start it with `_`: a public method would be a handler the
   browser could call) for a file made earlier - yesterday's report - that should not be made again just to be
   offered: for a job that writes, running it again is not the same thing. When the card opens and has nothing to

@@ -191,3 +191,18 @@ the keys beside the part, as a project should).
   - 1.1686: a job without `stored=`.
 
   Two docstrings name the right scenarios, and the picture check's comment says what it lets through.
+
+## Fix round 2 (re-review of 3a4619f2; roadmap decision 57)
+
+- **R1-1 (G34)** lex-app's own pages are named exactly: `_signing_out`, `not_found_page` and the error page carry
+  `__lex_own_page__`, and only they (and the error and 404 routes) get no opener. Every project page gets one, a
+  `ui.raw_build` page (whose wrapper is lex-app's code) included; scenario 1.1693 holds both.
+- **R1-2 (G24)** A `record=` card must know the page that shows the record. Built where lex-app knows no page -- a
+  `ui.embed` in a page added with a plain `app.add_page(fn)` -- it is refused at build, saying to hand the page over
+  with `ui.raw_build` or a `lex_page`, or to leave `record=` out (1.1702). It is refused rather than guessed, because
+  that page's route is not known when lex-app learns it.
+- **R1-3 (G40)** Two `ui.keys` regions with the same words get distinct ids on a page: `-2` and so on, in build order,
+  the same in every process. RFDS's region names the part once; the inner element that takes the focus says the keys
+  only.
+- **R1-4** 1.1681 checks that the bold and the code condition each decide by the piece's place. 1.1689 says what it
+  shows: the guarantee about further values is 1.1690's build refusal. Each new check fails with its hunk reverted.
