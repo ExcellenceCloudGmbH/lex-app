@@ -3166,6 +3166,7 @@ These tests fail when a failing or succeeding run of the last person in another 
 | 1.1428 | A binding without a subject is nobody | a page load and an event under an identity with an empty sub go through sign-in; nothing of Ada's is sent |
 | 1.1429 | One registry reads both host sources | LEX_INSTANCE_HOSTS only, LEX_<ROLE>_HOSTS only, both, neither: sign-in, socket, framers and lex.hosts.public_hosts agree |
 | 1.1430 | The same-process failure says nothing to the next person | the supersede path and the per-write guard agree: no toast, no ending, no on_end |
+| 1.1431 | A cached computed value starts over with the person | Bob's hydrate carries his value of a cached @rx.var that reads outside the fields, never Ada's; a filled cache counts as data for a tree without a record |
 
-**Scenario range:** 1.1422 – 1.1430. **Test file:** `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hi](batches.md).
+**Scenario range:** 1.1422 – 1.1431. **Test file:** `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hi](batches.md).
 

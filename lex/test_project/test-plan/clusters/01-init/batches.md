@@ -5559,13 +5559,13 @@ exists, as `session.install` now ensures), 1.645 and 1.698 (hosts named in `LEX_
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.1422 – 1.1430 |
+| Scenario range | 1.1422 – 1.1431 |
 | Type | I |
 | Files covered | `lex/lex_app/reflex/ui/handlers.py` (`_keeps_tab`, `_reaches_tab`: steps, results, post-loop, failure path, follow-ups, wind-up, loads), `ui/pages/jobparts.py` (`ReviewView.open`), `lex/lex_app/reflex/session.py` (anonymous sessions, `sign_out_token`, `sign_out_hops`, `/auth/logout`, `no_subject`), `lex/lex_app/reflex/auth.py`, `lex/lex_app/reflex/ui/tabs.py` (`hand_over` re-stamps, `holds_data`, `_unlink_shared`), `lex/core/instance_hosts.py` (`LIST_VARS` merged), `lex/hosts.py` (`public_hosts`) |
 | Test file | `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py` |
-| Test classes | `TestCluster01hi_IdentityFixRound` (1.1422–1.1430) |
+| Test classes | `TestCluster01hi_IdentityFixRound` (1.1422–1.1431) |
 | Fixtures | the 1hh harness (`_tab`: the real `LexSessionMiddleware` in Reflex's processor), `tabs.forget_tab` patched out to stand for another worker, the session transformer over ASGI with form bodies, an `rx.SharedState`, environment patches per host source |
-| Tests landed | **9 pass / 0 fail** (7 failed at e703b1b2; 1.1423 and 1.1430 are guards that already passed; removing the per-write guard turns 1.1422 and 1.1423 red) |
+| Tests landed | **10 pass / 0 fail** (7 failed at e703b1b2; 1.1431 failed at e855b4b0 (fix round 2, B1-9); 1.1423 and 1.1430 are guards that already passed; removing the per-write guard turns 1.1422 and 1.1423 red) |
 | Status | ✅ Complete |
 
 Review B1-1..B1-8 (2026-11-30). Test 1.730 now asserts that an anonymous session's Reflex events go through the hand-off too.
@@ -5581,4 +5581,4 @@ Review B1-1..B1-8 (2026-11-30). Test 1.730 now asserts that an anonymous session
 | 1.1428 | A binding without a subject is nobody | a page load and an event under an identity with an empty sub go through sign-in; nothing of Ada's is sent |
 | 1.1429 | One registry reads both host sources | LEX_INSTANCE_HOSTS only, LEX_<ROLE>_HOSTS only, both, neither: sign-in, socket, framers and lex.hosts.public_hosts agree |
 | 1.1430 | The same-process failure says nothing to the next person | the supersede path and the per-write guard agree: no toast, no ending, no on_end |
-
+| 1.1431 | A cached computed value starts over with the person | Bob's hydrate carries his value of a cached @rx.var that reads outside the fields, never Ada's; a filled cache counts as data for a tree without a record |

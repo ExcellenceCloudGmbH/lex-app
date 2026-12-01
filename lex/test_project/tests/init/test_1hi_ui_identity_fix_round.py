@@ -11,7 +11,7 @@ the person; a binding without a subject is nobody; and the instance's hosts come
 the next person, lets an anonymous framework event carry a computed value, refuses the sign-out page's own button or
 blocks its way to Keycloak, resets the same person's tree after a quiet hour, keeps the last person's shared-state
 link, or makes the dashboards disagree with lex-app about the instance's hosts.
-Cluster 1hi -- scenarios 1.1422-1.1430. Type: I.
+Cluster 1hi -- scenarios 1.1422-1.1431. Type: I.
 Covers: lex/lex_app/reflex/ui/handlers.py (_keeps_tab, _reaches_tab), ui/pages/jobparts.py (ReviewView.open),
 lex/lex_app/reflex/session.py (LexSessionMiddleware, sign_out_token, sign_out_hops, /auth/logout), lex/lex_app/reflex/
 auth.py (LexUser.sign_out), lex/lex_app/reflex/ui/tabs.py (hand_over, holds_data, _unlink_shared), lex/core/
@@ -111,6 +111,17 @@ class HiPlain(rx.State):
     @rx.event
     def write(self, value: str):
         self.hi_note = value
+
+
+WHO = ["Ada's rows 91,000"]
+
+
+class HiCached(rx.State):
+    """A cached computed var that reads outside the state's fields (the signed-in person's rows, say)."""
+
+    @rx.var
+    def hi_mine(self) -> str:
+        return WHO[0]
 
 
 def _env(**values):
@@ -443,3 +454,41 @@ class TestCluster01hi_IdentityFixRound(SimpleTestCase):
         self.assertNotIn("Ada's payroll 91,000 could not be booked", toasts)
         self.assertNotIn("Ada's", sent)
         self.assertEqual(ENDINGS, [])
+
+    # -- 1.1431 --------------------------------------------------------------------------------------------------
+    def test_14_31_a_cached_computed_value_starts_over_with_the_person(self):
+        """
+        Scenario 1.1431: a cached computed var is computed anew for the next person, and counts as data.
+        Given: a cached @rx.var whose value comes from outside the state's fields, computed for Ada on her tab
+        When:  Bob signs in on the tab; and, on a tab whose owner record is lost, the hand-over decides
+        Then:  Bob's hydrate carries his value, never Ada's cached one; a filled cache is data, so a tree without a
+               record holding one starts over.
+        """
+        from lex.lex_app.reflex.ui import tabs
+        from lex.lex_app.reflex.ui.state import State as UiState
+
+        async def scenario():
+            async with _tab() as (h, _):
+                _stand(ADA_D, "ada", 1)
+                await (await _send(h, rx.State, "hydrate", "/c", ADA_D))
+                ada = _text(h.deltas)
+                root = (await h._state(UiState))._get_root_state()
+                base = await root.get_state(UiState)
+                base._ui_for = ""
+                unrecorded = await tabs.holds_data(root)
+                base._ui_for = "ada"
+                WHO[0] = "Bob's rows 12"
+                _stand(BOB_D, "bob", 2)
+                h.deltas.clear()
+                await (await _send(h, rx.State, "hydrate", "/c", BOB_D))
+                return ada, _text(h.deltas), unrecorded
+
+        try:
+            ada, bob, unrecorded = asyncio.run(scenario())
+        finally:
+            WHO[0] = "Ada's rows 91,000"
+        self.assertIn("Ada's rows", ada)
+        self.assertNotIn("Ada's rows", bob, "the last person's cached value is not sent")
+        self.assertIn("Bob's rows 12", bob)
+        self.assertTrue(unrecorded, "a filled cache is the last person's data")
+

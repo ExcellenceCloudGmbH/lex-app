@@ -78,10 +78,18 @@ async def _own_states(root: Any) -> list:
     return found
 
 
+def _cached(state: Any) -> list:
+    """``state``'s computed vars whose value it holds computed (a cached ``@rx.var``)."""
+    return [cvar for cvar in type(state).computed_vars.values() if cvar._cache_attr in state.__dict__]
+
+
 def _at_defaults(state: Any) -> bool:
-    """Whether ``state``'s own fields all hold their defaults (the router's aside)."""
+    """Whether ``state``'s own fields all hold their defaults (the router's aside) and no computed value is held: a
+    cached ``@rx.var`` may read outside the fields (the signed-in person's rows), so a filled cache is data."""
     from reflex_base.constants import ROUTER_VARS
 
+    if _cached(state):
+        return False
     fields = state.get_fields()
     for name in state.base_vars:
         if name in ROUTER_VARS:
@@ -118,8 +126,14 @@ async def start_over(root: Any) -> None:
 
 
 def _reset_one(state: Any) -> None:
-    """``state``'s own fields back to their defaults, as Reflex's ``reset`` does, without its substates."""
+    """``state``'s own fields back to their defaults, as Reflex's ``reset`` does, without its substates -- and every
+    computed value it holds dropped (Reflex's ``reset`` keeps them): a cached ``@rx.var`` reading outside the fields
+    (the signed-in person's rows) is computed anew for the next person and sent with the next delta."""
     import copy
+
+    for name, cvar in type(state).computed_vars.items():
+        cvar.mark_dirty(state)
+        state.dirty_vars.add(name)
 
     from reflex_base.constants import ROUTER_VARS
 

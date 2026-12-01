@@ -1199,7 +1199,8 @@ progress, results, lines, toasts, refusals, the ending card and `on_end`. An ano
 Reflex's own included. The record is written by every event of its person, so a store that expires each state on
 its own (Redis) renews it with the tree. A tree without a record is kept only when every state holds its defaults
 and is reset otherwise. The tab's links to shared states end with the person, and an identity without a `sub`
-counts as nobody.
+counts as nobody. *Round 2 (B1-9):* the reset also drops every computed var's cache, and a filled cache counts
+as data when a tree without a record is judged.
 
 - **`nav=` is a dict, in the order written (review 2).** Each area's name -> `[]` (its pages), a list of
   `ui.link`s (to a page, a raw page, a record or an `https://` address, with fixed values) shown after its

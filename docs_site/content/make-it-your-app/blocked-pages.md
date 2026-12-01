@@ -65,7 +65,7 @@ sign-in does not change it. So the server checks, before every event, whom the t
 filled for. When it is another person, before their first event runs:
 
 - **every state of the tab starts over** - lex.ui's and your own raw `rx.State` fields alike, such as
-  a record a load filled. The tab's links to Reflex's shared states (`rx.SharedState`) end, so a
+  a record a load filled, and the value a cached `@rx.var` computed for the last person. The tab's links to Reflex's shared states (`rx.SharedState`) end, so a
   shared state stops sending its changes to the tab; link again in a handler of the new person. The
   shared states themselves are shared by design and stay as they are;
 - **the last person's running jobs stop** and write, say and mark nothing more on the tab - no
