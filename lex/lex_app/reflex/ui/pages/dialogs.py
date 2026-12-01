@@ -72,9 +72,9 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
 
     ``check=`` is an ``@ui.action`` that runs on the server, with the button's values, before the dialog opens: it
     may refuse (``ui.Refuse``, a toast; the dialog stays closed -- decided by how the check ended, never by its
-    words: ``ui.Refuse("")`` refuses too, with its title or lex-app's standard sentence) or fill the state values
-    the fields start from
-    (``value=OrderState.deadline``), which each field shows when the dialog opens. The dialog is sent to the
+    words: ``ui.Refuse("")`` refuses too, with its title or lex-app's standard sentence; it decides in its own
+    body: one that hands on to another handler keeps the dialog closed) or fill the state values the fields
+    start from (``value=OrderState.deadline``), which each field shows when the dialog opens. The dialog is sent to the
     server, which uses the values it holds for the open dialog -- never values the browser names -- and, with a
     check, runs the check again and arms a one-time key the submit spends as it starts: the submit's event sent
     straight runs nothing ("This dialog is no longer current. Open it again."), nor does one whose check now

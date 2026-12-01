@@ -73,6 +73,15 @@ def _ended(key: str, kind: str) -> None:
         endings[key] = kind
 
 
+def _handed_on(key: str, found: list) -> None:
+    """The state handlers the body of ``key`` handed on (its returns, not lex.ui's own table re-reads)."""
+    endings = _ENDINGS.get()
+    if endings is not None:
+        handed = [item for item in found if results._is_state_handler(item)]
+        if handed:
+            endings.setdefault(("handed", key), []).extend(handed)
+
+
 async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
     """Run a dialog's check -- an ``@ui.action`` -- as a press runs it, with ``args``: the events it sends, and
     whether it passed.
@@ -80,6 +89,11 @@ async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
     Passed means its body ran and ended without a refusal, a denial or a failure. That is decided by how the run
     ended, never by its words: a ``ui.Refuse("")`` refuses as any refusal does, and a check that ran nothing (its
     press ignored) has not passed.
+
+    A check decides in its own body. One that hands on to another state's handler (``return Rules.may_edit(key)``)
+    has not passed: what that handler decides is known only once it has run, as the next event, after the dialog
+    would have opened. Its hand-ons are dropped, the person is told lex-app's standard refusal, and the log says
+    which check handed on to what (call a method, ``self._may_edit(key)``, instead).
     """
     owner = await state.get_state(handler.state)
     endings: dict = {}
@@ -91,7 +105,23 @@ async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
                 events.append(event)
     finally:
         _ENDINGS.reset(token)
-    return events, endings.get(runs.key_of(handler)) == "done"
+    key = runs.key_of(handler)
+    handed = endings.get(("handed", key)) or []
+    if handed and endings.get(key) == "done":
+        names = ", ".join(sorted({_handed_name(event) for event in handed}))
+        logger.error("lex.ui: the dialog check %s handed on to %s; a check decides in its own body, so the dialog "
+                     "stays closed. Call a method of the state (self._...) instead of handing on.", key, names)
+        refusal = _classify(key, results.Refuse(refused_words()))
+        kept = [event for event in events if not any(event is one for one in handed)]   # sent as returned
+        return [*kept, *results.to_events([_toast(refusal)])], False
+    return events, endings.get(key) == "done"
+
+
+def _handed_name(event: Any) -> str:
+    """A handed-on handler's name, as the log names it: ``Rules.may_edit``."""
+    target = getattr(event, "handler", event)
+    fn = getattr(target, "fn", None)
+    return str(getattr(fn, "__qualname__", None) or target)
 
 
 class Stopped(GeneratorExit):
@@ -972,6 +1002,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                                 if report is not None:
                                     runs.mark_progress(self, key, report)
                                 found, _ = await _shown(self, key, found)     # ui.results, ui.lines: in the page
+                                _handed_on(key, found)
                                 for event in results.to_events(found):
                                     yield event
                                 if isinstance(step, _Step):

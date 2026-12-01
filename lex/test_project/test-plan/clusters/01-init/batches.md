@@ -5684,3 +5684,24 @@ Final review findings S2-1, S2-1b, S5-1, S5-2 (2026-12-01).
 | 1.1459 | Options from the state are a field or a computed var | options= rx.cond / dict item / slice stop the start; computed var options start and only a value they hold is taken |
 | 1.1460 | opened= gets a state title only when the server reads it as shown | a computed var title is reported as the load left it; an rx.cond title is reported as "", never its first field's value |
 | 1.1461 | A queue row refused without words says why | a row raising Refuse("") fails with "This cannot be done."; one returning Refuse("", title="Skipped") with its title |
+
+### Batch 1hn — Final review fix B3, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1462 – 1.1464 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/uploads.py` (`receive`'s `finish_check`), `ui/handlers.py` (`run_check`, `_handed_on`), `ui/state.py` (`ui_dialog`, `ui_dialog_submit`) |
+| Test file | `lex/test_project/tests/init/test_1hn_ui_server_checks_round_1.py` |
+| Test classes | `TestCluster01hn_ChecksRound1` (1.1462–1.1464) |
+| Fixtures | 1hm's production backend (`_Backend`); `Harness.upload` with a temporary workspace folder; `assertLogs`/`assertNoLogs` |
+| Tests landed | **3 pass / 0 fail** (1.1462, 1.1463 failed at a443bf89; mutations: ui_failed text in ui_dialog fails 1.1463/1.1464, a text file check fails 1.1462) |
+| Status | ✅ Complete |
+
+Review B3 N1-N3 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1462 | A file check takes a file only when it returns None | returned Refuse("", title=) / "" / Refuse("") and a raised Refuse each refuse the drop in its words or the standard sentence, nothing logged; None stages the file |
+| 1.1463 | A dialog check that hands its decision on keeps the dialog closed | production backend: a check returning RulesDesk.may_edit(key): dialog closed, standard refusal, the hand-on not run, one error naming both; submits sent straight run nothing |
+| 1.1464 | A dialog check that ran nothing keeps the dialog closed | a check that is also a form's submit is stopped by its receive: no failure written, the dialog stays closed |

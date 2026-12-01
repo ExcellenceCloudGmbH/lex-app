@@ -112,6 +112,10 @@ dialog closes with a toast.
   ended without refusing; that is decided by how it ended, never by its words. A `ui.Refuse(self.reason)` whose
   reason is empty refuses too, told by its title, or by lex-app's standard sentence "This cannot be done." when it
   has none; a check that is denied by its `requires=`, or fails, keeps the dialog closed as well.
+  A check decides in its own body: one that hands on to another handler (`return Rules.may_edit(key)`)
+  keeps the dialog closed, says "This cannot be done." and logs an error naming both, because that
+  handler would run only after the dialog had opened. Share a rule as a method of the state
+  (`self._may_edit(key)`), which the check calls.
 - **The check is enforced.** The dialog is sent to the server, which uses the values it holds for the open
   dialog, runs the check again, and only then arms a one-time key that the submit spends as it starts. So
   `rename` never runs for a closed fund: not when the fund closed while the dialog was open (the check refuses

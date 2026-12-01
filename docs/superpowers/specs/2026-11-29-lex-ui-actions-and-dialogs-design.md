@@ -312,3 +312,13 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
   from the state (an `rx.cond`, an item of a dict or a slice made the server check against the whole first field),
   and to the page title `ui.frame(opened=)` hands on (`""` for an expression, not refused: the browser shows it
   correctly and the server only reports it).
+- T6 (round 1, N1). A file field's `check(name, head)` takes the file only when it returns `None`. A returned
+  sentence (also `""`), a returned or raised `ui.Refuse` (with words or without) refuses it, said by
+  `handlers.said` or the standard sentence; a raised refusal is no longer logged as a failed check.
+- T7 (round 1, N2). A dialog's check decides in its own body. A check whose body hands on to another state's handler
+  cannot be known to pass before the dialog opens (the handler runs as the next event), and a return value cannot be
+  refused at build: `run_check` treats it as not passed, drops its hand-ons, tells the person the standard refusal and
+  logs an error naming the check and the handler. lex.ui's own table re-reads after a check are not hand-ons.
+- T8 (round 1, N3). Batch 1hn 1.1462-1.1464 pins the outcome decisions: reverting `ui_dialog` to the `ui_failed` text
+  test fails 1.1463/1.1464, a text-decided file check fails 1.1462. `uploads._refusal`'s `None` vs `""` is equivalent
+  to the old truthiness under T1's invariant (an outcome is never wordless), so no test can tell those two apart.

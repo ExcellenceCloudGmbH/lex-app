@@ -214,8 +214,10 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
   drop zone refuses other files at once; the server checks again.
 - **`max_mb=`** is the largest file (10 by default), **`max_files=`** how many (1 by default, up to
   20). With one, a new drop replaces the file; with several, the handler gets a `list`.
-- **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns a
-  sentence to refuse the file, or `None`. It runs on the server while the file arrives.
+- **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns
+  `None` to take the file. Anything else refuses it: a sentence, or a `ui.Refuse` returned or
+  raised, shown in its words (an empty one in its title or "This cannot be done."). It runs on the
+  server while the file arrives; any other failure refuses the file and is logged.
 - **Each problem is a sentence at the field** -- too large, not a kind it takes, too many, empty,
   refused by the check -- and nothing of that drop is kept.
 - **The handler gets a `ui.StagedFile`:** `.name`, `.size`, `.open()` to read it in parts,

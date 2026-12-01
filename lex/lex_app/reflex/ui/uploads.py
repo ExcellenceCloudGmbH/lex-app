@@ -256,15 +256,28 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
     problem = ""
     committed = False                           # the drop's files reached the field: then they stay
 
-    async def finish_check() -> str:
+    async def finish_check() -> str | None:
+        """The project's ``check(name, head)``: ``None`` when it takes the file, else why not -- never empty.
+
+        ``None`` is the only "yes": a returned sentence, a returned or raised ``ui.Refuse`` (with words or without)
+        and anything else it returns refuse the file, said in its words or lex-app's standard sentence.
+        """
+        from lex.lex_app.reflex.ui import handlers
+
         if field.check is None:
-            return ""
+            return None
         try:
             said = await asyncio.to_thread(field.check, name, head)
+        except results.Refuse as exc:             # refused as lex.ui refuses everywhere: in its words
+            return handlers.said(exc)
         except Exception:  # noqa: BLE001 - the project's check failed: refused, and logged
             logger.exception("lex.ui: the check of the file field %s failed on a file", field.ident)
             return _say("check_failed", "{name} could not be checked. Try again, or choose another file.", name=name)
-        return str(said) if said else ""
+        if said is None:
+            return None
+        if isinstance(said, results.Refuse):
+            return handlers.said(said)
+        return str(said).strip() or handlers.refused_words()
 
     async def close() -> str:
         nonlocal writing, checked
@@ -277,7 +290,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
         if not checked:
             checked = True
             said = await finish_check()
-            if said:
+            if said is not None:
                 return said
         staged.append(writing.commit())
         writing.abort()
@@ -315,8 +328,9 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
                     head = (head + data)[:HEAD_BYTES]
                     if len(head) >= HEAD_BYTES:
                         checked = True
-                        problem = await finish_check()
-                        if problem:
+                        verdict = await finish_check()
+                        if verdict is not None:
+                            problem = verdict
                             break
             else:
                 problem = await close()

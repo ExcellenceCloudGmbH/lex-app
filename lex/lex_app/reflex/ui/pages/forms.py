@@ -51,7 +51,7 @@ class Field(Part):
     accept: tuple = ()                  # a file field: the endings it takes
     max_mb: Any = None                  # a file field: the largest file, in MB
     max_files: int = 1                  # a file field: how many files
-    file_check: Any = None              # a file field: check(name, head) -> a sentence to refuse, or None
+    file_check: Any = None              # a file field: check(name, head) -> None to take it, else refused
     visible_when: tuple | None = None   # (another field's key, the value or values that show this one)
     allow_new: bool = False             # a choice that keeps what the user typed when it is not an option
 
@@ -471,10 +471,11 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     person (the form's ``workspace=``, else lex-app's own area for forms), never in Reflex's public
     upload folder, and lists it under the field with Remove. ``accept=`` (the endings it takes) is
     required; ``max_mb=`` (10 by default) and ``max_files=`` (1; up to 20) are its limits;
-    ``check(name, head)`` receives the file's name and its first 8 KB and returns a sentence to
-    refuse it, or ``None``. The handler receives a ``ui.StagedFile`` (``None`` when none), a list
-    with ``max_files=`` above 1. A new visit drops what the field holds; a successful submit
-    empties it. ``ui.preview(State.file)`` shows a staged PDF or image in the page.
+    ``check(name, head)`` receives the file's name and its first 8 KB and returns ``None`` to take
+    it; a sentence, or a ``ui.Refuse`` returned or raised, refuses it. The handler receives a
+    ``ui.StagedFile`` (``None`` when none), a list with ``max_files=`` above 1. A new visit drops
+    what the field holds; a successful submit empties it. ``ui.preview(State.file)`` shows a
+    staged PDF or image in the page.
 
     ``visible_when=("reason", "other")`` shows the field only while the field ``reason`` (an earlier
     choice or box) has that value -- or one of a list of values; hidden, its value arrives empty and

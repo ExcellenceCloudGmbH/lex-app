@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1461
+max_scenario: 1464
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3551,3 +3551,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B3 (R6, R7, R8; 2026-12-01). These tests fail when a dialog opens or its submit runs after a check refused without words, an empty refusal crashes or is lost, a file drop refused without words is taken, a step lock or a choice's options written as an expression are accepted (the server would read the first field), ui.confirm(acknowledge=) is accepted on a handler nothing guards, opened= reports a title guessed from an expression, or a queue row is refused without words.
       1.1453-1.1456 and 1.1458-1.1461 failed at 02851777; 1.1457 guards the computed-var lock that stays accepted.
+  hn:
+    title: 'Final review fix B3, fix round 1: file checks and dialog checks decide by the outcome, in their own body'
+    scenarios: '1.1462-1.1464'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B3, fix round 1 (review N1-N3; 2026-12-01). These tests fail when a file field's check that returns an empty refusal or "" lets the file in, a raised ui.Refuse is shown as a failed check, a dialog opens because its check handed the decision on to another handler, or a dialog opens because its check wrote no failure though it never ran (the decision read from ui_failed instead of the run's outcome).
+      1.1462 and 1.1463 failed at a443bf89; 1.1463 and 1.1464 fail with ui_dialog reading ui_failed again, 1.1462 with the file check decided by its text (mutations in a scratch copy).

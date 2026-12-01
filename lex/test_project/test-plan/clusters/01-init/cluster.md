@@ -3235,3 +3235,15 @@ These tests fail when a dialog opens or its submit runs after a check refused wi
 | 1.1461 | A queue row refused without words says why | a row raising Refuse("") fails with "This cannot be done."; one returning Refuse("", title="Skipped") with its title |
 
 **Scenario range:** 1.1453 – 1.1461. **Test file:** `lex/test_project/tests/init/test_1hm_ui_server_checks.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hm](batches.md).
+
+### 1hn. Final review fix B3, fix round 1: file checks and dialog checks decide by the outcome, in their own body ✅
+
+These tests fail when a file field's check that returns an empty refusal or "" lets the file in, a raised ui.Refuse is shown as a failed check, a dialog opens because its check handed the decision on to another handler, or a dialog opens because its check wrote no failure though it never ran (the decision read from ui_failed instead of the run's outcome).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1462 | A file check takes a file only when it returns None | returned Refuse("", title=) / "" / Refuse("") and a raised Refuse each refuse the drop in its words or the standard sentence, nothing logged; None stages the file |
+| 1.1463 | A dialog check that hands its decision on keeps the dialog closed | production backend: a check returning RulesDesk.may_edit(key): dialog closed, standard refusal, the hand-on not run, one error naming both; submits sent straight run nothing |
+| 1.1464 | A dialog check that ran nothing keeps the dialog closed | a check that is also a form's submit is stopped by its receive: no failure written, the dialog stays closed |
+
+**Scenario range:** 1.1462 – 1.1464. **Test file:** `lex/test_project/tests/init/test_1hn_ui_server_checks_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hn](batches.md).
