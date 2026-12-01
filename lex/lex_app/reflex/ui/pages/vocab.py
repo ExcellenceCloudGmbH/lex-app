@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
 from typing import Any, Callable
 
@@ -66,30 +67,79 @@ def help_tip(subject: Any, sentence: Any, **values: Any) -> rx.Component:
     return rfds.toggletip(about, rx.el.p(marked(sentence, **values)), icon="help")
 
 
-def toned(value: Any, tones: dict, words: dict, empty: Any = None) -> rx.Component:
-    """A status word with the tone its value has: the one rule of ``ui.status(tones=)`` and a table's status column.
+def badge(label: Any, tone: Any = "neutral") -> rx.Component:
+    """A status word as lex.ui draws it: RFDS's lozenge in its tone, marked so lex-app's stylesheet gives it the
+    design's pill (round ends, small semibold words, no icon: the word says the state, the colour repeats it)."""
+    import rfds
 
-    ``tones`` maps a value to its tone and ``words`` to the sentence shown for it (translated); a value with
-    neither shows as it is, neutral. A state value is matched in the browser; ``""`` shows ``empty`` (nothing).
+    return rfds.lozenge(label, tone=tone, custom_attrs={"data-lex-status": "true"})
+
+
+def notice(*body: Any, tone: Any = "info", **props: Any) -> rx.Component:
+    """A notice in place as lex.ui draws it: RFDS's compact inline message, its actions on the same line, marked so
+    lex-app's stylesheet gives it the design's padding and type size."""
+    import rfds
+
+    return rfds.inline_message(*body, tone=tone, compact=True, custom_attrs={"data-lex-notice": "true"},
+                               **props)
+
+
+#: The tone a status word has by what it means, when the page gives it none (``tones=`` wins, word by word): the
+#: state of a thing for the system -- done, waiting on someone, failed, under way -- never whether it is good news.
+#: Matched without regard to case, with ``_`` and ``-`` read as spaces ("IN_PROGRESS" is "in progress"); any
+#: other word is neutral. A page that wants one of them otherwise says so: ``tones={"open": "neutral"}``.
+MEANINGS: dict[str, tuple[str, ...]] = {
+    "success": ("done", "complete", "completed", "finished", "succeeded", "success", "ok", "approved", "accepted",
+                "confirmed", "verified", "valid", "matched", "ready", "active", "paid", "settled", "signed", "sent",
+                "delivered", "published", "resolved", "passed"),
+    "warning": ("waiting", "pending", "on hold", "in review", "to review", "needs review", "to check", "review",
+                "awaiting approval", "partial", "incomplete", "late", "overdue", "expiring", "stale", "stopped",
+                "paused"),
+    "danger": ("failed", "failure", "error", "rejected", "declined", "refused", "blocked", "invalid", "expired",
+               "missing"),
+    "info": ("running", "in progress", "processing", "started", "queued", "scheduled", "submitted", "open", "new",
+             "importing", "exporting", "sending", "uploading"),
+}
+_MEANT: dict[str, str] = {word: tone for tone, words in MEANINGS.items() for word in words}
+
+
+def meant(word: Any) -> str:
+    """The tone a status word has by its meaning (:data:`MEANINGS`), ``"neutral"`` for any other."""
+    return _MEANT.get(" ".join(str(word).lower().replace("_", " ").replace("-", " ").split()), "neutral")
+
+
+def toned(value: Any, tones: dict, words: dict, empty: Any = None) -> rx.Component:
+    """A status word with the tone its value has: the one rule of ``ui.status`` and a table's status column.
+
+    ``tones`` maps a value to its tone and ``words`` to the sentence shown for it (translated); a value ``tones``
+    does not name takes the tone its word means (:data:`MEANINGS`: done success, waiting warning, failed danger,
+    running info), any other shows neutral, as it is. A state value is matched in the browser; ``""`` shows
+    ``empty`` (nothing).
     """
     import rfds
 
     if not isinstance(value, rx.Var):
-        return rfds.lozenge(say(words.get(value, value)), tone=tones.get(value, "neutral"))
+        return badge(say(words.get(value, value)), tone=tones.get(value) or meant(value))
     word = value.to(str)
     known = list(dict.fromkeys([*tones, *words]))
-    plain = rfds.lozenge(word, tone="neutral")
-    badge = rx.match(word, *[(one, rfds.lozenge(say(words.get(one, one)), tone=tones.get(one, "neutral")))
+    # A word the page does not name: the tone its meaning has, looked up in the browser from the lower-case word
+    # with "_" and "-" as spaces -- one badge per tone, not one per word.
+    plain_word = word.lower().replace("_", " ").replace("-", " ")
+    tone = rx.Var(_js_expr=f"(({json.dumps(_MEANT)})[{plain_word}] ?? \"neutral\")", _var_type=str,
+                  _var_data=plain_word._get_all_var_data())
+    plain = rx.match(tone, *[(one, badge(word, tone=one)) for one in TONES if one != "neutral"],
+                     badge(word, tone="neutral"))
+    drawn = rx.match(word, *[(one, badge(say(words.get(one, one)), tone=tones.get(one) or meant(one)))
                              for one in known], plain) if known else plain
-    return rx.cond(word != "", badge, rx.fragment() if empty is None else empty)
+    return rx.cond(word != "", drawn, rx.fragment() if empty is None else empty)
 
 
 def toned_message(body: Any, tone: Any) -> rx.Component:
     """RFDS's inline message in the tone a state value names; a value that is no tone shows neutral."""
     import rfds
 
-    return rx.match(tone, *[(one, rfds.inline_message(body, tone=one)) for one in TONES if one != "neutral"],
-                    rfds.inline_message(body, tone="neutral"))
+    return rx.match(tone, *[(one, notice(body, tone=one)) for one in TONES if one != "neutral"],
+                    notice(body, tone="neutral"))
 
 
 @dataclasses.dataclass(eq=False)
@@ -204,7 +254,7 @@ def fact(label: Any, value: Any, *, kind: str = "text", currency: Any = None, vi
 @dataclasses.dataclass(eq=False)
 class Status(Part):
     word: Any
-    tone: str = "neutral"
+    tone: str | None = None
     visible: Any = None
     tones: tuple = ()
     words: tuple = ()
@@ -212,12 +262,12 @@ class Status(Part):
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
-        if self.tones or self.words:
+        if self.tone is None:                   # no tone given: each value's, then its word's meaning
             return toned(self.word, dict(self.tones), dict(self.words))
-        return rfds.lozenge(say(self.word), tone=self.tone)
+        return badge(say(self.word), tone=self.tone)
 
 
-def status(word: Any, *, tone: str = "neutral", tones: dict | None = None, words: dict | None = None,
+def status(word: Any, *, tone: str | None = None, tones: dict | None = None, words: dict | None = None,
            visible: Any = None) -> Status:
     """A small badge: one word about the thing's state, in a tone: neutral, info, success, warning, danger.
 
@@ -228,10 +278,13 @@ def status(word: Any, *, tone: str = "neutral", tones: dict | None = None, words
         ui.status(OrderState.stage, tones={"open": "info", "late": "warning"},
                   words={"open": "Open", "late": "Late"})
 
-    A value with no tone shows neutral, as it is; an empty value shows nothing. For a badge RFDS draws
-    otherwise, put ``rfds.lozenge(...)`` in a ``ui.custom_block``.
+    Without ``tone=``, a value ``tones=`` does not name takes the tone its word means -- "Done" and "Approved"
+    success, "Waiting" and "Pending" warning, "Failed" danger, "Running" info (``MEANINGS`` in
+    ``lex.lex_app.reflex.ui.pages.vocab``); any other word shows neutral, as it is, and ``tones={"open":
+    "neutral"}`` takes a word's meaning back. An empty value shows nothing. For a badge RFDS draws otherwise, put
+    ``rfds.lozenge(...)`` in a ``ui.custom_block``.
     """
-    if tones is not None and tone != "neutral":
+    if tones is not None and tone is not None:
         raise ValueError("ui.status() takes tone= (one tone) or tones= (a tone per value), not both.")
     for name, given in (("tones", tones), ("words", words)):
         if given is not None and not isinstance(given, dict):
@@ -239,7 +292,8 @@ def status(word: Any, *, tone: str = "neutral", tones: dict | None = None, words
     wrong = [one for one in dict(tones or {}).values() if one not in TONES]
     if wrong:
         raise ValueError(f"ui.status(tones=) takes the tones {', '.join(TONES)}; got {wrong[0]!r}")
-    return Status(word, _tone(tone), visible, tuple(dict(tones or {}).items()), tuple(dict(words or {}).items()))
+    return Status(word, None if tone is None else _tone(tone), visible, tuple(dict(tones or {}).items()),
+                  tuple(dict(words or {}).items()))
 
 
 @dataclasses.dataclass(eq=False)
@@ -254,7 +308,7 @@ class Message(Part):
 
         if isinstance(self.tone, rx.Var):
             return toned_message(say(self.sentence, **self.values), self.tone.to(str))
-        return rfds.inline_message(say(self.sentence, **self.values), tone=self.tone)
+        return notice(say(self.sentence, **self.values), tone=self.tone)
 
 
 def message(sentence: Any, *, tone: Any = "info", visible: Any = None, **values: Any) -> Message:
@@ -281,7 +335,7 @@ class Messages(Part):
             return rx.cond(lines.length() > 0, rfds.stack(each))
         if not self.lines:
             return rx.fragment()
-        return rfds.stack(*[rfds.inline_message(say(one["text"]), tone=one["tone"]) for one in self.lines])
+        return rfds.stack(*[notice(say(one["text"]), tone=one["tone"]) for one in self.lines])
 
 
 def messages(lines: Any, *, visible: Any = None) -> Messages:
@@ -516,8 +570,9 @@ class Stat(Part):
         extra: dict[str, Any] = {} if self.help is None else {"info": say(self.help)}
         if self.currency is not None:
             extra["currency"] = self.currency
-        if self.tone is not None:       # lex-app's stylesheet colours the tile's value with RFDS's tone token
-            extra["custom_attrs"] = {"data-lex-stat-tone": self.tone}
+        # Marked for lex-app's stylesheet: the design's compact tile; a tone colours its value with RFDS's token.
+        extra["custom_attrs"] = {"data-lex-stat": "true",
+                                 **({"data-lex-stat-tone": self.tone} if self.tone is not None else {})}
         return rfds.kpi_tile(label=say(self.label), value=self.value, kind=kind, **extra)
 
 
@@ -557,7 +612,7 @@ def stats_bar(ctx: Build, parts: list, label: Any) -> rx.Component:
         raise ctx.fail(f"{len(parts)} key figures stand in one row, and RFDS's metrics bar holds at most "
                        f"{MAX_STATS}.",
                        "Show the most important ones; put the rest in a section of `ui.fact(...)`, or in a table.")
-    return rfds.metrics_bar(*build_all(ctx, parts), label=say(label))
+    return rfds.metrics_bar(*build_all(ctx, parts), label=say(label), custom_attrs={"data-lex-stats": "true"})
 
 
 @dataclasses.dataclass(eq=False)

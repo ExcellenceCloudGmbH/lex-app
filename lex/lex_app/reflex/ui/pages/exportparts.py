@@ -43,9 +43,9 @@ class Export(Part):
                            rfds.cluster(download, again, gap="2"), gap="2")
         ended = rfds.stack(
             rx.match(status,
-                     ("failed", rfds.inline_message(message, tone="danger")),
-                     ("stopped", rfds.inline_message(message, tone="warning")),
-                     ("interrupted", rfds.inline_message(message, tone="warning")),
+                     ("failed", vocab.notice(message, tone="danger")),
+                     ("stopped", vocab.notice(message, tone="warning")),
+                     ("interrupted", vocab.notice(message, tone="warning")),
                      rx.text(message)),
             rfds.cluster(again, gap="2"), gap="2")
         shown = rx.cond(runs.running(self.prepare), job_progress(self.prepare),

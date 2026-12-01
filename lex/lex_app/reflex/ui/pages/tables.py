@@ -354,10 +354,11 @@ class Table(Part):
 
         search = rfds.search_input(value=state.query, on_change=state.set_query.debounce(250),
                                    label=say("Search")) if self.search else None
-        filters = None
+        # The filters are one row: each control with its name beside it (a dropdown's "All" then reads
+        # "Status: All", never a second bare "All" next to a chip's), centred on the toolbar's line with RFDS's gap.
+        boxes: list = []
         if self.filters:
             labels = {c.key: _header(c) for c in cols}
-            boxes = []
             dated = dated if dated is not None else {c.key for c in cols if c.kind in _DATE_KINDS}
             for name in self.filters:
                 label = say(labels[name])
@@ -365,16 +366,15 @@ class Table(Part):
                     boxes.append(rfds.date_range_picker(
                         value=state.dates.get(name, {"start": "", "end": ""}).to(dict),
                         on_change=lambda value, name=name: state.set_dates(name, value),
-                        label=label, name=f"filter_{name}", width="sm", recent_key=None))
+                        label=label, name=f"filter_{name}", width="sm", recent_key=None, label_position="side"))
                     continue
                 options = state.choices.get(name, []).to(list[dict]) if choices is True else choices[name]
                 boxes.append(rfds.select(options=options, value=state.chosen.get(name, rows_table.ALL).to(str),
                                          on_change=lambda value, name=name: state.set_choice(name, value),
-                                         label=label, name=f"filter_{name}", width="sm"))
-            filters = rfds.cluster(*boxes, gap="2")
+                                         label=label, name=f"filter_{name}", width="sm", label_position="side"))
         if self.views:                          # chips and switches: what the rows handler is asked for
-            shown = table_parts.views_bar(ctx, state, self.views)
-            filters = shown if filters is None else rfds.cluster(filters, shown, gap="2")
+            boxes.extend(table_parts.views_bar(ctx, state, self.views))
+        filters = table_parts.filter_row(boxes) if boxes else None
         export = _export_split(state) if self.export else None
         chooser = None
         if self.choose_columns:
@@ -386,7 +386,8 @@ class Table(Part):
             return None
         count = state.matching_rows if self.group_by else state.total_rows     # grouped: the rows, not the lines
         return rfds.table_toolbar(search=search, filters=filters, export=export, column_chooser=chooser,
-                                  density_toggle=False, result_count=count, actions=list(actions or ()))
+                                  density_toggle=False, result_count=count, actions=list(actions or ()),
+                                  custom_attrs={"data-lex-toolbar": "true"})     # one centred line (lex_rfds.css)
 
     def _shown(self, state: Any, cols: list[Column], specs: list[dict]) -> tuple[Any, Any]:
         """(the columns the table shows, the columns the "Columns" menu shows ticked) as state values, for columns

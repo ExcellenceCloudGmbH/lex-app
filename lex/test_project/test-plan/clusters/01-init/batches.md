@@ -6036,3 +6036,28 @@ Review of B9: I-1, m-1, m-2 (2026-12-01).
 | 1.1561 | Too many ids are refused at once | 100,000 distinct ids to `select_page` and `set_selection` of a five-row table: each event < 2 s under a 30 s hard timeout, nothing ticked; a real row still ticks |
 | 1.1562 | A list naming ids over and over is bounded | rows 1-3 named 150,000 times: < 2 s, refused, nothing ticked; 4,000 entries (rows 1-3 and 1,997 unknown ids, each twice): rows 1, 2, 3 ticked once |
 | 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |
+
+### Batch 1ic — lex.ui drawn as designed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1601 – 1.1607 |
+| Type | U (page builds through `ui.table`, `ui.status`, `ui.queue_table`, `ui.cards`, `ui.form`, `ui.stats`, `ui.message`; the stylesheet through `lex_head_components`) |
+| Files covered | `lex/lex_app/reflex/ui/pages/tables.py` (`_toolbar`), `table_parts.py` (`views_bar`, `filter_row`, group toggle), `vocab.py` (`MEANINGS`, `meant`, `badge`, `notice`, `toned`, `status`, `Stat`, `stats_bar`), `queueparts.py`, `cards.py`, `live.py`, `forms.py` (file field), `kinds.py`, `exportparts.py`, `lex/lex_app/reflex/_js/lex_rfds.css` |
+| Test file | `lex/test_project/tests/init/test_1ic_ui_drawn_as_designed.py` |
+| Test classes | `TestCluster01ic_DrawnAsDesigned` (1.1601–1.1607) |
+| Fixtures | `LookFunds` (rows taking `view`, a queue, actions) |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Visual pass against the lex.ui explainer's drawings (2026-12-01); screenshots before/after/target kept outside the repository.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1601 | A table's filters stand on one line, each named beside it | toolbar marked `data-lex-toolbar`; one `rfds-filter-bar` holding the dropdown, the chips, the switch in order; dropdown and chips side-labelled; switch top-labelled; stylesheet centres toolbar, filter bar and one-line switches |
+| 1.1602 | A status word takes the tone its meaning has | Done/Approved success, Waiting/PENDING warning, Failed danger, In_Progress info, investing neutral; tones= and tone= win; a state value and a status column look the meaning up in the browser, one badge per tone; pills marked |
+| 1.1603 | Headers, cells and group rows as designed | number header's sort mark after its words, centred; cells on one line (details wrap); group rows a soft band, toggle with a chevron, in line with the first column |
+| 1.1604 | A queue is drawn as a table | `rfds-data-table` > scroll > Radix table root, header and body; number header `rfds-num`; header cells padded; "n of m done" before the buttons |
+| 1.1605 | A card pairs its facts and lines up its parts | title, then status and switch; facts as label/value grid; actions marked; 16rem columns; no rule under the switch |
+| 1.1606 | A live part's switch and a file field line up | "Pause updates" top-labelled (no side column); the file drop zone `data-rfds-width` full |
+| 1.1607 | Record page, key figures, notices and pills at the design's measures | record page container query at 52rem; header facts full width; tiles and bar marked and measured; message compact and marked; pill radius full, caption size, no icon |

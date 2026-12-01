@@ -408,7 +408,8 @@ class Field(Part):
         busy = runs.running(handler)            # the handler reads the files: the field waits until it ends
         zone = rfds.file_upload(upload_id=upload_id, accept=uploads.accept_map(field.accept),
                                 max_size=field.max_bytes, max_files=field.max_files, on_drop=drop,
-                                show_progress=False, mode=rx.cond(busy, "disabled", "edit"), **common)
+                                show_progress=False, mode=rx.cond(busy, "disabled", "edit"),
+                                width="full", **common)     # a drop zone is as wide as the form, its words on one line
         fraction = progress.value.to(float)
         percent = rx.Var(_js_expr=f"Math.round(Number({progress.value}) * 100)", _var_type=int,
                          _var_data=progress.value._get_all_var_data())

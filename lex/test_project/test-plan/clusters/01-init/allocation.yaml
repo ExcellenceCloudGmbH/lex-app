@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1563
+max_scenario: 1607
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3696,3 +3696,13 @@ letters:
     note: >-
       lex.ui final review, fix batch B9, fix round 1 (review I-1, m-1, m-2; 2026-12-01). These tests fail when 100,000 row ids sent to select_page or set_selection hold the event loop (the list-based dedupe was quadratic), a list far longer than the table may tick is taken, or a model table's dropdown stores a value of any length.
       All three failed at 7eae84d3 (run on a snapshot of that commit).
+  ic:
+    title: 'lex.ui drawn as designed: one toolbar line, status tones by meaning, a queue as a table, paired card facts, the explainer''s measures'
+    scenarios: '1.1601-1.1607'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui visual pass (2026-12-01): every lex.ui part drawn as the lex.ui explainer's drawings with RFDS's colours. These tests fail when a table's dropdown is labelled above it or the filters split over several rows, a status word without tones= stays grey, a number header puts its sort mark before its words, a queue is drawn as a bare grid or its count after its buttons, a card lists its facts as one column, a live part's switch is pushed into RFDS's side column, a file drop zone is narrower than the form, or the stylesheet loses the pill, tile, notice, group-row, card or record-page measures. Scenarios start at 1.1601, above 1.1564-1.1581 taken in flight on feat/reflex-ui-lifecycle (1ia, 1ib), so the branches merge cleanly.

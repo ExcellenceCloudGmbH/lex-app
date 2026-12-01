@@ -3454,3 +3454,19 @@ These tests fail when a large list of row ids holds the event loop, a list far l
 | 1.1563 | A model table's dropdown value is bounded | a model table filtered by `name`: a 100,000-character value ignored (no choice, no filter); 1,000 characters (`data.CHOICE_MOST`) and "Admins" taken |
 
 **Scenario range:** 1.1561 – 1.1563. **Test file:** `lex/test_project/tests/init/test_1hz_ui_tables_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hz](batches.md).
+
+### 1ic. lex.ui drawn as designed: one toolbar line, status tones by meaning, a queue as a table, paired card facts, the explainer's measures ✅
+
+These tests fail when a part stops looking as its design draws it: filters split over rows or labelled above, a status grey for want of tones=, a queue drawn as a bare grid, a card's facts in one column, a switch pushed aside, or a measure lost from the stylesheet.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1601 | A table's filters stand on one line, each named beside it | toolbar marked `data-lex-toolbar`; one `rfds-filter-bar` holding the dropdown, the chips, the switch in order; dropdown and chips side-labelled; switch top-labelled; stylesheet centres toolbar, filter bar and one-line switches |
+| 1.1602 | A status word takes the tone its meaning has | Done/Approved success, Waiting/PENDING warning, Failed danger, In_Progress info, investing neutral; tones= and tone= win; a state value and a status column look the meaning up in the browser, one badge per tone; pills marked |
+| 1.1603 | Headers, cells and group rows as designed | number header's sort mark after its words, centred; cells on one line (details wrap); group rows a soft band, toggle with a chevron, in line with the first column |
+| 1.1604 | A queue is drawn as a table | `rfds-data-table` > scroll > Radix table root, header and body; number header `rfds-num`; header cells padded; "n of m done" before the buttons |
+| 1.1605 | A card pairs its facts and lines up its parts | title, then status and switch; facts as label/value grid; actions marked; 16rem columns; no rule under the switch |
+| 1.1606 | A live part's switch and a file field line up | "Pause updates" top-labelled (no side column); the file drop zone `data-rfds-width` full |
+| 1.1607 | Record page, key figures, notices and pills at the design's measures | record page container query at 52rem; header facts full width; tiles and bar marked and measured; message compact and marked; pill radius full, caption size, no icon |
+
+**Scenario range:** 1.1601 – 1.1607. **Test file:** `lex/test_project/tests/init/test_1ic_ui_drawn_as_designed.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ic](batches.md).

@@ -95,8 +95,9 @@ def bar(paused: Any, pause: Any, problem: Any, again: Any, name: str) -> rx.Comp
 
     from lex.lex_app.reflex.ui.pages.kinds import try_again
 
+    # The switch's words stand beside it already: RFDS's side label would push it into a second column.
     switch = rfds.switch(checked=paused, on_change=pause, name=f"lex-live-{slug(name)}", label=say("Pause updates"),
-                         label_position="side", size="sm", width="full")
+                         size="sm", width="full")
     failure = rx.cond(problem != "", rfds.inline_message(problem, tone="danger", actions=[try_again(again)]))
     return rfds.stack(rfds.cluster(switch, gap="2"), failure, gap="2")
 

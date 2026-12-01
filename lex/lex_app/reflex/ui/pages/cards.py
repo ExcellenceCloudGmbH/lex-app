@@ -106,7 +106,8 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
     caption, _ = tables._caption(ctx, say(tables._handler_words(cards.source)))
 
     def card(row: Any) -> rx.Component:
-        head: list = [rx.el.h3(_text(by_field[cards.title], row), class_name="rfds-card-title")]
+        title = rx.el.h3(_text(by_field[cards.title], row), class_name="rfds-card-title")
+        head: list = []                     # beside the title, on the right: the status, then the switch
         if status is not None:
             head.append(tables._renderer(ctx, status)(row))
         if cards.toggle is not None:
@@ -118,20 +119,20 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
                                                           row=_text(by_field[cards.title], row))},
                           on_change=lambda on: switch.handler(rx.Var.create(f"{token}|") + row["id"].to(str), on)),
                 rx.el.span(say(switch.label) if switch.label is not None else say("On")),
-                class_name="rfds-check-row",
                 style={"display": "inline-flex", "gap": "var(--rfds-space-2)", "alignItems": "center"}))
         facts = [rx.el.div(rx.el.dt(say(tables._header(c))), rx.el.dd(_text(by_field[c.key], row)),
                            class_name="rfds-dt-card-fact") for c in cols[1:] if c is not status]
-        parts: list = [rfds.cluster(*head, gap="2", justify="between"), rx.el.dl(*facts)]
+        top = rfds.cluster(title, rfds.cluster(*head, gap="3"), gap="2", justify="between") if head else title
+        parts: list = [top, rx.el.dl(*facts)]
         if actions is not None:
-            parts.append(rfds.cluster(*actions(row), gap="2"))
+            parts.append(rfds.cluster(*actions(row), gap="2", custom_attrs={"data-lex-card-actions": "true"}))
         return rx.el.li(rfds.card(*parts, as_="div"), key=row["id"].to(str),
                         custom_attrs={"data-rfds-row-id": row["id"].to(str), "data-lex-card": "true"})
 
     listed = rx.el.ul(rx.foreach(state.page_rows, card), role="list",
                       custom_attrs={"aria-label": caption, "data-lex-cards": "true"},
                       style={"display": "grid", "gap": "var(--rfds-space-4)", "listStyle": "none", "padding": "0",
-                             "margin": "0", "gridTemplateColumns": "repeat(auto-fill, minmax(min(100%, 18rem), 1fr))"})
+                             "margin": "0", "gridTemplateColumns": "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))"})
     empty = cards._empty() if cards.empty is not None else rfds.empty_state(
         kind="no_data", title=say("Nothing here yet"), description=say("Nothing has been added here yet."))
     body = rx.cond(state.error != "", rfds.inline_message(state.error, tone="danger"),

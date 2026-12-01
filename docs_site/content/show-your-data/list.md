@@ -95,8 +95,10 @@ def funds():
 ## Items as cards
 
 `ui.cards` shows the rows of a `@ui.rows` handler as cards in a grid: a heading, a few facts, a
-status, actions and a switch on each. It goes wherever a table goes, a list page's `table=`
-included, and reads, pages and searches its rows on the server the same way.
+status, actions and a switch on each. The heading leads the card with the status and the switch on its
+right; each fact is a label and its value on one line. The cards stand side by side while the width
+allows. It goes wherever a table goes, a list page's `table=` included, and reads, pages and searches
+its rows on the server the same way.
 
 ```python exec
 class WatchedFunds(ui.State):

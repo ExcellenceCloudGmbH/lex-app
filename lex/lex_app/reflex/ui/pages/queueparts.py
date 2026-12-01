@@ -155,10 +155,13 @@ class QueueTable(Part):
         stop = rfds.button(say("Stop"), intent="secondary", on_click=runs.cancel(self.handler))
         rest = vocab.button("Retry all failed", self.handler, "failed", visible=~going & (failed > 0), confirm=asks)
         again = vocab.button("Continue", self.handler, "rest", visible=~going & (stopped > 0), confirm=asks)
+        # One line, as a table's toolbar: how far the run is on the left, the buttons on the right.
         head = rfds.cluster(
-            start, rx.cond(going, stop), rest.build(at), again.build(at), rx.text(counted),
-            rx.cond(failed > 0, rfds.lozenge(say("{failed, number} failed", failed=failed), tone="danger")),
-            gap="2")
+            rfds.cluster(rx.el.span(counted, custom_attrs={"data-lex-queue-count": "true"}),
+                         rx.cond(failed > 0, vocab.badge(say("{failed, number} failed", failed=failed),
+                                                          tone="danger")), gap="2"),
+            rfds.cluster(start, rx.cond(going, stop), rest.build(at), again.build(at), gap="2"),
+            gap="2", justify="between")
         bar = rx.cond(going, rfds.progress_bar(percent, label=say("{done, number} of {total, number}",
                                                                   done=handled, total=total)))
         row_at = ctx.at("queue", "row")
@@ -166,28 +169,33 @@ class QueueTable(Part):
 
         def line(row: Any) -> rx.Component:
             status = row["_status"].to(str)
-            badge = rx.match(status, *[(word, rfds.lozenge(say(_WORD[word]), tone=_TONE[word])) for word in _WORD],
+            badge = rx.match(status, *[(word, vocab.badge(say(_WORD[word]), tone=_TONE[word])) for word in _WORD],
                              rx.fragment())
             again_row = retry("Retry", self.handler, args=(rx.Var.create("row:") + row["_key"].to(str),),
                               visible=(status == "failed") & ~going, confirm=asks).build(row_at)
             return tr(*[render_value(spec, row) for spec in specs], td(badge), td(rx.text(row["_words"].to(str))),
                       td(again_row))
 
-        head_cells = [rx.el.th(header_label(spec), scope="col", class_name="rt-TableColumnHeaderCell")
+        head_cells = [rx.el.th(header_label(spec), scope="col", class_name="rt-TableCell rt-TableColumnHeaderCell"
+                               + (" rfds-num" if spec.get("align") == "end" else ""))     # a number's, on the right
                       for spec in specs]
-        head_cells += [rx.el.th(say("Status"), scope="col", class_name="rt-TableColumnHeaderCell"),
-                       rx.el.th(say("Result"), scope="col", class_name="rt-TableColumnHeaderCell"),
+        head_cells += [rx.el.th(say("Status"), scope="col", class_name="rt-TableCell rt-TableColumnHeaderCell"),
+                       rx.el.th(say("Result"), scope="col", class_name="rt-TableCell rt-TableColumnHeaderCell"),
                        rx.el.th(rx.el.span(say("Actions"), class_name="rfds-sr-only"), scope="col",
-                                class_name="rt-TableColumnHeaderCell")]
+                                class_name="rt-TableCell rt-TableColumnHeaderCell")]
         caption = ctx.caption if (isinstance(ctx.caption, rx.Var) or ctx.caption) else say(_words_of(self.handler))
         table = rx.el.table(rx.el.caption(say(caption) if isinstance(caption, str) else caption,
                                           class_name="rfds-sr-only"),
-                            rx.el.thead(tr(*head_cells)), rx.el.tbody(rx.foreach(rows, line)),
-                            class_name="rt-TableRootTable rfds-detail-table", custom_attrs={"data-lex-queue": key})
+                            rx.el.thead(tr(*head_cells), class_name="rt-TableHeader"),
+                            rx.el.tbody(rx.foreach(rows, line), class_name="rt-TableBody"),
+                            class_name="rt-TableRootTable", custom_attrs={"data-lex-queue": key})
+        # Drawn as RFDS's data table is: its frame, header band, row height and cell padding.
+        table = rx.el.div(rx.el.div(rx.el.div(table, class_name="rt-TableRoot rt-r-size-1 rt-variant-surface"),
+                                    class_name="rfds-data-table-scroll"), class_name="rfds-data-table")
         nothing = rx.el.p(say(self.empty if self.empty is not None else "There are no rows to run."),
                           class_name="rfds-field-hint")
         body = rx.cond(QueueView.queues.contains(key),
-                       rx.cond(error != "", rfds.inline_message(error, tone="danger"), rx.cond(total > 0, table, nothing)),
+                       rx.cond(error != "", vocab.notice(error, tone="danger"), rx.cond(total > 0, table, nothing)),
                        rfds.skeleton(loading=True, variant="table"))
         return rx.box(rfds.stack(head, bar, body, gap="3"), restorer(QueueView), on_mount=QueueView.open(key),
                       width="100%")
@@ -204,9 +212,10 @@ def queue_table(queue: Any, *, columns: Any, start: str = "Start", empty: Any = 
 
     One row per row of the queue's source, with ``columns=`` (field names or ``ui.column(...)``, as a table's), then
     its status -- Waiting, Running, Done, Failed, Stopped -- and its result in words (the sentence the function
-    returned, or why it failed). Above them: ``start=`` (the words of the button that runs every row, "Start" by
-    default), Stop while it runs, "3 of 12 done" and how many failed, Retry all failed (the failed rows run again),
-    and Continue after a stop (every row not done); a progress bar while it runs. A failed row has its own Retry. The
+    returned, or why it failed), drawn as any table's rows are. Above them, on one line as a table's toolbar: "3 of
+    12 done" and how many failed, then ``start=`` (the words of the button that runs every row, "Start" by default),
+    Stop while it runs, Retry all failed (the failed rows run again) and Continue after a stop (every row not done);
+    a progress bar under them while it runs. A failed row has its own Retry. The
     rows are read when the table appears and when a run starts, as the person; they reach the browser and are never
     stored with the state. ``confirm=`` asks before Start, Continue and each Retry, as a button's ``confirm=`` does: a
     question (``confirm="Send every letter?"``) or ``ui.confirm(...)``.
