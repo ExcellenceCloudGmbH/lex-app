@@ -119,7 +119,7 @@ class TestCluster01ad_PublicAssetBundle(SimpleTestCase):
     """Cluster 1ad: Streamlit's own static bundle is served without authentication."""
 
     # -- 1.1753 ---------------------------------------------------------
-    def test_1_247_a_js_chunk_is_served_without_any_credential(self) -> None:
+    def test_1_1753_a_js_chunk_is_served_without_any_credential(self) -> None:
         """
         Scenario 1.1753: a hashed JS chunk is served to a caller holding no credential.
         Given: no session cookie, no auth_token, no Authorization header
@@ -143,7 +143,7 @@ class TestCluster01ad_PublicAssetBundle(SimpleTestCase):
         self.assertTrue(resp.content, msg="the chunk must be served with a body")
 
     # -- 1.1754 ---------------------------------------------------------
-    def test_1_248_hashed_assets_are_immutable_and_manifest_is_not(self) -> None:
+    def test_1_1754_hashed_assets_are_immutable_and_manifest_is_not(self) -> None:
         """
         Scenario 1.1754: content-addressed files cache forever; the manifest never does.
         Given: the bundle is served by the proxy
@@ -176,7 +176,7 @@ class TestCluster01ad_PublicAssetBundle(SimpleTestCase):
         )
 
     # -- 1.1755 ---------------------------------------------------------
-    def test_1_249_assets_are_compressed_when_the_client_accepts_it(self) -> None:
+    def test_1_1755_assets_are_compressed_when_the_client_accepts_it(self) -> None:
         """
         Scenario 1.1755: the bundle goes out compressed.
         Given: a client advertising `Accept-Encoding: gzip`
@@ -218,7 +218,7 @@ class TestCluster01ad_PublicAssetBundle(SimpleTestCase):
         )
 
     # -- 1.1756 ---------------------------------------------------------
-    def test_1_250_the_bundle_is_located_through_streamlits_own_helper(self) -> None:
+    def test_1_1756_the_bundle_is_located_through_streamlits_own_helper(self) -> None:
         """
         Scenario 1.1756: the static directory comes from Streamlit, not a hand-built path.
         Given: the installed Streamlit wheel
@@ -247,7 +247,7 @@ class TestCluster01ad_PublicAssetBundle(SimpleTestCase):
         )
 
     # -- 1.1757 ---------------------------------------------------------
-    def test_1_251_a_missing_bundle_degrades_instead_of_breaking_startup(self) -> None:
+    def test_1_1757_a_missing_bundle_degrades_instead_of_breaking_startup(self) -> None:
         """
         Scenario 1.1757: an unlocatable bundle falls back to proxying, it does not crash.
         Given: Streamlit's static directory cannot be resolved
@@ -277,7 +277,7 @@ class TestCluster01ad_AuthBoundary(SimpleTestCase):
     """Cluster 1ad: un-gating the bundle must not un-gate anything else."""
 
     # -- 1.1758 ---------------------------------------------------------
-    def test_1_252_the_two_bootstrap_endpoints_need_no_credential(self) -> None:
+    def test_1_1758_the_two_bootstrap_endpoints_need_no_credential(self) -> None:
         """
         Scenario 1.1758: /_stcore/health and /_stcore/host-config answer without a session.
         Given: no credential of any kind
@@ -309,7 +309,7 @@ class TestCluster01ad_AuthBoundary(SimpleTestCase):
         )
 
     # -- 1.1759 ---------------------------------------------------------
-    def test_1_253_public_paths_are_forwarded_without_identity_headers(self) -> None:
+    def test_1_1759_public_paths_are_forwarded_without_identity_headers(self) -> None:
         """
         Scenario 1.1759: an unauthenticated passthrough asserts no identity.
         Given: /_stcore/health requested with no credential
@@ -342,7 +342,7 @@ class TestCluster01ad_AuthBoundary(SimpleTestCase):
                 )
 
     # -- 1.1760 ---------------------------------------------------------
-    def test_1_254_every_other_path_still_requires_a_credential(self) -> None:
+    def test_1_1760_every_other_path_still_requires_a_credential(self) -> None:
         """
         Scenario 1.1760: the paths that carry tenant data still deny anonymous callers.
         Given: no credential
@@ -364,7 +364,7 @@ class TestCluster01ad_AuthBoundary(SimpleTestCase):
                 )
 
     # -- 1.1761 ---------------------------------------------------------
-    def test_1_255_the_websocket_still_requires_a_credential(self) -> None:
+    def test_1_1761_the_websocket_still_requires_a_credential(self) -> None:
         """
         Scenario 1.1761: the Streamlit stream socket is not public.
         Given: no credential
@@ -393,7 +393,7 @@ class TestCluster01ad_UpstreamForwarding(SimpleTestCase):
     """Cluster 1ad: what the proxy does to a response on its way back."""
 
     # -- 1.1762 ---------------------------------------------------------
-    def test_1_256_the_upstream_client_is_reused_across_requests(self) -> None:
+    def test_1_1762_the_upstream_client_is_reused_across_requests(self) -> None:
         """
         Scenario 1.1762: one pooled client serves every request, not one per request.
         Given: several sequential proxied requests
@@ -419,7 +419,7 @@ class TestCluster01ad_UpstreamForwarding(SimpleTestCase):
             asyncio.run(_close_pooled_client())
 
     # -- 1.1763 ---------------------------------------------------------
-    def test_1_257_content_encoding_survives_the_proxy(self) -> None:
+    def test_1_1763_content_encoding_survives_the_proxy(self) -> None:
         """
         Scenario 1.1763: an encoded upstream body is passed through still encoded.
         Given: an upstream response carrying `Content-Encoding: gzip`
@@ -450,7 +450,7 @@ class TestCluster01ad_UpstreamForwarding(SimpleTestCase):
         )
 
     # -- 1.1764 ---------------------------------------------------------
-    def test_1_258_every_upstream_set_cookie_survives(self) -> None:
+    def test_1_1764_every_upstream_set_cookie_survives(self) -> None:
         """
         Scenario 1.1764: multiple Set-Cookie headers are all relayed, not collapsed.
         Given: an upstream response setting two cookies
@@ -484,7 +484,7 @@ class TestCluster01ad_UpstreamForwarding(SimpleTestCase):
         )
 
     # -- 1.1765 ---------------------------------------------------------
-    def test_1_259_proxied_responses_forbid_leaking_the_referrer(self) -> None:
+    def test_1_1765_proxied_responses_forbid_leaking_the_referrer(self) -> None:
         """
         Scenario 1.1765: a proxied response carries `Referrer-Policy: no-referrer`.
         Given: any response relayed from Streamlit
@@ -528,7 +528,7 @@ class TestCluster01ad_JwksResilience(SimpleTestCase):
         proxy._JWKS_CACHE, proxy._JWKS_CACHE_TIME = self._saved
 
     # -- 1.1766 ---------------------------------------------------------
-    def test_1_260_a_failed_refresh_keeps_the_cached_keys(self) -> None:
+    def test_1_1766_a_failed_refresh_keeps_the_cached_keys(self) -> None:
         """
         Scenario 1.1766: a refresh that fails leaves the previously-fetched keys in place.
         Given: keys already cached, the TTL lapsed, and Keycloak unreachable
@@ -560,7 +560,7 @@ class TestCluster01ad_JwksResilience(SimpleTestCase):
         )
 
     # -- 1.1767 ---------------------------------------------------------
-    def test_1_261_a_cold_cache_plus_a_failure_yields_no_keys_without_raising(self) -> None:
+    def test_1_1767_a_cold_cache_plus_a_failure_yields_no_keys_without_raising(self) -> None:
         """
         Scenario 1.1767: with nothing cached and Keycloak down, the proxy reports no keys.
         Given: an empty cache and an unreachable Keycloak
@@ -584,7 +584,7 @@ class TestCluster01ad_JwksResilience(SimpleTestCase):
         )
 
     # -- 1.1768 ---------------------------------------------------------
-    def test_1_262_concurrent_callers_trigger_exactly_one_fetch(self) -> None:
+    def test_1_1768_concurrent_callers_trigger_exactly_one_fetch(self) -> None:
         """
         Scenario 1.1768: a stale cache and many simultaneous requests cause one fetch.
         Given: a stale cache and 25 callers awaiting readiness at once
@@ -616,7 +616,7 @@ class TestCluster01ad_JwksResilience(SimpleTestCase):
         )
 
     # -- 1.1769 ---------------------------------------------------------
-    def test_1_263_token_validation_never_fetches(self) -> None:
+    def test_1_1769_token_validation_never_fetches(self) -> None:
         """
         Scenario 1.1769: reading the keys is a pure cache read, with no network call.
         Given: an empty JWKS cache
@@ -651,7 +651,7 @@ class TestCluster01ad_LoginReturnPath(SimpleTestCase):
     """Cluster 1ad: re-authenticating must not drop the user on the first page."""
 
     # -- 1.1770 ---------------------------------------------------------
-    def test_1_264_the_callback_returns_to_the_stashed_path(self) -> None:
+    def test_1_1770_the_callback_returns_to_the_stashed_path(self) -> None:
         """
         Scenario 1.1770: after the OIDC round trip the user lands where they started.
         Given: `login` stashed a return path in the session
@@ -667,7 +667,7 @@ class TestCluster01ad_LoginReturnPath(SimpleTestCase):
         asyncio.run(self._assert_callback_returns_to("/07-tax/2025?step=2", "/07-tax/2025?step=2"))
 
     # -- 1.1771 ---------------------------------------------------------
-    def test_1_265_a_hostile_return_path_is_refused(self) -> None:
+    def test_1_1771_a_hostile_return_path_is_refused(self) -> None:
         """
         Scenario 1.1771: only a same-origin path can be returned to.
         Given: a `next` value pointing off-origin, in each of its usual disguises
@@ -697,7 +697,7 @@ class TestCluster01ad_LoginReturnPath(SimpleTestCase):
                 )
 
     # -- 1.1772 ---------------------------------------------------------
-    def test_1_266_a_poisoned_session_cannot_become_an_open_redirect(self) -> None:
+    def test_1_1772_a_poisoned_session_cannot_become_an_open_redirect(self) -> None:
         """
         Scenario 1.1772: the callback re-validates, it does not trust the session.
         Given: a session whose stashed return path is off-origin
@@ -735,7 +735,7 @@ class TestCluster01ad_LoginReturnPath(SimpleTestCase):
         )
 
     # -- 1.1773 ---------------------------------------------------------
-    def test_1_267_the_breakout_offers_a_sign_in_link_carrying_the_return_path(self) -> None:
+    def test_1_1773_the_breakout_offers_a_sign_in_link_carrying_the_return_path(self) -> None:
         """
         Scenario 1.1773: the iframe recovery page can get the user back to this view.
         Given: an unauthenticated framed document load of a deep view
@@ -781,7 +781,7 @@ class TestCluster01ad_BootstrapTokenHygiene(SimpleTestCase):
     """Cluster 1ad: `?auth_token=` is a handoff, not a place to keep a JWT."""
 
     # -- 1.1774 ---------------------------------------------------------
-    def test_1_268_stripping_preserves_every_other_query_parameter(self) -> None:
+    def test_1_1774_stripping_preserves_every_other_query_parameter(self) -> None:
         """
         Scenario 1.1774: removing auth_token leaves the rest of the query intact.
         Given: a URL carrying auth_token alongside the dashboard's own parameters
@@ -817,7 +817,7 @@ class TestCluster01ad_BootstrapTokenHygiene(SimpleTestCase):
         )
 
     # -- 1.1775 ---------------------------------------------------------
-    def test_1_269_only_a_document_load_is_redirected(self) -> None:
+    def test_1_1775_only_a_document_load_is_redirected(self) -> None:
         """
         Scenario 1.1775: an XHR carrying auth_token is served, not redirected.
         Given: the same credential presented by a document load and by an XHR
@@ -853,7 +853,7 @@ class TestCluster01ad_SessionDurabilityGuards(SimpleTestCase):
     """Cluster 1ad: configurations that silently log everyone out are refused."""
 
     # -- 1.1776 ---------------------------------------------------------
-    def test_1_270_the_session_key_is_derived_from_what_a_deployment_already_has(self) -> None:
+    def test_1_1776_the_session_key_is_derived_from_what_a_deployment_already_has(self) -> None:
         """
         Scenario 1.1776: DJANGO_SECRET_KEY yields a durable cookie key, with no new variable.
         Given: no SESSION_SECRET, but a real DJANGO_SECRET_KEY as every deployed instance has
@@ -895,7 +895,7 @@ class TestCluster01ad_SessionDurabilityGuards(SimpleTestCase):
         self.assertTrue(module.SESSION_SECRET, msg="a key must actually be produced")
 
     # -- 1.1777 ---------------------------------------------------------
-    def test_1_271_no_configuration_ever_refuses_to_start(self) -> None:
+    def test_1_1777_no_configuration_ever_refuses_to_start(self) -> None:
         """
         Scenario 1.1777: every session-secret configuration boots.
         Given: an explicit secret; a derivable Django secret; neither; and only the
@@ -944,7 +944,7 @@ class TestCluster01ad_SessionDurabilityGuards(SimpleTestCase):
                 )
 
     # -- 1.1778 ---------------------------------------------------------
-    def test_1_272_replicas_without_a_shared_token_store_are_refused(self) -> None:
+    def test_1_1778_replicas_without_a_shared_token_store_are_refused(self) -> None:
         """
         Scenario 1.1778: more than one replica requires a shared token store.
         Given: LEX_PROXY_REPLICAS=3 and no Redis URL
@@ -975,7 +975,7 @@ class TestCluster01ad_SessionDurabilityGuards(SimpleTestCase):
         )
 
     # -- 1.1779 ---------------------------------------------------------
-    def test_1_273_a_samesite_that_browsers_discard_is_refused(self) -> None:
+    def test_1_1779_a_samesite_that_browsers_discard_is_refused(self) -> None:
         """
         Scenario 1.1779: SameSite=None without Secure fails at startup, and so does a typo.
         Given: SESSION_SAMESITE=none with SESSION_HTTPS_ONLY=false, then a nonsense value
@@ -1001,7 +1001,7 @@ class TestCluster01ad_SessionDurabilityGuards(SimpleTestCase):
                                   "STREAMLIT_URL": "http://localhost:8501"})
 
     # -- 1.1780 ---------------------------------------------------------
-    def test_1_274_a_cross_site_deployment_defaults_to_a_cookie_the_frame_receives(self) -> None:
+    def test_1_1780_a_cross_site_deployment_defaults_to_a_cookie_the_frame_receives(self) -> None:
         """
         Scenario 1.1780: on https the session cookie defaults to SameSite=None.
         Given: an https deployment with no explicit SESSION_SAMESITE
@@ -1039,7 +1039,7 @@ class TestCluster01ad_LaunchConfiguration(SimpleTestCase):
     """Cluster 1ad: the launch command's session-survival settings."""
 
     # -- 1.1781 ---------------------------------------------------------
-    def test_1_275_the_launch_widens_streamlits_disconnected_session_window(self) -> None:
+    def test_1_1781_the_launch_widens_streamlits_disconnected_session_window(self) -> None:
         """
         Scenario 1.1781: `lex streamlit` passes a disconnectedSessionTTL well above the default.
         Given: the streamlit launch command
@@ -1080,7 +1080,7 @@ class TestCluster01ad_LaunchConfiguration(SimpleTestCase):
         )
 
     # -- 1.1782 ---------------------------------------------------------
-    def test_1_276_the_cli_warns_about_undurable_sessions_without_blocking(self) -> None:
+    def test_1_1782_the_cli_warns_about_undurable_sessions_without_blocking(self) -> None:
         """
         Scenario 1.1782: `lex streamlit`'s pre-flight reports, it does not refuse.
         Given: an https deployment with no session secret of any kind
@@ -1149,7 +1149,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
     """Cluster 1ad: defects an adversarial read of the first pass turned up."""
 
     # -- 1.1783 ---------------------------------------------------------
-    def test_1_277_the_strip_redirect_hands_over_every_credential(self) -> None:
+    def test_1_1783_the_strip_redirect_hands_over_every_credential(self) -> None:
         """
         Scenario 1.1783: stripping auth_token from the URL re-issues the access cookie.
         Given: a document request carrying ?auth_token=<jwt>
@@ -1188,7 +1188,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
         )
 
     # -- 1.1784 ---------------------------------------------------------
-    def test_1_278_a_bodiless_response_yields_no_body_at_all(self) -> None:
+    def test_1_1784_a_bodiless_response_yields_no_body_at_all(self) -> None:
         """
         Scenario 1.1784: a 304 relays with no body chunk.
         Given: an upstream 304 Not Modified
@@ -1218,7 +1218,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
         )
 
     # -- 1.1785 ---------------------------------------------------------
-    def test_1_279_a_mid_body_upstream_failure_is_not_a_truncated_200(self) -> None:
+    def test_1_1785_a_mid_body_upstream_failure_is_not_a_truncated_200(self) -> None:
         """
         Scenario 1.1785: an upstream that dies part-way through the body raises.
         Given: an upstream response whose stream fails after the first chunk
@@ -1254,7 +1254,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
             asyncio.run(_drain())
 
     # -- 1.1786 ---------------------------------------------------------
-    def test_1_280_a_public_probe_carrying_a_body_is_not_a_500(self) -> None:
+    def test_1_1786_a_public_probe_carrying_a_body_is_not_a_500(self) -> None:
         """
         Scenario 1.1786: `Content-Length` is never forwarded, so probes with a body work.
         Given: a GET /_stcore/health that carries a request body
@@ -1280,7 +1280,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
         )
 
     # -- 1.1787 ---------------------------------------------------------
-    def test_1_281_the_pooled_client_is_never_shared_across_event_loops(self) -> None:
+    def test_1_1787_the_pooled_client_is_never_shared_across_event_loops(self) -> None:
         """
         Scenario 1.1787: each event loop gets its own upstream client.
         Given: two successive event loops in one process
@@ -1338,7 +1338,7 @@ class TestCluster01ad_ForwardingHardening(SimpleTestCase):
             loop.close()
 
     # -- 1.1788 ---------------------------------------------------------
-    def test_1_282_the_single_flight_lock_belongs_to_the_running_loop(self) -> None:
+    def test_1_1788_the_single_flight_lock_belongs_to_the_running_loop(self) -> None:
         """
         Scenario 1.1788: lock identity is per event loop.
         Given: two successive event loops
@@ -1378,7 +1378,7 @@ class TestCluster01ad_StartupHardening(SimpleTestCase):
     """Cluster 1ad: startup must fail readably and never on a typo alone."""
 
     # -- 1.1789 ---------------------------------------------------------
-    def test_1_283_a_malformed_integer_setting_does_not_stop_the_proxy(self) -> None:
+    def test_1_1789_a_malformed_integer_setting_does_not_stop_the_proxy(self) -> None:
         """
         Scenario 1.1789: a non-numeric LEX_PROXY_REPLICAS warns and defaults.
         Given: LEX_PROXY_REPLICAS=auto
@@ -1401,7 +1401,7 @@ class TestCluster01ad_StartupHardening(SimpleTestCase):
         )
 
     # -- 1.1790 ---------------------------------------------------------
-    def test_1_284_the_bundle_follows_streamlits_base_url_path(self) -> None:
+    def test_1_1790_the_bundle_follows_streamlits_base_url_path(self) -> None:
         """
         Scenario 1.1790: a configured baseUrlPath moves the asset mount with it.
         Given: LEX_STREAMLIT_BASE_URL_PATH=app
@@ -1430,7 +1430,7 @@ class TestCluster01ad_StartupHardening(SimpleTestCase):
         )
 
     # -- 1.1791 ---------------------------------------------------------
-    def test_1_285_the_cli_precheck_mirrors_the_cookie_rules_too(self) -> None:
+    def test_1_1791_the_cli_precheck_mirrors_the_cookie_rules_too(self) -> None:
         """
         Scenario 1.1791: `lex streamlit`'s pre-flight refuses an unusable SameSite.
         Given: SESSION_SAMESITE=none with SESSION_HTTPS_ONLY=false, then a typo
@@ -1464,7 +1464,7 @@ class TestCluster01ad_StartupHardening(SimpleTestCase):
                         _warn_if_sessions_are_not_durable()
 
     # -- 1.1792 ---------------------------------------------------------
-    def test_1_286_the_https_test_agrees_between_the_cli_and_the_proxy(self) -> None:
+    def test_1_1792_the_https_test_agrees_between_the_cli_and_the_proxy(self) -> None:
         """
         Scenario 1.1792: an uppercase scheme resolves the same way on both sides.
         Given: STREAMLIT_URL=HTTPS://dash.example.com, SESSION_HTTPS_ONLY=false, no
@@ -1516,7 +1516,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
         })
 
     # -- 1.1793 ---------------------------------------------------------
-    def test_1_287_a_renewed_token_can_be_adopted_without_touching_the_iframe(self) -> None:
+    def test_1_1793_a_renewed_token_can_be_adopted_without_touching_the_iframe(self) -> None:
         """
         Scenario 1.1793: POST /auth/adopt installs a newer token into the live session.
         Given: a session bootstrapped with a token that is about to expire
@@ -1575,7 +1575,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
         )
 
     # -- 1.1794 ---------------------------------------------------------
-    def test_1_288_adoption_refuses_a_foreign_origin(self) -> None:
+    def test_1_1794_adoption_refuses_a_foreign_origin(self) -> None:
         """
         Scenario 1.1794: only the configured frontend origin may adopt.
         Given: a valid token
@@ -1603,7 +1603,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
                         )
 
     # -- 1.1795 ---------------------------------------------------------
-    def test_1_289_adoption_still_validates_the_token(self) -> None:
+    def test_1_1795_adoption_still_validates_the_token(self) -> None:
         """
         Scenario 1.1795: an unsigned or absent token is rejected.
         Given: requests from the allowed origin carrying junk, or nothing
@@ -1627,7 +1627,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
         self.assertEqual(missing.status_code, 400, msg="a missing token is a malformed request")
 
     # -- 1.1796 ---------------------------------------------------------
-    def test_1_290_the_preflight_answers_for_the_allowed_origin_only(self) -> None:
+    def test_1_1796_the_preflight_answers_for_the_allowed_origin_only(self) -> None:
         """
         Scenario 1.1796: OPTIONS is answerable, and scoped.
         Given: a CORS preflight from the frontend origin, then from another
@@ -1658,7 +1658,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
         self.assertEqual(refused.status_code, 403, msg="a foreign preflight must be refused")
 
     # -- 1.1797 ---------------------------------------------------------
-    def test_1_291_the_allowlist_derives_from_the_instance_hostname(self) -> None:
+    def test_1_1797_the_allowlist_derives_from_the_instance_hostname(self) -> None:
         """
         Scenario 1.1797: DOMAIN_HOSTED alone is enough to permit adoption.
         Given: only DOMAIN_HOSTED set, as every deployed instance already has
@@ -1692,7 +1692,7 @@ class TestCluster01ad_RenewalDelivery(SimpleTestCase):
         )
 
     # -- 1.1798 ---------------------------------------------------------
-    def test_1_292_a_localhost_domain_does_not_become_a_trusted_https_origin(self) -> None:
+    def test_1_1798_a_localhost_domain_does_not_become_a_trusted_https_origin(self) -> None:
         """
         Scenario 1.1798: DOMAIN_HOSTED=localhost yields dev origins, not `https://localhost`.
         Given: the development default, where DOMAIN_HOSTED is absent or "localhost"
@@ -1725,7 +1725,7 @@ class TestCluster01ad_StaleConnectionRecovery(SimpleTestCase):
     """Cluster 1ad: the pooled client must survive the upstream closing a connection."""
 
     # -- 1.1799 ---------------------------------------------------------
-    def test_1_293_a_connection_the_upstream_closed_is_retried(self) -> None:
+    def test_1_1799_a_connection_the_upstream_closed_is_retried(self) -> None:
         """
         Scenario 1.1799: a request after the upstream's keep-alive expiry still succeeds.
         Given: one request, then an idle gap long enough for the upstream to close the socket
@@ -1794,7 +1794,7 @@ class TestCluster01ad_StaleConnectionRecovery(SimpleTestCase):
         )
 
     # -- 1.1800 ---------------------------------------------------------
-    def test_1_294_the_pool_expires_before_the_upstream_does(self) -> None:
+    def test_1_1800_the_pool_expires_before_the_upstream_does(self) -> None:
         """
         Scenario 1.1800: pooled connections are dropped sooner than the upstream drops them.
         Given: the proxy's upstream client configuration
@@ -1820,7 +1820,7 @@ class TestCluster01ad_StaleConnectionRecovery(SimpleTestCase):
         )
 
     # -- 1.1801 ---------------------------------------------------------
-    def test_1_295_an_unreachable_upstream_answers_502_rather_than_escaping(self) -> None:
+    def test_1_1801_an_unreachable_upstream_answers_502_rather_than_escaping(self) -> None:
         """
         Scenario 1.1801: an httpx failure with no response becomes a 502.
         Given: an upstream that raises RemoteProtocolError every time
@@ -1860,7 +1860,7 @@ class TestCluster01ad_AccessLogging(SimpleTestCase):
         return _a_shipped_chunk()
 
     # -- 1.1802 ---------------------------------------------------------
-    def test_1_296_a_failed_request_is_logged_at_warning(self) -> None:
+    def test_1_1802_a_failed_request_is_logged_at_warning(self) -> None:
         """
         Scenario 1.1802: 4xx and 5xx responses are logged at WARNING.
         Given: a request for a static asset that does not exist, and a gated path
@@ -1894,7 +1894,7 @@ class TestCluster01ad_AccessLogging(SimpleTestCase):
         )
 
     # -- 1.1803 ---------------------------------------------------------
-    def test_1_297_a_successful_asset_is_not_logged_by_default(self) -> None:
+    def test_1_1803_a_successful_asset_is_not_logged_by_default(self) -> None:
         """
         Scenario 1.1803: successful static responses stay quiet unless asked for.
         Given: a chunk that exists
@@ -1923,7 +1923,7 @@ class TestCluster01ad_AccessLogging(SimpleTestCase):
         )
 
     # -- 1.1804 ---------------------------------------------------------
-    def test_1_298_the_log_never_contains_the_query_string(self) -> None:
+    def test_1_1804_the_log_never_contains_the_query_string(self) -> None:
         """
         Scenario 1.1804: a credential in the URL is not written to the log.
         Given: a request carrying ?auth_token=<jwt>
@@ -1957,7 +1957,7 @@ class TestCluster01ad_AccessLogging(SimpleTestCase):
         )
 
     # -- 1.1805 ---------------------------------------------------------
-    def test_1_299_logging_can_be_turned_off_entirely(self) -> None:
+    def test_1_1805_logging_can_be_turned_off_entirely(self) -> None:
         """
         Scenario 1.1805: LEX_PROXY_ACCESS_LOG=false silences the middleware.
         Given: access logging disabled
@@ -1983,7 +1983,7 @@ class TestCluster01ad_RefresherSurvivesReruns(SimpleTestCase):
     """Cluster 1ad: a script rerun must not kill the thread that keeps the session alive."""
 
     # -- 1.1806 ---------------------------------------------------------
-    def test_1_300_streamlits_control_exceptions_are_not_ordinary_exceptions(self) -> None:
+    def test_1_1806_streamlits_control_exceptions_are_not_ordinary_exceptions(self) -> None:
         """
         Scenario 1.1806: StopException and RerunException derive from BaseException.
         Given: Streamlit's script-control exceptions
@@ -2017,7 +2017,7 @@ class TestCluster01ad_RefresherSurvivesReruns(SimpleTestCase):
                 )
 
     # -- 1.1807 ---------------------------------------------------------
-    def test_1_301_the_stop_flag_survives_a_rerun_interrupting_the_read(self) -> None:
+    def test_1_1807_the_stop_flag_survives_a_rerun_interrupting_the_read(self) -> None:
         """
         Scenario 1.1807: a control exception during the flag read is not fatal.
         Given: reading `st.session_state` raises StopException, then RerunException
@@ -2051,7 +2051,7 @@ class TestCluster01ad_RefresherSurvivesReruns(SimpleTestCase):
                     )
 
     # -- 1.1808 ---------------------------------------------------------
-    def test_1_302_a_real_stop_flag_is_still_obeyed(self) -> None:
+    def test_1_1808_a_real_stop_flag_is_still_obeyed(self) -> None:
         """
         Scenario 1.1808: making the read safe must not make it deaf.
         Given: the stop flag genuinely set, then genuinely unset

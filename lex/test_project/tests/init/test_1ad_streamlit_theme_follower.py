@@ -138,7 +138,7 @@ class TestCluster1ad_StreamlitThemeFollower:
 
 
 
-    def test_01_283_nothing_reloads_the_page(self):
+    def test_01_1809_nothing_reloads_the_page(self):
         """Scenario 1.1809: the reload is gone, and with it a whole bug family.
 
         Every earlier version of this file wrote Streamlit's stored theme key and
@@ -163,7 +163,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         for gone in ("LEDGER", "STANDOWN", "isSelfReport", "__lexThemeReloading"):
             assert gone not in js, f"machinery for surviving reloads is back: {gone}"
 
-    def test_01_284_it_drives_streamlits_own_control(self):
+    def test_01_1810_it_drives_streamlits_own_control(self):
         """Scenario 1.1810: use the control, do not reimplement it.
 
         Clicking Streamlit's own theme item goes through Streamlit's state, so
@@ -183,7 +183,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         # It must say something when the control is missing, rather than failing mute.
         assert "did not appear" in js
 
-    def test_01_285_the_menu_is_never_seen(self):
+    def test_01_1811_the_menu_is_never_seen(self):
         """Scenario 1.1811: driving the control must not flash the menu open.
 
         The theme item only exists in the DOM while the menu is open, so opening
@@ -211,7 +211,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         before_mask = js[: js.index("doc.head.appendChild(mask)")]
         assert "return false;" in before_mask
 
-    def test_01_286_the_showing_mode_comes_from_streamlit_itself(self):
+    def test_01_1812_the_showing_mode_comes_from_streamlit_itself(self):
         """Scenario 1.1812: ask Streamlit, do not infer.
 
         The shim receives Streamlit's real resolved theme in the RENDER event --
@@ -235,7 +235,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         for banned in ("getComputedStyle", "backgroundColor", "luma"):
             assert banned not in js, f"the mode is being inferred again, via {banned}"
 
-    def test_01_287_the_entry_points_and_their_guard_share_one_lifetime(self):
+    def test_01_1813_the_entry_points_and_their_guard_share_one_lifetime(self):
         """Scenario 1.1813: install guard, entry point and listener all on `host`.
 
         Streamlit destroys and recreates this component iframe on every rerun
@@ -250,7 +250,7 @@ class TestCluster1ad_StreamlitThemeFollower:
                         'host.addEventListener("storage"'):
             assert on_host in js, f"{on_host} does not belong to the page"
 
-    def test_01_288_a_stale_url_pin_is_still_removed(self):
+    def test_01_1814_a_stale_url_pin_is_still_removed(self):
         """Scenario 1.1814: clean up the parameter older versions left behind.
 
         A theme pinned in the URL outranks Streamlit's own menu, so the control
@@ -264,7 +264,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "kept.push(part)" in pinned
         assert 'searchParams.append("embed_options", v)' in pinned
 
-    def test_01_289_the_first_correction_does_not_wait_to_be_looked_at(self):
+    def test_01_1815_the_first_correction_does_not_wait_to_be_looked_at(self):
         """Scenario 1.1815: install must not depend on the page being visible.
 
         It ran inside ``requestAnimationFrame``, which does not fire while a
@@ -278,7 +278,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert 'apply(stored || DEFAULT_MODE, "install");' in js
 
 
-    def test_01_290_the_diagnostics_describe_the_chain_that_exists(self):
+    def test_01_1816_the_diagnostics_describe_the_chain_that_exists(self):
         """Scenario 1.1816: the debug panel must not outlive the code it reports on.
 
         Rewriting the mechanism (1.1809-1.1815) left the panel calling four
@@ -310,7 +310,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "setInterval(paint" not in plain
         assert "lex-theme chain" not in plain
 
-    def test_01_291_a_silent_relay_is_reported_without_the_debug_flag(self):
+    def test_01_1817_a_silent_relay_is_reported_without_the_debug_flag(self):
         """Scenario 1.1817: say so when lex-app has never reached this origin.
 
         lex-app and Streamlit are separate origins, so lex-app's storage is not
@@ -333,7 +333,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "console.warn(" in js, "a silent chain must not be reported at info level"
 
 
-    def test_01_292_an_unsupported_streamlit_says_so(self):
+    def test_01_1818_an_unsupported_streamlit_says_so(self):
         """Scenario 1.1818: enforce the floor that requirements.txt already sets.
 
         The whole theme sync reads and drives Streamlit's OWN surfaces, and both
@@ -372,7 +372,7 @@ class TestCluster1ad_StreamlitThemeFollower:
             assert streamlit_version_shortfall(junk) == ""
 
 
-    def test_01_293_a_drifted_page_reconciles_without_being_told(self):
+    def test_01_1819_a_drifted_page_reconciles_without_being_told(self):
         """Scenario 1.1819: the agreement is a value, so re-read it, don't wait.
 
         Reported as: "sometimes it doesn't detect the switch. I reload it then it
@@ -416,7 +416,7 @@ class TestCluster1ad_StreamlitThemeFollower:
         assert "if (!host.document.hidden) reconcile" in js
 
 
-    def test_01_294_fast_switching_lands_on_the_last_request(self):
+    def test_01_1820_fast_switching_lands_on_the_last_request(self):
         """Scenario 1.1820: two changes closer together than one menu round-trip.
 
         Reported from switching quickly: "it starts to drift... it will take two
