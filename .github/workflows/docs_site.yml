@@ -57,7 +57,10 @@ jobs:
         # PROJECT_ROOT names an empty project: without it lex-app's model discovery walks the
         # working directory (docs_site/) at django.setup() and imports its tests as a project's
         # modules, so test_layout_compile.py fails with "No module named 'docs_site.tests'".
+        # The folder's name becomes the project's Django app label, so it must be a Python
+        # identifier: "no-project" is refused ("The app label 'no-project' is not a valid Python
+        # identifier"), "no_project" is taken.
         run: |
-          export PROJECT_ROOT="$RUNNER_TEMP/no-project"
+          export PROJECT_ROOT="$RUNNER_TEMP/no_project"
           mkdir -p "$PROJECT_ROOT"
           python -m pytest -q
