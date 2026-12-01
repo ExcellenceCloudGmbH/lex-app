@@ -3490,3 +3490,48 @@ These tests fail when a guarded form can be asked "Leave without sending?" after
 | 1.1581 | A form's action shows its news as it goes | a guarded form's action yields a toast and a download, waits, then `ui.goto`: while it waits the browser has the download and the toast, no `_redirect`, the form not yet marked sent |
 
 **Scenario range:** 1.1577 – 1.1581. **Test file:** `lex/test_project/tests/init/test_1ib_ui_page_vocabulary_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ib](batches.md).
+
+### 1id. Final review fix B12: build checks, ids, accessibility, family-H polish ✅
+
+What a page build refuses, the ids it gives, what screen readers hear, a table job's Stop, a progress cell, a
+sentence's marks and the scaffold's escaping (R47, R48, R49, R52, R56, R57).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1582 | Rows that could never be sent are refused | `ui.repeat(min=25)`, `min=21` without `max=` → `TypeError` naming 20 and `max=`; `min=20` taken |
+| 1.1583 | A reveal and its hidden section come in pairs | a tool with hidden "Corrections" and its reveal builds; a reveal of "Correction" → `PageError` naming it and `` `Corrections` ``; a hidden section without a reveal → `PageError`; a record page's reveal refused |
+| 1.1584 | A title without Latin letters has an id of its own | "История", "Исправления": `ui.scroll_to(title).target` differ, not `section-<n>`; each is the section's `id`, its reveal's value and its `.includes(...)` |
+| 1.1585 | A revealed section scrolls once it is drawn | the drawn section's mount scrolls to `corrections`; the first `ui_reveal` sends no `scrollIntoView`, a second (shown) does |
+| 1.1586 | A model table refuses every row option | `group_actions=`, `select_if=`, `more_after=`, `group_tick=`, `group_cells=`, `group_label=`, `expand_columns=` each → `PageError` naming it and `@ui.rows`; without them it builds |
+| 1.1587 | Cards are not counted among a record page's tables | four tables + `ui.cards` build; five tables → "5 tables" |
+| 1.1588 | Two tables over one rows handler have two ids | two live tables over `B12Desk.lines`: two `id`s, the first `ui.scroll_to(handler)`'s, each ticker's `lexId` its own |
+| 1.1589 | The frame's banner takes no state value | `tone=State.tone`, a value `region=State.region`, `visible=State.shown` → `TypeError` "state value" |
+| 1.1590 | Repeated controls say which row or file | three rows: `role:"group"` with "Row {number}", Remove "Remove row {number}", number `indexOf(n) + 1`; a file's Remove "Remove {file}" |
+| 1.1591 | The scaffold writes valid Python | a title and nav with `"`, `\` and a newline: each block compiles and holds them as given; routes with a quote, a space or a newline → `ValueError`; `/funds/[key]/overview-2` compiles |
+| 1.1592 | A table's job shows Stop only when it can stop | toolbar: plain job → progress, no `ui_cancel`; yielding, `self.progress` and a dialog's job → progress and `ui_cancel`; Stop named "Stop {job}"; `runs.can_stop` True/True/False |
+| 1.1593 | A progress cell that is no number shows the empty mark | the cell's condition holds `!isNaN(Number(...))`; RFDS's empty mark otherwise |
+| 1.1594 | Marks never inside a plural, between digits, or translated as code | a plural with `**` inside: one message, no strong; `2**10 and 3**2`: no strong; `` `--force` `` literal (no `rfdsI18n.t("--force"`); a mark outside a plural still read |
+
+**Scenario range:** 1.1582 – 1.1594. **Test file:** `lex/test_project/tests/init/test_1id_ui_build_checks_ids_a11y.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1id](batches.md).
+
+### 1ie. Final review fix B12: the parked Minor findings and the unpinned server checks ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1608 | A reconnect learns off the event loop | calm page, reconnect (new sid): `declare.learn_all` called once, with no running loop in its thread |
+| 1.1609 | A check that hands on and then refuses runs nothing it handed on | production backend: Amount's check yields `B12Rules.note_it(7)` then refuses: dialog closed, toast "The ledger is closed.", `HANDED == []`, nothing saved |
+| 1.1610 | A new visit's start says it waits for the last run | `stop_on_leave` watch at ?run=2 while ?run=1's run waits: two running marks, `ui_progress_message` = `runs.WAITING`, sent to the browser; then two starts, nothing running or waiting |
+| 1.1611 | A dead process's working copy does not hold a left page's reset | writer job wrote "first" through `self.state(...)`; page left (held); `runs.BOOT` another process, next page open: `B12Shown.text == ""` |
+| 1.1612 | A key of dots is asked for by its key | keys "." and "..": peek/rename/drop not found, never a failure; each path ends `/one/%2E` / `/one/%2E%2E` |
+| 1.1613 | format and api_key are never a filter | `{"format": ...}`, `{"api_key": ...}`, `{"format!": ...}`: error logged "lex-app's own", no request |
+| 1.1614 | A private value is read only by the copy that wrote it | written "Ada", "Bea"; the state's stamps as a copy stored before the second write: read refused "This is no longer available…" |
+| 1.1615 | A link planted in a staged file's place is never served | download link and preview: 200 for the file; the file replaced by a symlink to another file → `(404, b"")` |
+| 1.1616 | A tab never follows its own run | export running in this tab, page opened here: `ui_following == []`, one running mark; running in her other tab: followed |
+| 1.1617 | A grant on one model never meets another's requires= | `requires=ui.read(Group)`: `(Permission, "read")`, `(Group, "edit")` denied, body not run; `(Group, "read")` runs |
+| 1.1618 | A handler reads the router as in the app | `/b12/orders/7?x-y=1` → `/b12/orders/[key]`, `{"key": "7", "x_y": "1"}`; `/` → `/index`; unknown → `/404` |
+| 1.1619 | NaN and Infinity arrive as a browser sends them | NaN, inf, -inf → `None`; 1.5 → 1.5 |
+| 1.1620 | A handler taking values before a slash is refused a button | `def by_position(self, key, /)` with 7 and with nothing: `PageError` naming `` `key` `` and "drop the `/`" |
+| 1.1621 | A plain table waits for another build's builder swap | with `table_parts._SWAP` held, a plain table's build in a thread waits 0.5 s, then builds without error |
+| 1.1622 | A drop for an earlier visit of the same page stages nothing | statement page opened twice; a drop naming the first visit: its check never runs, nothing listed or on disk; a current drop listed and sent |
+
+**Scenario range:** 1.1608 – 1.1622. **Test file:** `lex/test_project/tests/init/test_1ie_ui_parked_minor_fixes.py`. **Type:** I, E, U. **Status:** ✅ Complete (2026-12-01). Batch: [1ie](batches.md).

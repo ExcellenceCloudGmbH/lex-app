@@ -6092,3 +6092,36 @@ Review of B10: I-1, I-2, m-1, m-2, m-3 (2026-12-01). 1.1555 (1hy) brought to the
 | 1.1579 | The loop refusal names the button readably | `ui.each` button labelled `item["name"]`: no `<reflex.Var>`, no `_rx_state_`; "whose label comes from the item", names `approve` |
 | 1.1580 | A button's values bind as Reflex binds them | `kw(self, *, mode="x")` bare and with "a", `kw_required(self, key, *, mode)` with "k", "m": build, compiled payloads `{}`/`{mode}`/`{key, mode}`, pressed → 'x', 'a', ('k', 'm'); `star(self, *keys)` with values: `PageError` naming `*keys`, "Name the parameters" |
 | 1.1581 | A form's action shows its news as it goes | a guarded form's action yields a toast and a download, waits, then `ui.goto`: while it waits the browser has the download and the toast, no `_redirect`, the form not yet marked sent |
+
+### Batch 1id — Final review fix B12: build checks, ids, accessibility, family-H polish ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1582 – 1.1594 |
+| Type | U (pages built; `ui_reveal` through `ui.testing.Harness`) |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`repeat`, `Repeat.control`, the file list, `job_progress`), `lex/lex_app/reflex/ui/pages/kinds.py` (`Kind.build`, `pairs`, `Section.titled`, `section_anchor`, `table_id`, `_section_ids`, `tables_in`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Reveal.click`, `marked`), `lex/lex_app/reflex/ui/state.py` (`ui_reveal`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`model_refusals`, `_job_progress`), `lex/lex_app/reflex/ui/pages/tables.py` (`_share_bar`, the table's id), `lex/lex_app/reflex/ui/pages/cards.py`, `lex/lex_app/reflex/ui/pages/frame.py` (`_banner`), `lex/lex_app/reflex/ui/runs.py` (`can_stop`), `lex/lex_app/reflex/scaffold.py` (`render`) |
+| Test file | `lex/test_project/tests/init/test_1id_ui_build_checks_ids_a11y.py` |
+| Test classes | `TestCluster01id_BuildChecksIdsA11y` (1.1582–1.1594) |
+| Fixtures | `B12Desk` (rows, actions, a plain job, a yielding job, a `self.progress` job, a dialog's job), `NOTE` (a dialog), `UiFundBook` (a model table) |
+| Tests landed | **13 pass / 0 fail** (all thirteen failed at 7c4ae875) |
+| Status | ✅ Complete |
+
+Final review R47, R48, R49, R52, R56, R57 (2026-12-01). Brought to the design: 1.1240 (1fy), 1.799 (1cs), 1.1402 (1hg).
+Letter `ic` and 1.1601–1.1607 are the visual-polish branch's; 1.1595–1.1600 unused.
+
+### Batch 1ie — Final review fix B12: the parked Minor findings and the unpinned server checks ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1608 – 1.1622 |
+| Type | I (Reflex's event processor through `ui.testing.Harness`), E (lex-app's views in-process: 1.1612, 1.1613), U (download routes, builds) |
+| Files covered | `lex/lex_app/reflex/ui/pages/declare.py` (`learn_again`), `lex/lex_app/reflex/ui/handlers.py` (`run_check`, `_older_visits_stopped`, the job's wind-up), `lex/lex_app/reflex/ui/runs.py` (`held`, `drop_held`, `sweep`, `WAITING`), `lex/lex_app/reflex/ui/state.py` (`ui_open`, `ui_after_job`), `lex/lex_app/reflex/ui/leave.py` (`_job_running`), `lex/lex_app/reflex/ui/context.py` (`_draft_of`), `lex/lex_app/reflex/data.py` (`_key`, `control_params`), `lex/lex_app/reflex/ui/private.py` (`peek`), `lex/lex_app/reflex/ui/workspace.py` (`serve`, `serve_preview`), `lex/lex_app/reflex/ui/follow.py`, `lex/lex_app/reflex/ui/guard.py` (`granted`), `lex/lex_app/reflex/ui/uploads.py` (`receive`), `lex/lex_app/reflex/ui/testing.py` (`_route_of`, `_route_values`, `_router_data`, `_as_browser_sends`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Button.takes_values`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`data_table`) |
+| Test file | `lex/test_project/tests/init/test_1ie_ui_parked_minor_fixes.py` |
+| Test classes | `TestCluster01ie_Lifecycle` (1.1608, 1.1610, 1.1611, 1.1614, 1.1616, 1.1617), `TestCluster01ie_DialogCheck` (1.1609), `TestCluster01ie_KeysAndParameters` (1.1612–1.1613), `TestCluster01ie_PlantedLinks` (1.1615), `TestCluster01ie_HarnessAndBuild` (1.1618–1.1621), `TestCluster01ie_DropForAnEarlierVisit` (1.1622) |
+| Fixtures | `B12Watch` (`stop_on_leave` job), `B12Writer`/`B12Shown` (a working copy), `B12Export` (a followed job), `B12Secret` (a private value), `B12Groups`, `B12Ledger`/`B12Rules` (a check handing on), `B12Router`, `B12Lines`; `_Backend` (1hm), `_BookReader` (1hw), the statement form (1gb) |
+| Tests landed | **15 pass / 0 fail** (nine failed at 7c4ae875; 1.1608, 1.1614, 1.1615, 1.1617, 1.1622 test only, each killed by a mutation of its check; 1.1616 pins the property: the own-tab exclusion is equivalent through the public entry) |
+| Status | ✅ Complete |
+
+Parked Minor findings of the reviews of B2, B3 (N4), B7 (n-1, n-2), B8 (R1, N1), B11 (m-1, m-3, n-1, n-2, n-5) and R38's
+longer list (2026-12-01). Strengthened: 1.1401 (a calculation page's overlays built), 1.1408 (the sentence as one
+message), 1.1409 (the failing summary's toast, a review cancelled while its summary works) in 1hg.

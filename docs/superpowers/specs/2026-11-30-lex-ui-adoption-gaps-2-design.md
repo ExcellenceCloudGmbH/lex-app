@@ -93,3 +93,45 @@ function of its rows, like any other computed cell.
   piece.
 - H-2's Stop is offered for every job: lex.ui has no "not stoppable" job option.
 - H-8's bar is checked as built output and on the server's group cell; its look was not seen in a browser (rules).
+
+## Final review fix B12 (binding; batches 1id 1.1582-1.1594, 1ie 1.1608-1.1617)
+
+The Minor groups R47, R48, R49, R52, R56, R57 and the parked Minor findings of the B2/B3/B7/B8/B11 reviews.
+
+- X1. A build refuses what could never work: `ui.repeat(min=)` above the rows drawn (20 without `max=`); a
+  `ui.reveal` naming no hidden section of its page, and a hidden section nothing on its page reveals (checked once
+  per page build in `Kind.build`; a record page, which has no hidden section, so refuses a reveal); a model table
+  given any row option (`group_actions=`, `select_if=`, `more_after=`, `group_tick=`, `group_cells=`,
+  `group_label=`, `expand_columns=` join the list); a frame banner whose tone, values or `visible=` is a state value.
+- X2. RFDS's four-table limit counts data tables only: a `ui.cards` part counts none.
+- X3. Ids are a part's own. A section title that slugs to nothing ("История") takes `section-<digest of its
+  words>`, never its position, so `ui.reveal`/`ui.scroll_to` find it by title alone (a record page's anchors change
+  for such titles). A second table (or cards) over the same `@ui.rows` handler on one page gets `-2`, as a second
+  section of one title does; `ui.scroll_to(handler)` reaches the first (it names no table state, so the plan's
+  "state name in the id" was not taken: it would have broken `ui.scroll_to`).
+- X4. A revealed section scrolls itself into view when it is drawn (`on_mount`), since `ui_reveal`'s update arrives
+  before the section exists; `ui_reveal` scrolls from the server only for a section already shown.
+- X5. Repeated controls are named for screen readers: each row a group "Row {n}" and its Remove "Remove row {n}" (n:
+  its place among the rows shown, worked out in the browser); a staged file's Remove "Remove {file}". Visible words
+  are unchanged (layout is the visual branch's).
+- X6. Stop only when the job can stop (S10-DC1, as the reviewer framed it): its body yields, or names `progress`
+  (calls `self.progress`, also from a nested function or a callback it hands a library) -- `runs.can_stop`. This
+  holds wherever a job's progress shows (a form, an export card, a table). A table's progress covers the dialog a
+  toolbar button opens (`runs_handler`); its bar, until a message comes, and its Stop (for screen readers) are named
+  after the job (`runs.words_of`). A plain page button still shows only its spinner; the docs no longer say the table
+  does "as a page's button does".
+- X7. A progress cell holding no number ("n/a", "50%") shows the empty mark (`isNaN(Number(x))`). A percent written
+  `40` is still cut to 100%: documented, not warned.
+- X8. Marks are read only at a sentence's own level, never inside `{...}` (a plural or select stays one message);
+  `**` touching a letter or digit outside is no mark (`2**10`); a code piece is literal, never translated (`{name}`
+  in it is filled). `ui.stat(help=)`, a form field's `help=` and a review summary's texts stay plain (their RFDS props
+  take a string): said in the docs rather than drawn.
+- X9. `lex reflex add` writes its title, nav and route as Python literals (`repr`) and a one-line docstring; a route
+  outside `/[\w\-/\[\]]*` is refused.
+- X10. A dialog check's hand-ons are dropped however it ends (B3 N4).
+- X11. A `stop_on_leave` start that waits for the last visit's run shows as running with the progress message
+  `runs.WAITING` ("Waiting for the last run to stop", translated in the bar) until the wait ends (B7 n-1).
+- X12. `_ui_drafting`/`_ui_holding` entries are `runs.held` stamps (name, process, time): the next page open's sweep
+  drops those of a process that ended (and unstamped ones), and `_ui_holding` entries older than
+  `runs.HOLDING_SECONDS` (120 s); a sweep that cleared anything runs the waiting resets (B7 n-2).
+- X13. A key of only dots is sent `%2E` (B8 R1); `format` and `api_key` are control parameters (B8 N1).

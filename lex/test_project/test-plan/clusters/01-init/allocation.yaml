@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1581
+max_scenario: 1622
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3718,3 +3718,25 @@ letters:
     note: >-
       lex.ui final review, fix batch B10, fix round 1 (review I-1, I-2, m-1, m-2, m-3; 2026-12-01). These tests fail when a guarded form's run sends the browser its navigation directly (or ui_go answers none, or answers twice), a button in a table's expand= details may show the row's words in its dialog, the loop refusal prints a Var's raw text, a keyword-only parameter given a value is refused or a *args handler given values builds, or a form's action holds its toasts and downloads until it ends.
       All five failed at ee26b187 (run on a snapshot of that commit). Brought to the design: 1.1555 (1hy) accepts the guarded form's script, which asks for the redirect, as what sends the person on. Brought to the design: 1.1166 (1fi) opens anna's second tab with h.tab(); 1.1137 (1fd) signs bob in with h.sign_in(); 1.1309 and 1.1316 (1gr) and 1.1352 (1gy) assert through public entry points; 1.980 (1ef) no longer leaves a declared page behind; 1hy, 1hh, 1hs and 1el read h.events and h.sent instead of the private sink; 1gb, 1gi, 1gj and 1hw name their tab "tab1" or read it before the harness closes.
+  id:
+    title: 'Final review fix B12: a page build refuses what could never work, every id is a part''s own, repeated controls named, Stop only for a job that can stop, a progress cell without a number empty, marks never inside a plural, the scaffold writes valid Python'
+    scenarios: '1.1582-1.1594'
+    status: complete
+    tests:
+      pass: 13
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B12 (R47, R48, R49, R52, R56, R57; 2026-12-01). These tests fail when ui.repeat takes a min= above the rows it draws, a ui.reveal naming no hidden section of its page (a record page's included) or a hidden section nothing reveals builds, a title without ASCII letters gets a positional id, the reveal scrolls before its section exists, a model table ignores a row option, cards count among a record page's four tables, two tables over one rows handler share an id (and a live ticker), a frame banner takes a state tone, value or visibility, a repeated row or a staged file's Remove is not named for screen readers, lex reflex add writes broken Python for a quote, a backslash or a newline, or takes a route with code in it, a plain job shows a Stop it cannot obey (or a toolbar dialog's job no progress, or Stop no name), a progress cell holding "n/a" draws a bar, or marks split a plural, bold a power, or send code to translation.
+      All thirteen failed at 7c4ae875 (run on a snapshot of that commit). Letter ic and scenarios 1.1601-1.1607 belong to the visual-polish branch (feat/reflex-ui-visual); 1.1595-1.1600 are unused. Brought to the design: 1.1240 (1fy, a record page's reveal is now refused), 1.799 (1cs, the id of a title without ASCII letters), 1.1402 (1hg, plain jobs have no Stop).
+  ie:
+    title: 'Final review fix B12: the parked Minor findings -- a reconnect learns off the loop, a check''s hand-ons dropped, a waiting start says so, a dead process holds no reset, dot keys and DRF''s parameters, unpinned server checks pinned, the harness router as the app''s'
+    scenarios: '1.1608-1.1622'
+    status: complete
+    tests:
+      pass: 15
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B12, parked Minor findings (reviews of B2, B3 N4, B7 n-1/n-2, B8 R1/N1, B11 m-1/m-3/n-1/n-2/n-5; R38's longer list; 2026-12-01). These tests fail when a reconnect learns on the event loop, a dialog check's hand-on runs after it refused, a stop_on_leave start waits without showing it, a dead process's working copy holds a left page's reset, a key "." or ".." is sent as a dot segment, format or api_key is taken as a filter, a private value is read by a copy of the state that did not write it, a link planted in a staged file's place is served, a tab follows its own run, a grant on another model or scope meets requires=, a drop for an earlier visit is read or staged, the harness's router differs from the app's (/index, /404, route values in the params, x_y), NaN reaches a handler, a positional-only handler gets a button, or a plain table is drawn while another build swaps RFDS's builder.
+      Nine failed at 7c4ae875 (1.1609-1.1613, 1.1618-1.1621; run on a snapshot). Six pin checks that held (test only), each run against a mutation of its check on that snapshot: 1.1608 (learn_all on the loop), 1.1614 (the private stamp), 1.1615 (S_ISREG, both routes), 1.1617 (rsname) and 1.1622 (the drop's visit check) fail there; 1.1616 does not -- follow.running_elsewhere's own-tab exclusion is equivalent through the public entry (follow._own refuses the same follow), so it pins the property, not that line. Strengthened (R38): 1.1401, 1.1408, 1.1409 (1hg).
