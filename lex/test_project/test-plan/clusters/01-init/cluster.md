@@ -3404,3 +3404,22 @@ These tests fail when `lex reflex check` reports a correct `@ui.queue` (or any h
 | 1.1540 | Ended processes' folders are swept while the server runs | the heartbeat with `SWEEP_DIRS_SECONDS` 0.05; a dead process's folder too young at start-up stays, then aged: removed while the heartbeat runs; this process's folder stays |
 
 **Scenario range:** 1.1529 – 1.1540. **Test file:** `lex/test_project/tests/init/test_1hw_ui_data_layer_and_checks.py`. **Type:** U/E. **Status:** ✅ Complete (2026-12-01). Batch: [1hw](batches.md).
+
+### 1hx. Final review fix B9: tables -- details read with the rows, rows kept once per search, every column exported, group functions on the server's values, ids of any length ✅
+
+These tests fail when an open row keeps details read before an action, a live refresh, reread or reopen, a failed live refresh is not logged with its reference, a self-searching handler's rows are kept per search typed, an export loses a currency or a shared label's column, a `group_cells=` function gets the browser's text, a long group name or row key cannot be ticked, closed or acted on, the header tick counts group or greyed rows, a tags search ignores accents, a dropdown stores a made-up value or refuses a long real one, or the outcome view keeps a key no job has.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1541 | An open row's details are read with the rows | a live orders table, order 1 open (lines v1); an action of the state, a live refresh, reread: v2, v3, v4; reopen closes every row, opened again v5; a failed detail read is said, the next live refresh shows v6 and no error |
+| 1.1542 | A failed live refresh is logged with a reference | a group sum over a value that is no number: the live error says "Reference", the handlers log holds the same reference |
+| 1.1543 | A self-searching handler's rows are kept once | `totals_of_all=True`; forty searches: at most two kept entries ("" and "q39"); a page turn reads no handler |
+| 1.1544 | An export holds every column | two money columns (EUR, CHF), two columns labelled "Value": seven distinct headers; the CSV `Name,Commit,Currency (Commit),Called,Currency (Called),Value,Value (2)` / `a,10,EUR,5,CHF,1,9` |
+| 1.1545 | A group_cells function gets the server's values | Decimal amounts and dates, functions summing and taking the earliest: the functions saw `Decimal` and `date`; no error; open 4.00 / 2026-01-15, closed 3 / 2026-02-01 |
+| 1.1546 | Long group names tick, close and act | folders of 143 and 250 characters: every page id ≤ 128; the page tick with every page id ticks 1, 3, 4, 5, 6; the 250-character group closes and opens; its tick ticks 3, 4; its action gets the whole name |
+| 1.1547 | A long row key is ticked and acted on | a 130-character key: toggle ticks it, "Send" gets it, toggle unticks it, the page tick ticks both rows |
+| 1.1548 | The header tick counts the rows that may be ticked | grouped files with `select_if=`: `page_tickable` is 1, 3, 4, 5, 6 (no group row, not file 2); sent, all ticked; the built table's header tick reads `page_tickable` |
+| 1.1549 | A search with a tags column folds accents | "zurich" finds "Zürich", "strasse" finds "Straße", as without a tags column |
+| 1.1550 | Browser-named values are checked | a 100,000-character made-up dropdown value: nothing stored; a 250-character fund: taken, filters to its row; `remember="browser"` recalls it whole; `OutcomeView.load` keeps the workspace job's key, not a made-up one |
+
+**Scenario range:** 1.1541 – 1.1550. **Test file:** `lex/test_project/tests/init/test_1hx_ui_tables_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hx](batches.md).

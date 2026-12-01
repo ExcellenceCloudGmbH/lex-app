@@ -72,7 +72,8 @@ ui.table(
 )
 ```
 
-`search=True` adds a search box over the table's text columns. `totals={"amount": "sum"}` adds a
+`search=True` adds a search box over the table's text columns and its `tags` columns; case and
+accents do not count ("zurich" finds "Zürich"). `totals={"amount": "sum"}` adds a
 totals row over every matching row, not only the visible page - one per currency, since these
 commitments are in euros and dollars. Search for "Rhine" and the totals follow. `export=True`
 adds an export menu: the file holds every matching row, as the search left them.
@@ -97,6 +98,11 @@ turn or a sort does not call the handler again. It is called again when:
 - the user opens a page anew (a new visit);
 - a search is typed, if the handler takes a `search` argument and searches itself;
 - the rows have not been used for 10 minutes, or the table has left the screen.
+
+Each time the handler is called again, a row open with its [details](#a-row-s-details) has its details read
+again too, so they never show what the data said before. A handler that searches for itself has the rows of
+the search shown kept, and its rows without a search when `totals_of_all=True` sums them: typing a search
+does not keep a copy per word typed.
 
 So when a handler changes what **another** state's rows handler reads, it returns
 `ui.refresh(Other.rows)`: the table over `Other.rows` reads its rows again only then. See
@@ -338,6 +344,9 @@ A dropdown offers at most 50 values. If a filtered column has more, the table ca
 user sees "Something went wrong" with a reference, and the log says the column has too many
 values to filter. Search such a column instead, with `search=True`.
 
+A dropdown's choice is checked on the server: only a value the column holds is taken, however long it is
+(a folder's full path filters as any other value). Something else sent from the browser changes nothing.
+
 ## Filtering by date
 
 A `date` or `datetime` column in `filters=` gets a date-range picker instead of a dropdown. The
@@ -385,7 +394,10 @@ Pick 1 January 2020 to 31 December 2021: three commitments are left. Choose a fu
 the table keeps the rows both filters allow.
 
 - A row's date may be a `date`, a `datetime` or ISO text such as `"2020-06-30"`. A `datetime`
-  counts on its day: one at 23:59 on the last day is kept.
+  counts on its day: one at 23:59 on the last day is kept. The day is the one the value itself
+  carries (for a stored `datetime`, usually UTC), not the day in the person's time zone: a row
+  stored at 23:30 UTC on 31 December counts on 31 December, though a person in Berlin sees
+  1 January.
 - A first day alone keeps everything from then on; a last day alone, everything until then.
 - A row without a date never matches a range.
 - **Clear filters** removes the range, and the picker is empty again.
@@ -410,7 +422,10 @@ ui.table(
 - **`row_actions=`** is a function of the row returning `ui.button`s or `ui.link`s. A value after
   the handler, such as `row["id"]`, is passed to it; it comes back from the browser, so check it in
   the handler. [Your first dashboard](/start-here/first-dashboard#the-page) has one.
-- **`export=True`** adds an export menu for CSV and Excel files of every matching row.
+- **`export=True`** adds an export menu for CSV and Excel files of every matching row. Every
+  column is exported under its own header: a money column whose currency is a row's field brings
+  a "Currency" column beside it, named after its amount ("Currency (Commit)") when the table has
+  more than one; two columns sharing a `label=` are both exported, the second as "Value (2)".
 - **`empty=`** is the sentence shown when there are no rows.
 
 ## Rows people tick and act on
@@ -485,6 +500,9 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   "Choose one row."), and says so when pointed at.
 - **The ticks belong to the visit.** A new visit, or the table leaving the screen, ticks nothing;
   a tick on a row the search, a filter or a new read leaves out is dropped.
+- **The header's tick ticks the page's rows that may be ticked**: never a group row or a row
+  `select_if` greys, and it shows fully ticked once they all are. A row's key may be as long as
+  your data has it.
 - `confirm=` and `ask=` work on such a button as on any other; with `ask=` the handler takes
   `keys` and then `values`.
 - **A handler a table holds runs only from that table.** A toolbar action with `needs=`, a group
@@ -641,8 +659,13 @@ ui.table(
 
 - **The groups come in the order of their rows**: sort a column and they follow.
 - **`group_actions=`** are buttons on every group row; the handler takes `group`, the group's
-  value, which lex-app checks against the groups the table holds before the handler runs. Like a
-  toolbar action, it runs only from its table.
+  value as text (a group of `7`s gets `"7"`), which lex-app checks against the groups the table
+  holds before the handler runs. Like a toolbar action, it runs only from its table.
+- **A group action acts on the whole group**, not only on the rows the person sees: it gets the
+  group's value, not the table's filters or search. Narrow in the handler as the table does: a
+  handler that also takes `view` gets the table's [chips and switches](#chips-and-switches).
+- A group's name may be as long as the data has it (a folder's full path): it opens, closes, is
+  shown in full and ticked like any other.
 - Which groups are closed and shown in full belongs to the visit. The toolbar counts the rows,
   not the group rows; paging goes over the lines as shown.
 
@@ -715,7 +738,10 @@ ui.table(
   column; money sums only when the group's rows share a currency, and shows it), `"count"` (how many rows), or a
   function of the group's rows returning the value, drawn as the column draws its values. Everything is worked
   out on the server from every row of the group the table holds, not the rows on the page; the function gets the
-  rows with the fields the table uses. The first column holds the group's name.
+  rows with the fields the table uses, their values as the server holds them: a `number`, `money` or `percent`
+  column's values as `Decimal` (a number the handler gave as `int` or `float` stays one), a `date` column's as
+  `date` and a `datetime` column's as `datetime`, so `sum(r["amount"] for r in rows)` and `min(r["signed_on"]
+  for r in rows)` work as written. The first column holds the group's name.
 - **`group_label=`** is a second line under the group's name, from the group's first row: a function returning
   `ui.text`, `ui.status` or `ui.link`, as a column's `show=`.
 - **`group_tick=True`** (needs `select="many"` and `group_by=`) gives each group row a tick; a grouped
@@ -856,7 +882,9 @@ ui.table(Report.rows, columns=[...], sticky_header=False)      # grows with the 
 - **`total_row=`** is a `@ui.rows` handler of the same state returning one row: the total as your
   data has it (from the system that computed it), shown as the table's total row, read with the
   rows and never stored. Its first column's value is the row's label, such as "Total". It takes
-  the place of `totals=`.
+  the place of `totals=`. It is the data's total, so it stays as it is while a search or a filter
+  narrows the rows: say so in its label ("Total of all funds") when the table has `search=` or
+  `filters=`.
 - **`sticky_header=False`**: by default a long table scrolls in its own region under a header that
   stays (70% of the window's height); without it the table grows with the page.
 
@@ -864,7 +892,8 @@ ui.table(Report.rows, columns=[...], sticky_header=False)      # grows with the 
 
 `live=10` reads the rows again every 10 seconds while the table is watched - the tab visible, the table on
 screen - without its loading state. A **Pause updates** switch above it stops that until the table is opened
-again, and a failed read keeps the rows shown and says what failed, with **Try again**. It works on a table over a
+again, and a failed read keeps the rows shown and says what failed, with **Try again**; an unexpected failure
+is logged with the reference the table shows. Each refresh reads an open row's details again too. It works on a table over a
 `@ui.rows` handler; see [a part that stays current](/show-your-data/on-open) for a section.
 
 ## Rows from a model

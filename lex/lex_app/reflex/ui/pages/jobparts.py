@@ -31,7 +31,9 @@ class OutcomeView(RowsNotStored, rx.State):
         from lex.lex_app.reflex.ui import context, handlers, workspace
         from lex.lex_app.reflex.ui.state import State
 
-        if key and key not in self._keys:
+        # Only a job whose outcome is recorded (``workspace=``): a key from the browser names nothing else, and the
+        # kept list never grows with what a script sends.
+        if key and key in handlers._JOB_WORKSPACE and key not in self._keys:
             self._keys = [*self._keys, key]
         session = await context.resolve(self)       # the tab and person a job's area is kept for, as the job saw them
         tab, owner = session.tab, session.user.id

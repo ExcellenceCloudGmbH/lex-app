@@ -7,6 +7,9 @@ page -- cut down to the fields the table uses -- in the state the browser receiv
 
 from __future__ import annotations
 
+import datetime
+import decimal
+import hashlib
 import json
 import weakref
 from collections.abc import Mapping, Sequence
@@ -14,8 +17,8 @@ from typing import Any, ClassVar
 
 import reflex as rx
 from rfds.patterns.exports.state import ExportMixin
-from rfds.state.selection import SelectionMixin, clean_ids
-from rfds.state.table import DataTableMixin, query_rows
+from rfds.state.selection import SelectionMixin
+from rfds.state.table import DataTableMixin, fold, query_rows
 
 from lex.lex_app.reflex.data import ChosenColumns, ReadAgain, RowsNotStored, _iso_day, rows_read
 from lex.lex_app.reflex.ui import rows as rows_mod
@@ -174,6 +177,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         self.totals_rows = []
         self.choices = {}
         self._row_to = {}
+        if type(self).select == "many":
+            self.page_tickable = []
         self._new_visit()
         forget_rows(self)
 
@@ -182,8 +187,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         """Read again if the table is on screen: after a handler of its state, or ``ui.refresh``."""
         if not self.shown:
             return
-        forget_rows(self)
-        self._totals_all_read = False
+        self._new_rows()
         async for _ in self.load():
             yield
 
@@ -192,9 +196,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         """The page opened again (a new record, the same page): the first page, read again."""
         if not self.shown:
             return
-        forget_rows(self)
+        self._new_rows()
         self.page = 0
-        self._totals_all_read = False
         self._new_visit()
         async for _ in self.load():
             yield
@@ -217,11 +220,27 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
 
     @rx.event
     async def set_choice(self, field: str, value: str):
-        """A filter's choice; ``""`` removes the filter."""
+        """A filter's choice; ``""`` removes the filter. Only a value the column holds is taken, of any length."""
         if field not in type(self).choice_fields:
             return
+        value = "" if value is None else str(value)
+        if value and value != ALL and not await self._offered(field, value):
+            return                              # not a value of the column: nothing the browser makes up is kept
         async for _ in choose(self, field, value):
             yield
+
+    async def _offered(self, field: str, value: str) -> bool:
+        """Whether ``value`` is one the dropdown of ``field`` offers: a value of the column among the rows the table
+        holds before its filters (as :meth:`_choices` finds them)."""
+        try:
+            rows = await self._all(self.query)
+        except Exception:  # noqa: BLE001 - rows that cannot be read offer nothing; the table says why when it reads
+            return False
+        for row in rows:
+            got = row.get(field)
+            if any(item not in (None, "") and str(item) == value for item in (got if isinstance(got, list) else [got])):
+                return True
+        return False
 
     @rx.event
     async def set_dates(self, field: str, value: Mapping[str, Any]):
@@ -305,6 +324,11 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             return kept[1]
         rows = await self._read_all(query)
         total = await self._read_total() if cls.total_handler else None
+        if cls.takes_search and key[3]:
+            # A handler that searches for itself: the rows of the search shown and the unsearched ones (what
+            # ``totals_of_all`` sums) are kept, never one copy per search typed.
+            for one in [k for k in _KEPT if k[:3] == key[:3] and k[4] == key[4] and k[3] not in (key[3], "")]:
+                _KEPT.pop(one, None)
         _KEPT[key] = [now, rows, total]
         return rows
 
@@ -414,11 +438,11 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                 rows = [r for r in rows if wanted in (r.get(name) or [])]
         text = "" if cls.takes_search or not cls.searchable else query
         if text and cls.tags_fields:              # a word may also be found among a row's tags
-            words = text.casefold().split()
+            words = fold(text).split()            # folded as RFDS's own search: case and accents do not count
 
             def hit(row: dict) -> bool:
-                hay = " ".join([*(str(row.get(n) or "") for n in cls.search_fields),
-                                *(tag for n in cls.tags_fields for tag in (row.get(n) or []))]).casefold()
+                hay = fold(" ".join([*(str(row.get(n) or "") for n in cls.search_fields),
+                                     *(tag for n in cls.tags_fields for tag in (row.get(n) or []))]))
                 return all(word in hay for word in words)
 
             rows, text = [r for r in rows if hit(r)], ""
@@ -498,6 +522,10 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             self.matching_rows = len(found)
             listed = self._grouped(found)
         page = listed[offset:offset + limit]
+        if cls.select == "many":                # the header tick's rows: the page's rows that may be ticked
+            here = [str(r["id"]) for r in page if not r.get("_row_kind") and self._tickable_row(r)]
+            if here != list(self.page_tickable):
+                self.page_tickable = here
         if cls.expand_handler:                  # an open row's details: only rows of this page stay open
             ids = {str(r["id"]) for r in page}
             if any(one not in ids for one in self.opened):
@@ -529,6 +557,14 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             self.opened, self.details, self.detail_errors = [], {}, {}
         if cls.group_by and (self._groups_closed or self._groups_all):
             self._groups_closed, self._groups_all = [], []
+
+    def _new_rows(self) -> None:
+        """The rows are read anew (``reread``, ``reopen``, a live refresh, a new view): the handler is asked again, and
+        so is the details handler for every row that stays open -- details never outlive the rows they were read with."""
+        forget_rows(self)
+        self._totals_all_read = False
+        if type(self).expand_handler and (self.details or self.detail_errors):
+            self.details, self.detail_errors = {}, {}
 
     def _view(self) -> dict[str, Any]:
         """What the person chose to see (``ui.chips``, ``ui.switch_filter``): what the rows handler's ``view`` gets."""
@@ -588,7 +624,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         out: list[dict] = []
         for value, members in groups.items():
             is_open = value not in closed
-            head = {"id": f"__group__{value}", "_row_kind": "group", "_group": value, "_count": len(members),
+            head = {"id": f"__group__{_short(value)}", "_row_kind": "group", "_group": value, "_count": len(members),
                     "_open": is_open, "_more": 0}
             if cls.group_cells:                 # the group row's own cells, worked out here from all its rows
                 head["_cells"] = self._group_cells(value, members)
@@ -603,7 +639,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             shown = members[:cut] if cut and len(members) > cut else members
             out.extend(shown)
             if len(shown) < len(members):
-                out.append({"id": f"__more__{value}", "_row_kind": "more", "_group": value, "_count": len(members),
+                out.append({"id": f"__more__{_short(value)}", "_row_kind": "more", "_group": value, "_count": len(members),
                             "_open": True, "_more": len(members) - len(shown)})
         return out
 
@@ -631,12 +667,41 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                     cells[ccy] = codes.pop() if len(codes) == 1 else ""
             else:
                 try:
-                    cells[name] = wire_value(how(members))
+                    cells[name] = wire_value(how(self._typed(members)))
                 except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
                     key = getattr(cls.owner, cls.handler_name).fn.__ui_key__
                     raise RFDSUserError(rows_mod.describe(exc, f"{key} group_cells[{name!r}] of {value!r}",
                                                           "")) from None
         return cells
+
+    @classmethod
+    def _typed(cls, rows: list[dict]) -> list[dict]:
+        """``rows`` with their values as the server holds them, not as the browser gets them: a number, money or
+        percent column's exact text as ``Decimal`` (a number stays as given), a date column's ISO text as a ``date``
+        and a datetime column's as a ``datetime`` -- what a ``group_cells=`` function is given."""
+        kinds = {str(spec.get("field")): spec.get("kind") for spec in cls.table_columns}
+        numeric = [name for name, kind in kinds.items() if kind in ("number", "money", "percent")]
+        dated = [name for name, kind in kinds.items() if kind in ("date", "instant")]
+        out: list[dict] = []
+        for row in rows:
+            typed = dict(row)
+            for name in numeric:
+                value = row.get(name)
+                if isinstance(value, str) and value:
+                    try:
+                        typed[name] = decimal.Decimal(value)
+                    except decimal.InvalidOperation:
+                        pass                    # text that is no number stays text
+            for name in dated:
+                value = row.get(name)
+                if isinstance(value, str) and value:
+                    try:
+                        typed[name] = (datetime.date.fromisoformat(value) if len(value) == 10
+                                       else datetime.datetime.fromisoformat(value))
+                    except ValueError:
+                        pass                    # text that is no date stays text
+            out.append(typed)
+        return out
 
     def _ticks_of_groups(self, rows: list[dict]) -> None:
         """Each group's tick (``select="many"``): "all" when every row of it that may be ticked is, "some" when some
@@ -723,6 +788,33 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
+def _short(value: str) -> str:
+    """A group's mark in its row's id: a digest of its value, so the id stays short (RFDS keeps an id to 128
+    characters) however long the group's name is. The value itself travels in the row's ``_group``."""
+    return hashlib.sha1(value.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def _ids(ids: Any, *, limit: int) -> list[str]:
+    """Row ids from the browser: a list of text (numbers become text), each once, at most ``limit``. No length cap:
+    every id is then checked against the rows the table holds, so a key of any length is ticked as the data has it.
+
+    Raises:
+        ValueError: not a list, an id that is not text or a number, or more than ``limit`` ids.
+    """
+    if isinstance(ids, str) or not isinstance(ids, Sequence):
+        raise ValueError("ids must be a list")
+    out: list[str] = []
+    for raw in ids:
+        if isinstance(raw, bool) or not isinstance(raw, (str, int)):
+            raise ValueError(f"invalid row id {raw!r}")
+        rid = str(raw)
+        if rid and rid not in out:
+            out.append(rid)
+    if len(out) > limit:
+        raise ValueError(f"at most {limit} ids")
+    return out
+
+
 def _sum(rows: list[dict], name: str) -> Any:
     """The sum of ``name`` over ``rows`` in wire form: exact decimal text when any value is text (a Decimal's wire
     form), else a number; ``None`` when no row has a value."""
@@ -741,12 +833,17 @@ def _sum(rows: list[dict], name: str) -> Any:
 
 class SelectRows(SelectionMixin, mixin=True):
     """RFDS's selection, every tick checked on the server: only rows the table holds now and may tick (``select_if``),
-    one at most for ``select="one"``. The ticks are keys, kept with the state; they belong to the visit."""
+    one at most for ``select="one"``. The ticks are keys, kept with the state; they belong to the visit. A key of any
+    length is ticked: the ids from the browser are checked against the table's rows, not cut or refused by length."""
+
+    #: The page's rows that may be ticked (``select="many"``): what the header tick ticks and counts -- never a group
+    #: row, a "Show more" row or a row ``select_if=`` greys. Not stored: read with the page.
+    page_tickable: list[str] = []
 
     @rx.event
     async def toggle_row(self, row_id: str):
         try:
-            (rid,) = clean_ids([row_id], limit=1)
+            (rid,) = _ids([row_id], limit=1)
         except ValueError:
             return
         if rid in self.selected_ids:
@@ -764,7 +861,7 @@ class SelectRows(SelectionMixin, mixin=True):
     @rx.event
     async def set_selection(self, ids: list[str]):
         try:
-            wanted = clean_ids(ids, limit=type(self).max_selected)
+            wanted = _ids(ids, limit=type(self).max_selected)
         except ValueError:
             return
         held = await self._tickable(wanted)
@@ -777,7 +874,8 @@ class SelectRows(SelectionMixin, mixin=True):
         if type(self).select != "many":
             return
         try:
-            page = await self._tickable(clean_ids(ids, limit=type(self).max_selected))
+            # Ids that are no row the table may tick (a group row, a "Show more" row) are dropped, not fatal.
+            page = await self._tickable(_ids(ids, limit=type(self).max_selected))
         except ValueError:
             return
         if page and all(one in self.selected_ids for one in page):
@@ -811,7 +909,7 @@ class TickGroups(rx.State, mixin=True):
 
     @rx.event
     async def tick_group(self, value: str):
-        value = _text(value)[:200]
+        value = _text(value)                    # checked against the rows: a group's name of any length
         rows = await self.current()
         members = [str(r["id"]) for r in rows if _text(r.get(type(self).group_by)) == value and self._tickable_row(r)]
         if not members:
@@ -834,20 +932,33 @@ class GroupRows(rx.State, mixin=True):
 
     @rx.event
     async def toggle_group(self, value: str):
-        value = _text(value)[:200]
+        value = _text(value)
         closed = list(self._groups_closed)
-        self._groups_closed = [one for one in closed if one != value] if value in closed else \
-            [*closed, value][-MAX_GROUPS:]
+        if value in closed:
+            self._groups_closed = [one for one in closed if one != value]
+        elif await self._is_group(value):       # a group the table holds, its name of any length
+            self._groups_closed = [*closed, value][-MAX_GROUPS:]
+        else:
+            return
         async for _ in self.load():
             yield
 
     @rx.event
     async def show_all(self, value: str):
-        value = _text(value)[:200]
-        if value not in self._groups_all:
-            self._groups_all = [*self._groups_all, value][-MAX_GROUPS:]
+        value = _text(value)
+        if value in self._groups_all or not await self._is_group(value):
+            return
+        self._groups_all = [*self._groups_all, value][-MAX_GROUPS:]
         async for _ in self.load():
             yield
+
+    async def _is_group(self, value: str) -> bool:
+        """Whether ``value`` (from the browser) names a group of the rows the table holds now."""
+        try:
+            rows = await self.current()
+        except Exception:  # noqa: BLE001 - rows that cannot be read hold no group; the table says why when it reads
+            return False
+        return any(_text(row.get(type(self).group_by)) == value for row in rows)
 
 
 class OpenRows(rx.State, mixin=True):
@@ -891,7 +1002,7 @@ class ViewRows(rx.State, mixin=True):
         await self._view_changed()
 
     async def _view_changed(self) -> None:
-        forget_rows(self)                       # the handler is asked for what the person now chose
+        self._new_rows()                        # the handler is asked for what the person now chose
         self.page = 0
         if "select_all_matching" in type(self).base_vars:
             self.select_all_matching = False
@@ -918,16 +1029,14 @@ class LiveRows(rx.State, mixin=True):
 
         if not self.shown or self.loading or (self.live_paused and not asked):
             return
-        forget_rows(self)
-        self._totals_all_read = False
+        self._new_rows()                        # the rows and the open rows' details, read anew
         try:
             await self._load()
         except RFDSUserError as exc:
             self.live_error = str(exc)
-        except Exception:  # noqa: BLE001 - RFDS's own words for a read that failed unexpectedly
-            from rfds.i18n import translate
-
-            self.live_error = translate("en", "error.load", "The data could not be loaded. Try again.")
+        except Exception as exc:  # noqa: BLE001 - logged with a reference the person sees, never the exception's text
+            key = getattr(type(self).owner, type(self).handler_name).fn.__ui_key__
+            self.live_error = rows_mod.describe(exc, key, "")
         else:
             self.live_error, self.error, self.loaded_at = "", "", now_iso()
 
@@ -983,7 +1092,9 @@ class RememberRows(rx.State, mixin=True):
         chosen: dict[str, str] = {}
         dates: dict[str, dict[str, str]] = {}
         for name, value in part("chosen").items():
-            if name in cls.choice_fields and isinstance(value, str) and value and value != ALL and len(value) <= 200:
+            # Any length (a long folder path is a value too): the whole entry is bounded by REMEMBERED_MOST, and a
+            # value the column does not hold matches no row.
+            if name in cls.choice_fields and isinstance(value, str) and value and value != ALL:
                 filters[name], chosen[name] = {"op": "eq", "value": value}, value
         for name, value in part("dates").items():
             if name in cls.date_fields and isinstance(value, dict):
@@ -1065,6 +1176,7 @@ def state_for(handler: Any, *, columns: Sequence[Mapping[str, Any]], row_fields:
     stored_not: dict[str, Any] = {}
     if classvars.get("select"):
         mixins.append(SelectRows)
+        stored_not.update(page_tickable=list)               # read with the page, as the page's rows are
     if classvars.get("group_by"):
         mixins.append(GroupRows)
         if classvars.get("group_tick"):

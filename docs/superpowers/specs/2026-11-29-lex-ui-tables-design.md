@@ -209,3 +209,51 @@ Findings S2-5, S2-10a, S8-6 (R14), S4-2 (R22), S4-3, S4-12, S4-14a (R23), S4-7, 
   and a calculation's run id go through B8-4; a raw table's `set_choice` (which bypassed `_store_filter`) through
   B8-2; `self.api.file`/`log` send the key as a query value (encoded by the client). `lex_view`'s frame address is
   the browser's own request to lex-app's frontend, not a server call.
+
+## 8. Final review, fix batch B9: tables (batch 1hx, 1.1541-1.1550; 2026-12-01)
+
+Findings S6-1..S6-5, S6-8, S6-9, S6-10, S6-11, S6-12, S6-15, S6-16, S3-7 (groups R27-R31, R42, R50) and decision
+challenge S6-DC1 (docs now). Rulings:
+
+- **B9-1 Details are read with the rows.** One `_new_rows()` -- used by `reread` (a handler of the state,
+  `ui.refresh`), `reopen`, every `live=` refresh and a chip or switch change -- forgets the kept rows, the totals of
+  all rows, and the open rows' details and detail errors, keeping which rows are open; `_details_shown` then reads
+  every open row again. A detail read that failed is tried again on the next read. A live refresh that fails
+  unexpectedly is classified (`rows.describe`): logged with a reference, the reference shown in the live error.
+- **B9-2 A self-searching handler's rows are kept once per search shown.** When `_all` keeps the rows of a search,
+  it drops the same tab's, person's, table's and view's entries of any other search; the unsearched entry stays
+  (what `totals_of_all` sums). At most two entries per table and tab.
+- **B9-3 Every exported column under its own header.** `_export_columns` keeps "Currency" for one currency column
+  (no change for existing tables), names each after its amount ("Currency (Commit)") when there are several or a
+  column is itself labelled "Currency", and gives a repeated label " (2)", " (3)" -- never another column's own
+  label. Ruled over refusing shared labels at build: a table that shows two "Value" columns is valid.
+- **B9-4 `group_cells=` functions get the server's values.** Ruled over the fix plan's docs-only R30 (the
+  controller's scope): before the call the group's rows are converted back from wire text by column kind --
+  number, money, percent text to `Decimal` (an `int`/`float` stays as given), `date` ISO text to `date`, `datetime`
+  to `datetime`; text that is no number or date stays text. Not the handler's raw rows: keeping a second copy of
+  every row would double what B9-2 bounds. Other fields (the currency field, `select_if`, `group_by`) stay as the
+  table holds them. A group action still gets the group's value as text (S6-11: documented).
+- **B9-5 Ids of any length.** Group and "Show more" rows are keyed by a 16-hex digest of the value (the value stays
+  in `_group`); the tick events take ids through lex.ui's own `_ids` (a list, text or numbers, at most
+  `max_selected`) with no length cap -- every id is checked against the table's rows, so a row key over RFDS's 128
+  characters ticks, and the page tick's non-row ids are dropped, not fatal. `toggle_group`, `show_all` and
+  `tick_group` lose the 200-character cut; the first two check the value against the groups the table holds now
+  (a closed group may always be opened again), so nothing unbounded is stored.
+- **B9-6 The header tick counts the rows that may be ticked.** A `select="many"` table keeps `page_tickable` (the
+  page's data rows `select_if=` allows; not stored), and lex.ui's builder draws RFDS's header tick from it: it sends
+  only those ids and shows fully ticked when they all are (grouped and `select_if=` tables; a plain table keeps
+  RFDS's own).
+- **B9-7 Browser-named values are checked, not cut.** A rows table's dropdown takes a value only when the column
+  holds it (any length; a made-up value is ignored and nothing is stored); `remember="browser"` recalls a choice of
+  any length (the whole entry stays bounded by 64,000 characters). A search with a tags column folds as RFDS's
+  search does (`fold`: case, accents, ß). `OutcomeView.load` keeps only keys of jobs declared with `workspace=`.
+- **B9-8 Documented, not changed** (fix plan §4): `total_row=` is the data's total and ignores the table's search
+  and filters (say so in its label); a date filter uses the day the value carries (UTC for a stored datetime); a
+  group action acts on the whole group -- the handler narrows as the table does, `view` gives the chips (S6-DC1;
+  an opt-in `keys` for group handlers is a later family's feature).
+- Searched for other places a table part works on browser-shaped rows or cuts an id: `_sum`, totals, choices and
+  the date filter work on wire rows by design (exact decimal text, ISO days); `group_label=` and `expand=lambda`
+  are drawn in the browser from the row's fields; cards draw only. Cuts: the remembered choice's 200 (B9-7), the
+  group events' 200 (B9-5), RFDS's 128 in the tick events (B9-5). Left: a model table's dropdown value goes to the
+  API as a filter (B8's field allow-list) unchecked against values; `ui_reveal`'s 200-character cut on a section
+  id lex.ui makes itself (ids are short digests); search texts' 200 (a search, not an id).

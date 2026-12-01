@@ -5958,3 +5958,32 @@ Review findings S2-5, S2-10a, S8-6 (R14), S4-2 (R22), S4-3, S4-12, S4-14a (R23),
 | 1.1538 | A download whose file went is a 404 | the link and the preview, answered with the file there: 200 and the bytes; the file removed before the answer is sent: 404 and an empty body |
 | 1.1539 | A dropped area's folder is deleted without holding up others | anna's sign-out while her folder's deletion is slow: the drop returns in < 1.5 s, her folder is gone from its place, bob stages and lists within 1 s; her files are deleted once the deletion goes on |
 | 1.1540 | Ended processes' folders are swept while the server runs | the heartbeat with `SWEEP_DIRS_SECONDS` 0.05; a dead process's folder too young at start-up stays, then aged: removed while the heartbeat runs; this process's folder stays |
+
+### Batch 1hx — Final review fix B9: tables ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1541 – 1.1550 |
+| Type | U (a table's events through `ui.testing.Harness`, the page built) |
+| Files covered | `lex/lex_app/reflex/ui/pages/rows_table.py` (`_new_rows`, `reread`, `reopen`, `LiveRows.live_refresh`, `ViewRows._view_changed`, `_details_shown`, `_all`, `_typed`, `_group_cells`, `_grouped`, `_short`, `_ids`, `SelectRows`, `TickGroups.tick_group`, `GroupRows.toggle_group/show_all/_is_group`, `set_choice`, `_offered`, `_matching`, `_fetch_page` (`page_tickable`), `RememberRows._recall`), `ui/pages/tables.py` (`_export_columns`, the `ui.table` docstring), `ui/pages/table_parts.py` (the builder's `select_all`), `ui/pages/jobparts.py` (`OutcomeView.load`) |
+| Test file | `lex/test_project/tests/init/test_1hx_ui_tables_review.py` |
+| Test classes | `TestCluster01hx_TablesReview` (1.1541–1.1550) |
+| Fixtures | `TablesB9` (orders with lines, a self-searching list, money in two currencies, grouped files with a 143- and a 250-character folder, a 130-character key, cities with tags, funds with a 250-character name), `OutcomeB9` (a `workspace=` job); RFDS's `build_csv` |
+| Tests landed | **10 pass / 0 fail** (all ten failed at 5a409fe1) |
+| Status | ✅ Complete |
+
+Review findings S6-1, S6-12 (R27), S6-2 (R28), S6-3 (R29), S6-4, S6-11 (R30), S6-5, S6-16 (R31), S3-7, S6-9 (R42),
+S6-8, S6-10, S6-15 (R50) and S6-DC1 (docs) (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1541 | An open row's details are read with the rows | a live orders table, order 1 open (lines v1); an action of the state, a live refresh, reread: v2, v3, v4; reopen closes every row, opened again v5; a failed detail read is said, the next live refresh shows v6 and no error |
+| 1.1542 | A failed live refresh is logged with a reference | a group sum over a value that is no number: the live error says "Reference", the handlers log holds the same reference |
+| 1.1543 | A self-searching handler's rows are kept once | `totals_of_all=True`; forty searches: at most two kept entries ("" and "q39"); a page turn reads no handler |
+| 1.1544 | An export holds every column | two money columns (EUR, CHF), two columns labelled "Value": seven distinct headers; the CSV `Name,Commit,Currency (Commit),Called,Currency (Called),Value,Value (2)` / `a,10,EUR,5,CHF,1,9` |
+| 1.1545 | A group_cells function gets the server's values | Decimal amounts and dates, functions summing and taking the earliest: the functions saw `Decimal` and `date`; no error; open 4.00 / 2026-01-15, closed 3 / 2026-02-01 |
+| 1.1546 | Long group names tick, close and act | folders of 143 and 250 characters: every page id ≤ 128; the page tick with every page id ticks 1, 3, 4, 5, 6; the 250-character group closes and opens; its tick ticks 3, 4; its action gets the whole name |
+| 1.1547 | A long row key is ticked and acted on | a 130-character key: toggle ticks it, "Send" gets it, toggle unticks it, the page tick ticks both rows |
+| 1.1548 | The header tick counts the rows that may be ticked | grouped files with `select_if=`: `page_tickable` is 1, 3, 4, 5, 6 (no group row, not file 2); sent, all ticked; the built table's header tick reads `page_tickable` |
+| 1.1549 | A search with a tags column folds accents | "zurich" finds "Zürich", "strasse" finds "Straße", as without a tags column |
+| 1.1550 | Browser-named values are checked | a 100,000-character made-up dropdown value: nothing stored; a 250-character fund: taken, filters to its row; `remember="browser"` recalls it whole; `OutcomeView.load` keeps the workspace job's key, not a made-up one |

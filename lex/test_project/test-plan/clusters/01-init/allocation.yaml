@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1540
+max_scenario: 1550
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3663,3 +3663,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B8 (R14, R22, R23; minor R46; 2026-12-01). These tests fail when lex reflex check reports a @ui.queue (or any handler kind) as an undecorated method or misses a sibling call to one, a reserved name is missing from the check's docstring or the docs, a raw lex_table or lex_grid passes perPage, page, ordering, as_of, serializer, pk_only or a field the model lacks from the browser to the list API (or sends more than one perPage), self.api.list takes a control parameter as a filter or a page size under one, self.api.create/update cannot send a Decimal, date, datetime, time or UUID, a record's key is not quoted in an API path, a proxy's HTML or a 401 is shown as the API's words, files staged at the same time take more than max_mb on disk, a download whose file went is a 500, a dropped area's folder is deleted under the lock, or a dead process's folder is swept only at start-up.
       All twelve failed at baf8804f (its six source files restored in the worktree for the run). Brought to the design: 1.808 (1cv) reads the check's handler list through checks._ui_handlers().
+  hx:
+    title: 'Final review fix B9: tables -- details read with the rows, rows kept once per search, every column exported, group functions on the server''s values, ids of any length'
+    scenarios: '1.1541-1.1550'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B9 (R27, R28, R29, R30, R31; minor R42, R50; 2026-12-01). These tests fail when an open row keeps details read before an action, a live refresh, reread or reopen (or a failed detail read is never tried again), a failed live refresh is not logged with the reference it shows, a self-searching handler's rows are kept once per search typed, an export loses a currency or a column sharing a label, a group_cells= function gets the browser's text instead of Decimals and dates, a long group name or row key cannot be ticked, closed, shown in full or acted on, the header tick of a grouped or select_if= table counts group or greyed rows, a search with a tags column ignores accent folding, a dropdown stores a value its column does not hold or refuses a long one it does, or the outcome view keeps a key no job has.
+      All ten failed at 5a409fe1 (its four changed source files restored in the worktree for the run).

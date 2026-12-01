@@ -508,7 +508,8 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     if not (table.select_if or table.group_by or served):     # (group cells, labels and ticks need group_by=)
         return rfds.data_table(state=state, **props)
     base = getattr(module, "_Builder", None)
-    missing = [name for name in ("select_cell", "disclosure_cell", "row", "body_cells", "row_id", "identity_text")
+    missing = [name for name in ("select_all", "select_cell", "disclosure_cell", "row", "body_cells", "row_id",
+                                 "identity_text")
                if base is None or not callable(getattr(base, name, None))]
     code = getattr(getattr(module, "data_table", None), "__code__", None)
     if base is None or code is None or "_Builder" not in code.co_names:
@@ -677,6 +678,23 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
                   class_name="rfds-data-table-row rfds-group-more-row")
 
     class Builder(base):  # type: ignore[misc,valid-type]
+        def select_all(self) -> rx.Component:
+            """The header tick over the page's rows that may be ticked (the server's ``page_tickable``): group rows,
+            "Show more" rows and greyed rows are neither sent nor counted, so it shows fully ticked when they are."""
+            from rfds.components._base import slot
+
+            if table.select != "many":
+                return super().select_all()
+            sel, ids = self.sel, state.page_tickable
+            checked = js("((ids, sel) => {{ if (!ids.length) return false; const n = ids.filter((i) => sel.includes(i))"
+                         ".length; return n === 0 ? false : n === ids.length ? true : 'indeterminate'; }})({0}, {1})",
+                         ids, sel.selected_ids)
+            return TriStateCheckbox.create(
+                checked=checked, on_change=lambda _v: sel.select_page(ids), size="2", variant="surface",
+                class_name="rfds-hit", disabled=js("(!({0}) || !({0}).length)", ids, var_type=bool),
+                custom_attrs={"aria-label": self.t("table.select_page", "Select all rows on this page"),
+                              **slot("data_table", "select-all")})
+
         def select_cell(self, row: Any) -> rx.Component:
             if not select_if:
                 return super().select_cell(row)

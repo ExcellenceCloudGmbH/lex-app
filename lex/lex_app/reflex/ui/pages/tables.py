@@ -833,14 +833,33 @@ def _handler_words(handler: Any) -> str:
 
 
 def _export_columns(cols: list[Column]) -> tuple[tuple[str, str], ...]:
-    """The exported columns: each column's field and label, and a money column's currency field."""
-    out: list[tuple[str, str]] = []
+    """The exported columns: each column's field and its header, and a money column's currency field beside it.
+
+    An exported row holds one value per header, so every header is its own: a currency column is "Currency", or
+    "Currency (Commit)" after its amount when the table exports more than one; a label two columns share gets
+    " (2)", " (3)" on its repeats. No column is lost to another one's header.
+    """
+    out: list[tuple[str, str, str]] = []            # (field, label, the amount a currency belongs to)
     for c in cols:
-        out.append((c.key, _plain_label(c)))
-        if c.currency and not _CODE.fullmatch(c.currency) and c.currency not in [k for k, _ in out] \
+        out.append((c.key, _plain_label(c), ""))
+        if c.currency and not _CODE.fullmatch(c.currency) and c.currency not in [k for k, _, _ in out] \
                 and c.currency not in [col.key for col in cols]:
-            out.append((c.currency, "Currency"))
-    return tuple(out)
+            out.append((c.currency, "Currency", _plain_label(c)))
+    currencies = [one for one in out if one[2]]
+    plain = [label for _, label, of in out if not of]
+    if len(currencies) > 1 or (currencies and "Currency" in plain):
+        out = [(field, f"Currency ({of})" if of else label, of) for field, label, of in out]
+    named: list[tuple[str, str]] = []
+    taken = {label for _, label, _ in out}            # a repeat's header never takes another column's own label
+    used: set[str] = set()
+    for field, label, _ in out:
+        header, count = label, 1
+        while header in used or (header != label and header in taken):
+            count += 1
+            header = f"{label} ({count})"
+        used.add(header)
+        named.append((field, header))
+    return tuple(named)
 
 
 def _is_model(source: Any) -> bool:
@@ -904,7 +923,8 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
     What the user can do:
       ``search=True`` a search box; ``filters=["kind", "created"]`` a filter per column - a dropdown of
       its values, or a range of days for a ``date`` or ``datetime`` column; ``export=True``
-      CSV and Excel of every matching row; ``open=`` a page (the row's key goes into its one
+      CSV and Excel of every matching row, every column under its own header ("Currency (Commit)"
+      when two amounts carry currencies, "Value (2)" for a repeated label); ``open=`` a page (the row's key goes into its one
       argument, a real link), or the name of a field holding each row's ``ui.address`` (the row is
       a button that opens it); ``row_actions=lambda row: [ui.button(...)]``; ``choose_columns=True``
       RFDS's "Columns" menu, where the user hides, orders and sizes the columns (a width typed in;
@@ -927,18 +947,20 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
       checked on the server against the rows the table holds now. The ticks belong to the visit.
       ``group_by="folder"`` a group row per value, with its count, opened and closed;
       ``group_actions=[ui.button("Approve all", State.approve)]`` on each group row, the handler
-      taking ``group`` (the value, checked likewise; a handler a table holds -- a toolbar or group action, a
-      card's switch -- runs only from that table: used elsewhere too, the page is refused when built);
-      ``more_after=5`` the first rows of a group and "Show N more".
+      taking ``group`` (the value as text, checked likewise; it acts on the whole group, so a handler
+      narrows as the table does -- ``view`` gives the chips; a handler a table holds -- a toolbar or group
+      action, a card's switch -- runs only from that table: used elsewhere too, the page is refused when
+      built); ``more_after=5`` the first rows of a group and "Show N more".
       ``group_cells={"amount": "sum", "files": "count", "due": first_due}`` the group row's own
-      cells under those columns -- a sum, a count of rows, or a function of the group's rows (as the
-      table holds them: the fields it uses) returning the value -- worked out on the server;
+      cells under those columns -- a sum, a count of rows, or a function of the group's rows returning
+      the value, given the rows as the server holds them (the fields the table uses; amounts as
+      ``Decimal``, dates as ``date``/``datetime``) -- worked out on the server;
       ``group_label=lambda row: ui.text(row["path"])`` a second line under the group's name, from the
       group's first row; ``group_tick=True`` (with ``select="many"``) a tick on each group row for
       every row of the group the person may tick (checked on the server).
       ``expand=lambda row: [ui.fact(...)]`` a detail area under a row, or
       ``expand=State.lines`` (a ``@ui.rows`` taking ``key``) with ``expand_columns=[...]``: read on
-      the server when the row opens. ``filters=`` may also hold ``ui.chips`` and
+      the server when the row opens, and again whenever the rows are. ``filters=`` may also hold ``ui.chips`` and
       ``ui.switch_filter``, whose values the rows handler takes as ``view``; ``remember="browser"``
       keeps the dropdowns, ranges, chips and switches in the browser, per table.
       ``total_row=State.total`` the data's own total row (a ``@ui.rows`` giving one row), instead
