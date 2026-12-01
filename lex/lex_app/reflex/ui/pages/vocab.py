@@ -730,6 +730,7 @@ class Button(Part):
                            "A button that needs ticked rows goes in the table's actions: `ui.table(State.rows, "
                            "select=\"many\", actions=[ui.button(\"Send\", State.send, needs=\"many\")])`.")
         steps.placed(ctx, self.handler)           # a locked step's handler sits nowhere else
+        self.takes_values(ctx)
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
 
@@ -754,8 +755,46 @@ class Button(Part):
                            "Ask before it runs, naming the action and its object: "
                            "`ui.button(\"Close order\", State.close, tone=\"danger\", confirm=\"Close this order?\")`.")
         if not self.args and getattr(getattr(self.handler, "fn", None), "__ui_options__", {}).get("queue"):
-            return self.handler("")             # a queue's Start: every row (Reflex would hand it the click)
+            return self.handler("")             # a queue's Start: every row
+        from reflex_base.event import EventHandler
+
+        if isinstance(self.handler, EventHandler):
+            return self.handler(*self.args)     # the values written; a parameter left out receives its default
         return self.handler(*self.args) if self.args else self.handler
+
+    def takes_values(self, ctx: Build) -> None:
+        """Refuse the build when the handler's parameters do not take the button's values.
+
+        A parameter without a default needs its value after the handler; one with a default may be left out and
+        receives it. A table's own buttons (``needs=``, group actions) are given their values by the table, an
+        ``ask=`` button the dialog's values too: checked where those are given.
+        """
+        import inspect
+
+        from reflex_base.event import EventHandler
+
+        handler = self.handler
+        if not isinstance(handler, EventHandler) or handler.state is None or self.ask or self.needs is not None \
+                or ctx.table_held:
+            return
+        if not self.args and getattr(getattr(handler, "fn", None), "__ui_options__", {}).get("queue"):
+            return                              # a queue's Start is given "" (every row)
+        try:
+            signature = inspect.signature(handler.fn)
+        except (TypeError, ValueError):
+            return
+        body = getattr(handler.fn, "__ui_fn__", handler.fn)
+        try:
+            signature.bind(None, *self.args)
+        except TypeError:
+            names = list(signature.parameters)[1:]
+            given = len(self.args)
+            raise ctx.fail(f"the button `{self.label}` runs `{body.__name__}`, which takes "
+                           f"({', '.join(['self', *names])}); the button gives it {given} "
+                           f"value{'' if given == 1 else 's'}.",
+                           f"Give each value after the handler, in order: `ui.button(\"{self.label}\", "
+                           f"State.{body.__name__}, row[\"id\"])`. A parameter with a default may be left out: it "
+                           "receives its default, never the browser's click.") from None
 
     def menu_entry(self, ctx: Build) -> rx.Component:
         if self.help is not None:
@@ -817,7 +856,26 @@ class Button(Part):
 
             extra["loading"] = runs.running(self.opens.submit, *self.args[:1])
         extra.update(self._why_not(ctx))
-        return rfds.button(say(self.label), intent=intent, icon=self.icon, on_click=self.click(ctx), **extra)
+        return rfds.button(say(self.label), intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
+
+
+def pressed(events: Any) -> Any:
+    """``events`` for a button's ``on_click``, which never hands them the browser's click.
+
+    Reflex gives a clicked button's handler the pointer event in every parameter its event leaves out
+    (``def export(self, fmt="csv")`` placed bare received ``fmt={"button": 0, ...}``; with ``fmt: str`` the page did
+    not build). Sent from a function taking nothing, the events carry only the values written: a parameter left out
+    receives its default on the server. A menu entry's ``on_select`` hands nothing, so a menu takes the events as
+    they are (and can grey them out with ``rx.cond``, which a function cannot be).
+    """
+    from reflex_base.event import EventHandler, EventSpec
+
+    if isinstance(events, EventHandler):
+        events = events()
+    if isinstance(events, EventSpec) or (
+            isinstance(events, list) and events and all(isinstance(one, EventSpec) for one in events)):
+        return lambda: events
+    return events
 
 
 def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm: Any = None, ask: Any = (),
@@ -839,7 +897,11 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
 
     Values after the handler are passed to it: in a table's ``row_actions``,
     ``ui.button("Approve", State.approve, row["id"])``; the button then shows that row's run.
-    The values come back from the browser: check them in the handler.
+    The values come back from the browser: check them in the handler. The handler receives those
+    values and never the browser's click: a parameter with a default the button leaves out receives
+    its default (``def export(self, fmt="csv")`` placed bare runs with ``"csv"``); one without a
+    default needs its value here, or the page stops when it is built. In ``ui.each`` or a table's
+    rows, a button with ``confirm=`` or ``ask=`` has fixed words: its one dialog serves every item.
 
     ``disabled=`` says why it cannot be pressed now: the button stays in its place, greyed, and
     shows the reason when pointed at or focused. Give the sentence, or a field holding it -
@@ -852,7 +914,8 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     sentence. A button shown as an entry of a "More actions" menu has no room for it.
 
     ``opens=EDIT`` opens a dialog declared with ``ui.dialog``; the values after the label are the dialog's (its
-    check's and its submit's): ``ui.button("Change deadline", row["id"], opens=EDIT)``.
+    check's and its submit's, which take as many): ``ui.button("Change deadline", row["id"], opens=EDIT)``. The
+    dialog's submit runs, so a handler among the values is refused.
 
     ``needs="many"`` (or ``"one"``) makes it a table's action for the rows ticked in it, in
     ``ui.table(select=..., actions=[...])``: greyed until rows are ticked, its handler taking ``keys``
@@ -884,6 +947,13 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
                              f"them. The dialog asks its own question: write it in its body.")
         if values:
             raise ValueError(f"ui.button(): {', '.join(values)} can only be given with to=, as the page's parameters.")
+        from reflex_base.event import EventHandler, EventSpec
+
+        if any(isinstance(one, (EventHandler, EventSpec)) for one in (handler, *args)):
+            raise TypeError(f"ui.button({label!r}, opens=) runs the dialog's submit "
+                            f"({called(opens.submit) if opens.submit is not None else 'it has none'}): leave the "
+                            f"handler out. The values after the label are the dialog's: "
+                            f"`ui.button({label!r}, row[\"id\"], opens=EDIT)`.")
         if handler is not None:             # ui.button("Edit", row["id"], opens=EDIT): the values follow the label
             args = (handler, *args)
         return Button(label, None, None, {}, _tone(tone), icon, visible, False, tuple(args),
@@ -1187,13 +1257,18 @@ class Each(Part):
                 raise ctx.fail("the function given to `ui.each` did not return a lex component.",
                                "Return one of the `ui.*` components, or `ui.custom_block(...)`.")
             _fits(ctx, part, "ui.each")
-            return part.build(ctx)
+            return part.build(dataclasses.replace(ctx, loop=(*ctx.loop, str(item))))
 
         return rx.foreach(self.items, one)
 
 
 def each(items: Any, render: Callable[[Any], Part], *, visible: Any = None) -> Each:
-    """Repeats ``render`` for every item: a function of one item that returns a ``ui.*`` component."""
+    """Repeats ``render`` for every item: a function of one item that returns a ``ui.*`` component.
+
+    A button there with ``confirm=`` or ``ask=`` has one dialog for every item, drawn beside the page: give it
+    fixed words and the item's values after the handler (``ui.button("Remove", State.remove, item["id"],
+    confirm="Remove this item?")``); a dialog that would show an item's words stops the page when it is built.
+    """
     if not callable(render):
         raise TypeError("ui.each(items, render) takes a function that returns a `ui.*` component for one item; "
                         f"got {type(render).__name__}")

@@ -5987,3 +5987,31 @@ S6-8, S6-10, S6-15 (R50) and S6-DC1 (docs) (2026-12-01).
 | 1.1548 | The header tick counts the rows that may be ticked | grouped files with `select_if=`: `page_tickable` is 1, 3, 4, 5, 6 (no group row, not file 2); sent, all ticked; the built table's header tick reads `page_tickable` |
 | 1.1549 | A search with a tags column folds accents | "zurich" finds "Zürich", "strasse" finds "Straße", as without a tags column |
 | 1.1550 | Browser-named values are checked | a 100,000-character made-up dropdown value: nothing stored; a 250-character fund: taken, filters to its row; `remember="browser"` recalls it whole; `OutcomeView.load` keeps the workspace job's key, not a made-up one |
+
+### Batch 1hy — Final review fix B10: the page vocabulary ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1551 – 1.1560 |
+| Type | U (pages built, their compiled events sent through `ui.testing.Harness`; `declare.install`) |
+| Files covered | `lex/lex_app/reflex/ui/pages/vocab.py` (`Button.click`, `Button.takes_values`, `Button._render`, `pressed`, `button`, `Each`), `lex/lex_app/reflex/ui/pages/forms.py` (`dialog`, `_acknowledged`, `own_words`), `lex/lex_app/reflex/ui/pages/dialogs.py` (`opened`, `_check_takes`), `lex/lex_app/reflex/ui/pages/jobparts.py` (`review_dialog`), `lex/lex_app/reflex/ui/pages/tables.py` (`_row_actions`), `lex/lex_app/reflex/ui/pages/parts.py` (`Build.loop`), `lex/lex_app/reflex/ui/handlers.py` (the action's and the job's end), `lex/lex_app/reflex/shell.py` (`lex_page`, `decide_titles`), `lex/lex_app/reflex/ui/pages/declare.py` (`install`), `lex/lex_app/reflex/ui/state.py` (`error_title`, `error_page`), `lex/lex_app/reflex/ui/pages/kinds.py` (docstrings) |
+| Test file | `lex/test_project/tests/init/test_1hy_ui_page_vocabulary.py` |
+| Test classes | `TestCluster01hy_PageVocabulary` (1.1551–1.1560) |
+| Fixtures | `ButtonsB10` (handlers with optional, typed and required parameters; checks and submits of four dialogs), `FormsB10` (a goto from an action and a `stop_on_leave` job), `LoopB10` (items and rows), `VaultB10` (a load requiring Group:read), `ActionsB10` (page actions, a rows list) |
+| Tests landed | **10 pass / 0 fail** (all ten failed at a31f43f7) |
+| Status | ✅ Complete |
+
+Review findings S5-5, S5-7, S5-9 (R24), S5-3 (R25), S5-4 (R26), S7-4, S7-10 (R32), S8-1 (R33), S8-2 (R34) (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1551 | A button never hands the click to its handler | `export(fmt="csv")` bare, typed `fmt: str = "csv"`, `approve(key, note="")` with "k1", `export` with `confirm=`: the typed page builds; no compiled event has `client_x` or a key for a left-out parameter; pressed as compiled: "csv", "csv", ("k1", "") |
+| 1.1552 | A parameter the button does not give stops the start | `delete(self, key)` bare or with two values: `PageError` naming the button, `delete`, `key`, "after the handler"; with one value it builds |
+| 1.1553 | A dialog's check takes the button's values | a check taking no value opened with a key, one taking `key` opened with none: `PageError` naming the check and "the button's values"; check and submit taking `key`, opened with one: builds |
+| 1.1554 | opens= with a handler is refused where written | a handler or a handler's call among the values with `opens=`: `TypeError` "leave the handler out" |
+| 1.1555 | A guarded form sending the person on is clean first | `guard=True` forms whose action / `stop_on_leave` job returns `ui.goto`: the update changing `ui_sent` comes before the one carrying `_redirect` |
+| 1.1556 | A looped button's dialog has fixed words | `ui.each` item label with `confirm=`, a table row label with `ask=`, an item in `ui.confirm(body=)`: `PageError` "fixed words"; fixed words with the item's key build, one dialog as for a single button |
+| 1.1557 | A refused raw page's tab title in any order | a raw `lex_page` behind a permission declared before `ui.frame(denied_as_missing=True)`, then `declare.install`: its registered title is a Var holding the not-found title and its own; `/ui-error`'s title holds the not-found title |
+| 1.1558 | A refused load reaches the browser as a missing page | `denied_as_missing=True`, a page load requiring Group:read, carl: outcome "denied", `ui_error` = kind "missing", no title, no message, the path; without the switch "denied" with the refusal's sentence |
+| 1.1559 | Page actions are placed as RFDS draws them, and the docs say so | [export, remind]: Button + Fragment; three: Button + 2 menu entries; [danger, export] and [link, export]: 2 menu entries; "besides the primary one" in `ui.record`'s docstring, one-record.md, list.md, buttons-and-links.md; no "after the first two" |
+| 1.1560 | A list page's search in the address is a rows table's | a list over a `@ui.rows` handler with search: `query_param` "q"; list.md says so for `@ui.rows`/`ui.cards` and that a model table's search is not kept |

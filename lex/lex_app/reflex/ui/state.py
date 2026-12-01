@@ -915,8 +915,22 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_step = {**dict(self.ui_step), key: max(int(dict(self.ui_step).get(key, 0)) - 1, 0)}
 
 
+def error_title() -> Any:
+    """The browser tab's title of ``/ui-error``: a missing page's (Reflex's not-found title) when the page is told it
+    is missing -- a load's ``ui.NotFound``, or a refusal with ``ui.frame(denied_as_missing=True)`` -- else "This page
+    could not be opened"."""
+    from lex.lex_app.reflex.shell import not_found_title
+
+    return rx.cond(State.ui_error.get("kind", "error") == "missing", not_found_title(),
+                   "This page could not be opened")
+
+
 def error_page() -> rx.Component:
-    """What ``/ui-error`` shows: why the page could not be opened, a reference, and a way back."""
+    """What ``/ui-error`` shows: why the page could not be opened, a reference, and a way back.
+
+    A page told it is missing (kind ``"missing"``) shows what lex-app's not-found page shows: "Page not found", and
+    the load's ``ui.NotFound`` sentence or, without one, the not-found page's own.
+    """
     import rfds
 
     from lex.lex_app.reflex.shell import denied_notice, lex_chrome, not_found_notice
@@ -931,8 +945,8 @@ def error_page() -> rx.Component:
         rfds.page_header(title=rx.cond(kind == "missing", say("Page not found"), say("This page could not be opened")),
                          path=ERROR_ROUTE),
         rx.cond(
-            kind == "missing",                      # ui.NotFound in the page's load: lex-app's not-found page
-            not_found_notice(description=message.to(str)),
+            kind == "missing",                      # ui.NotFound in the page's load, or a refusal shown as missing
+            rx.cond(message.to(str) != "", not_found_notice(description=message.to(str)), not_found_notice()),
             rx.cond(
                 kind == "denied",
                 # the refusal's sentence and the project's way out; or, refused as missing, what a missing page says

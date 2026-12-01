@@ -162,7 +162,9 @@ class TestCluster01cp_PageLinks(SimpleTestCase):
         built = run.build(CTX)
         self.assertIn('rfdsI18n.t("Close fund", "Close fund"', str(built), "the label is a sentence")
         self.assertNotIn('"data-rfds-intent":"primary"', str(built), "a button is not primary unless the kind says so")
-        self.assertIs(run.click(CTX), LinksDesk.close, "a handler button calls the handler")
+        clicked = run.click(CTX)            # B10: the handler's event with the values written (none), never the click
+        self.assertIs(clicked.handler, LinksDesk.close, "a handler button calls the handler")
+        self.assertEqual(clicked.args, (), "with the values written: none")
         go = vocab.button("New fund", to=fund_page, key="new")
         self.assertIn("/funds/new", str(go.click(CTX)), "a to= button goes to the page")
         for bad in ((LinksDesk.close, {"to": funds_page}), (None, {})):

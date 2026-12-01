@@ -70,7 +70,8 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
     ``ui.Refuse`` from it is shown inside the dialog, which stays open; an action's dialog closes when it succeeds,
     a job's when the job starts. ``submit_label`` is the submit button's words (the handler's name otherwise).
 
-    ``check=`` is an ``@ui.action`` that runs on the server, with the button's values, before the dialog opens: it
+    ``check=`` is an ``@ui.action`` that runs on the server, with the button's values (it takes as many as the
+    button passes; one that does not stops the page when it is built), before the dialog opens: it
     may refuse (``ui.Refuse``, a toast; the dialog stays closed -- decided by how the check ended, never by its
     words: ``ui.Refuse("")`` refuses too, with its title or lex-app's standard sentence; it decides in its own
     body: one that hands on to another handler keeps the dialog closed) or fill the state values the fields
@@ -149,6 +150,8 @@ def opened(ctx: Build, button: Any) -> list:
     ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:],
                       owner=declared)
     is_open = State.ui_asking == ident
+    if declared.check is not None:
+        _check_takes(at, declared, button)
     body = _body(at, declared.body)
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
@@ -181,6 +184,26 @@ def opened(ctx: Build, button: Any) -> list:
     _BUILT_ON.setdefault(table_actions.where(ctx), set()).add(ident)
     ctx.asked[written] = [*resets, State.ui_dialog(ident, list(button.args))]
     return ctx.asked[written]
+
+
+def _check_takes(ctx: Build, declared: Dialog, button: Any) -> None:
+    """Refuse the build when the dialog's check cannot take the values its button passes (it would fail at every
+    press, and the dialog would never open)."""
+    import inspect
+
+    body = getattr(declared.check.fn, "__ui_fn__", declared.check.fn)
+    signature = inspect.signature(body)
+    try:
+        signature.bind(None, *button.args)
+    except TypeError:
+        names = list(signature.parameters)[1:]
+        given = len(button.args)
+        written = "".join(f", {one}" for one in names[:given]) if len(names) >= given else ", key" * given
+        raise ctx.fail(f"the check `{body.__name__}` of the dialog `{declared.title}` takes "
+                       f"({', '.join(['self', *names])}), and the button `{button.label}` opening it passes "
+                       f"{given} value{'' if given == 1 else 's'}.",
+                       f"The check is called with the button's values, as the submit is before `values`: "
+                       f"`def {body.__name__}(self{written}): ...`.") from None
 
 
 def _named(handler: Any) -> str:

@@ -649,6 +649,29 @@ def _conceals(needed: tuple, rules: tuple) -> bool:
     return frame.current().denied_as_missing and bool(needed or rules)
 
 
+def _shown_title(route: str, title: Any, needed: tuple, rules: tuple) -> Any:
+    """The browser tab's title of a ``lex_page``: with ``denied_as_missing``, a guarded page's says what a missing
+    page's does until the opener has granted."""
+    import reflex as rx
+
+    return rx.cond(_granted(route) == "yes", title, not_found_title()) if _conceals(needed, rules) else title
+
+
+def decide_titles() -> None:
+    """Decide the tab titles of the ``lex_page``\\ s registered so far by the frame as it is now.
+
+    A page's module is often imported before ``ui.frame(denied_as_missing=True)`` runs (the structure imports its
+    pages first), so its title was decided without the switch. lex-app calls this as it installs the app (before
+    Reflex adds the decorated pages), so a refused page's tab gives nothing away whatever the order.
+    """
+    from reflex_base.registry import RegistrationContext
+
+    for render, kwargs in RegistrationContext.ensure_context().decorated_pages:
+        decided = getattr(render, "__lex_title__", None)
+        if decided is not None and isinstance(kwargs, dict):
+            kwargs["title"] = _shown_title(*decided)
+
+
 def lex_chrome(body, *, embedded=None, route=None, missing=False):
     """``body`` in lex-app's chrome: RFDS's shell standalone, the bare page inside lex-app.
 
@@ -801,9 +824,10 @@ def lex_page(
         leave.seen(*(getattr(one, "handler", one) for one in others))     # its on_load: shown by the page
         register_page(route, required, optional, needed[0] if len(needed) == 1 else needed, _rules, title)
         loads: list[Any] = [LexAccessState.load, *others, UiState.ui_open(route)]
-        # A page refused as missing: its tab says what a missing page's does until the opener has granted.
-        shown_title = rx.cond(_granted(route) == "yes", title, not_found_title()) if _conceals(needed, _rules) else title
-        rx.page(route=route, title=shown_title, on_load=loads, **page_kwargs)(page)
+        # A page refused as missing: its tab says what a missing page's does until the opener has granted. Decided
+        # again as the app is installed (decide_titles): ui.frame() may come after this page's module.
+        page.__lex_title__ = (route, title, needed, _rules)
+        rx.page(route=route, title=_shown_title(route, title, needed, _rules), on_load=loads, **page_kwargs)(page)
         from lex.lex_app.reflex.ui import leave
 
         from lex.lex_app.reflex.ui.pages import raw

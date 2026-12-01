@@ -56,6 +56,9 @@ class Build:
     #: A part embedded (``ui.embed``) in a page lex-app builds -- a raw ``lex_page``, a ``@ui.page``'s custom block --
     #: the address of that page: its handlers' lines have their place there, its steps keep the open one in it.
     address: str | None = None
+    #: The names of the loop variables in scope (``ui.each``'s item, a table row's): a part drawn here is drawn once
+    #: per item, and what is drawn once beside the page (a button's dialog) cannot use them.
+    loop: tuple = ()
 
     def __lex_stable__(self) -> tuple:
         """What a build context stands for in a key (``data.stable``): where it builds, never what it has collected

@@ -561,6 +561,9 @@ def review_dialog(ctx: Build, button: Any) -> list:
                      id=ident, on_submit=lambda values: ReviewView.confirm(values))
     shown = kinds._rfds(ctx, lambda: rfds.dialog(body, open=ReviewView.asking == ident,
                                                  on_open_change=ReviewView.cancel, title=ReviewView.title))
+    from lex.lex_app.reflex.ui.pages.forms import own_words
+
+    own_words(ctx, button, shown)
     ctx.overlays.append(shown)
     if ("review", "restorer") not in ctx.asked:   # once a page: a reconnect closes a review whose facts went
         ctx.asked[("review", "restorer")] = []

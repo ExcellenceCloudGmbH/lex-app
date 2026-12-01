@@ -542,7 +542,9 @@ class Kind:
         raise NotImplementedError
 
     def _buttons(self, ctx: Build, lead: bool = True) -> list:
-        """The page's actions as RFDS places them: one primary button; one more as a button, more in a menu.
+        """The page's actions as RFDS places them: one primary button (the first, unless it is dangerous or a link);
+        a single action besides it as a button, two or more besides it in a menu -- RFDS's page header shows one
+        button beside the primary and folds two or more into "More actions" itself.
 
         ``lead=False`` when the page has its primary action elsewhere (a form's submit button).
         """
@@ -701,8 +703,10 @@ def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (),
     until it has finished the page shows a skeleton, and its failure in place. ``status=`` is one
     ``ui.status``; ``facts=`` a list of ``ui.fact``; ``sections=`` a list of ``ui.section``.
 
-    The first of ``actions`` is the primary one, unless it is dangerous or a link; one further
-    action is a button, and two or more further actions go into a "More actions" menu. To open a
+    The first of ``actions`` is the primary one, unless it is dangerous or a link. RFDS's header
+    has room for one button besides the primary one: a single action besides the primary one is
+    that button, and two or more go into a "More actions" menu -- so a dangerous (or link) first
+    action and one more are two actions besides the primary one, both in the menu. To open a
     page from ``actions=``, use ``ui.button(label, to=page)``. ``tabs=True`` shows one section at
     a time.
 

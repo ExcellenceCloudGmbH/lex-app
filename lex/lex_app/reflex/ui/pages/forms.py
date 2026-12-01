@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import inspect
+import re
 from typing import Any, ClassVar
 
 import reflex as rx
@@ -1285,11 +1286,33 @@ def dialog(ctx: Build, button: Any) -> Any:
         shown_dialog = kinds._rfds(ctx, lambda: rfds.confirm_dialog(
             open=is_open, on_open_change=State.ui_ask_close, title=question,
             body=rfds.stack(*explained) if explained else rx.fragment(),
-            confirm_label=say(button.label), on_confirm=[State.ui_ask_close(False), handler(*passed)],
+            confirm_label=say(button.label), on_confirm=vocab.pressed([State.ui_ask_close(False), handler(*passed)]),
             tone="danger" if danger else "neutral"))
+    own_words(ctx, button, shown_dialog)
     ctx.overlays.append(shown_dialog)
     ctx.asked[written] = [*opening, State.ui_ask(ident, list(button.args))]
     return ctx.asked[written]
+
+
+def own_words(ctx: Build, button: Any, shown_dialog: Any) -> None:
+    """Refuse a dialog drawn once beside the page that uses the words of one item of a loop.
+
+    A button in ``ui.each`` or a table's rows is drawn once per item, its ``confirm=``/``ask=`` dialog (or its job's
+    review) once for all of them: the item's values are held with the open dialog, but its words -- the button's
+    label, which names the dialog and its button, the question, a ``ui.confirm`` body, a field's start value -- are
+    out of the loop's reach there (the page fails in the browser).
+    """
+    if not ctx.loop:
+        return
+    text = str(shown_dialog)
+    for name in ctx.loop:
+        if re.search(rf"(?<![\w$.\"']){re.escape(name)}(?![\w$\"'])", text):
+            raise ctx.fail(f"the button `{button.label}` is drawn for every item (`ui.each`, a table's rows), and its "
+                           "dialog once, beside the page, for all of them: it cannot show the words of one item.",
+                           "Give the button fixed words -- its label, its question, the body of `ui.confirm` -- and "
+                           "put the item's values after the handler, which receives them: `ui.button(\"Remove\", "
+                           "State.remove, item[\"id\"], confirm=\"Remove this item?\")`. To name the item, ask on a "
+                           "page of its own (`ui.button(\"Remove\", to=item_page, key=item[\"id\"])`).")
 
 
 #: Dialog id -> (the button's handler, how many boxes it asks to tick): a ``ui.confirm(acknowledge=)`` dialog's,
@@ -1338,6 +1361,7 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
                      id=ident, on_submit=lambda data: State.ui_confirm(ident, data))
     shown_dialog = kinds._rfds(ctx, lambda: rfds.dialog(body, open=is_open, on_open_change=State.ui_ask_close,
                                                         title=question))
+    own_words(ctx, button, shown_dialog)
     ctx.overlays.append(shown_dialog)
     _ACKNOWLEDGED[ident] = (handler, len(boxes))
     from lex.lex_app.reflex.ui import table_actions

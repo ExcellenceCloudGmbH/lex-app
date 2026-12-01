@@ -1066,6 +1066,9 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             outcome: Outcome | None = None           # how it failed (a refusal included), whatever its words
             ended = ""                               # how it ended, for a caller that runs it itself (a dialog's check)
             held = None                              # exclusive=True: the page this run holds
+            # A form's or a dialog's handler: what its body sends (a ui.goto) goes after the form is marked sent,
+            # in the same update -- a guarded form leaving the page is clean by then, never "Leave without sending?".
+            after_sent: list | None = [] if receives is not None else None
             try:
                 if failure is None:
                     if exclusive:                    # an action holds the tab's lock: checked and taken at once
@@ -1088,8 +1091,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                                     runs.mark_progress(self, key, report)
                                 found, _ = await _shown(self, key, found)     # ui.results, ui.lines: in the page
                                 _handed_on(key, found)
-                                for event in results.to_events(found):
-                                    yield event
+                                if after_sent is not None:
+                                    after_sent.extend(results.to_events(found))
+                                else:
+                                    for event in results.to_events(found):
+                                        yield event
                                 if isinstance(step, _Step):
                                     inv.saved = {ident: (state, workcopy.snapshot(state))
                                                  for ident, (state, _) in inv.saved.items()}
@@ -1107,6 +1113,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 if failure is not None:
                     outcome = _classify(key, failure, user=_user_id(session))
                     ended = outcome.kind
+                    for event in after_sent or ():  # what the body sent before it failed, in its order
+                        yield event
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
@@ -1116,6 +1124,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     ended = "done"
                     if receives is not None:
                         forms.done(self, key, close=receives.dialog)
+                    for event in after_sent or ():  # with the form marked sent
+                        yield event
                     for event in _tables_of(self):        # its state's tables read again
                         yield event
             finally:
@@ -1436,6 +1446,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             started = False
             stopped = False
             stopped_with = ""                              # what a stopped body returned: its sentence
+            final_events: list = []                        # a form's job: what its end sends, after the form is sent
             returned: Any = None                           # what the body returned (a done run's words)
             shown_items: tuple = ()                        # the run's ui.results, recorded with its outcome
             ended_outcome: Outcome | None = None           # how it failed, refused before the start too: told
@@ -1736,8 +1747,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                         shown_items = shown.items
                             # Results, lines' toasts, hand-ons: only while the tab is still the starter's.
                             if not discard and found and await _reaches_tab(self, session, run):
-                                for event in results.to_events(found):
-                                    yield event
+                                if final and receives is not None:
+                                    # a form's job sending the person on: after the form is marked sent (below)
+                                    final_events = results.to_events(found)
+                                else:
+                                    for event in results.to_events(found):
+                                        yield event
                     if run.superseded or not await _reaches_tab(self, session, run):
                         return                            # a newer run took over, or the tab is another person's
                     if stopped and stopped_with and job_workspace is None:   # the stopped body's own sentence
@@ -1746,6 +1761,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if receives is not None and not stopped:
                         async with self:
                             forms.done(self, key, run=run_ident)
+                    for event in final_events:                # a guarded form is clean before it is left
+                        yield event
                     for event in _tables_of(self):            # its state's tables read again
                         yield event
                 except Exception as exc:  # noqa: BLE001 - the body has finished here; reported to the user
@@ -2023,9 +2040,16 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     # Started on mount, or optional: the failure stays in place, in ui_failed.
                     if current and outcome is not None and page_bound:
                         if _location(self) == opened_on:  # the browser is still on the page it failed for
-                            self.ui_error = {"kind": outcome.kind if outcome.kind in ("denied", "missing") else "error",
-                                             "title": outcome.title, "message": outcome.message,
-                                             "path": _return_path(opened_on)}
+                            from lex.lex_app.reflex.ui.pages import frame
+
+                            if outcome.kind == "denied" and frame.current().denied_as_missing:
+                                # shown as a missing page: the browser is told nothing of the refusal
+                                self.ui_error = {"kind": "missing", "title": "", "message": "",
+                                                 "path": _return_path(opened_on)}
+                            else:
+                                self.ui_error = {"kind": outcome.kind if outcome.kind in ("denied", "missing")
+                                                 else "error", "title": outcome.title, "message": outcome.message,
+                                                 "path": _return_path(opened_on)}
                             self.ui_visit += 1            # the visit is over: its later outcomes are stale
                             follow = [results.Goto(ERROR_ROUTE, True)]
                     elif current and succeeded and page_bound:

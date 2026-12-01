@@ -449,12 +449,13 @@ class Table(Part):
             items = items if isinstance(items, (list, tuple)) else [items]
             inline: list = []
             menu: list = []
+            here = dataclasses.replace(at, loop=(*at.loop, str(row)))     # drawn once per row
             for item in items:
                 dangerous = isinstance(item, vocab.Button) and item.tone == "danger"
                 if dangerous or len(inline) == ROW_INLINE:
-                    menu.append(item.menu_entry(at))
+                    menu.append(item.menu_entry(here))
                 else:
-                    inline.append(item.build(at))
+                    inline.append(item.build(here))
             return [*inline, *menu]
 
         return draw

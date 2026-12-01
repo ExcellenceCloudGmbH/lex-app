@@ -401,9 +401,10 @@ def install(app: Any) -> None:
     """
     import rfds
 
+    from lex.lex_app.reflex import shell
     from lex.lex_app.reflex.access import LexAccessState
     from lex.lex_app.reflex.ui import runs
-    from lex.lex_app.reflex.ui.state import ERROR_ROUTE, check_app_routes, error_page
+    from lex.lex_app.reflex.ui.state import ERROR_ROUTE, check_app_routes, error_page, error_title
 
     global _APP
     _APP = app
@@ -414,8 +415,8 @@ def install(app: Any) -> None:
         app._lex_ui_installed = True
     finalize()                                     # the project's @ui.page pages
     learn_all(app_pages=False)                     # raw pages, main(), the hooks, the header: every process
-    app.add_page(error_page, route=ERROR_ROUTE, title="This page could not be opened",
-                 on_load=[LexAccessState.load])
+    shell.decide_titles()                          # the raw pages' tabs, by the frame as it is now
+    app.add_page(error_page, route=ERROR_ROUTE, title=error_title(), on_load=[LexAccessState.load])
     check_app_routes(app)
 
 

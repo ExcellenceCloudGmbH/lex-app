@@ -221,16 +221,18 @@ class TestCluster01gr_TablesReviewFixes(FrameCase):
                                    toggle=ui.toggle("kind", ReviewState.shared_toggle)),
         )
         handlers = (ReviewState.shared, ReviewState.shared_group, ReviewState.shared_toggle)
+        # The values each handler takes, so a plain button of it builds (B10: a missing value is refused at build).
+        given = (("1",), ("1",), ("1", True))
         for index, (made, handler) in enumerate(zip(tables, handlers)):
             with self.subTest(index=index, order="table first"):
                 made(None).build(Build(page="t", route=f"/held-{index}"))
                 with self.assertRaises(PageError) as caught:
-                    ui.section("Elsewhere", ui.button("Plain", handler, "1")).build(
+                    ui.section("Elsewhere", ui.button("Plain", handler, *given[index])).build(
                         Build(page="p", route=f"/plain-{index}"))
                 self.assertIn("a handler of its own", str(caught.exception))
                 table_actions.forget(f"/held-{index}")
             with self.subTest(index=index, order="plain first"):
-                ui.section("Elsewhere", ui.button("Plain", handler, "1")).build(
+                ui.section("Elsewhere", ui.button("Plain", handler, *given[index])).build(
                     Build(page="p", route=f"/plain-first-{index}"))
                 with self.assertRaises(PageError) as caught:
                     made(None).build(Build(page="t", route=f"/held-after-{index}"))

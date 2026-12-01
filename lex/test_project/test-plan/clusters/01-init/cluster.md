@@ -3423,3 +3423,22 @@ These tests fail when an open row keeps details read before an action, a live re
 | 1.1550 | Browser-named values are checked | a 100,000-character made-up dropdown value: nothing stored; a 250-character fund: taken, filters to its row; `remember="browser"` recalls it whole; `OutcomeView.load` keeps the workspace job's key, not a made-up one |
 
 **Scenario range:** 1.1541 – 1.1550. **Test file:** `lex/test_project/tests/init/test_1hx_ui_tables_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hx](batches.md).
+
+### 1hy. Final review fix B10: the page vocabulary -- a button sends only the values written, a dialog's check takes them, a guarded form is clean before it is left, a looped dialog has fixed words, a refused page looks missing in any order ✅
+
+These tests fail when a button hands Reflex's click to a parameter it leaves out, a parameter without a default the button does not give builds, a dialog's check takes other values than its button passes, `opens=` with a handler is accepted, a guarded form's goto reaches the browser before the form is marked sent, a looped dialog uses an item's words, a refused raw page's title depends on the import order, a refused load's words reach the browser under `denied_as_missing`, or the docs tell another placement of page actions or promise `?q=` for a model table.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1551 | A button never hands the click to its handler | `export(fmt="csv")` bare, typed `fmt: str = "csv"`, `approve(key, note="")` with "k1", `export` with `confirm=`: the typed page builds; no compiled event has `client_x` or a key for a left-out parameter; pressed as compiled: "csv", "csv", ("k1", "") |
+| 1.1552 | A parameter the button does not give stops the start | `delete(self, key)` bare or with two values: `PageError` naming the button, `delete`, `key`, "after the handler"; with one value it builds |
+| 1.1553 | A dialog's check takes the button's values | a check taking no value opened with a key, one taking `key` opened with none: `PageError` naming the check and "the button's values"; check and submit taking `key`, opened with one: builds |
+| 1.1554 | opens= with a handler is refused where written | a handler or a handler's call among the values with `opens=`: `TypeError` "leave the handler out" |
+| 1.1555 | A guarded form sending the person on is clean first | `guard=True` forms whose action / `stop_on_leave` job returns `ui.goto`: the update changing `ui_sent` comes before the one carrying `_redirect` |
+| 1.1556 | A looped button's dialog has fixed words | `ui.each` item label with `confirm=`, a table row label with `ask=`, an item in `ui.confirm(body=)`: `PageError` "fixed words"; fixed words with the item's key build, one dialog as for a single button |
+| 1.1557 | A refused raw page's tab title in any order | a raw `lex_page` behind a permission declared before `ui.frame(denied_as_missing=True)`, then `declare.install`: its registered title is a Var holding the not-found title and its own; `/ui-error`'s title holds the not-found title |
+| 1.1558 | A refused load reaches the browser as a missing page | `denied_as_missing=True`, a page load requiring Group:read, carl: outcome "denied", `ui_error` = kind "missing", no title, no message, the path; without the switch "denied" with the refusal's sentence |
+| 1.1559 | Page actions are placed as RFDS draws them, and the docs say so | [export, remind]: Button + Fragment; three: Button + 2 menu entries; [danger, export] and [link, export]: 2 menu entries; "besides the primary one" in `ui.record`'s docstring, one-record.md, list.md, buttons-and-links.md; no "after the first two" |
+| 1.1560 | A list page's search in the address is a rows table's | a list over a `@ui.rows` handler with search: `query_param` "q"; list.md says so for `@ui.rows`/`ui.cards` and that a model table's search is not kept |
+
+**Scenario range:** 1.1551 – 1.1560. **Test file:** `lex/test_project/tests/init/test_1hy_ui_page_vocabulary.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1hy](batches.md).
