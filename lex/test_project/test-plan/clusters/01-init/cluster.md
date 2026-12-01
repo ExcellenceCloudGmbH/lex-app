@@ -3548,6 +3548,22 @@ sentence's marks and the scaffold's escaping (R47, R48, R49, R52, R56, R57).
 
 **Scenario range:** 1.1608 – 1.1622. **Test file:** `lex/test_project/tests/init/test_1ie_ui_parked_minor_fixes.py`. **Type:** I, E, U. **Status:** ✅ Complete (2026-12-01). Batch: [1ie](batches.md).
 
+### 1ic. lex.ui drawn as designed: one toolbar line, status tones by meaning, a queue as a table, paired card facts, the explainer's measures ✅
+
+These tests fail when a part stops looking as its design draws it: filters split over rows or labelled above, a status grey for want of tones=, a queue drawn as a bare grid, a card's facts in one column, a switch pushed aside, or a measure lost from the stylesheet.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1601 | A table's filters stand on one line, each named beside it | toolbar marked `data-lex-toolbar`; one `rfds-filter-bar` holding the dropdown, the chips, the switch in order; dropdown and chips side-labelled; switch top-labelled; stylesheet centres toolbar, filter bar and one-line switches |
+| 1.1602 | A status word takes the tone its meaning has | Done/Approved success, Waiting/PENDING warning, Failed danger, In_Progress info, investing neutral; tones= and tone= win; a state value and a status column look the meaning up in the browser, one badge per tone; pills marked |
+| 1.1603 | Headers, cells and group rows as designed | number header's sort mark after its words, centred; cells on one line (details wrap); group rows a soft band, toggle with a chevron, in line with the first column |
+| 1.1604 | A queue is drawn as a table | `rfds-data-table` > scroll > Radix table root, header and body; number header `rfds-num`; header cells padded; "n of m done" before the buttons |
+| 1.1605 | A card pairs its facts and lines up its parts | title, then status and switch; facts as label/value grid; actions marked; 16rem columns; no rule under the switch |
+| 1.1606 | A live part's switch and a file field line up | "Pause updates" top-labelled (no side column); the file drop zone `data-rfds-width` full |
+| 1.1607 | Record page, key figures, notices and pills at the design's measures | record page container query at 52rem; header facts full width; tiles and bar marked and measured; message compact and marked; pill radius full, caption size, no icon |
+
+**Scenario range:** 1.1601 – 1.1607. **Test file:** `lex/test_project/tests/init/test_1ic_ui_drawn_as_designed.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ic](batches.md).
+
 ### 1ih. Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
 
 A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60, decision S6-DC2).

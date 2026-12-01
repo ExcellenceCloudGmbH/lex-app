@@ -179,7 +179,10 @@ ui.column("signed_on", label="Signed", kind="date")
   gives the group's share, worked out from all its rows. An export holds the share as a ratio.
 - **`label=`** is the column's heading; by default it is the field name with spaces for
   underscores, capitalized (`signed_on` becomes "Signed on").
-- **`tones=`** goes with `kind="status"`: which tone each word gets.
+- **`tones=`** goes with `kind="status"`: which tone each word gets. A word it does not name takes the tone
+  its meaning has - "Done" and "Approved" success, "Waiting" and "Pending" warning, "Failed" danger,
+  "Running" info - and any other word is neutral, so `tones=` is needed only for your own words (here
+  "investing" and "fundraising"), or to take a meaning back: `tones={"open": "neutral"}`.
 - **`show=`** draws a cell no kind describes: a function of the row that returns `ui.text`,
   `ui.status` or `ui.link`.
 
@@ -366,7 +369,8 @@ class AllFunds(ui.State):
 ```python demo
 ui.table(
     AllFunds.rows,
-    columns=["name", "vintage", ui.column("status", kind="status")],
+    columns=["name", "vintage",
+             ui.column("status", kind="status", tones={"investing": "info", "fundraising": "warning"})],
     filters=["status"],
 )
 ```
@@ -765,7 +769,7 @@ ui.table(
              ui.column("signed_on", label="Signed", kind="date")],
     group_by="fund",
     group_cells={"amount": "sum", "signed_on": earliest},
-    group_label=lambda row: ui.text("Vintage {year}", year=row["vintage"]),
+    group_label=lambda row: ui.text("In {currency}", currency=row["currency"]),
     select="many",
     group_tick=True,
     actions=[ui.button("Remind", ByFundTotals.remind, needs="many")],
@@ -844,6 +848,9 @@ ui.table(
 
 `ui.chips` and `ui.switch_filter` go in `filters=` beside the columns' dropdowns. They are choices
 the rows handler answers: it takes `view` and reads them there, and is asked again when one changes.
+The toolbar shows every filter on one line, in the order of `filters=`: each dropdown and each group
+of chips with its name beside it ("Status", "Currency"), each switch with its words, then the row
+count and the table's actions on the right. On a narrow screen the line wraps.
 
 ```python exec
 class FundsInView(ui.State):
@@ -872,7 +879,8 @@ class FundsInView(ui.State):
 ```python demo
 ui.table(
     FundsInView.rows,
-    columns=["name", "vintage", ui.column("status", kind="status")],
+    columns=["name", "vintage",
+             ui.column("status", kind="status", tones={"investing": "info", "fundraising": "warning"})],
     filters=["status", ui.chips("currency", {"all": "All", "EUR": "Euro", "USD": "Dollar"}),
              ui.switch_filter("closed", "Show closed")],
     remember="browser",

@@ -6139,6 +6139,31 @@ Parked Minor findings of the reviews of B2, B3 (N4), B7 (n-1, n-2), B8 (R1, N1),
 longer list (2026-12-01). Strengthened: 1.1401 (a calculation page's overlays built), 1.1408 (the sentence as one
 message), 1.1409 (the failing summary's toast, a review cancelled while its summary works) in 1hg.
 
+### Batch 1ic — lex.ui drawn as designed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1601 – 1.1607 |
+| Type | U (page builds through `ui.table`, `ui.status`, `ui.queue_table`, `ui.cards`, `ui.form`, `ui.stats`, `ui.message`; the stylesheet through `lex_head_components`) |
+| Files covered | `lex/lex_app/reflex/ui/pages/tables.py` (`_toolbar`), `table_parts.py` (`views_bar`, `filter_row`, group toggle), `vocab.py` (`MEANINGS`, `meant`, `badge`, `notice`, `toned`, `status`, `Stat`, `stats_bar`), `queueparts.py`, `cards.py`, `live.py`, `forms.py` (file field), `kinds.py`, `exportparts.py`, `lex/lex_app/reflex/_js/lex_rfds.css` |
+| Test file | `lex/test_project/tests/init/test_1ic_ui_drawn_as_designed.py` |
+| Test classes | `TestCluster01ic_DrawnAsDesigned` (1.1601–1.1607) |
+| Fixtures | `LookFunds` (rows taking `view`, a queue, actions) |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete |
+
+Visual pass against the lex.ui explainer's drawings (2026-12-01); screenshots before/after/target kept outside the repository.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1601 | A table's filters stand on one line, each named beside it | toolbar marked `data-lex-toolbar`; one `rfds-filter-bar` holding the dropdown, the chips, the switch in order; dropdown and chips side-labelled; switch top-labelled; stylesheet centres toolbar, filter bar and one-line switches |
+| 1.1602 | A status word takes the tone its meaning has | Done/Approved success, Waiting/PENDING warning, Failed danger, In_Progress info, investing neutral; tones= and tone= win; a state value and a status column look the meaning up in the browser, one badge per tone; pills marked |
+| 1.1603 | Headers, cells and group rows as designed | number header's sort mark after its words, centred; cells on one line (details wrap); group rows a soft band, toggle with a chevron, in line with the first column |
+| 1.1604 | A queue is drawn as a table | `rfds-data-table` > scroll > Radix table root, header and body; number header `rfds-num`; header cells padded; "n of m done" before the buttons |
+| 1.1605 | A card pairs its facts and lines up its parts | title, then status and switch; facts as label/value grid; actions marked; 16rem columns; no rule under the switch |
+| 1.1606 | A live part's switch and a file field line up | "Pause updates" top-labelled (no side column); the file drop zone `data-rfds-width` full |
+| 1.1607 | Record page, key figures, notices and pills at the design's measures | record page container query at 52rem; header facts full width; tiles and bar marked and measured; message compact and marked; pill radius full, caption size, no icon |
+
 ### Batch 1ih — Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
 
 | Property | Value |

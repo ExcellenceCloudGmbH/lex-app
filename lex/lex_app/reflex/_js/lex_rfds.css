@@ -49,3 +49,110 @@
 /* Emphasis in a written sentence (`ui.text`, `ui.help`: **bold** and `code`): RFDS's semibold and mono type tokens. */
 [data-lex-strong] { font-weight: var(--rfds-font-weight-semibold); }
 [data-lex-code] { font-family: var(--rfds-font-family-mono); font-size: var(--rfds-text-code-font-size, 0.9em); }
+
+/* ---- lex.ui's parts drawn as the design draws them: RFDS components, RFDS tokens, one rule each -------------- *
+ * Every selector starts at `html` so it outranks RFDS's own wherever the two stylesheets land in the head.       */
+
+/* A table's toolbar (`ui.table`): search, filters, the row count and the actions on ONE line, every part on its
+ * centre (RFDS aligns them on their bottom edge, for labels drawn above the controls). The filters' names stand
+ * beside their controls -- a dropdown, a date range, a group of chips -- so every control is one line high. */
+html .rfds-table-toolbar[data-lex-toolbar] :is(.rfds-table-toolbar-start, .rfds-table-toolbar-end,
+                                                .rfds-table-toolbar-search),
+html .rfds-table-toolbar[data-lex-toolbar] .rfds-filter-bar { align-items: center; }
+html .rfds-table-toolbar[data-lex-toolbar] .rfds-filter-bar .rfds-field[data-rfds-label-position="side"] {
+  display: inline-flex; flex-direction: row; align-items: center; gap: var(--rfds-space-2); }
+html .rfds-table-toolbar[data-lex-toolbar] .rfds-filter-bar .rfds-field[data-rfds-label-position="side"] > .rfds-field-label {
+  padding: 0; white-space: nowrap; color: var(--rfds-color-text-muted); }
+html .rfds-table-toolbar[data-lex-toolbar] .rfds-filter-bar .rfds-field { inline-size: auto; min-inline-size: 0; }
+html .rfds-table-toolbar[data-lex-toolbar] .rfds-filter-chips { gap: var(--rfds-space-1); }
+
+/* A sortable header: the sort mark after the words, also over a right-aligned (number) column, and on the
+ * words' centre line. */
+html .rfds-data-table th.rfds-num .rfds-sort-button { flex-direction: row; }
+html .rfds-data-table .rfds-sort-button { align-items: center; }
+
+/* A table's group rows (`group_by=`): a soft band, the name in the cells' type and weight, its text in line with
+ * the rows' first column; the second line (`group_label=`) small and muted under it. */
+html .rfds-data-table .rfds-group-row > td { background-color: var(--rfds-color-bg-subtle); }
+html .rfds-data-table :is([data-lex-group-toggle], [data-lex-group-more]) {
+  margin-inline-start: calc(-1 * var(--rfds-size-density-control-padding-x));
+  font-weight: var(--rfds-font-weight-semibold); color: var(--rfds-color-text-default); }
+html .rfds-data-table [data-lex-group-toggle][aria-expanded="false"] .rfds-icon { transform: rotate(-90deg); }
+html .rfds-data-table [data-lex-group-label] { color: var(--rfds-color-text-muted); }
+html .rfds-data-table [data-lex-group-label] * { font-size: var(--rfds-size-density-cell-font-size);
+  line-height: var(--rfds-size-density-cell-line-height); }
+html .rfds-data-table [data-lex-group-more] { font-weight: var(--rfds-font-weight-regular, 400);
+  color: var(--rfds-color-text-link); }
+
+/* A card of `ui.cards`: its title, then its status and switch on the right; its facts label and value in two
+ * columns (RFDS's card facts); the cards as tall as the tallest in their row. */
+html [data-lex-card] > .rfds-card { block-size: 100%; display: grid; gap: var(--rfds-space-3); align-content: start; }
+html [data-lex-card] dl { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--rfds-space-1) var(--rfds-space-3); margin: 0; }
+html [data-lex-card] .rfds-dt-card-fact { display: contents; }
+html [data-lex-card] dt { color: var(--rfds-color-text-muted); }
+html [data-lex-card] dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+html [data-lex-card] .rfds-card-title { margin: 0; font: var(--rfds-text-label-md); font-weight: var(--rfds-font-weight-semibold); }
+
+/* A record page (`ui.record`) in a narrow column (a dashboard's panel, a frame beside a sidebar): the "On this
+ * page" list above the sections, as RFDS does on a narrow screen, rather than a rail that squeezes the tables. */
+html .rfds-object-layout { container-type: inline-size; }
+@container (max-width: 52rem) {
+  html .rfds-object-main:has(> .rfds-object-nav) { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+/* A table's cells keep their value on one line, as the design draws them: a narrow table scrolls sideways (its
+ * first column stays) rather than breaking "Birch Secondaries" over two lines. A row's details still wrap. */
+html .rfds-data-table tbody td.rfds-cell:not(.rfds-detail-cell) { white-space: nowrap; }
+
+/* A switch or a tick with one line of words (no description under them): the control on the words' centre line,
+ * as every other control in its row -- a table's "Show closed", a live part's "Pause updates", a review's box. */
+html .rfds-check:not(:has(.rfds-check-description)) { align-items: center; }
+html .rfds-check:not(:has(.rfds-check-description)) > :first-child { margin-block-start: 0; }
+
+/* Key figures side by side (`ui.stat`): every label line as tall as one with its "?" (`help=`), so the values
+ * of a row of tiles stand on one line whether a tile has help or not. */
+html .rfds-kpi-tile-label { min-block-size: var(--rfds-size-target-min); }
+
+/* A card's actions: the first one's words in line with the card's other text, as a table's group rows. */
+html [data-lex-card-actions] > .rfds-button.rt-variant-ghost:first-child {
+  margin-inline-start: calc(-1 * var(--rfds-size-density-control-padding-x)); }
+
+/* A record page's header (`ui.record`: status, facts, notices) takes the header's width, so its facts stand side
+ * by side with room for their values instead of a value broken over two lines. */
+html .rfds-object-header > * { flex: 1 1 100%; min-inline-size: 0; }
+
+/* ---- the design's measures on lex.ui's own parts (colours stay RFDS's tokens, light and dark) ---------------- */
+
+/* A status word (`ui.status`, a status column, a card's status, a queue row's): a pill -- round ends, RFDS's
+ * 2px/8px inner space, the caption size in semibold, no icon (the word says the state; the tone repeats it). */
+html .rfds-lozenge[data-lex-status] { border-radius: var(--rfds-radius-full);
+  padding: var(--rfds-space-0-5) var(--rfds-space-2); font-size: var(--rfds-text-caption-font-size);
+  line-height: var(--rfds-text-caption-line-height); font-weight: var(--rfds-font-weight-semibold); }
+html .rfds-lozenge[data-lex-status] > :not(.rfds-lozenge-label) { display: none; }
+
+/* Key figures (`ui.stat`, `ui.stats`): small tiles side by side from 7rem each, 8px apart; each with a 1px border,
+ * RFDS's 8px radius, 8px/12px inner space, the label in the caption size, muted, over the value. */
+html .rfds-metrics-bar[data-lex-stats] { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--rfds-space-2); }
+html .rfds-kpi-tile[data-lex-stat] { padding: var(--rfds-space-2) var(--rfds-space-3); border-radius: var(--rfds-radius-lg);
+  gap: 0; box-shadow: none; }
+html .rfds-kpi-tile[data-lex-stat] .rfds-kpi-tile-label { font-size: var(--rfds-text-caption-font-size);
+  color: var(--rfds-color-text-muted); font-weight: var(--rfds-font-weight-regular); }
+html .rfds-kpi-tile[data-lex-stat] .rfds-kpi-tile-value { font-weight: var(--rfds-font-weight-semibold);
+  font-variant-numeric: tabular-nums; }
+
+/* A notice in place (a message, a run's lines, "This is taking longer than usual", a failure with its
+ * reference): RFDS's 8px radius, 8px/12px inner space, body size; its button on the same line as its words. */
+html .rfds-inline-message[data-lex-notice] { border-radius: var(--rfds-radius-lg);
+  padding: var(--rfds-space-2) var(--rfds-space-3); font-size: var(--rfds-text-body-md-font-size);
+  align-items: center; }
+
+/* A queue's progress line (`ui.queue_table`): "3 of 5 done" in semibold, as the design's heading of the run. */
+html [data-lex-queue-count] { font-weight: var(--rfds-font-weight-semibold); }
+
+/* A form's file field (`ui.field(kind="file")`, the field followed by lex.ui's list of files): the drop zone as
+ * the design draws it -- a dashed 1px border, RFDS's 8px radius, its parts centred, 12px inner space. */
+html .rfds-field:has(~ [data-lex-files]) .rfds-upload-zone { border-style: dashed; border-width: 1px;
+  border-radius: var(--rfds-radius-lg); align-items: center; text-align: center; padding: var(--rfds-space-3); }

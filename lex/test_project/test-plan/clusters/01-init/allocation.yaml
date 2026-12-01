@@ -3760,17 +3760,15 @@ letters:
       lex.ui final review, fix batch B12, parked Minor findings (reviews of B2, B3 N4, B7 n-1/n-2, B8 R1/N1, B11 m-1/m-3/n-1/n-2/n-5; R38's longer list; 2026-12-01). These tests fail when a reconnect learns on the event loop, a dialog check's hand-on runs after it refused, a stop_on_leave start waits without showing it, a dead process's working copy holds a left page's reset, a key "." or ".." is sent as a dot segment, format or api_key is taken as a filter, a private value is read by a copy of the state that did not write it, a link planted in a staged file's place is served, a tab follows its own run, a grant on another model or scope meets requires=, a drop for an earlier visit is read or staged, the harness's router differs from the app's (/index, /404, route values in the params, x_y), NaN reaches a handler, a positional-only handler gets a button, or a plain table is drawn while another build swaps RFDS's builder.
       Nine failed at 7c4ae875 (1.1609-1.1613, 1.1618-1.1621; run on a snapshot). Six pin checks that held (test only), each run against a mutation of its check on that snapshot: 1.1608 (learn_all on the loop), 1.1614 (the private stamp), 1.1615 (S_ISREG, both routes), 1.1617 (rsname) and 1.1622 (the drop's visit check) fail there; 1.1616 does not -- follow.running_elsewhere's own-tab exclusion is equivalent through the public entry (follow._own refuses the same follow), so it pins the property, not that line. Strengthened (R38): 1.1401, 1.1408, 1.1409 (1hg).
   ic:
-    title: 'Reserved: lex.ui visual polish (branch feat/reflex-ui-visual)'
+    title: 'lex.ui drawn as designed: one toolbar line, status tones by meaning, a queue as a table, paired card facts, the explainer''s measures'
     scenarios: '1.1601-1.1607'
-    status: planned
+    status: complete
     tests:
-      pass: 0
+      pass: 7
       skip: 0
       xfail: 0
     note: >-
-      Held for the visual-polish branch, which allocated ic and these scenarios before it merges; reserved here
-      (2026-12-01, lex.ui review B13) so no batch on this branch takes them and the merge agrees. The branch's own
-      allocation entry replaces this one.
+      lex.ui visual pass (2026-12-01): every lex.ui part drawn as the lex.ui explainer's drawings with RFDS's colours. These tests fail when a table's dropdown is labelled above it or the filters split over several rows, a status word without tones= stays grey, a number header puts its sort mark before its words, a queue is drawn as a bare grid or its count after its buttons, a card lists its facts as one column, a live part's switch is pushed into RFDS's side column, a file drop zone is narrower than the form, or the stylesheet loses the pill, tile, notice, group-row, card or record-page measures. Scenarios start at 1.1601, above 1.1564-1.1581 taken in flight on feat/reflex-ui-lifecycle (1ia, 1ib), so the branches merge cleanly.
   if:
     title: 'Reserved: lex.ui family I1'
     scenarios: '1.1630-1.1679'

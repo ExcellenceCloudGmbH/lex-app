@@ -464,8 +464,10 @@ def _job_progress(table: Any) -> list:
     return [job_progress(handler, named=True) for handler in shown.values()]
 
 
-def views_bar(ctx: Build, state: Any, views: tuple) -> rx.Component:
-    """The chips and switches above the table, each sending its value to the table's state."""
+def views_bar(ctx: Build, state: Any, views: tuple) -> list:
+    """The chips and switches above the table, each sending its value to the table's state: a group of chips with
+    its name beside it, as a dropdown's, and a switch with its words after it. The toolbar puts them in its one row
+    of filters (:func:`filter_row`)."""
     import rfds
 
     shown: list = []
@@ -480,15 +482,24 @@ def views_bar(ctx: Build, state: Any, views: tuple) -> rx.Component:
                                        on_click=state.set_chip(one.name, value),
                                        custom_attrs={"data-lex-chip": f"{one.name}:{value}"}))
             name = say(one.label) if one.label is not None else say(one.name.replace("_", " ").capitalize())
-            shown.append(rx.el.div(*items, role="group", class_name="rfds-cluster",
-                                   custom_attrs={"aria-label": name, "data-lex-chips": one.name},
-                                   style={"display": "flex", "gap": "var(--rfds-space-2)", "flexWrap": "wrap"}))
+            group = rx.el.div(*items, role="group", class_name="rfds-filter-chips",
+                              custom_attrs={"aria-label": name, "data-lex-chips": one.name})
+            # The name shown as RFDS's side label shows a dropdown's: the group itself is named for screen readers.
+            shown.append(rx.el.div(rx.el.span(name, class_name="rfds-field-label", custom_attrs={"aria-hidden": "true"}), group,
+                                   class_name="rfds-field", custom_attrs={"data-rfds-label-position": "side"}))
         else:
+            # A switch draws its words beside itself: RFDS's side label would put it in a second column.
             shown.append(rfds.switch(checked=state.view_switches.get(one.name, False).to(bool),
                                      on_change=lambda on, name=one.name: state.set_switch(name, on),
                                      name=f"{state.__name__}-{one.name}", label=say(one.label),
-                                     label_position="side", width="sm"))     # unique on a page of tables
-    return rfds.cluster(*shown, gap="3")
+                                     width="sm"))     # unique on a page of tables
+    return shown
+
+
+def filter_row(controls: list) -> rx.Component:
+    """A table's filters -- dropdowns, date ranges, chips and switches -- as RFDS's filter bar: one row that wraps,
+    every control on the row's centre line with RFDS's inline gap (``lex_rfds.css`` aligns it in the toolbar)."""
+    return rx.el.div(*controls, role="group", class_name="rfds-filter-bar", custom_attrs={"aria-label": say("Filters")})
 
 
 # -- the data table, drawn with the rows' groups and details ----------------------------------------------
@@ -629,8 +640,8 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
     def label_of(b: Any, row: Any, value: Any, words: Any) -> rx.Component:
         opened = row["_open"].to(bool)
         switch = rfds.button(say("{group} ({count, number})", group=words, count=row["_count"].to(int)),
-                             intent="tertiary", on_click=state.toggle_group(value),
-                             icon=None, custom_attrs={"aria-expanded": rx.cond(opened, "true", "false"),
+                             intent="tertiary", on_click=state.toggle_group(value),     # turned while closed
+                             icon="chevron_down", custom_attrs={"aria-expanded": rx.cond(opened, "true", "false"),
                                                       "data-lex-group-toggle": "true"})
         acts = [dataclasses.replace(one, args=(rx.Var.create(f"{token}|") + value,)).build(at)
                 for one, token in zip(table.group_actions, tokens)]

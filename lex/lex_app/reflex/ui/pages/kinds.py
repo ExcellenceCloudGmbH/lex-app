@@ -31,7 +31,7 @@ def working_line(ctx: Build) -> list:
     words = State.ui_exclusive.get("words", "").to(str)
     working = State.ui_exclusive.get("working", "").to(str)
     busy = say("{words} is running. Try again when it has finished.", words=words)
-    return [rx.cond(working != "", rfds.inline_message(busy, tone="info"))]
+    return [rx.cond(working != "", vocab.notice(busy, tone="info"))]
 
 
 def try_again(event: Any) -> rx.Component:
@@ -45,7 +45,7 @@ def slow_notice(again: Any) -> rx.Component:
     """What a part says while it reads for longer than usual, with Try again (``again``)."""
     import rfds
 
-    return rfds.inline_message(say("This is taking longer than usual."), tone="info", actions=[try_again(again)])
+    return vocab.notice(say("This is taking longer than usual."), tone="info", actions=[try_again(again)])
 
 
 def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int | None = None) -> rx.Component:
@@ -69,7 +69,7 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int |
     again = load if ctx.mounts else State.ui_retry(handlers.load_id(load))
     problem = runs.failed(load)
     slow = rx.cond(State.ui_slow.get(runs.key_of(load), False), slow_notice(again))
-    waiting = rx.cond(problem != "", rfds.inline_message(problem, tone="danger", actions=[try_again(again)]),
+    waiting = rx.cond(problem != "", vocab.notice(problem, tone="danger", actions=[try_again(again)]),
                       rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
     if live:
         from lex.lex_app.reflex.ui.pages import live as lv
