@@ -22,8 +22,11 @@ def create_app():
       else (decision D10).
     * Sign-in through lex-app's own (decision E2,
       :mod:`lex.lex_app.reflex.session`): the hand-off routes and the
-      event-socket guard outermost on the backend, the session middleware
-      before every other one, and RFDS's identity resolver.
+      event-socket and upload guard outermost on the backend, the session
+      middleware before every other one, and RFDS's identity resolver.
+    * :class:`~lex.lex_app.reflex.access.GrantsRefreshMiddleware` next, so
+      every permission check that follows answers from grants at most a
+      minute old.
     * RFDS's ``PolicyMiddleware``: a signed-in user passes a handler without a
       check, and :func:`~lex.lex_app.reflex.auth.lex_event`'s ``auth=`` checks
       run before theirs (decision E6). Then ``rfds.install(app)``, which keeps
@@ -31,8 +34,6 @@ def create_app():
       which maps Keycloak's grants to RFDS's permissions (decision D3).
     * :class:`DjangoConnectionMiddleware`, so each event gets the connection
       handling a Django request gets.
-    * :class:`~lex.lex_app.reflex.access.GrantsRefreshMiddleware`, so RFDS's
-      permission checks answer from grants at most a minute old.
     * lex-app's single-port proxy, when ``REFLEX_USE_SINGLE_PORT`` asks for it
       (decision E7).
     * ``/``, which shows whichever dashboard the query string asks for,
@@ -79,6 +80,8 @@ def create_app():
     install_platform(app, headers=lex_security_headers())
     app.api_transformer = [*app.api_transformer, framing_policy_transformer()]
     session.install(app)
+    # Right after the session middleware, before RFDS's policy: every check reads grants at most a minute old.
+    app.add_middleware(GrantsRefreshMiddleware())
     auth = session.proxy_auth()
     app.add_middleware(PolicyMiddleware(auth, default="allow"))
     rfds.install(app, tenant=None, auth=auth)
@@ -86,7 +89,6 @@ def create_app():
     set_permission_checker(permission_var)
 
     app.add_middleware(DjangoConnectionMiddleware())
-    app.add_middleware(GrantsRefreshMiddleware())
     devproxy.install(app)
     from lex.lex_app.reflex.ui.handlers import register_page
     from lex.lex_app.reflex.ui.pages import declare

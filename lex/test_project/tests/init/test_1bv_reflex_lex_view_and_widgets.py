@@ -275,8 +275,10 @@ class TestCluster01bv_ReflexWidgets(SimpleTestCase):
         """
         state = type("Log", (), {})()
         state.__dict__.update(log_open=False, log_manifest={}, log_title="", log_base="")
-        embed.LexWidgetLogState.open_log.fn(state, {"model": "fund", "pk": 7, "calculationId": "abc",
-                                                    "base": "https://app.customer.example"})
+        # Since B6 only a lex-app origin is kept (1.1506): the customer's domain is one of lex-app's.
+        with patch("lex.lex_app.reflex.design.lex_app_origins", return_value=["https://app.customer.example"]):
+            embed.LexWidgetLogState.open_log.fn(state, {"model": "fund", "pk": 7, "calculationId": "abc",
+                                                        "base": "https://app.customer.example"})
         self.assertTrue(state.log_open)
         self.assertEqual(state.log_base, "https://app.customer.example",
                          "the log opens on the lex-app the asking widget was framed from")

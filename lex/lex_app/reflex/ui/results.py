@@ -154,9 +154,18 @@ def follow(job: Any) -> Follow:
 
 
 def goto(path: str, *, replace: bool = False) -> Goto:
-    """Send the browser to ``path`` (a page of the dashboards, or a full URL)."""
-    if not isinstance(path, str) or not path:
-        raise ValueError("ui.goto() takes a path such as '/tickets/1' or a full URL")
+    """Send the browser to ``path``: a page of the dashboards (``"/tickets/1"``, ``"?step=2"``) or an
+    ``http(s)://`` address.
+
+    Anything else is refused here, before it reaches a browser: ``javascript:``, ``mailto:``, ``//host``,
+    ``/\\host``, an address with a tab or a newline -- so ``ui.goto(row["website"])`` never runs what the
+    data holds. A path stays a page change; an outside address loads the whole page.
+    """
+    from lex.lex_app.reflex.ui.pages.links import safe_target
+
+    if safe_target(path) is None:
+        raise ValueError(f"ui.goto() takes a path of the dashboards such as '/tickets/1' (or '?step=2'), or an "
+                         f"http:// or https:// address; got {path!r}. Check an address from data before going to it.")
     return Goto(path, bool(replace))
 
 
@@ -319,9 +328,9 @@ def _toast_link(link: Any) -> tuple:
 
 
 def download(*, url: str | None = None, filename: str | None = None, data: Any = None, file: Any = None) -> Download:
-    """Hand the user a file: by ``url``, ``data`` with a ``filename``, or ``file`` -- a staged file of a
-    ``ui.workspace`` area, streamed by lex-app to its owner only. The browser is told what the file is from
-    its name (``report.pdf`` is a PDF)."""
+    """Hand the user a file: by ``url`` (a path of the dashboards or an ``http(s)://`` address; anything else
+    is refused), ``data`` with a ``filename``, or ``file`` -- a staged file of a ``ui.workspace`` area, streamed
+    by lex-app to its owner only. The browser is told what the file is from its name (``report.pdf`` is a PDF)."""
     if file is not None:
         from lex.lex_app.reflex import session
         from lex.lex_app.reflex.ui import context, workcopy, workspace
@@ -340,6 +349,12 @@ def download(*, url: str | None = None, filename: str | None = None, data: Any =
         return Download(origin + path, file.name, None, None, file)
     if url is None and data is None:
         raise ValueError("ui.download() needs url=, data= or file=")
+    if url is not None:
+        from lex.lex_app.reflex.ui.pages.links import safe_target
+
+        if safe_target(url) is None:
+            raise ValueError(f"ui.download(url=) takes a path of the dashboards or an http:// or https:// address; "
+                             f"got {url!r}. For bytes you have, pass data= and filename=.")
     import mimetypes
 
     kind = mimetypes.guess_type(filename)[0] if (data is not None and filename) else None
@@ -455,8 +470,8 @@ def _check_hand_on(item: Any, *, handler: str, state: str | None) -> None:
 
 
 def _external(path: str) -> bool:
-    """Whether ``path`` leaves the dashboards: a full URL, or ``//host/...`` (another site to a browser)."""
-    return "://" in path or path.startswith("//")
+    """Whether ``path`` leaves the dashboards: anything but a path or a query (``goto`` let only http(s) through)."""
+    return not path.startswith(("/", "?")) or path.startswith("//")
 
 
 def to_events(items: list) -> list:

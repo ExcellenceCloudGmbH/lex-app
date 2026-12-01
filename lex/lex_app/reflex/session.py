@@ -23,9 +23,12 @@ Three pieces put that into Reflex:
   handle, the form the database stores it in. Reflex copies the socket's request headers into
   state and sends them to the browser, so a cookie on that socket would be readable by page
   scripts; the digest is useless outside the server -- a browser cannot set a header on a
-  WebSocket, and a digest presented as a cookie is hashed again and matches nothing.
+  WebSocket, and a digest presented as a cookie is hashed again and matches nothing. An upload
+  (``/_upload``) is guarded the same way and notes whose binding sent it, so that a file reaches a
+  tab only from the person signed in on it (:func:`upload_sent_by`).
 * :class:`LexSessionMiddleware` -- before every event, the binding's standing, read off the event
-  loop and cached per process for :data:`CHECK_SECONDS`. An anonymous session -- no binding, or
+  loop and cached per process for :data:`CHECK_SECONDS` (at most :data:`STANDINGS_LIMIT` of
+  them; a handle that names no binding is never kept). An anonymous session -- no binding, or
   one whose sign-in ended -- is sent through the hand-off, by a full page load (``rx.redirect``
   would route a same-host URL inside the frontend and never reach the backend); none of its
   events runs, Reflex's own included, so no state reaches it at all. A signed-in event of another
@@ -39,6 +42,7 @@ The access token for lex-app's API comes from :func:`access_token`, only when a 
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import html
 import json
@@ -160,6 +164,15 @@ def _event_path() -> str:
         return "/_event"
 
 
+def _upload_path() -> str:
+    try:
+        from reflex.config import get_config
+
+        return get_config().prepend_backend_path("/_upload")
+    except Exception:  # noqa: BLE001
+        return "/_upload"
+
+
 def _secure(origin: str) -> bool:
     return origin.startswith("https://")
 
@@ -175,8 +188,13 @@ _NOT_IN_NEXT = ("\\", "<", ">", '"')
 
 
 def _safe_next(raw: str | None) -> str:
-    """A same-origin path and query to come back to; ``/`` for anything else -- an address holding a backslash,
-    ``<``, ``>`` or ``"`` included (a page's own links never carry them unencoded)."""
+    """A same-origin path and query to come back to; ``/`` for anything else -- an address holding a backslash, a
+    control character (``links.safe_target``, the one rule for every target), ``<``, ``>`` or ``"`` included (a
+    page's own links never carry them unencoded)."""
+    from lex.lex_app.reflex.ui.pages.links import safe_target
+
+    if raw and (not raw.startswith("/") or safe_target(raw, outside=False) is None):
+        return "/"
     parts = urlsplit(raw or "/")
     if parts.scheme or parts.netloc or not (parts.path or "/").startswith("/") or \
             any(c in (raw or "") for c in _NOT_IN_NEXT):
@@ -223,9 +241,14 @@ class Standing:
     reason: str = ""
 
 
-_STANDINGS: dict[str, Standing] = {}
+#: The most bindings whose standing one process keeps; the least recently used leaves first (and its token).
+STANDINGS_LIMIT = 10_000
+
+#: Kept standings, least recently used first. A handle that names no binding is never kept: anyone can make one up.
+_STANDINGS: "collections.OrderedDict[str, Standing]" = collections.OrderedDict()
 _TOKENS: dict[int, tuple[str, int]] = {}
 _LOCK = threading.Lock()
+_SWEPT = [0.0]
 
 
 def binding_digest(state: Any) -> str:
@@ -239,8 +262,12 @@ def binding_digest(state: Any) -> str:
 
 
 def cached(digest: str) -> Standing | None:
+    """The binding's last standing this process read (however old), or ``None``; it counts as used now."""
     with _LOCK:
-        return _STANDINGS.get(digest) if digest else None
+        known = _STANDINGS.get(digest) if digest else None
+        if known is not None:
+            _STANDINGS.move_to_end(digest)
+        return known
 
 
 def forget(digest: str | None = None) -> None:
@@ -249,17 +276,45 @@ def forget(digest: str | None = None) -> None:
         if digest is None:
             _STANDINGS.clear()
             _TOKENS.clear()
+            _UPLOADS.clear()
             return
-        standing = _STANDINGS.pop(digest, None)
-        if standing is not None and standing.binding_id is not None:
-            _TOKENS.pop(standing.binding_id, None)
+        _drop(digest)
+
+
+def _drop(digest: str) -> None:
+    """Forget one standing and its token. Call holding :data:`_LOCK`."""
+    standing = _STANDINGS.pop(digest, None)
+    if standing is not None and standing.binding_id is not None:
+        _TOKENS.pop(standing.binding_id, None)
+
+
+def _sweep(now: float) -> None:
+    """Bound what is kept. Call holding :data:`_LOCK`.
+
+    A standing that is no sign-in (ended, signed out) and is older than :data:`CHECK_SECONDS` would be
+    read again anyway: it goes. Past :data:`STANDINGS_LIMIT`, the least recently used go first. A
+    signed-in standing is otherwise kept however old: synchronous readers (:func:`identity`,
+    :func:`profile`) answer from it during a long job.
+    """
+    if now - _SWEPT[0] >= CHECK_SECONDS:
+        _SWEPT[0] = now
+        for digest in [d for d, one in _STANDINGS.items() if one.identity is None and now - one.checked_at
+                       >= CHECK_SECONDS]:
+            _drop(digest)
+    while len(_STANDINGS) > STANDINGS_LIMIT:
+        _drop(next(iter(_STANDINGS)))
 
 
 def _remember(digest: str, standing: Standing) -> Standing:
     with _LOCK:
+        if standing.reason == "unknown_handle":
+            _drop(digest)                       # a handle anyone can make up is never kept
+            return standing
         _STANDINGS[digest] = standing
+        _STANDINGS.move_to_end(digest)
         if standing.identity is None and standing.binding_id is not None:
             _TOKENS.pop(standing.binding_id, None)
+        _sweep(time.monotonic())
     return standing
 
 
@@ -526,6 +581,9 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
       event runs (``ui.tabs.hand_over``): whoever signs in next on a tab never sees the last
       person's states, whichever way the last sign-in ended. A page load also takes the hand-off
       counter off the address (:func:`marker_cleanup`).
+    * **The database cannot be asked.** The person last known on the binding stays signed in; a
+      binding nobody is known on gets an error toast for that event, which runs nothing. Neither is
+      sent through the sign-in.
     """
 
     async def preprocess(self, app: Any, state: Any, event: Any) -> Any:
@@ -535,9 +593,14 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
         digest = binding_digest(state)
         try:
             known = await standing(digest) if digest else None
-        except Exception:  # noqa: BLE001 - the database could not be asked: no one, this time
+        except Exception:  # noqa: BLE001 - the database could not be asked
             logger.warning("Reflex dashboard: the sign-in could not be checked", exc_info=True)
-            known = None
+            known = cached(digest)
+            if known is None or known.identity is None:
+                # Nobody known on this tab: this one event runs nothing, and the browser is told -- never sent
+                # through the sign-in, which would mint a new binding per attempt and end at "blocked".
+                return _unchecked()
+            # The person last known on this binding stays signed in until the database answers again.
         who = known.identity if known is not None else None
         person = str(getattr(who, "sub", "") or "") if who is not None else ""
         if person:
@@ -551,6 +614,18 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
         from reflex.state import StateUpdate
 
         return StateUpdate(events=Event.from_event_type(navigate(sign_in_url(state))))
+
+
+def _unchecked() -> Any:
+    """The answer to an event whose sign-in could not be checked: an error toast, no state, nothing run."""
+    from reflex.event import Event
+    from reflex.state import StateUpdate
+    from rfds.components.feedback import toast
+
+    from lex.lex_app.reflex.ui.results import message
+
+    words = message("lex.session.unchecked", "Your sign-in could not be checked just now. Try again in a moment.")
+    return StateUpdate(events=Event.from_event_type(toast.error(words, id="lex-sign-in-unchecked")))
 
 
 async def _clean_address(state: Any) -> None:
@@ -937,11 +1012,93 @@ def _guarded(scope: Mapping[str, Any]) -> dict[str, Any]:
     return {**scope, "headers": kept}
 
 
+#: How long an upload's sender is remembered for its handler to compare (it starts within moments). An upload
+#: that came with another person's sign-in keeps the tab's uploads refused this long: a handler cannot tell which
+#: request it serves, so none of them is taken while a foreign one may still be waiting.
+UPLOAD_SECONDS = 60.0
+#: The most uploads one tab may have waiting for their handler; more are refused (429).
+UPLOADS_PER_TAB = 16
+#: The most tabs with uploads waiting in one process; more are refused (429) until some are done.
+UPLOAD_TABS_LIMIT = 10_000
+#: Per tab token: the binding digest each upload waiting for its handler was sent with, and when -- oldest first.
+#: ``None`` for an upload a two-port development run could not send the handle cookie with.
+_UPLOADS: dict[str, list[tuple[str | None, float]]] = {}
+
+
+def _note_upload(tab: str, sent_with: str | None, now: float) -> bool:
+    """Remember that an upload for ``tab`` came with ``sent_with``; ``False`` when there are too many waiting."""
+    with _LOCK:
+        waiting = [one for one in _UPLOADS.get(tab, []) if now - one[1] < UPLOAD_SECONDS]
+        if len(waiting) >= UPLOADS_PER_TAB:
+            _UPLOADS[tab] = waiting
+            return False
+        if tab not in _UPLOADS and len(_UPLOADS) >= UPLOAD_TABS_LIMIT:
+            for other in [t for t, ones in _UPLOADS.items() if all(now - one[1] >= UPLOAD_SECONDS for one in ones)]:
+                del _UPLOADS[other]
+            if len(_UPLOADS) >= UPLOAD_TABS_LIMIT:
+                return False
+        _UPLOADS[tab] = [*waiting, (sent_with, now)]
+        return True
+
+
+def upload_sent_by(state: Any, tab: str) -> bool:
+    """Whether the upload ``state``'s tab is receiving was sent by the person signed in on that tab.
+
+    ``uploads.receive`` asks before it reads a byte. Reflex's upload route builds the event from the
+    tab's client token alone, so the person is the tab's -- whoever holds the token. The ASGI layer
+    noted the binding each upload request came with (its handle cookie, digested as on the event
+    socket); every upload waiting for ``tab`` must have come with the tab's own, and one of them is
+    then taken. A handler cannot tell which of the waiting requests it serves, so while one that came
+    with another sign-in (or none) waits -- at most :data:`UPLOAD_SECONDS` -- every upload to the tab
+    is refused. In a two-port development run the browser cannot send the cookie to the backend's
+    port: an upload without one is the tab's own there, never when deployed or on one port. A state
+    without a binding -- no lex-app sign-in on it, as under ``ui.testing`` -- has nothing to compare.
+    """
+    own = binding_digest(state)
+    if not own:
+        return True
+    now = time.monotonic()
+    with _LOCK:
+        waiting = [one for one in _UPLOADS.get(tab, []) if now - one[1] < UPLOAD_SECONDS]
+        if not waiting or any(sent is not None and sent != own for sent, _ in waiting):
+            if waiting:
+                _UPLOADS[tab] = waiting
+            else:
+                _UPLOADS.pop(tab, None)
+            return False
+        if waiting[1:]:
+            _UPLOADS[tab] = waiting[1:]
+        else:
+            _UPLOADS.pop(tab, None)
+        return True
+
+
+def _upload_sender(scope: Mapping[str, Any]) -> str | None:
+    """The binding digest an upload request came with (``""``: none; ``None``: none could be sent, see
+    :func:`upload_sent_by`)."""
+    from lex.authentication.dashboards.handoff import digest as digest_of
+
+    headers = _scope_headers(scope)
+    origin = request_origin(scope)
+    secure = _secure(origin) if origin else _scheme(headers, scope.get("scheme", "http")) == "https"
+    handle = _cookie(headers, HANDLE_COOKIE, secure)
+    if handle:
+        return digest_of(handle)
+    return None if not single_port() and not sites.is_deployed() else ""
+
+
+async def _refuse(scope: Any, receive: Any, send: Any, status: int, words: str) -> None:
+    from starlette.responses import PlainTextResponse
+
+    await _secured(PlainTextResponse(words, status_code=status))(scope, receive, send)
+
+
 def transformer(app: Any) -> Any:
-    """The ASGI layer: the hand-off routes, and the guard on the event socket (see the module)."""
+    """The ASGI layer: the hand-off routes, and the guard on the event socket and the upload route (see the module)."""
     from lex.lex_app.reflex.ui import workspace
 
     event_path = _event_path()
+    upload_path = _upload_path()
 
     async def asgi(scope: Any, receive: Any, send: Any) -> None:
         kind = scope.get("type")
@@ -965,6 +1122,12 @@ def transformer(app: Any) -> Any:
             response = await workspace.serve_preview(scope)
             await response(scope, receive, send)
             return
+        if kind == "http" and path == upload_path:
+            tab = _header(_scope_headers(scope), "reflex-client-token")
+            if tab and not _note_upload(tab, _upload_sender(scope), time.monotonic()):
+                await _refuse(scope, receive, send, 429, "Too many uploads are waiting. Try again in a moment.")
+                return
+            scope = _guarded(scope)
         if path == event_path or path.startswith(event_path.rstrip("/") + "/"):
             scope = _guarded(scope)
         await app(scope, receive, send)

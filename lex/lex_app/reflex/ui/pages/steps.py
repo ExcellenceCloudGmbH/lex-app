@@ -77,11 +77,15 @@ def only_moved(route: str, before: str, now: str) -> bool:
     return spec is not None and before != now and _without(before, spec.query) == _without(now, spec.query)
 
 
-def address(location: str, name: str, step: str) -> str:
-    """``location`` with its step parameter ``name`` set to ``step``."""
+def address(location: str, name: str, step: str, route: str = "/") -> str:
+    """``location`` with its step parameter ``name`` set to ``step``; on the page's ``route`` instead when the
+    browser's path is no safe path of the dashboards (``links.safe_target``: ``/\\host`` is another site)."""
+    from lex.lex_app.reflex.ui.pages.links import safe_target
+
     parts = urlsplit(location)
     rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key != name]
-    return parts.path + "?" + urlencode([*rest, (name, step)])
+    path = parts.path if parts.path.startswith("/") and safe_target(parts.path, outside=False) else route
+    return path + "?" + urlencode([*rest, (name, step)])
 
 
 async def follow(state: Any, route: str, location: str, *, moved: bool) -> list:
@@ -107,7 +111,7 @@ async def follow(state: Any, route: str, location: str, *, moved: bool) -> list:
             else:
                 events.extend(results.to_events([results.Toast(reason, "warning")]))
         if current != asked:                    # the address goes back to the step that stays open
-            back = address(location, spec.query, current or spec.ids[0])
+            back = address(location, spec.query, current or spec.ids[0], route)
             state._ui_location = back
             events.append(rx.redirect(back, replace=True))
     current = current or spec.ids[0]
@@ -129,7 +133,7 @@ async def open_step(state: Any, index: int) -> list:
     reason = await why_locked(state, spec, int(index))
     if reason:
         return results.to_events([results.Toast(reason, "warning")])
-    return [rx.redirect(address(handlers._location(state), spec.query, spec.ids[int(index)]))]
+    return [rx.redirect(address(handlers._location(state), spec.query, spec.ids[int(index)], state._ui_page))]
 
 
 #: A handler's module-qualified id -> the (route, step index) of the page steps whose bodies hold it.

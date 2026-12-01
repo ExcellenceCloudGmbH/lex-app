@@ -675,7 +675,8 @@ def link(label: Any, *, to: Any = None, record: Any = None, href: str | None = N
                          + ". Write `ui.link(\"Open\", to=some_page, key=...)`.")
     if values and to is None:
         raise ValueError(f"ui.link(): {', '.join(values)} can only be given with to=, as the page's parameters.")
-    if href is not None and not (isinstance(href, str) and href.startswith(("http://", "https://"))):
+    if href is not None and not (isinstance(href, str) and links.safe_target(href) is not None
+                                 and not href.startswith(("/", "?"))):
         raise ValueError(f"ui.link(href=) is for an outside site and takes a fixed address starting with https://; "
                          f"got {href!r}. For a page of the dashboards use to=. Mail and phone links are not supported yet.")
     if record is not None and not (isinstance(record, tuple) and len(record) == 2 and hasattr(record[0], "_meta")

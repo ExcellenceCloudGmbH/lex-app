@@ -414,7 +414,9 @@ class TestCluster01aq_Dispatch(E2ETestCase):
     def test_1_363_the_page_and_its_dashboards_read_the_url_through_the_orm(self) -> None:
         """
         Scenario 1.363: ``resolve`` and ``current_record`` work from the router, as an event sees it.
-        Given: a page on ``?model=reflexprobefund&pk=<pk>``.
+        Given: a page on ``?model=reflexprobefund&pk=<pk>``, for a user Keycloak
+               grants ``read`` on both probe models (since B6 a record is read
+               only for such a user: 1.1503).
         When:  the page's ``resolve`` handler runs, and a dashboard's state
                asks for ``current_record``.
         Then:  the page shows the record view for that model and pk; the record
@@ -423,6 +425,13 @@ class TestCluster01aq_Dispatch(E2ETestCase):
         """
         from lex.lex_app.reflex.dashboards import current_record
 
+        async def readers(_state):
+            return [{"rsname": "lex_app.ReflexProbeFund", "scopes": ["read"]},
+                    {"rsname": "lex_app.ReflexProbeDefault", "scopes": ["read"]}]
+
+        granted = patch("lex.lex_app.reflex.auth.current_permissions", readers)
+        granted.start()
+        self.addCleanup(granted.stop)
         root = _root_state(f"http://localhost:8502/?model=reflexprobefund&pk={self.fund.pk}")
         page = _substate(root, LexDashboardState)
         async_to_sync(LexDashboardState.resolve.fn)(page)
@@ -599,8 +608,9 @@ class TestCluster01aq_TheCompiledApp(TestCase):
         self.assertEqual(handlers, ["LexAccessState.load", "LexDashboardState.resolve", "State.ui_open"],
                          "the grants first; an anonymous session's events go through the sign-in")
         names = [type(m).__name__ for m in self.middlewares]
-        self.assertEqual(names[:3], ["LexSessionMiddleware", "PolicyMiddleware", "DjangoConnectionMiddleware"],
-                         "the session middleware must see every event first")
+        self.assertEqual(names[:4], ["LexSessionMiddleware", "GrantsRefreshMiddleware", "PolicyMiddleware",
+                                     "DjangoConnectionMiddleware"],
+                         "the session middleware must see every event first; grants are fresh before the policy (B6)")
         self.assertEqual([type(p).__name__ for p in self.plugins], ["RadixThemesPlugin", "RFDSPlugin"])
 
         index = str(self.pages["index"])

@@ -273,7 +273,8 @@ class TestCluster01bt_Access(SimpleTestCase):
         self.assertEqual(access._GRANTS, {})
 
         # While a page stays open, events refresh grants older than a minute --
-        # so RFDS's requires() keeps answering -- and leave fresh ones alone.
+        # so a check asking RFDS's resolver keeps answering (1.1497-1.1498 drive it through the app) --
+        # and leave fresh ones alone.
         calls = []
 
         async def counted(_state):

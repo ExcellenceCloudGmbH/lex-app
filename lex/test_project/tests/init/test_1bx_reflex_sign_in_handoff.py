@@ -263,7 +263,7 @@ class TestCluster01bx_Middleware(_HandoffCase):
                <backend>/auth/start?next=<page> -- Reflex's own events too (lex.ui review B1,
                fix round 1: an anonymous session runs no event and gets no state); the ended sign-in
                is found at the next check, its binding revoked, and the session goes through
-               the hand-off again; a failed read is anonymous, never an error; after two
+               the hand-off again; a failed read is an error toast for that event (since B6), never the sign-in; after two
                hand-offs the page goes to /auth/blocked instead of looping; once signed in,
                the counter is taken off the address bar (since B1 by the session layer, on the
                page load: 1.1419).
@@ -301,7 +301,9 @@ class TestCluster01bx_Middleware(_HandoffCase):
         session.forget()
         with patch("lex.lex_app.reflex.django_orm.run_orm", side_effect=RuntimeError("db down")):
             update = _run(middleware.preprocess(None, _state("a" * 64), _event()))
-        self.assertIn("/auth/start", json.dumps(update.events[0].payload))
+        # Since B6 (S1-M2, 1.1501) a failed read is no sign-out: the event is refused with a toast, never the sign-in.
+        self.assertNotIn("/auth/start", json.dumps(update.events[0].payload))
+        self.assertIn("could not be checked", json.dumps(update.events[0].payload))
 
         update = _run(middleware.preprocess(None, _state(url=FRONTEND + "/cashflows?lex_hs=2"), _event()))
         self.assertIn("/auth/blocked", json.dumps(update.events[0].payload))

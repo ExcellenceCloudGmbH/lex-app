@@ -24,7 +24,7 @@ import importlib.util
 import inspect
 import logging
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 import reflex as rx
 
@@ -126,13 +126,17 @@ async def resolve_view(
     pk_param: str | None,
     *,
     app_label: str | None = None,
+    may_read: Callable[[type], Awaitable[bool]] | None = None,
 ) -> tuple[str, str, str]:
     """Decide what ``/`` shows for a query string: ``(view, model, pk)``.
 
     ``model`` comes back as the model's own lowercase name, which is what the
     page matches on. The order of the checks is ``lex/streamlit_app.py``'s: an
     unknown model first, then a missing record, then a model that cannot draw
-    a dashboard at all.
+    a dashboard at all. ``may_read(model)``, when given, is asked before a
+    record is looked for: a user who may not read the model sees "missing
+    record" whether or not the row exists (:meth:`LexDashboardState.resolve`
+    asks Keycloak's ``read``).
     """
     model_name = (model_param or "").strip()
     pk = (pk_param or "").strip()
@@ -145,6 +149,8 @@ async def resolve_view(
     model_name = model._meta.model_name
 
     if pk:
+        if may_read is not None and not await may_read(model):
+            return VIEW_MISSING_RECORD, model_name, pk        # told alike: nothing about whether the row exists
         if not await run_orm(_record_exists, model, pk):
             return VIEW_MISSING_RECORD, model_name, pk
         if getattr(model, RECORD_HOOK, None) is None:
@@ -173,8 +179,14 @@ async def current_record(state: rx.State, model: type | None = None) -> Any | No
 
     ``model`` pins the class, for a dashboard shared by several models' pages;
     left out, it is the model the URL names. ``None`` when the URL names no
-    record or the record does not exist.
+    record, the record does not exist, or the user may not read the model:
+    the row is read through the ORM only for a user Keycloak grants ``read``
+    on the whole model (:func:`~lex.lex_app.reflex.auth.has_permission`). The
+    model's own ``permission_*`` methods are not asked; for those, read the
+    record through lex-app's API as the user instead.
     """
+    from lex.lex_app.reflex.auth import has_permission
+
     params = state.router.url.query_parameters
     pk = (params.get(PK_PARAM) or "").strip()
     if not pk:
@@ -183,6 +195,8 @@ async def current_record(state: rx.State, model: type | None = None) -> Any | No
         model = _lookup_model((params.get(MODEL_PARAM) or "").strip(), _project_app_label())
         if model is None:
             return None
+    if not await has_permission(model, "read")(state):
+        return None
 
     def fetch():
         from django.core.exceptions import ValidationError
@@ -224,10 +238,15 @@ class LexDashboardState(rx.State):
 
     @rx.event
     async def resolve(self):
-        """Resolve the query string into the view the page shows."""
+        """Resolve the query string into the view the page shows; a record the user may not read is "missing"."""
+        from lex.lex_app.reflex.auth import has_permission
+
+        async def may_read(model: type) -> bool:
+            return await has_permission(model, "read")(self)
+
         params = self.router.url.query_parameters
         self.view, self.model, self.pk = await resolve_view(
-            params.get(MODEL_PARAM), params.get(PK_PARAM)
+            params.get(MODEL_PARAM), params.get(PK_PARAM), may_read=may_read
         )
 
 

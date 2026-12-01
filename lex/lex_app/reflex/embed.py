@@ -297,6 +297,25 @@ def calculation_log(model: str, pk: Any, *, height: int | None = None, calculati
     return spec
 
 
+def _lex_app_base(base: Any) -> str:
+    """The origin of ``base`` when lex-app is served there (``design.lex_app_origins``: the origins that may frame
+    the dashboards, ``http://localhost:*`` meaning any local port); ``""`` for anything else -- the log then opens on
+    :func:`lex_app_base_url`. The widget's frame sends it; only a lex-app origin is framed, never another site or a
+    ``javascript:`` address."""
+    from lex.lex_app.reflex.design import lex_app_origins
+    from lex.lex_app.reflex.ui.pages.links import safe_target
+
+    if not isinstance(base, str) or safe_target(base) is None or base.startswith(("/", "?")):
+        return ""
+    origin = origin_of(base) or ""
+    scheme, _, host = origin.partition("://")
+    hostname = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    for allowed in lex_app_origins():
+        if origin == allowed or (allowed.endswith(":*") and f"{scheme}://{hostname}" == allowed[:-2]):
+            return origin
+    return ""
+
+
 class LexWidgetLogState(rx.State):
     """The log a calculation widget asked to see, in a dialog over the page."""
 
@@ -327,7 +346,7 @@ class LexWidgetLogState(rx.State):
                                     calculation_id=payload.get("calculationId") or None)
         self.log_manifest = build_manifest([spec])
         self.log_title = f"Calculation log — {model} {pk}"
-        self.log_base = str(payload.get("base") or "")
+        self.log_base = _lex_app_base(payload.get("base"))
         self.log_open = True
 
     @rx.event

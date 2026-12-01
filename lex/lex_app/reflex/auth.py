@@ -114,11 +114,15 @@ async def permissions_of(token: str) -> list[dict]:
     fetched = await asyncio.to_thread(_fetch_uma_permissions, token)
     with _UMA_LOCK:
         if fetched is None:
-            return list(_LAST_BY_SUBJECT.get(subject, []))
+            # Only the same subject's last grants stand in; a token without one has nobody to be the same as.
+            return list(_LAST_BY_SUBJECT.get(subject, [])) if subject else []
         if len(_UMA) >= _UMA_LIMIT:
             _UMA.clear()
         _UMA[digest] = (subject, fetched)
-        _LAST_BY_SUBJECT[subject] = fetched
+        if subject:
+            if subject not in _LAST_BY_SUBJECT and len(_LAST_BY_SUBJECT) >= _UMA_LIMIT:
+                _LAST_BY_SUBJECT.pop(next(iter(_LAST_BY_SUBJECT)))
+            _LAST_BY_SUBJECT[subject] = fetched
     return list(fetched)
 
 
@@ -127,9 +131,11 @@ async def current_permissions(state: rx.State) -> list[dict]:
 
     The Reflex counterpart of ``st.session_state.permissions``: the list Keycloak returns, one
     ``{"rsname": ..., "scopes": [...]}`` entry per resource, fetched once per access token. A
-    failed lookup keeps what the same user was last granted -- a Keycloak blip should not demote
-    someone mid-session -- and never lets one user's permissions stand in for another's. No
-    sign-in, no permissions.
+    failed lookup keeps what the same user (the token's ``sub``) was last granted -- a Keycloak
+    blip should not demote someone mid-session -- and never lets one user's permissions stand in
+    for another's: a token without a ``sub`` gets none. That holds while the user's access token
+    is still valid; once it has to be renewed and Keycloak cannot be reached, there is no token
+    and no permissions. No sign-in, no permissions.
     """
     return await permissions_of(await current_access_token(state))
 
@@ -180,15 +186,21 @@ def has_permission(target: Any, scope: str = "read") -> Callable[[Any], Awaitabl
 def lex_event(fn: Callable[..., Any] | None = None, *, auth: Any = None, **event_kwargs: Any) -> Any:
     """``rx.event`` with an optional ``auth=`` check -- Reflex Enterprise's ``rxe.event(auth=)``.
 
-    ``auth`` is one check or a list of them (:func:`has_permission`, RFDS's
-    ``requires(permission(...))``, any ``async (ctx) -> bool``). RFDS's ``PolicyMiddleware``
-    runs them before the handler, with the event's root state as ``ctx.state``; a denial shows
-    RFDS's "not permitted" toast and the handler never runs::
+    ``auth`` is one check or a list of them (:func:`has_permission`,
+    ``access.requires(access.permission(...))``, any ``async (ctx) -> bool``). RFDS's
+    ``PolicyMiddleware`` runs them before the handler, with the event's root state as
+    ``ctx.state``; a denial shows RFDS's "not permitted" toast and the handler never runs::
 
         @lex_event(auth=has_permission(Fund, "read"))
         async def load(self): ...
 
-    Without ``auth`` it is ``rx.event``: every handler already requires a sign-in.
+        @lex_event(auth=access.requires(access.permission(Fund, "edit")))
+        async def revalue(self): ...
+
+    RFDS's own ``rfds.auth.requires(...)`` is refused here: it reads roles from the sign-in, which
+    a lex-app sign-in never carries, so it would refuse every user; ``access.requires`` takes the
+    same permission strings and reads lex-app's Keycloak grants. Without ``auth`` it is
+    ``rx.event``: every handler already requires a sign-in.
     """
 
     def decorate(handler: Callable[..., Any]) -> Any:
@@ -196,6 +208,14 @@ def lex_event(fn: Callable[..., Any] | None = None, *, auth: Any = None, **event
             from rfds.auth import policy
 
             checks = list(auth) if isinstance(auth, (list, tuple)) else [auth]
+            for check in checks:
+                if getattr(check, "__module__", "") == "rfds.auth.policy" and \
+                        str(getattr(check, "__name__", "")).startswith("requires__"):
+                    raise TypeError(
+                        f"lex_event(auth=): RFDS's requires() reads roles a lex-app sign-in does not carry, so it "
+                        f"would refuse every user ({check.__name__}). Write "
+                        f"auth=access.requires(access.permission(Model, \"scope\")) "
+                        f"(from lex.lex_app.reflex import access): the same permission strings, lex-app's grants.")
             handler = policy(*checks)(handler)
         return rx.event(handler, **event_kwargs) if event_kwargs else rx.event(handler)
 

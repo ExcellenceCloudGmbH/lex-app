@@ -233,14 +233,21 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
 
     Stops reading at the first problem -- Reflex then answers the browser's request with an error and reads no
     more -- and leaves none of the drop's files behind. Nothing is staged for a field the server does not know, for
-    nobody signed in, or for a visit that is not the tab's current one.
+    nobody signed in, for a visit that is not the tab's current one, or from anyone but the person signed in on the
+    tab (the upload's own sign-in is compared with the tab's: ``session.upload_sent_by``).
     """
+    from lex.lex_app.reflex import session
+
     field = _FIELDS.get(str(ident))
     async with state:
         tab, owner = _where(state)
+        theirs = session.upload_sent_by(getattr(state, "__wrapped__", state), tab)
         current = int(state.ui_visit)
         page = str(state._ui_page or "")
         before = len(held(state, ident)) if field is not None and field.max_files > 1 else 0
+    if not theirs:                              # a tab's token in another person's hands: nothing reaches the tab
+        logger.warning("lex.ui: an upload for a tab came without that tab's sign-in; refused")
+        return
     if field is None or not tab or not owner or int(visit) != current or not _on_page(field.ident, page):
         return                                  # unknown, nobody, a page left, or a field of another page
     refused = await _refusal(state, field, page, owner)

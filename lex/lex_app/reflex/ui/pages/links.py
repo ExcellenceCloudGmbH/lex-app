@@ -216,6 +216,39 @@ def piece(ctx: Build, name: str, value: Any, instead: str | None = None) -> Any:
     return quote(str(value), safe="")
 
 
+def safe_target(value: Any, *, outside: bool = True) -> str | None:
+    """``value`` when it is an address lex-app may send a browser to, else ``None``: the one rule for every target.
+
+    A target is a path of the dashboards -- ``/`` and then neither ``/`` nor ``\\`` (``//host`` and ``/\\host``
+    are other sites to a browser) -- or a query of the page itself (``?step=2``), or, with ``outside``, an
+    ``http://`` or ``https://`` address with a host. Never a control character (a browser drops a tab or a
+    newline, so ``/\\t/host`` would become ``//host``), never a backslash, never white space at either end, never
+    any other scheme (``javascript:``, ``data:``, ``mailto:``...). ``ui.goto``, ``ui.link(href=)``,
+    ``ui.download(url=)``, the error page's "Try again", a step's address, the sign-in's return address and the
+    calculation log's lex-app all pass through it.
+    """
+    if not isinstance(value, str) or not value or value != value.strip():
+        return None
+    if "\\" in value or any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
+        return None
+    if value.startswith("?"):
+        return value
+    if value.startswith("/"):
+        return value if not value.startswith("//") else None
+    if not outside:
+        return None
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https") or not value[:len(scheme) + 3].lower() == scheme + "://" or not parts.hostname:
+        return None
+    return value
+
+
 class Address(str):
     """A page's address made by :func:`address`. A table follows only these: a plain string from data
     never becomes a link."""

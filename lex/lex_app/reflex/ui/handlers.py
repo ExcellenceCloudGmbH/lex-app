@@ -1828,12 +1828,14 @@ def _location(state: Any) -> str:
 def _return_path(location: str) -> str:
     """Where "Try again" goes: the page the load started on, never the error page or another site.
 
-    Only a path of this site is kept: one starting with exactly one ``/`` and holding no
-    backslash (``//host`` and ``/\\host`` are other sites to a browser). Anything else is ``/``.
+    Only a path of this site is kept (``links.safe_target``): one starting with exactly one ``/``,
+    holding no backslash and no control character (``//host``, ``/\\host`` and ``/<tab>/host`` are
+    other sites to a browser). Anything else is ``/``.
     """
+    from lex.lex_app.reflex.ui.pages.links import safe_target
     from lex.lex_app.reflex.ui.state import ERROR_ROUTE
 
-    if not location.startswith("/") or location.startswith("//") or "\\" in location:
+    if not location.startswith("/") or safe_target(location, outside=False) is None:
         return "/"
     if location.split("?", 1)[0].rstrip("/") == ERROR_ROUTE:
         return "/"

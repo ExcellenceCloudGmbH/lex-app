@@ -62,7 +62,7 @@ class TestCluster01cc_Results(TestCase):
         Scenario 1.748: results turn into Reflex events.
         Given: a goto inside the app, a goto to another site, a toast and a download.
         When:  they are converted.
-        Then:  an in-app path is Reflex's redirect, another site (a full URL, or //host) a
+        Then:  an in-app path is Reflex's redirect, another site (an http(s) URL; //host is refused since B6) a
                whole-page navigation, the
                toast RFDS's toast of that tone, the download Reflex's download; with the test
                recorder on, the values themselves are recorded in order.
@@ -71,14 +71,14 @@ class TestCluster01cc_Results(TestCase):
             events = results.to_events([results.goto("/tickets/1"), results.goto("https://example.org/x"),
                                         results.toast("Saved", tone="success", description="All good"),
                                         results.download(url="/files/a.csv", filename="a.csv"),
-                                        results.goto("//example.org/y")])
+                                        results.goto("http://example.org/y")])
             self.assertEqual(len(events), 5, "one event per result")
             rendered = [str(event) for event in events]
             self.assertIn("/tickets/1", rendered[0])
             self.assertIn("window.location.assign", rendered[1], "another site is a whole-page load")
             self.assertIn("Saved", rendered[2])
             self.assertIn("a.csv", rendered[3])
-            self.assertIn("window.location.assign", rendered[4], "//host is another site too")
+            self.assertIn("window.location.assign", rendered[4], "so is an http:// site")
             self.assertEqual([type(r).__name__ for r in recorded], ["Goto", "Goto", "Toast", "Download", "Goto"])
         self.assertEqual(results.message("lex.ui.x", "Reference: {incident}", incident="AB12"), "Reference: AB12")
 

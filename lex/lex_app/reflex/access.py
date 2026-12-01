@@ -1,35 +1,40 @@
-"""The signed-in user's Keycloak permissions, as RFDS's permission checks read them.
+"""The signed-in user's Keycloak permissions, as permission strings -- and the check that grants by them.
 
-RFDS gates UI and handlers on permission *strings* -- ``rfds.auth.can("x")``, the
-side navigation's ``NavItem(permission=...)``, ``rfds.auth.requires("x")`` --
-and asks a resolver for the strings an identity holds. lex-app's permissions
-are Keycloak UMA grants, the same ones the grid and the REST API enforce, so the
-resolver hands RFDS those (decision D3), one string per model-wide grant::
+lex-app's permissions are Keycloak UMA grants, the same ones the grid and the REST API enforce. A
+handler or a piece of UI gated by a permission *string* reads them here, one string per model-wide
+grant (decision D3)::
 
     "<app_label>.<ModelName>:<scope>"      e.g. "lex_app.Fund:edit"
 
-:func:`permission` spells one for a model, so a page never types it::
+:func:`permission` spells one for a model, so a page never types it, and :func:`requires` is the
+check a raw Reflex handler is guarded with::
 
-    from rfds.auth import can
+    from lex.lex_app.reflex import access, lex_event
 
-    can(permission(Fund, "edit"), rfds.button("Revalue", ...))
+    class FundDashboard(rx.State):
+        @lex_event(auth=access.requires(access.permission(Fund, "edit")))
+        async def revalue(self): ...
 
-Keycloak is asked over HTTP with the user's access token, which a resolver --
-synchronous, given only the identity -- cannot do. So :class:`LexAccessState`
-fetches the grants in an event (every lex page loads it), remembers them for
-that identity, and then lets RFDS's ``AccessState`` load as usual; the resolver
-answers from what was remembered. :class:`GrantsRefreshMiddleware` keeps that
-fresh while a page stays open, so a handler guarded by RFDS's ``requires()``
-does not start refusing on a page left open longer than the grants' lifetime.
-A grant scoped to single records does not open the whole model, exactly as in
-:func:`~lex.lex_app.reflex.auth.has_permission`.
+RFDS's own ``rfds.auth.requires()`` never grants under lex-app: it reads roles and groups from the
+sign-in, which a lex-app sign-in does not carry, so :func:`~lex.lex_app.reflex.auth.lex_event`
+refuses it and names :func:`requires`. RFDS's UI checks -- ``rfds.auth.can("x")``, the side
+navigation's ``NavItem(permission=...)`` -- and ``rfds.auth.permissions_of`` ask a resolver for the
+strings an identity holds; lex-app installs :func:`lex_permission_resolver`.
+
+Keycloak is asked over HTTP with the user's access token, which a resolver -- synchronous, given
+only the identity -- cannot do. So the grants are fetched in an event and remembered for that
+identity: by :class:`LexAccessState` on every page load (RFDS's ``AccessState`` then loads from
+them), by :class:`GrantsRefreshMiddleware` before every event once they are a minute old -- it runs
+before RFDS's ``PolicyMiddleware``, so no handler's check reads grants older than that -- and by
+:func:`requires` itself (:func:`fresh_grants`). A grant scoped to single records does not open the
+whole model, exactly as in :func:`~lex.lex_app.reflex.auth.has_permission`.
 """
 
 from __future__ import annotations
 
 import threading
 import time
-from typing import Any, Iterable, Mapping
+from typing import Any, Awaitable, Callable, Iterable, Mapping
 
 import reflex as rx
 from reflex.middleware import Middleware
@@ -138,28 +143,80 @@ def install_permission_resolver() -> None:
     set_permission_resolver(lex_permission_resolver)
 
 
+async def fresh_grants(state: Any) -> frozenset[str]:
+    """The permission strings the user of ``state`` holds, loaded again first once they are a minute old.
+
+    What :func:`requires` and :class:`GrantsRefreshMiddleware` read. Fails closed: nobody signed in
+    holds none; if Keycloak or the sign-in cannot be asked, the grants stay as remembered, and grants
+    nobody could refresh for :data:`GRANTS_TTL_SECONDS` count as none.
+    """
+    from rfds.auth import current_identity
+
+    from lex.lex_app.reflex.auth import current_permissions
+
+    identity = current_identity(state)
+    if not identity_key(identity):
+        return frozenset()
+    age = grants_age(identity)
+    if age is None or age > GRANTS_REFRESH_SECONDS:
+        try:
+            remember_grants(identity, await current_permissions(state))
+        except Exception:  # noqa: BLE001 - could not be asked: what was remembered stays
+            pass
+    return lex_permission_resolver(identity)
+
+
+def requires(*permissions: str, any_of: bool = False) -> Callable[[Any], Awaitable[bool]]:
+    """A check for :func:`~lex.lex_app.reflex.auth.lex_event`'s ``auth=``: the user holds every permission string.
+
+    Write the strings with :func:`permission`; ``any_of=True`` asks for one of them instead of all::
+
+        @lex_event(auth=requires(permission(Fund, "edit")))
+        async def revalue(self): ...
+
+        @lex_event(auth=requires(permission(Fund, "edit"), permission(Fund, "create"), any_of=True))
+        async def copy(self): ...
+
+    It reads lex-app's Keycloak grants, at most a minute old (:func:`fresh_grants`) -- which RFDS's
+    ``rfds.auth.requires()`` cannot. Only a model-wide grant counts. It fails closed: no sign-in,
+    no such grant, or a caller that is not a browser session is a denial, shown as RFDS's "not
+    permitted" toast, and the handler never runs. When not to use it: inside a ``ui.State`` write
+    ``requires=ui.edit(Fund)`` on the handler; for one model and scope,
+    :func:`~lex.lex_app.reflex.auth.has_permission` is the same check.
+    """
+    needed = tuple(permissions)
+    if not needed or not all(isinstance(one, str) and one.count(":") == 1 and all(one.split(":"))
+                             for one in needed):
+        raise ValueError(f"access.requires() takes permission strings such as permission(Fund, \"edit\") "
+                         f"('<app_label>.<Model>:<scope>'); got {needed!r}")
+
+    async def check(ctx: Any) -> bool:
+        surface = getattr(ctx, "surface", "browser")
+        if str(getattr(surface, "value", surface) or "browser") != "browser":
+            return False                    # an agent's call carries no lex-app grants
+        held = await fresh_grants(getattr(ctx, "state", None) or ctx)
+        return any(one in held for one in needed) if any_of else all(one in held for one in needed)
+
+    check.__qualname__ = check.__name__ = (f"access.requires({', '.join(map(repr, needed))}"
+                                           f"{', any_of=True' if any_of else ''})")
+    return check
+
+
 class GrantsRefreshMiddleware(Middleware):
     """Before an event: refresh the signed-in user's remembered grants once they are a minute old.
 
-    RFDS's ``requires()`` checks a handler against the resolver, which answers
-    from grants remembered at page load. Without this, a page left open past
-    :data:`GRANTS_TTL_SECONDS` would have every such handler refused. The fetch
-    is the provider's, cached per access token, so a refresh costs a Keycloak
-    call at most once per token. It never stops an event: if anything fails,
-    the grants simply stay as they were.
+    ``create_app`` adds it right after the session middleware and **before** RFDS's
+    ``PolicyMiddleware``, so every check that asks RFDS's resolver -- ``rfds.auth.permissions_of``,
+    ``rfds.auth.principal()``, a project's own -- answers from grants at most
+    :data:`GRANTS_REFRESH_SECONDS` old, also on a page left open past :data:`GRANTS_TTL_SECONDS`.
+    The fetch is the provider's, cached per access token, so a refresh costs a Keycloak call at
+    most once per token. It never stops an event: if anything fails, the grants stay as they were.
     """
 
     async def preprocess(self, app: Any, state: Any, event: Any) -> Any:
         try:
-            from rfds.auth import current_identity
-
-            from lex.lex_app.reflex.auth import current_permissions
-
-            identity = current_identity(state)
-            age = grants_age(identity)
-            if identity is not None and (age is None or age > GRANTS_REFRESH_SECONDS):
-                remember_grants(identity, await current_permissions(state))
-        except Exception:
+            await fresh_grants(state)
+        except Exception:  # noqa: BLE001 - never stops an event
             pass
         return None
 
