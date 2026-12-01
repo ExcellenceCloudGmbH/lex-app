@@ -227,6 +227,10 @@ def fund():
 It must be a raw Reflex component; a lex.ui part belongs in a section, and a dialog lex.ui draws is a
 `ui.dialog`. A section that holds the raw dialog instead counts its grids.
 
+A lex.ui table placed in the raw dialog with `ui.embed(ui.table(...))` follows the page's `requires=`, as a
+section's table does: its rows are read only for users the page grants, also when its read is sent by name. The
+same holds for a `ui.embed` in a section's `ui.custom_block`.
+
 ## At most four tables
 
 A record page shows at most four tables, counted over all its sections, with `tabs=True` too.

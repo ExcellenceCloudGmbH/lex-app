@@ -5582,3 +5582,30 @@ Review B1-1..B1-8 (2026-11-30). Test 1.730 now asserts that an anonymous session
 | 1.1429 | One registry reads both host sources | LEX_INSTANCE_HOSTS only, LEX_<ROLE>_HOSTS only, both, neither: sign-in, socket, framers and lex.hosts.public_hosts agree |
 | 1.1430 | The same-process failure says nothing to the next person | the supersede path and the per-write guard agree: no toast, no ending, no on_end |
 | 1.1431 | A cached computed value starts over with the person | Bob's hydrate carries his value of a cached @rx.var that reads outside the fields, never Ada's; a filled cache counts as data for a tree without a record |
+
+### Batch 1hj — Final review fix B2: learned at the start, fail-closed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1432 – 1.1440 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/pages/declare.py` (`install`, `learn_all`, `raw_build`, `_added_at`, `embed`, `_build` in `finalize`/rebuild/`dashboard`), `lex/lex_app/reflex/ui/leave.py` (`learn_part`, `page`), `lex/lex_app/reflex/dashboards.py` (`learn_dashboards`, `structure_main`, `_hook_component`), `lex/lex_app/reflex/ui/table_actions.py` (`expecting`, `expect`), `ui/pages/tables.py` (`Table.__post_init__`), `ui/state.py` (`ui_open` reconnect), `lex/lex_app/reflex/app.py` |
+| Test file | `lex/test_project/tests/init/test_1hj_ui_learned_at_start.py` |
+| Test classes | `TestCluster01hj_LearnedAtStart` (1.1432–1.1440) |
+| Fixtures | a production backend simulated: the compile's ids taken from a build in a registry snapshot that is then thrown away, `declare.install` on a bare app (no compile, `/` never evaluated), `dashboards.load_structure`/`dashboard_models` patched to a structure with `main()` and plain model classes with hooks; `ui.testing.Harness` sends the events straight and through `ui_ask`/`ui_confirm`/`ui_dialog`; SimpleTestCase (no database) |
+| Tests landed | **9 pass / 0 fail** (all nine failed at 776a6a06) |
+| Status | ✅ Complete |
+
+Review fix plan R1, R5, R51, R58 (S7-1..S7-3, S7-5, S2-3, S10-1, S10-4, S10-7). Test 1.1410 (1hg) now asserts the hand-registered page is learned when `ui.raw_build` is called.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1432 | main() is learned at the start in a backend that never builds it | no database, no log; Wipe (ui.confirm(acknowledge=)) and the table's Archive sent straight run nothing; the ticked Wipe runs once with the page's value; Rename's dialog opens |
+| 1.1433 | A model's dashboard hook is learned at the start | its guarded Purge sent straight runs nothing; ticked and confirmed it runs once |
+| 1.1434 | The frame's header buttons are learned at the start | the header's ticked Flush runs; its Relabel dialog opens |
+| 1.1435 | A page handed to add_page after the start is learned at once | ui.raw_build after install: learned; its guarded Shred and its embedded table's Drop sent straight are refused and run nothing |
+| 1.1436 | A part that fails at the start is logged and what it held runs nowhere | main() and a hook that raise: the start goes on, one error each naming the part; Erase (guarded) and Expel (its unbuilt table's action) are refused; another hook still works |
+| 1.1437 | An embedded table reads only for users the page grants | a refused user's reads of a section's, a custom block's and an overlay's table give no row and the rule's sentence |
+| 1.1438 | A raw part made by the page's build may open a dialog | ui.opens in ui.each's function builds on a @ui.page and a @ui.dashboard and registers the dialog |
+| 1.1439 | ui.raw_build checks its route | a route argument named like a ui.State helper is refused at once; a page added at another route is refused when built, naming both |
+| 1.1440 | A compiling process builds main() and the hooks once per start | the compile of `/` uses the start's build; a later compile builds again |

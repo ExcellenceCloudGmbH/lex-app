@@ -144,9 +144,11 @@ What the part needs is placed inside the embed: the dialog its button opens (`co
 job's review), and, for a part holding an `exclusive=True` handler, the line saying it is running. The dialog
 listing `ui.results` after a run is lex-app's frame's: a `lex_page` has it.
 
-An embedded table reads its rows again by itself after a reconnect, as on a lex.ui page. It has
-no page `requires=` to follow, as a table on a `@ui.page` has: what guards its rows is the rows
-handler's own `requires=` and lex-app's API, which acts as the user.
+An embedded table reads its rows again by itself after a reconnect, as on a lex.ui page. Embedded in a
+`@ui.page` - in a section's `ui.custom_block`, or in a raw dialog of the page's `overlays=` - it follows the page's
+`requires=`, as a section's table does: its rows are read only for users the page grants. In a raw page it has no
+page `requires=` to follow: what guards its rows is the rows handler's own `requires=` and lex-app's API, which
+acts as the user.
 
 In a `lex_page`, lex-app knows the page an embedded part is on. The part's handlers' `ui.lines` then show where it
 has a place for them - at the top of an embedded section - and `ui.steps` keep the open step in the page's
@@ -260,12 +262,27 @@ only from its dialog - an `on_click=Desk.rename(1, {...})` written by hand runs 
 button's in lex-app's checks, so the same handler cannot be guarded in one place and plain in another.
 
 Call them while lex-app builds the page: inside a `lex_page` function, a `@ui.page` function (in a
-`ui.custom_block`) or a `@ui.dashboard`, or a function those call - lex-app places the dialogs beside that page.
-As the app starts, in every server process, lex-app builds each raw `lex_page` once to learn it, so a handler the
-page guards (a dialog's check, a confirmation's ticks), gates by a locked step or hands to a table runs only from
-there before any tab has opened the page. A raw page that cannot be built is logged once as a warning, and a handler
-it had guarded, gated or handed to a table before it failed is refused rather than run. Called at module level, or in a page lex-app does not
-build, they are refused with a message saying so: there, put a `ui.button` in `ui.embed(...)`.
+`ui.custom_block`) or a `@ui.dashboard`, or a function those call (`ui.each`'s function included) - lex-app places
+the dialogs beside that page. Called at module level, or in a page lex-app does not build, they are refused with a
+message saying so: there, put a `ui.button` in `ui.embed(...)`.
+
+### Learned as the app starts
+
+A production server never compiles the pages: it serves the compiled frontend and builds only the pages whose
+build makes a state of their own - often not `/`, which shows `main()`. So lex-app does not wait for a page to be
+built. As the app starts,
+in every server process, it builds everything it builds once - each `@ui.page`, each raw `lex_page` and
+`ui.raw_build` page, the project's `main()`, every model's dashboard hook, the frame's header - and learns what each
+guards (a dialog's check, a confirmation's ticks), gates by a locked step or hands to a table, and the dialogs its
+buttons open. A handler guarded there runs only from its dialog before any tab has opened the page, and the page's
+dialogs open in every process. A process that compiles uses that same build, so each page function still runs once
+per start.
+
+Building them runs your page functions, as the compile does: keep them free of database reads (read data in a
+load or a rows handler). A raw page, `main()`, a hook or the header that cannot be built at the start does not stop
+the app: it is logged (a raw page as a warning, the others as an error with the traceback), and fails closed - a
+handler it had guarded, gated or handed to a table, or that a table it had made would hold, is refused rather than
+run, in that process. A `@ui.page` that cannot be built stops the start, as it always has.
 
 ## A page you register by hand
 
@@ -278,10 +295,21 @@ app.add_page(ui.raw_build(tools_page, route="/tools"), route="/tools")
 ```
 
 lex-app then runs `tools_page` the way it runs a `lex_page`: under a raw build, the dialogs its `ui.asks` and
-`ui.opens` make placed after what it returns, built again for every compile and learned in every server process
-(the handlers it guards, gates or hands to a table run only from there). Access, the page's chrome and navigation
-stay yours; `route=` is the same route as `add_page`'s. A page that lex-app builds needs none of this: a
-`lex_page`, or a `@ui.page` with a `ui.custom_block`.
+`ui.opens` make placed after what it returns, built again for every compile. `ui.raw_build` learns the page at once,
+in every server process (the handlers it guards, gates or hands to a table run only from there): `app` exists only
+once the app has started, and a production server never builds the page. Access, the page's chrome and navigation
+stay yours.
+
+`route=` is the same route as `add_page`'s: a page added at another route is refused when the app compiles it, and
+a route whose argument is named like a `ui.State` helper (`[user]`, `[state]`...) is refused at once. Give the page
+lex.ui's visit as a `lex_page` has it - a new visit drops what the last lex.ui page showed, and the lines and steps
+of its embedded parts find their place:
+
+```python
+app.add_page(ui.raw_build(tools_page, route="/tools"), route="/tools", on_load=ui.State.ui_open("/tools"))
+```
+
+A page that lex-app builds needs none of this: a `lex_page`, or a `@ui.page` with a `ui.custom_block`.
 
 ## Linking to a raw page
 

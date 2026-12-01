@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1431
+max_scenario: 1440
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3507,3 +3507,14 @@ letters:
       lex.ui final review, fix batch B1, fix round 1 (review B1-1..B1-8; 2026-11-30). These tests fail when a failing or succeeding run of the last person in another backend process reaches the next person's tab, an anonymous framework event carries a computed value, the GET sign-out page's own button is refused or its way to Keycloak is blocked, the same person's tree is reset after a quiet hour, the last person's shared-state link survives, an empty subject switches the person check off, or the dashboards read another host list than lex-app.
       Seven failed at e703b1b2 (1.1423 and 1.1430 are guards that already passed); with the per-write guard removed
       1.1422 and 1.1423 fail. Fix round 2 (B1-9): 1.1431, a cached computed var, failed at e855b4b0.
+  hj:
+    title: 'Final review fix B2: everything lex-app builds learned at the start in every process, fail-closed; embedded tables take the page''s requires='
+    scenarios: '1.1432-1.1440'
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B2 (R1, R5, R51, R58; 2026-12-01). These tests simulate a production backend (install, no compile, `/` never evaluated) and fail when main()'s, a model hook's, the header's or a ui.raw_build page's guarded handler or table action runs from an event sent straight, their dialogs or confirmations do nothing there, a part that fails at the start crashes it or leaves what it held open, a table embedded in a @ui.page's custom block or overlay reads for a refused user, ui.opens in ui.each is refused, raw_build takes a reserved or mismatched route, or a compiling process builds main() twice.
+      All nine failed at 776a6a06. Test 1.1410 (1hg) now asserts the page is learned, not only registered.

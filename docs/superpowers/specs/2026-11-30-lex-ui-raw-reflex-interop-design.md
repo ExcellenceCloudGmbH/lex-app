@@ -152,3 +152,40 @@ dialogs behind the same words (actions-and-dialogs spec, "Final re-review ruling
   (`json.dumps`).
 - I20. **`data.stable` keys a function by module and qualified name**, never `co_filename` (an absolute path that
   differs per checkout); a nested code object by its qualified name and first line.
+
+## Final review fix B2 (I21-I25; batch 1hj, scenarios 1.1432-1.1440)
+
+The final review (S7-1..S7-3, S2-3, S10-1, S10-4, S7-5, S10-7) found I17's rule applied to raw `lex_page`s only.
+A production backend (`REFLEX_SKIP_COMPILE`) evaluates only the routes the compile marked as stateful -- never `/`
+unless `main()` happens to create a state class -- so `main()`, the models' dashboard hooks, the frame's header and
+every `ui.raw_build` page (added after `create_app`, when `install` had already run) were never built there.
+
+- I21. **Everything lex-app builds is learned in `install()`, in every process, fail-closed (roadmap rule).**
+  `declare.install` runs `finalize()` (`@ui.page`, a failure stops the start as before), then `declare.learn_all()`:
+  `leave.learn_all_raw()` (raw `lex_page` and `ui.raw_build` pages), `dashboards.learn_dashboards(structure)`
+  (`main()` and each model's `reflex_main`/`reflex_class_main`, each on its own) and `shell.header_actions()`. Each
+  of the last three goes through `leave.learn_part(key, name, build)`: built once per process (`leave._PARTS`),
+  under try/log; a failure is logged at ERROR with the traceback, naming the part, does not stop the start, and puts
+  into `leave._UNKNOWN_USES` what the build had guarded/gated/held before it failed **and** every handler a table it
+  had made would hold (`table_actions.expecting()`: `Table.__post_init__` notes its `needs=` actions, group actions
+  and a card's toggle while a learn is running). The same collector now also serves a failing raw page, which before
+  left a table action whose table was never built open. `ui_open`'s reconnect calls `learn_all()` (a no-op once
+  everything is learned). Ruling on the plan's `dashboard_page(structure)()`: the parts are built one by one, not
+  through `/`'s whole component, so one failing hook neither hides `main()` nor the other hooks, and nothing of the
+  chrome is built twice.
+- I22. **One build per start in a process that compiles.** What `learn_dashboards` built is kept in
+  `dashboards._FIRST` and taken by `structure_main`/`_hook_component` when `/` is compiled, as `finalize` does for a
+  `@ui.page`; a later compile builds again. A backend that never evaluates `/` holds that one component tree.
+  Start-up cost: one build of `main()` and of each hook in every backend process (before: none where `/` was not
+  stateful); in a compiling process none extra. lex-app's own learning path reads no database (`dashboard_models` is
+  the app registry); a project page function that queries at build now does so in every process at start, as it
+  already did in the compile -- the docs say to keep page functions free of reads.
+- I23. **`ui.raw_build` learns its page at once** (`leave.page(route)`), checks its route (`state.check_route`) and
+  registers it for `ui_open` (no loads, no requirements of lex-app's), so the documented
+  `on_load=ui.State.ui_open(route)` gives it lex.ui's visit. A page `app.add_page` put at another route than
+  `raw_build`'s is refused when it is built (`declare._added_at` reads the app `install` was given).
+- I24. **`ui.embed` takes the enclosing build's `requires=`** (`raw.current().requires`): a table embedded in a
+  `@ui.page`'s custom block or overlay reads only for users the page grants. A dashboard and a raw `lex_page` have
+  no page requirements (unchanged: a `lex_page`'s `requires=` is what the user sees).
+- I25. **A kind is built under its page's raw build** (`declare._build`, in `finalize`, a rebuild and a dashboard):
+  `ui.opens`/`ui.asks` in `ui.each`'s function or a lazily made `ui.switch` case work as in the page function.

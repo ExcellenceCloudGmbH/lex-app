@@ -3170,3 +3170,21 @@ These tests fail when a failing or succeeding run of the last person in another 
 
 **Scenario range:** 1.1422 – 1.1431. **Test file:** `lex/test_project/tests/init/test_1hi_ui_identity_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-11-30). Batch: [1hi](batches.md).
 
+### 1hj. Final review fix B2: everything lex-app builds learned at the start in every process, fail-closed; embedded tables take the page's requires= ✅
+
+These tests simulate a production backend (install, no compile, `/` never evaluated) and fail when main()'s, a model hook's, the header's or a ui.raw_build page's guarded handler or table action runs from an event sent straight, their dialogs or confirmations do nothing there, a part that fails at the start crashes it or leaves what it held open, a table embedded in a @ui.page's custom block or overlay reads for a refused user, ui.opens in ui.each is refused, raw_build takes a reserved or mismatched route, or a compiling process builds main() twice.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1432 | main() is learned at the start in a backend that never builds it | no database, no log; Wipe (ui.confirm(acknowledge=)) and the table's Archive sent straight run nothing; the ticked Wipe runs once with the page's value; Rename's dialog opens |
+| 1.1433 | A model's dashboard hook is learned at the start | its guarded Purge sent straight runs nothing; ticked and confirmed it runs once |
+| 1.1434 | The frame's header buttons are learned at the start | the header's ticked Flush runs; its Relabel dialog opens |
+| 1.1435 | A page handed to add_page after the start is learned at once | ui.raw_build after install: learned; its guarded Shred and its embedded table's Drop sent straight are refused and run nothing |
+| 1.1436 | A part that fails at the start is logged and what it held runs nowhere | main() and a hook that raise: the start goes on, one error each naming the part; Erase (guarded) and Expel (its unbuilt table's action) are refused; another hook still works |
+| 1.1437 | An embedded table reads only for users the page grants | a refused user's reads of a section's, a custom block's and an overlay's table give no row and the rule's sentence |
+| 1.1438 | A raw part made by the page's build may open a dialog | ui.opens in ui.each's function builds on a @ui.page and a @ui.dashboard and registers the dialog |
+| 1.1439 | ui.raw_build checks its route | a route argument named like a ui.State helper is refused at once; a page added at another route is refused when built, naming both |
+| 1.1440 | A compiling process builds main() and the hooks once per start | the compile of `/` uses the start's build; a later compile builds again |
+
+**Scenario range:** 1.1432 – 1.1440. **Test file:** `lex/test_project/tests/init/test_1hj_ui_learned_at_start.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hj](batches.md).
+
