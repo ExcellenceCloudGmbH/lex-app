@@ -424,6 +424,23 @@ async def scenario():
 `await h.search(Orders.create, "customer", "acme")` is `ui.testing.search` inside a longer test,
 as `send` is `run`.
 
+A live form -- a field with [`on_change=`](/let-people-act/forms#a-field-that-runs-a-handler-as-it-changes),
+or `ui.form(missing=True)` -- is filled in with `h.fill`: what the page sends as the form appears
+(`start=True`), then what it holds after the person's changes. Each call returns once the handlers
+of the fields that changed have run:
+
+```python
+async with ui.testing.Harness(user="anna") as h:
+    await h.fill(Order.place_order, {"fund": "", "settles": ""}, start=True)
+    await h.fill(Order.place_order, {"fund": "Cedar Venture III", "settles": ""})
+    assert (await h.fields(Order))["classes"] == ["Founders", "Standard"]
+    assert (await h.fields(ui.State))["ui_missing"]["Order.place_order"] == ["share_class", "settles", "amount"]
+```
+
+Build the form's page first, as when lex-app starts. A field's handler can also be run on its own,
+`ui.testing.run(Order, "fund_changed", values={...})`: its values are read as the live form reads
+them.
+
 Some events start others that run in the background. Awaiting what `send` returns waits for the
 event itself only; await its `.wait_all()` to wait for those too:
 `await (await h.send(...)).wait_all()`.

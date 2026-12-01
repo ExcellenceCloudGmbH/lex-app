@@ -153,6 +153,35 @@ def follow(job: Any) -> Follow:
     return Follow(runs.key_of(job))
 
 
+@dataclasses.dataclass(frozen=True)
+class OpenDialog:
+    """What ``ui.open_dialog`` returns: the declared dialog to open after the handler, and its values."""
+
+    dialog: Any
+    values: tuple = ()
+
+
+def open_dialog(dialog: Any, *values: Any) -> OpenDialog:
+    """What an action or a job returns to open a ``ui.dialog`` after it, as a follow-up question:
+    ``return ui.open_dialog(NOTIFY, order_id)``.
+
+    The dialog opens as its button's ``opens=`` would open it, on the page the person is on: its ``check=`` runs
+    first with ``values`` (a refusal is a toast, and nothing opens), it gets its one-time key, its submit receives
+    ``values`` then what was entered. The values stay on the server -- they never cross the browser. The page must
+    hold the dialog: a button with ``opens=`` it, or ``overlays=[NOTIFY]`` on the page (``ui.record``, ``ui.list``,
+    ``ui.form``, ``ui.calculation``); a dialog the page does not hold opens nothing, the person reads lex-app's
+    standard sentence and the log says which. Use it for a question that only makes sense after the work (notify
+    the customer of the order just added); for a question before it, give the button ``confirm=`` or ``opens=``.
+    The way out: a raw ``rfds.dialog`` opened by a flag an ``@ui.custom`` handler sets.
+    """
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    if not isinstance(dialog, dialogs.Dialog):
+        raise TypeError(f"ui.open_dialog() takes a ui.dialog(...) declared once, then the dialog's values: "
+                        f"`return ui.open_dialog(NOTIFY, order_id)`; got {dialog!r}")
+    return OpenDialog(dialog, tuple(values))
+
+
 def goto(path: str, *, replace: bool = False) -> Goto:
     """Send the browser to ``path``: a page of the dashboards (``"/tickets/1"``, ``"?step=2"``) or an
     ``http(s)://`` address.
@@ -418,7 +447,7 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
             continue
         if isinstance(item, Progress):
             report = item
-        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines, Follow, Script)):
+        elif isinstance(item, (Goto, Toast, Download, Refresh, ScrollTo, Results, Lines, Follow, Script, OpenDialog)):
             out.append(item)
         elif _is_state_handler(item):
             _check_hand_on(item, handler=handler, state=state)
@@ -428,7 +457,8 @@ def split(value: Any, *, handler: str, state: str | None = None) -> tuple[list, 
         else:
             raise TypeError(
                 f"{handler} returned {item!r}. A lex.ui handler returns ui.goto(), ui.toast(), ui.download(), "
-                "ui.refresh(), ui.scroll_to(), ui.lines(), ui.results(), ui.script(), a state's handler "
+                "ui.refresh(), ui.scroll_to(), ui.lines(), ui.results(), ui.script(), ui.open_dialog(), a state's "
+                "handler "
                 "(`Other.reload`, `Other.open(key)`) or one of Reflex's own events (rx.call_script(...), "
                 "rx.redirect(...)), and a job may yield ui.progress()."
             )
@@ -520,6 +550,9 @@ def to_events(items: list) -> list:
         elif isinstance(item, Follow):
             raise TypeError("ui.follow() is what a @ui.load returns: the page then shows the person's run of the job "
                             "going in another tab.")
+        elif isinstance(item, OpenDialog):
+            raise TypeError("ui.open_dialog() is what an action or a job returns, to ask a question after its work; "
+                            "a load shows what it read in its page.")
         elif isinstance(item, Script):
             events.append(rx.call_script(item.code, callback=item.callback) if item.callback is not None
                           else rx.call_script(item.code))

@@ -3,6 +3,7 @@ title: "Ask for a few values in a dialog"
 description: "A dialog declared once, with its fields, a check on the server before it opens, and a submit checked like a form."
 api:
   - "ui.dialog"
+  - "ui.open_dialog"
 ---
 
 Some changes need a few values and nothing more: a new name, a deadline, a reason. `ui.dialog` declares such a
@@ -165,6 +166,209 @@ and the focus going back to the button come from RFDS.
 A button with `opens=` works wherever a button does: in a section, in a page's `actions=` (also as an entry of
 its "More actions" menu), in a table's `row_actions=` and in a [`ui.menu`](/let-people-act/buttons-and-links#more-actions-in-a-menu).
 ```
+
+## A title that names the record
+
+The title may be a state value, which the check fills before the dialog opens: "Edit: Cedar
+Venture III" rather than "Edit the fund". Its body takes state values too, as a section does
+(`ui.text(State.summary)`, `ui.fact("Vintage", State.vintage)`).
+
+```python exec
+class Retitle(ui.State):
+    title: str = ""
+    name: str = ""
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        self.title, self.name = f"Rename {fund['name']}", fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def retitle(self, pk: int, values):
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+
+RETITLE = ui.dialog(Retitle.title, fields=[ui.field("name", required=True, value=Retitle.name)],
+                    submit=Retitle.retitle, submit_label="Rename", check=Retitle.start)
+```
+
+```python
+class Retitle(ui.State):
+    title: str = ""
+    name: str = ""
+
+    @ui.action(requires=ui.edit(Fund))
+    def start(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        self.title, self.name = f"Rename {fund['name']}", fund["name"]
+
+    @ui.action(requires=ui.edit(Fund))
+    def retitle(self, pk: int, values):
+        self.api.update(Fund, pk, {"name": values["name"]})
+        return ui.toast("Fund renamed.", tone="success")
+
+
+RETITLE = ui.dialog(Retitle.title, fields=[ui.field("name", required=True, value=Retitle.name)],
+                    submit=Retitle.retitle, submit_label="Rename", check=Retitle.start)
+```
+
+```python demo
+ui.table(Renaming.rows, columns=["name"], row_actions=lambda row: [ui.button("Rename", row["id"], opens=RETITLE)])
+```
+
+The title is a field (or a computed var) of a state, never words worked out in the page: it is
+shown as the server set it.
+
+## Boxes the check works out
+
+`acknowledge=State.findings` asks for one box per sentence of a list the check works out as the
+dialog opens -- one per finding, as many as there are. The server copies the list as the dialog
+opens; the submit runs only when every box of that copy is ticked, checked on the server. The
+check runs again when the dialog is sent: if the list changed meanwhile (a finding came or went),
+nothing runs and the dialog says it is no longer current, so a finding is never confirmed unseen.
+
+```python exec
+class Closing(ui.State):
+    findings: list[str] = []
+
+    @ui.action(requires=ui.edit(Fund))
+    def review_close(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        self.findings = []
+        if fund["status"] != "closed":
+            self.findings.append(f"{fund['name']} is still {fund['status']}: investors are told it closes today.")
+        if int(fund["vintage"]) >= 2020:
+            self.findings.append(f"{fund['name']} is younger than five years: its fees are refunded pro rata.")
+
+    @ui.action(requires=ui.edit(Fund))
+    def close_fund(self, pk: int, values):
+        self.api.update(Fund, pk, {"status": "closed"})
+        return ui.toast("Fund closed.", tone="success")
+
+
+CLOSE = ui.dialog("Close the fund", ui.note("Tick each point to confirm you have seen it."),
+                  submit=Closing.close_fund, submit_label="Close fund", check=Closing.review_close,
+                  acknowledge=Closing.findings)
+```
+
+```python
+class Closing(ui.State):
+    findings: list[str] = []
+
+    @ui.action(requires=ui.edit(Fund))
+    def review_close(self, pk: int):
+        fund = self.api.get(Fund, pk)
+        self.findings = []
+        if fund["status"] != "closed":
+            self.findings.append(f"{fund['name']} is still {fund['status']}: investors are told it closes today.")
+        if int(fund["vintage"]) >= 2020:
+            self.findings.append(f"{fund['name']} is younger than five years: its fees are refunded pro rata.")
+
+    @ui.action(requires=ui.edit(Fund))
+    def close_fund(self, pk: int, values):
+        self.api.update(Fund, pk, {"status": "closed"})
+        return ui.toast("Fund closed.", tone="success")
+
+
+CLOSE = ui.dialog("Close the fund", ui.note("Tick each point to confirm you have seen it."),
+                  submit=Closing.close_fund, submit_label="Close fund", check=Closing.review_close,
+                  acknowledge=Closing.findings)
+```
+
+```python demo
+ui.table(Renaming.rows, columns=["name", "vintage"],
+         row_actions=lambda row: [ui.button("Close", row["id"], opens=CLOSE)])
+```
+
+- `acknowledge=` is a field or computed var of a state holding a list of sentences, and needs
+  `check=` (it works the list out, and runs again when the dialog is sent). A dialog with
+  `acknowledge=` may have no fields.
+- At most 50 sentences of 500 characters each; a longer list keeps the dialog closed, says
+  "This cannot be done." and logs an error: a box is never dropped or cut short.
+- Fixed boxes, the same each time, are a button's
+  [`confirm=ui.confirm(..., acknowledge=[...])`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen);
+  boxes a reviewed job's summary works out are
+  [`ui.summary(acknowledge=[...])`](/let-people-act/steps-and-confirmations#a-review-that-works-something-out).
+
+## A dialog after the work
+
+A handler can ask a follow-up question once its work is done: it returns
+`ui.open_dialog(DIALOG, *values)`. The dialog opens as its button's `opens=` would open it: its
+check runs first with those values (a refusal is a toast, and nothing opens), it gets its one-time
+key, and its submit receives the values, then what was entered.
+
+```python exec
+class Onboarding(ui.State):
+    notify_title: str = ""
+
+    @ui.action(requires=ui.create(Fund))
+    def add_fund(self, values):
+        fund = self.api.create(Fund, {"name": values["name"], "vintage": values["vintage"], "status": "open"})
+        return ui.open_dialog(TELL_INVESTORS, fund["id"])
+
+    @ui.action(requires=ui.read(Fund))
+    def may_tell(self, pk: int):
+        self.notify_title = f"Tell investors about {self.api.get(Fund, pk)['name']}?"
+
+    @ui.action(requires=ui.read(Fund))
+    def tell(self, pk: int, values):
+        return ui.toast(f"Investors will hear: {values['message']}", tone="success")
+
+
+TELL_INVESTORS = ui.dialog(Onboarding.notify_title, fields=[ui.field("message", lines=3, required=True)],
+                           submit=Onboarding.tell, submit_label="Tell investors", check=Onboarding.may_tell)
+```
+
+```python
+class Onboarding(ui.State):
+    notify_title: str = ""
+
+    @ui.action(requires=ui.create(Fund))
+    def add_fund(self, values):
+        fund = self.api.create(Fund, {"name": values["name"], "vintage": values["vintage"], "status": "open"})
+        return ui.open_dialog(TELL_INVESTORS, fund["id"])
+
+    @ui.action(requires=ui.read(Fund))
+    def may_tell(self, pk: int):
+        self.notify_title = f"Tell investors about {self.api.get(Fund, pk)['name']}?"
+
+    @ui.action(requires=ui.read(Fund))
+    def tell(self, pk: int, values):
+        return ui.toast(f"Investors will hear: {values['message']}", tone="success")
+
+
+TELL_INVESTORS = ui.dialog(Onboarding.notify_title, fields=[ui.field("message", lines=3, required=True)],
+                           submit=Onboarding.tell, submit_label="Tell investors", check=Onboarding.may_tell)
+```
+
+The page that holds it:
+
+```python
+@ui.page("/funds/new", nav="Funds", requires=ui.create(Fund))
+def new_fund():
+    return ui.form(title="Add a fund", fields=[ui.field("name", required=True), ui.field("vintage", kind="year")],
+                   submit=Onboarding.add_fund, overlays=[TELL_INVESTORS])
+```
+
+```python demo
+ui.form(title="Add a fund", fields=[ui.field("name", required=True), ui.field("vintage", kind="year")],
+        submit=Onboarding.add_fund, overlays=[TELL_INVESTORS])
+```
+
+Add a fund: once it is saved, "Tell investors about ...?" opens with the new fund's name, and its
+message goes with that fund's key.
+
+- **The page holds the dialog**: a button on it opens the same dialog (`opens=`), or the page lists
+  it in `overlays=[TELL_INVESTORS]` (`ui.record`, `ui.list`, `ui.form`, `ui.calculation`). A
+  dialog the page does not hold opens nothing: the person reads "This cannot be done." and the log
+  names the dialog and the page.
+- **The values never cross the browser.** The handler's run keeps them in the tab's state, and the
+  dialog opens from there as the next event; nothing a browser sends can open it or change them.
+- It is what an `@ui.action` or an `@ui.job` returns, at its end (a job: when it has finished). A
+  `@ui.load` returning it is refused.
+- For a question before the work, give the button `confirm=` or `opens=`; for a dialog opened by
+  raw code, `ui.opens(DIALOG, ...)` in a [raw component](/make-it-your-app/your-own-reflex).
 
 ## When to use something else
 

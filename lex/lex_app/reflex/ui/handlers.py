@@ -409,9 +409,11 @@ def _in_place(outcome: Outcome, receives: Any, kind: str) -> bool:
     """Whether a refusal is shown in the form the user sent, rather than as a toast.
 
     A form's or dialog's handler that refused (or was denied); not an unexpected failure. A dialog
-    that started a job closed when the job started: there is no form left to show it in.
+    that started a job closed when the job started: there is no form left to show it in. A field's
+    ``on_change=`` handler is not the form's: its refusal is a toast.
     """
-    return receives is not None and outcome.kind != "error" and not (kind == "job" and receives.dialog)
+    return (receives is not None and not receives.live and outcome.kind != "error"
+            and not (kind == "job" and receives.dialog))
 
 
 async def _refusal(session: context.Session, requirements: tuple | None) -> str | None:
@@ -742,7 +744,7 @@ async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
 
     Call holding the tab's lock (an action's live state, a job's ``async with self``).
     """
-    if not any(isinstance(item, (results.Results, results.Lines)) for item in found):
+    if not any(isinstance(item, (results.Results, results.Lines, results.OpenDialog)) for item in found):
         return found, None
     rest: list = []
     last = None
@@ -751,6 +753,13 @@ async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
             last = item
         elif isinstance(item, results.Lines):
             rest.extend(_lines_shown(state, key, item))
+        elif isinstance(item, results.OpenDialog):
+            # Kept in the tab's state, never sent to the browser: ui_dialog_next takes it back, once, as the next event.
+            from lex.lex_app.reflex.ui.pages import dialogs
+            from lex.lex_app.reflex.ui.state import State
+
+            state._ui_dialog_next = [dialogs.name_of(item.dialog), list(item.values)]
+            rest.append(State.ui_dialog_next())
         else:
             rest.append(item)
     if last is not None:
@@ -1130,7 +1139,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             held = None                              # exclusive=True: the page this run holds
             # A form's or a dialog's handler: the navigations its body returns (ui.goto) go after the form is marked
             # sent -- a guarded form's once the page has re-taken its snapshot (_sending_on); everything else at once.
-            after_sent: list | None = [] if receives is not None else None
+            after_sent: list | None = [] if receives is not None and not receives.live else None
             try:
                 if failure is None:
                     if exclusive:                    # an action holds the tab's lock: checked and taken at once
@@ -1184,7 +1193,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                             yield event
                 else:
                     ended = "done"
-                    if receives is not None:
+                    if receives is not None and not receives.live:      # a live handler marks nothing
                         forms.done(self, key, close=receives.dialog)
                     for event in _sending_on(self, fn, after_sent or []):   # with the form marked sent
                         yield event

@@ -51,6 +51,9 @@
                             section (by its title) or ``ui.scroll_to(State.rows)`` a table into view;
                             ``ui.toast(action=ui.button("Undo", State.undo, key))`` runs a handler;
                             Reflex's own events (``rx.call_script``, ``rx.redirect``) are handed on
+``ui.open_dialog``          a ``ui.dialog`` opened after the handler, as a follow-up question:
+                            ``return ui.open_dialog(NOTIFY, key)``, its check and key a button's;
+                            the page holds it (a button's ``opens=``, or ``overlays=[NOTIFY]``)
 ``ui.script``               a script the browser runs after the handler; ``callback=`` a handler
                             that gets its value
 ``ui.lines/line``           what a run has to say, a line each: all success is one toast, else the
@@ -160,12 +163,17 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             sent in chunks into a workspace area, the handler gets ``ui.StagedFile``;
                             ``visible_when=("reason", "other")``; ``allow_new=True`` keeps what was
                             typed. ``ui.form(guard=True)`` asks before unsent input is left;
-                            ``ui.form(workspace=)`` is where its files go
-``ui.repeat``               rows of the same fields, added and removed: a list of dicts
+                            ``ui.form(workspace=)`` is where its files go. ``on_change=`` an action
+                            run with the form's values as the field changes (a file: once dropped);
+                            ``max_length=`` counted as typed; ``ui.form(missing=True)`` a "Still
+                            missing:" line worked out on the server
+``ui.repeat``               rows of the same fields, added and removed: a list of dicts;
+                            ``value=`` the rows a state value holds
 ``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
-                            ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``
+                            ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``; its
+                            title a state value; ``acknowledge=State.findings`` boxes the check works out
 ``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
                             locked=)``, the open one in the address (``?step=``), a locked one
                             refused on the server; a sticky bar with the next action
@@ -288,8 +296,8 @@ from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, ea
                                                messages, note, preview, reveal, stat, stats, status, switch, text)
 from lex.lex_app.reflex.ui.private import private
 from lex.lex_app.reflex.ui.queues import queue
-from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, progress, refresh,
-                                          results, script, scroll_to, toast)
+from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, open_dialog, progress,
+                                          refresh, results, script, scroll_to, toast)
 from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
@@ -301,9 +309,9 @@ __all__ = [
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed",
     "export", "fact", "failed", "field", "follow", "form", "frame", "goto", "job", "keep", "line", "lines",
-    "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "opens", "outcome",
-    "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table", "raw_build", "read",
-    "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
+    "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "open_dialog", "opens",
+    "outcome", "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table",
+    "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
     "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary", "switch",
     "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

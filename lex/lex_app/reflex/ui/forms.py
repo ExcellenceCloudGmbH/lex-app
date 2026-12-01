@@ -64,6 +64,7 @@ class Expect:
     high: int = 0                       # ``ui.repeat``: the most rows (``max=``, else the rows it draws)
     when: tuple = ()                    # ``visible_when=``: (the other field's key, the values that show it, as text)
     new: bool = False                   # ``allow_new=True``: a value not among the options is the user's own
+    most: int = 0                       # ``max_length=``: the most characters a text takes (0: none of its own)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,6 +75,10 @@ class Receives:
     steps: tuple = ()                   # per step, the keys of its fields; empty for a form without steps
     where: str = ""                     # the page and slot that declared it, for a message
     dialog: bool = False                # a button's ask= dialog: an action's stays open until it succeeds
+    #: A field's ``on_change=`` handler: its values are read by each field's own rules, and a value that does not pass
+    #: arrives empty instead of stopping it -- the person is still filling the form in. It marks nothing: no field
+    #: message, no "sent", no result, no wizard step, no file handed over, no dialog closed.
+    live: bool = False
 
 
 #: Handler id (module and qualified name) -> what it receives. Filled when a page is built.
@@ -91,7 +96,8 @@ def register(handler: Any, receives: Receives) -> None:
     """Record that ``handler`` receives these fields. A handler is the submit of one set of fields."""
     name = ident(handler)
     known = _RECEIVES.get(name)
-    if known is not None and (known.fields, known.steps) != (receives.fields, receives.steps):
+    if known is not None and (known.fields, known.steps, known.live) != (receives.fields, receives.steps,
+                                                                          receives.live):
         raise ValueError(f"`{runs.key_of(handler)}` already receives the fields of {known.where}, which are not "
                          f"the same as these. A handler receives one set of fields: give this form or button a "
                          f"handler of its own.")
@@ -478,7 +484,10 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
             return empty, ""
         return empty, (_say("choose", "Choose one.") if kind == "choice" else _say("required", "Enter a value."))
     if kind == "text":
-        return str(raw).strip(), ""
+        text = str(raw).strip()
+        if expect.most and len(text) > expect.most:     # code points: never more than the browser counted
+            return "", _say("too_long", "At most {count} characters.", count=expect.most)
+        return text, ""
     if kind == "choice":
         value = str(raw)
         allowed = expect.options if expect.options is not None else options
@@ -674,6 +683,149 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
     return values, problems
 
 
+def _emptied(receives: Receives, values: dict, problems: dict) -> dict:
+    """``values`` as a live handler receives them: a field with a problem arrives empty, so whatever it gets was read
+    by the field's own rules, or is nothing. A row of ``ui.repeat`` already holds ``None`` for a value that did not
+    pass."""
+    wrong = {name.split(".", 1)[0] for name in problems}
+    out = dict(values)
+    for expect in receives.fields:
+        if expect.key in wrong and expect.kind != "repeat":
+            out[expect.key] = _empty(expect)
+    return out
+
+
+# -- live forms: a field's ``on_change=``, a form's ``missing=True`` ----------------------------------------------
+
+@dataclasses.dataclass(frozen=True)
+class LiveForm:
+    """A live form as its page was built: the handler that receives it, the ``on_change=`` handler of each field that
+    has one (in the order of the fields), and whether it says what is still missing."""
+
+    receiver: Any
+    on_change: tuple = ()               # ((the field's key, its handler), ...)
+    missing: bool = False
+
+
+#: Receiving handler id (:func:`ident`) -> its live form. Filled when a page is built, in every process; the browser
+#: names only the id, and an id that is not here is ignored.
+_LIVE: dict[str, LiveForm] = {}
+#: The most live forms a tab keeps a baseline for (``_ui_live_seen``): far more than one page shows.
+LIVE_FORMS_KEPT = 20
+
+
+def live(handler: Any, *, on_change: Any = (), missing: bool = False) -> None:
+    """Record that the form ``handler`` receives is live: ``on_change`` its fields' handlers, ``missing`` its line."""
+    from lex.lex_app.reflex.ui import leave
+
+    pairs = tuple(on_change)
+    leave.seen(*(one for _, one in pairs))      # shown by the page that declares them: never refused as unknown
+    _LIVE[ident(handler)] = LiveForm(handler, pairs, bool(missing))
+
+
+def _plain(value: Any) -> Any:
+    """What a browser sent for one field, reduced to what can tell a change: text, numbers, booleans and flat lists of
+    them; anything else (nested, unexpected) is one marker. Never recursive, whatever was sent."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, (list, tuple)):
+        return [one if one is None or isinstance(one, (str, int, float, bool)) else "?" for one in value]
+    return "?"
+
+
+def _seen(receives: Receives, given: dict, state: Any) -> dict[str, str]:
+    """A digest of each field's value as the browser holds it now, by key: a file field's is the files the server
+    holds for it (never what the browser names), a ``ui.repeat``'s its rows."""
+    import hashlib
+    import json
+
+    out: dict[str, str] = {}
+    for expect in receives.fields:
+        if expect.kind == "file":
+            from lex.lex_app.reflex.ui import uploads
+
+            part: Any = [one.key for one in uploads.taken(state, expect.files)]
+        elif expect.kind == "repeat":
+            prefix = f"{expect.key}."
+            part = sorted([str(name), _plain(value)] for name, value in given.items() if str(name).startswith(prefix))
+        else:
+            part = [_plain(given.get(expect.key)), _plain(given.get(f"{expect.key}__new"))]
+        text = json.dumps(part, sort_keys=True, default=str)
+        out[expect.key] = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:24]
+    return out
+
+
+def _missing(receives: Receives, given: dict, state: Any, key: str) -> list[str]:
+    """The keys of the required fields the form shows that hold nothing, in the order of the form; in a wizard only
+    those of the steps up to the one open."""
+    values, problems = check(receives, given, state)
+    reached: set | None = None
+    if receives.steps:
+        step = min(max(int(dict(state.ui_step).get(key, 0)), 0), len(receives.steps) - 1)
+        reached = {name for keys in receives.steps[:step + 1] for name in keys}
+    hidden: set = set()
+    missing: list[str] = []
+    for expect in receives.fields:
+        if not _shows(expect, values, hidden):
+            hidden.add(expect.key)
+            continue
+        if reached is not None and expect.key not in reached:
+            continue
+        if expect.kind == "repeat":
+            if expect.key in problems:
+                missing.append(expect.key)
+        elif expect.required and _blank(values.get(expect.key)) and (
+                expect.kind == "file" or _blank(_plain(given.get(expect.key)))):
+            missing.append(expect.key)
+    return missing
+
+
+def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
+    """``State.ui_form_live``: the live form ``form`` (its receiving handler's id) holds ``raw`` now.
+
+    Works out what is still missing (``missing=True``), and which fields changed since the last time this tab sent
+    this form -- by the server's digests, never a name the browser gives -- and returns the ``on_change=`` handlers of
+    those fields, each once, handed the values as sent (each handler reads them by its fields' rules). ``start``: the
+    form has just mounted, and what it holds is the baseline. Call holding the tab's lock.
+    """
+    name = str(form or "")
+    found, receives = _LIVE.get(name), _RECEIVES.get(name)
+    if found is None or receives is None:
+        return []
+    given = {str(one): value for one, value in raw.items()} if isinstance(raw, dict) else {}
+    key = runs.key_of(found.receiver)
+    if found.missing:
+        missing = _missing(receives, given, state, key)
+        shown = dict(state.ui_missing)
+        if shown.get(key) != missing:
+            state.ui_missing = {**shown, key: missing}
+    seen = _seen(receives, given, state)
+    kept = dict(state._ui_live_seen)
+    before = None if start else kept.get(name)
+    kept.pop(name, None)
+    kept[name] = seen
+    while len(kept) > LIVE_FORMS_KEPT:
+        kept.pop(next(iter(kept)))
+    state._ui_live_seen = kept
+    if before is None:                          # the start, or no baseline (a lost start): nothing ran before it
+        return []
+    events: list = []
+    ran: set = set()
+    for field, handler in found.on_change:
+        if seen.get(field) != before.get(field) and ident(handler) not in ran:
+            ran.add(ident(handler))
+            events.append(handler(given))
+    return events
+
+
+def forget_live(state: Any) -> None:
+    """A new visit: the live forms' baselines and missing lines of the last one go. Call holding the tab's lock."""
+    if state._ui_live_seen:
+        state._ui_live_seen = {}
+    if state.ui_missing:
+        state.ui_missing = {}
+
+
 def files_in(receives: Receives, values: dict) -> list:
     """The staged files ``values`` holds for the file fields of ``receives``."""
     found: list = []
@@ -706,6 +858,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     others = tuple(value for name, value in list(bound.arguments.items())[1:] if name != VALUES)
     arg = runs.arg_key(others, {})
     values, problems = check(receives, bound.arguments.get(VALUES), state)
+    if receives.live:                   # a field's on_change: the person is still filling the form in
+        return (*others, _emptied(receives, values, problems)), arg, True
     go = not problems
     if receives.steps:
         last = len(receives.steps) - 1

@@ -14,8 +14,8 @@ GROUPS: dict[str, tuple[str, ...]] = {
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
               "workspace", "area_of", "area_for_request", "StagedFile", "review", "summary", "Stopped", "keep",
               "queue"),
-    "results": ("toast", "goto", "download", "scroll_to", "script", "lines", "line", "results", "follow", "Refuse",
-                "NotFound", "ApiError", "PageError"),
+    "results": ("toast", "goto", "download", "scroll_to", "script", "open_dialog", "lines", "line", "results", "follow",
+                "Refuse", "NotFound", "ApiError", "PageError"),
     "permissions": ("read", "create", "edit", "delete", "signed_in", "permission", "rule"),
     "testing": ("testing",),
 }

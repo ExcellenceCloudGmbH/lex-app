@@ -180,7 +180,8 @@ class TestCluster01cm_Namespace(TestCase):
                  "cards", "chips", "switch_filter", "toggle",                               # and batches 1gp-1gq
                  "queue", "queue_table", "follow", "export",                                # and batches 1gt-1gv
                  "opens", "asks", "area_of", "area_for_request", "script",                  # and batches 1gz-1hc
-                 "raw_build"}                                                               # and batch 1hg
+                 "raw_build",                                                               # and batch 1hg
+                 "open_dialog"}                                                             # and batch 1if
         self.assertEqual(sorted(set(ui.__all__) - pages), sorted(expected),
                          "nothing else is public beside the page names")
 

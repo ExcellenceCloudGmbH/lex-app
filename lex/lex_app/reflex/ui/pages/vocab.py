@@ -1178,6 +1178,11 @@ def confirm(question: str, *, body: Any = (), irreversible: bool = False, acknow
                          f"\"Delete this draft?\".")
     if not isinstance(irreversible, bool):
         raise TypeError(f"ui.confirm(irreversible=) is True or False; got {irreversible!r}")
+    if isinstance(acknowledge, rx.Var):
+        raise TypeError("ui.confirm(acknowledge=) is a fixed list of sentences: nothing works a list out when a "
+                        "confirmation opens. Boxes that depend on what was found are a ui.dialog(..., check=..., "
+                        "acknowledge=State.findings) -- its check works them out as it opens -- or a review's summary "
+                        "returning ui.summary(..., acknowledge=[...]).")
     lines = tuple(acknowledge) if isinstance(acknowledge, (list, tuple)) else (acknowledge,)
     if not all(isinstance(line, str) and line.strip() for line in lines):
         raise TypeError("ui.confirm(acknowledge=) is a list of sentences to tick: [\"I told the customer\"]")

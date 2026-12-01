@@ -3770,16 +3770,16 @@ letters:
     note: >-
       lex.ui visual pass (2026-12-01): every lex.ui part drawn as the lex.ui explainer's drawings with RFDS's colours. These tests fail when a table's dropdown is labelled above it or the filters split over several rows, a status word without tones= stays grey, a number header puts its sort mark before its words, a queue is drawn as a bare grid or its count after its buttons, a card lists its facts as one column, a live part's switch is pushed into RFDS's side column, a file drop zone is narrower than the form, or the stylesheet loses the pill, tile, notice, group-row, card or record-page measures. Scenarios start at 1.1601, above 1.1564-1.1581 taken in flight on feat/reflex-ui-lifecycle (1ia, 1ib), so the branches merge cleanly.
   if:
-    title: 'Reserved: lex.ui family I1'
-    scenarios: '1.1630-1.1679'
-    status: planned
+    title: 'lex.ui family I1: live fields (on_change=, a file read on drop, a server-worked "Still missing" line, fields that follow the state), up to 500 files per drop, a counted max_length, ui.repeat rows from the state, a dialog title from the state, boxes worked out when a dialog or review opens, ui.open_dialog'
+    scenarios: '1.1630-1.1647'
+    status: complete
     tests:
-      pass: 0
+      pass: 18
       skip: 0
       xfail: 0
     note: >-
-      Held for lex.ui family I1 (its own branch), reserved 2026-12-01 (lex.ui review B13) so validate and the merge
-      agree. The family's own allocation entry replaces this one.
+      lex.ui family I1 (gaps G21, G22, G23, G27, G28, G29, G30, G33, G35; 2026-12-01; spec docs/superpowers/specs/2026-12-01-lex-ui-family-i1-design.md). These tests fail when a live handler gets a value its field's rules did not read, a field that did not change runs its handler, a live handler marks the form (a message, sent, done, a refusal above the submit), on_change= is declared wrongly and builds, the missing line counts hidden fields or later wizard steps, a field stops following its state value in a live form (or follows outside one), a dropped file is not handed to its field's handler, a drop is capped at 20 files or exceeds the field's own max_files, a text over max_length reaches the handler, ui.repeat(value=) does not seed its rows or skips the server's checks, a dialog title cannot be a state value, a dialog's boxes are counted against anything but the server's copy or survive a changed list, a review ignores the summary's boxes, or a follow-up dialog opens with browser-named values, off its page, or from a straight ui_dialog_next.
+      All eighteen failed before the change (the module did not import: ui.open_dialog, ui.dialog(acknowledge=), ui.field(on_change=, max_length=) did not exist). Family I1 holds scenarios 1.1630-1.1679 (other branches hold other ranges); 1.1648-1.1679 are unused.
   ig:
     title: 'Reserved: lex.ui family I2'
     scenarios: '1.1680-1.1749'
