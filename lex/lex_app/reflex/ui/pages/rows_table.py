@@ -964,9 +964,12 @@ class RememberRows(rx.State, mixin=True):
 
     def _recall(self) -> None:
         cls = type(self)
+        text = str(self.remembered or "")
+        if len(text) > REMEMBERED_MOST:             # the browser's storage, anyone's to write: far more than kept
+            return
         try:
-            kept = json.loads(str(self.remembered or "") or "{}")
-        except ValueError:
+            kept = json.loads(text or "{}")
+        except (ValueError, RecursionError, TypeError):  # not what was kept (nested past Python's depth, too)
             return
         if not isinstance(kept, dict) or not kept or kept.get("who") != self._who():
             return                              # nothing kept, or kept for another person: it does not apply
@@ -996,6 +999,10 @@ class RememberRows(rx.State, mixin=True):
             self.view_switches = {name: given[name] for name, kind, _ in cls.view_spec
                                   if kind == "switch" and isinstance(given.get(name), bool)}
 
+
+#: The longest kept filters a table reads back from the browser (``remember="browser"``), in characters: what it
+#: keeps -- a choice of at most 200 characters per filter, dates, chips -- is far shorter; anything longer is ignored.
+REMEMBERED_MOST = 64_000
 
 #: The key when the server has no secret of its own: random per process, so kept filters then last for the process.
 _PROCESS_SECRET = __import__("secrets").token_bytes(32)

@@ -103,7 +103,9 @@ else at the field at once:
 - **`year`**: four digits, from `0001`.
 - **`date`**: `YYYY-MM-DD`, a day that exists.
 - **`datetime`**: `YYYY-MM-DDTHH:MM`, seconds optional, read as the app's wall time (see
-  [Dates](/let-people-act/forms#dates)).
+  [Dates](/let-people-act/forms#dates)). A value sent with an offset (`Z`, `+01:00`) -- which the
+  page never sends, a script might -- is the same instant in the app's zone; one whose instant
+  has no wall time there (the edge of year 1 or 9999) is "Enter a date and a time.".
 
 ## Fields
 
@@ -428,8 +430,17 @@ A date and time is the app's wall time, in the zone `LEX_TIME_ZONE` names (UTC w
 the zone RFDS shows dates and times in -- not the zone of the person's computer. Its `value=`
 is shown the same way: a fixed `datetime` or a state field holding one (with a time zone, as
 Django gives it, or without one, meant in the app's zone) appears as that zone's wall time, to
-the minute. A form sent back unchanged therefore arrives as the instant it started with (its
-seconds dropped).
+the minute.
+
+What arrives:
+
+- **Sent back unchanged**, the field's value is exactly its `value=`: its seconds and their
+  fraction, and in the hour the autumn clock change repeats, the right one of the two. The field
+  carries its start beside what it shows, and the server takes it only when its wall time is
+  what was sent.
+- **Changed**, it is the minute the person chose, with no seconds, in the app's zone. A wall time
+  in the repeated autumn hour is its first occurrence; one in the hour skipped in spring is
+  moved forward by that hour.
 
 ## Before unsent input is lost
 

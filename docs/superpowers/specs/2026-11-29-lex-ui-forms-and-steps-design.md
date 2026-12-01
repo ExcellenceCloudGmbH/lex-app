@@ -230,3 +230,21 @@ Rule: **what a browser sends is read by one strict form per kind, in a few steps
   and rows tables).
 
 Batch 1ho (1.1465-1.1474); 1.1465 runs the hostile values in a process of its own under a hard timeout.
+
+Fix round 1 (review B4 N1-N4; batch 1hp, 1.1475-1.1477):
+
+- **V7 An instant with no wall time in the app's zone is refused.** A date and time sent with an offset at the edge
+  of year 1 or 9999 raised `OverflowError` in the conversion (a logged failure in a submit and in a search); it is
+  now "Enter a date and a time." at the field (`forms._in_zone`).
+- **V8 An unchanged date and time comes back exactly.** Shown to the minute, a start cannot carry its seconds, and a
+  wall time cannot tell the two occurrences of a repeated autumn hour apart. The field therefore carries its start
+  beside what it shows (hidden `<key>__was`: the fixed value's ISO text, or Reflex's text of the state value); the
+  server takes it only when its own wall time in the app's zone, to the minute, is exactly what was sent, so a
+  forged carry can only make the value more precise, never another one (`forms._unchanged`, also in `ui.repeat`
+  rows). A changed value is the minute chosen; a repeated wall time is its first occurrence, a skipped one moves on.
+  Chosen over showing seconds (`step="1"`): that keeps the fraction lossy and leaves the repeated hour ambiguous.
+- **V9 Kept filters read back from the browser are bounded** (`remember="browser"`): longer than
+  `REMEMBERED_MOST` (64,000 characters), nested past Python's depth or not JSON, they are ignored and the table
+  opens unfiltered.
+- 1.1472 now asserts a valid drop is listed before asserting the forged one is not (its old check read `held`
+  outside the tab and could not fail).

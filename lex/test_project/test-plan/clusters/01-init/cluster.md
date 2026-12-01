@@ -3266,3 +3266,15 @@ These tests fail when a number past 30 digits before the point or 12 after it, a
 | 1.1474 | A date filter takes ASCII days only | a rows table's range from Arabic-Indic digits leaves the filter empty and both rows; 2026-04-01 keeps April |
 
 **Scenario range:** 1.1465 – 1.1474. **Test file:** `lex/test_project/tests/init/test_1ho_ui_form_values.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1ho](batches.md).
+
+### 1hp. Final review fix B4, fix round 1: edge dates refused, unchanged dates kept exactly, kept filters read safely ✅
+
+These tests fail when a date and time with an offset at the year 1 or 9999 edge fails a submit or a search instead of being refused at its field, an unchanged datetime loses its seconds or moves out of a repeated autumn hour, a carried start that disagrees with what was sent is taken, or a hostile value a browser stored for remember="browser" fails the table.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1475 | An offset at the year edges is refused at the field | Berlin: 9999-12-31T23:30Z, 0001-01-01T00:30+01:00, 0001-01-01T00:00+23:59 in a submit: "Enter a date and a time.", nothing run; in a search's values: the search runs with the value left out; no failure logged |
+| 1.1476 | An unchanged date and time comes back exactly | a state start carries its value; sent back with the carry, 10:00:15.123456Z arrives with its seconds and fraction and 01:30Z (the second 02:30) with fold 1; a carry disagreeing with 11:01 is ignored; the wall time alone is its first occurrence; a repeat row carries too |
+| 1.1477 | A hostile kept value is ignored and the table opens | remember="browser" with 30,000 or 200,000 nested brackets or a 100,000-character string: both rows, no failure; the person's real kept value still filters |
+
+**Scenario range:** 1.1475 – 1.1477. **Test file:** `lex/test_project/tests/init/test_1hp_ui_form_values_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hp](batches.md).

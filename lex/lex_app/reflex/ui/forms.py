@@ -516,13 +516,46 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
                 moment = datetime.datetime.fromisoformat(text) if _MOMENT.fullmatch(text) else None
             except ValueError:
                 moment = None
+        moment = _in_zone(moment) if moment is not None else None
         if moment is None:
             return None, _say("datetime", "Enter a date and a time.")
-        # Read in the app's time zone: typed without an offset it is meant there; sent with one, it is the same
-        # instant there -- as the field showed it (``ui.field``'s start is app-zone wall time).
-        zone = _zone()
-        return (moment.astimezone(zone) if moment.tzinfo is not None else moment.replace(tzinfo=zone)), ""
+        return moment, ""
     raise ValueError(f"unknown field kind {kind!r}")
+
+
+def _in_zone(moment: datetime.datetime) -> datetime.datetime | None:
+    """``moment`` in the app's time zone: without an offset it is meant there; with one, it is the same instant
+    there. ``None`` when that instant has no wall time there (an offset at the edge of year 1 or 9999)."""
+    zone = _zone()
+    try:
+        return moment.astimezone(zone) if moment.tzinfo is not None else moment.replace(tzinfo=zone)
+    except (OverflowError, ValueError):
+        return None
+
+
+#: A datetime field's start value, carried beside what the field shows: sent as ``<key>__was``.
+CARRIED = "__was"
+
+
+def _unchanged(moment: Any, carried: Any) -> Any:
+    """The start value a datetime field carried, when what was sent is the wall time the field showed for it.
+
+    The field shows its start to the minute; the start itself may hold seconds, a fraction, or fall in the hour a
+    clock change repeats, which a wall time cannot tell apart. Sent back unchanged, the value is the start as it
+    was. The carried text is the browser's, so it is taken only when its own wall time in the app's zone, to the
+    minute, is exactly what was sent: it can make the value more precise, never another one.
+    """
+    if not isinstance(moment, datetime.datetime) or moment.second or moment.microsecond:
+        return moment
+    text = _text(carried, 32)
+    try:
+        was = _in_zone(datetime.datetime.fromisoformat(text)) if _MOMENT.fullmatch(text) else None
+    except ValueError:
+        was = None
+    if was is None or was.replace(tzinfo=None, second=0, microsecond=0, fold=0) != moment.replace(tzinfo=None,
+                                                                                                    fold=0):
+        return moment
+    return was
 
 
 def _empty(expect: Expect) -> Any:
@@ -575,6 +608,8 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
             continue
         if len(rows) > most:                    # past max= + 1: refused below, the rest is not read
             break
+        part.update({f"{one.key}{CARRIED}": given.get(f"{prefix}{number}.{one.key}{CARRIED}")
+                     for one in expect.rows if one.kind == "datetime"})
         values, wrong = check(Receives(fields=expect.rows), part, state)
         rows.append(values)
         problems.update({f"{prefix}{number}.{name}": text for name, text in wrong.items()})
@@ -624,6 +659,8 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
         values[expect.key], problem = clean(expect, given.get(expect.key), options)
         if problem:
             problems[expect.key] = problem
+        elif expect.kind == "datetime":             # sent back as it was shown: the start value itself
+            values[expect.key] = _unchanged(values[expect.key], given.get(f"{expect.key}{CARRIED}"))
     return values, problems
 
 

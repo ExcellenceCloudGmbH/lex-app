@@ -240,6 +240,15 @@ class Field(Part):
             return value.isoformat()
         return str(value)
 
+    def _carried(self) -> Any:
+        """A datetime field's start value as the server reads it back exactly (ISO, with its offset), or ``None``."""
+        value = self.value
+        if isinstance(value, rx.Var):
+            return rx.cond(value, value.to(str), "")
+        if isinstance(value, datetime.datetime):
+            return value.isoformat()
+        return None
+
     def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None) -> rx.Component:
         """RFDS's input for the field's kind, with its label, its help and the server's message.
 
@@ -269,7 +278,14 @@ class Field(Part):
             return rfds.text_input(default_value=start, input_mode="numeric", max_length=4, width="xs", **common)
         if kind == "datetime":
             # RFDS 1.0.0 has no input for a day with a time: the browser's own, in RFDS's field frame.
-            return rfds.field(rx.input(type="datetime-local", name=self.key, default_value=start), **common)
+            shown = rx.input(type="datetime-local", name=self.key, default_value=start)
+            carried = self._carried()
+            if carried is None:
+                return rfds.field(shown, **common)
+            # The start itself goes beside what is shown (to the minute): sent back unchanged, the server takes it,
+            # with its seconds and, in the hour a clock change repeats, the right one of the two (forms._unchanged).
+            return rfds.field(rx.fragment(shown, rx.el.input(type="hidden", name=f"{self.key}{rules.CARRIED}",
+                                                             value=carried)), **common)
         if kind == "file":
             return self._file(handler, common, resets)
         if self.searches:
@@ -440,7 +456,8 @@ _WALL_TIME = """(function lexWallTime(given, zone) {
 def wall_time(value: rx.Var) -> rx.Var:
     """A ``datetime`` state value as a ``datetime-local`` input shows it: the app's wall time to the minute
     (``YYYY-MM-DDTHH:MM``), worked out in the browser -- the zone the server reads the sent value back in
-    (:func:`lex.lex_app.reflex.ui.forms.zone_name`), so a form sent back unchanged keeps the instant."""
+    (:func:`lex.lex_app.reflex.ui.forms.zone_name`). The field also carries the value itself
+    (:meth:`Field._carried`), so a form sent back unchanged arrives with exactly that value."""
     import json
 
     return rx.Var(_js_expr=f"{_WALL_TIME}({value}, {json.dumps(rules.zone_name())})", _var_type=str,
@@ -484,8 +501,9 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     written plainly: no exponent (``1e3``), no ``_``, no other script's digits -- anything else is
     "Enter a number, such as 1250.50." at the field, at once. A year is four digits from 0001; a
     date is ``YYYY-MM-DD``. A date and time is read as the app's wall time (``LEX_TIME_ZONE``), and
-    a fixed or state ``value=`` is shown in that zone, to the minute, so a form sent back unchanged
-    keeps the instant.
+    a fixed or state ``value=`` is shown in that zone, to the minute; the field carries the value
+    itself beside it, so a form sent back unchanged arrives with exactly that value (seconds, and the
+    right one of a repeated autumn hour, kept). A time sent with an offset is that instant in the zone.
 
     One among thousands, or among names that must not all reach the browser, is searched on the
     server: ``options=`` names a ``@ui.rows`` handler, whose rows give ``id`` (what the handler

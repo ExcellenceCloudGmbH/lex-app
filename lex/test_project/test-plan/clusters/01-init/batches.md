@@ -5735,3 +5735,28 @@ option, as every built choice does.
 | 1.1472 | Made-up numbers in lex.ui's events are ignored | ui_step_open with a dict / infinity / "-1", ui_left and ui_search_run with a list / dict / text, a drop with a dict visit: no failure, nothing staged |
 | 1.1473 | The hand-off counter takes ASCII digits only | lex_hs=² or 5,000 digits: the middleware sends the hand-off, /auth/start answers 303 with lex_hs=1 |
 | 1.1474 | A date filter takes ASCII days only | a rows table's range from Arabic-Indic digits leaves the filter empty and both rows; 2026-04-01 keeps April |
+
+Fix round 1 changed two of these: 1.1470 also sends the start the field carries and expects it exactly (seconds kept);
+1.1472 asserts that a drop for the tab's visit is listed before asserting the forged one is not (review N3: its old
+check read `held` outside the tab and could not fail; it now fails when a forged visit stages, by mutation).
+
+### Batch 1hp — Final review fix B4, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1475 – 1.1477 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/forms.py` (`_in_zone`, `_unchanged`, `check`, `_rows`), `ui/pages/forms.py` (`Field._carried`, `control`), `ui/pages/rows_table.py` (`_recall`, `REMEMBERED_MOST`) |
+| Test file | `lex/test_project/tests/init/test_1hp_ui_form_values_round_1.py` |
+| Test classes | `TestCluster01hp_FormValuesRound1` (1.1475–1.1477) |
+| Fixtures | `ui.testing.run` and `ui.testing.Harness` over forms and a `remember="browser"` table built with `Build`; `LEX_TIME_ZONE=Europe/Berlin`; `assertNoLogs` on Reflex's event processor |
+| Tests landed | **3 pass / 0 fail** (all three failed at a6f73883, and 1.1470 with them) |
+| Status | ✅ Complete |
+
+Review B4 N1-N4 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1475 | An offset at the year edges is refused at the field | Berlin: 9999-12-31T23:30Z, 0001-01-01T00:30+01:00, 0001-01-01T00:00+23:59 in a submit: "Enter a date and a time.", nothing run; in a search's values: the search runs with the value left out; no failure logged |
+| 1.1476 | An unchanged date and time comes back exactly | a state start carries its value; sent back with the carry, 10:00:15.123456Z arrives with its seconds and fraction and 01:30Z (the second 02:30) with fold 1; a carry disagreeing with 11:01 is ignored; the wall time alone is its first occurrence; a repeat row carries too |
+| 1.1477 | A hostile kept value is ignored and the table opens | remember="browser" with 30,000 or 200,000 nested brackets or a 100,000-character string: both rows, no failure; the person's real kept value still filters |

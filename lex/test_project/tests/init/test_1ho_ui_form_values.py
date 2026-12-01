@@ -355,7 +355,8 @@ class TestCluster01ho_FormValues(SimpleTestCase):
         Given: an app in Europe/Berlin; a datetime field starting at 10:00 UTC (aware), and one starting at a naive 09:30
         When: the page is built, and the form is sent back with what the fields show
         Then: the aware start shows 11:00 (Berlin's wall time) and the naive one 09:30, to the minute; sent back
-              unchanged, each arrives as the instant it started as (the naive one read in Berlin)
+              unchanged with the start the field carries, each arrives as exactly its start (the naive one read in
+              Berlin, its seconds kept: fix round 1, N2); the shown text alone is read to the minute
         """
         aware = datetime.datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
         naive = datetime.datetime(2026, 11, 30, 9, 30, 15)
@@ -369,10 +370,14 @@ class TestCluster01ho_FormValues(SimpleTestCase):
                 found = __import__("re").findall(r'defaultValue:"([^"]*)"', built[at - 300: at + 300])
                 self.assertEqual(len(found), 1, built[at - 300: at + 300])
                 shown.append(found[0])
+                carried = __import__("re").findall(r'name:"due__was",type:"hidden",value:[^"]*"([^"]*)"', built)
+                self.assertEqual(carried, [start.isoformat()], "the field carries its start")
+                testing.run(DueDesk, "save_fixed", values={"due": found[0], "due__was": carried[0]})
                 testing.run(DueDesk, "save_fixed", values={"due": found[0]})
         self.assertEqual(shown, ["2026-11-30T11:00", "2026-11-30T09:30"])
         berlin = __import__("zoneinfo").ZoneInfo("Europe/Berlin")
-        self.assertEqual([one for _, one in GOT], [aware, naive.replace(second=0, tzinfo=berlin)])
+        self.assertEqual([one for _, one in GOT], [aware, aware, naive.replace(tzinfo=berlin),
+                                                   naive.replace(second=0, tzinfo=berlin)])
 
     # -- 1.1471 -----------------------------------------------------------------------------------------------------
     @pytest.mark.skipif(shutil.which("node") is None, reason="node runs the browser expression")
@@ -408,10 +413,14 @@ class TestCluster01ho_FormValues(SimpleTestCase):
         Given: a tab on a page with a file field
         When: the browser sends ui_step_open with a dict or an infinite step, ui_left and ui_search_run with a list, a
               dict or text for their number, and a file drop whose visit is a dict
-        Then: every event ends without a failure; nothing opens, nothing is reset, nothing is staged
+        Then: every event ends without a failure; nothing opens, nothing is reset, nothing is staged -- while the same
+              drop for the tab's visit is staged and listed (fix round 1, N3: the check can fail)
         """
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
         ui.form(title="Drop", submit=DropDesk.send, fields=[
             ui.field("scan", kind="file", accept=[".pdf"])]).build(Build(page="t1ho-drop", route="/t1ho/drop"))
+        ident = f"{rules.ident(DropDesk.send)}|scan"
 
         async def scenario():
             async with testing.Harness(user="ada") as h:
@@ -424,13 +433,15 @@ class TestCluster01ho_FormValues(SimpleTestCase):
                     await (await h.send(State, "ui_search_run", field=f"{rules.ident(CountDesk.take)}|fund",
                                         number=number))
                 status = await h.upload(DropDesk.send, "scan", {"a.pdf": b"%PDF-1.7\n" + b"x" * 100}, visit={"v": 1})
-                from lex.lex_app.reflex.ui import uploads
+                forged = [one["name"] for one in dict((await h._state(State)).ui_uploads).get(ident, [])]
+                good = await h.upload(DropDesk.send, "scan", {"b.pdf": b"%PDF-1.7\n" + b"y" * 100})
+                listed = [one["name"] for one in dict((await h._state(State)).ui_uploads).get(ident, [])]
+                return status, forged, good, listed, list(h.outcomes)
 
-                return status, len(uploads.held(await h._state(State), f"{rules.ident(DropDesk.send)}|scan")), \
-                    list(h.outcomes)
-
-        status, held, outcomes = asyncio.run(scenario())
-        self.assertEqual(held, 0, "a drop for a visit that is no number stages nothing")
+        with patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(Path(folder.name) / "ws")}):
+            status, forged, good, listed, outcomes = asyncio.run(scenario())
+        self.assertEqual((good, listed), (202, ["b.pdf"]), "the drop for the tab's visit is staged and listed")
+        self.assertEqual(forged, [], "a drop for a visit that is no number stages nothing")
         self.assertLess(status, 500, "the drop is answered, not failed")
         self.assertEqual([o for o in outcomes if o.kind == "error"], [])
 

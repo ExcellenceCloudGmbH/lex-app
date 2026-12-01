@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1474
+max_scenario: 1477
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3573,3 +3573,15 @@ letters:
     note: >-
       lex.ui final review, fix batch B4 (R9, R10, R11; 2026-12-01). These tests fail when a number past 30 digits before the point or 12 after it, an exponent, "_" or other digits is accepted or takes long to refuse (1.1465 runs in its own process under a hard timeout), a year 0000, a compact or week day or a short time is accepted, a time with an offset keeps it, a made-up repeat row fails or counts, a state-field options= holding None accepts a value, a datetime start shows another zone's wall time or the raw text, a made-up event number or hand-off counter fails, or a date filter takes other digits.
       All ten failed at 8adfab13 (1.1465 by its 180 s timeout; 1.1473 in both its subtests). One case of 1.833 (1dh) asserted the R9 defect (a choice declared without options took any value); it now declares the option.
+      Fix round 1 (review B4 N2, N3): 1.1470 also sends the carried start and expects it exactly; 1.1472 asserts a valid drop is listed before asserting the forged one is not (fails when a forged visit stages, by mutation).
+  hp:
+    title: 'Final review fix B4, fix round 1: edge dates refused, unchanged dates kept exactly, kept filters read safely'
+    scenarios: '1.1475-1.1477'
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B4, fix round 1 (review N1, N2, N4; 2026-12-01). These tests fail when a date and time with an offset at the year 1 or 9999 edge fails a submit or a search instead of being refused at its field, an unchanged datetime loses its seconds or moves out of a repeated autumn hour, a carried start that disagrees with what was sent is taken, or a hostile value a browser stored for remember="browser" fails the table.
+      All three failed at a6f73883 (1.1470 too).
