@@ -890,8 +890,19 @@ async def sweep_dirs(alive: Any = None) -> int:
 
 
 def warn_if_many_processes(workers: Any = None) -> bool:
-    """Log one warning when a workspace is declared and Reflex runs several backend processes."""
-    if not _DECLARED:
+    """Log one warning when Reflex runs several backend processes and the app keeps something in one process's memory:
+    a workspace's areas, a queue's rows, the one-time keys of a review, a dialog or a confirmation."""
+    from lex.lex_app.reflex.ui import handlers, queues, review
+
+    held = [what for what, declared in (
+        ("ui.workspace areas (a reload that reaches another process finds its area gone, and a staged file's "
+         "download there is not found)", bool(_DECLARED)),
+        ("a @ui.queue's rows (another process shows them Waiting and offers no Start while the run goes; the "
+         "statuses show again once the run has ended and the page is opened again)", bool(queues._DECLARED_IN)),
+        ("the one-time keys of reviews, dialogs and confirmations (one sent to another process is no longer "
+         "current: the person opens it again)", bool(handlers._REVIEWED or review._GUARDED)),
+    ) if declared]
+    if not held:
         return False
     try:
         if workers is None:
@@ -902,10 +913,9 @@ def warn_if_many_processes(workers: Any = None) -> bool:
     if count <= 1:
         return False
     logger.warning(
-        "lex.ui: %s backend processes run this app, and ui.workspace areas live in one process's memory. A reload "
-        "that reaches another process finds its area gone, Stop cannot reach a job running in the first, and a "
-        "staged file's download that reaches another process is not found. "
-        "Route a tab to one process, or run one backend process, where that matters.", count)
+        "lex.ui: %s backend processes run this app, and lex.ui keeps these in one process's memory: %s. Stop cannot "
+        "reach a job running in another process. Route a tab to one process, or run one backend process, where that "
+        "matters.", count, "; ".join(held))
     return True
 
 

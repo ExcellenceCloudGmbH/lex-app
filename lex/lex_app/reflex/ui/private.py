@@ -373,14 +373,34 @@ def peek(state: Any, field: Private | str) -> Any:
         return entry.value
 
 
+def check_room(state: Any, field: Private, value: Any) -> int:
+    """Raise when ``value`` is more than one user may keep in private fields; else its size (0 when it keeps nothing).
+    Nothing is kept or dropped: a write that would be refused is refused before anything changes."""
+    from lex.lex_app.reflex.ui import workcopy
+
+    if value is GONE or not workcopy._differs(value, field.empty()):
+        return 0
+    size, room = _size(value), per_user()
+    if size > room:
+        raise ValueError(
+            f"{type(_raw(state)).__name__}.{field.name} holds about {size / 1048576:.1f} MB, more than one "
+            f"user may keep in private fields ({room / 1048576:g} MB, the setting "
+            f"LEX_UI_PRIVATE_MB_PER_USER). Keep less -- the rows the page shows, not every row read -- or "
+            f"raise LEX_UI_PRIVATE_MB_PER_USER."
+        )
+    return size
+
+
 def put(state: Any, field: Private, value: Any) -> None:
-    """Keep ``value`` for ``field`` of ``state``. Its empty value keeps nothing; :data:`GONE` makes it gone."""
+    """Keep ``value`` for ``field`` of ``state``. Its empty value keeps nothing; :data:`GONE` makes it gone. A value
+    too big to keep is refused before the field's last value is dropped."""
     from lex.lex_app.reflex.ui import workcopy
 
     key, path = _where(state, field)
     target = _raw(state)
     stamps = dict(target._ui_private)
     owner = _owner(state)
+    size = check_room(state, field, value)
     with _LOCK:
         _STORE.pop(key, None)
         if value is GONE:
@@ -388,14 +408,6 @@ def put(state: Any, field: Private, value: Any) -> None:
         elif not workcopy._differs(value, field.empty()):
             stamps.pop(path, None)                                  # nothing kept: not gone, just empty
         else:
-            size, room = _size(value), per_user()
-            if size > room:
-                raise ValueError(
-                    f"{type(target).__name__}.{field.name} holds about {size / 1048576:.1f} MB, more than one "
-                    f"user may keep in private fields ({room / 1048576:g} MB, the setting "
-                    f"LEX_UI_PRIVATE_MB_PER_USER). Keep less -- the rows the page shows, not every row read -- or "
-                    f"raise LEX_UI_PRIVATE_MB_PER_USER."
-                )
             from lex.lex_app.reflex.ui import workspace
 
             with workspace._LOCK:
@@ -460,9 +472,9 @@ def forget(owner: str) -> int:
         gone = [key for key, entry in _STORE.items() if entry.owner == owner]
         for key in gone:
             del _STORE[key]
-    from lex.lex_app.reflex.ui import workspace
+    from lex.lex_app.reflex.ui import queues, workspace
 
-    return len(gone) + workspace.forget(owner)
+    return len(gone) + workspace.forget(owner) + queues.forget(owner)
 
 
 def sweep() -> int:

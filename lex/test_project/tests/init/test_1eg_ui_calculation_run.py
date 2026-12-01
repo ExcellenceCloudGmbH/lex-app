@@ -10,7 +10,9 @@ a traceback shown to a user, or a run shown to someone the model does not let re
 
 Cluster 1eg -- scenarios 1.985-1.990, 1.999, 1.1116. Type: E (the handlers run against lex-app's real views; 1.1116 U).
 Covers: lex/lex_app/reflex/ui/pages/calculation.py (the run's view, the result with the model's
-fields), lex/lex_app/reflex/ui/calculations.py (open, follow, error_words, newest_line).
+fields; the run view's ticker), lex/lex_app/reflex/ui/calculations.py (open, read again by the ticker; error_words,
+newest_line). Since fix batch B7 (S3-5, S3-DC2) the view follows the run from the browser: its ticker sends
+ui_refresh with the page's load, which these tests send as the ticker would.
 Run: python -m lex pytest lex/test_project/tests/init/test_1eg_ui_calculation_run.py -v
 """
 
@@ -63,9 +65,6 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         super().setUp()
         UiRegionReport.gate, UiRegionReport.may_create, UiRegionReport.may_read = None, True, True
         self.addCleanup(self._release)
-        poll = patch.object(calculations, "POLL_SECONDS", 0.02)
-        poll.start()
-        self.addCleanup(poll.stop)
         self.page = region_reports()
         self.page.build(CTX)
         self.state = self.page.state
@@ -91,6 +90,21 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
     async def _fields(self, session) -> dict:
         return await session.harness.fields(self.state)
 
+    async def _tick(self, session, **router) -> None:
+        """The run view's ticker, once: the page's load reads the run again (``ui_refresh`` with its id)."""
+        from lex.lex_app.reflex.ui.state import State
+
+        await (await session.harness.send(State, "ui_refresh", load=handlers.load_id(self.state.open),
+                                          **({"_router_data": router["at"]} if router else {}))).wait_all()
+
+    async def _ticks_until(self, session, condition, failure: str, **router) -> None:
+        """The ticker goes on while the run view shows, until ``condition`` holds."""
+        async def ticked():
+            await self._tick(session, **router)
+            return await condition()
+
+        await session.until(ticked, failure)
+
     # -- 1.985 ---------------------------------------------------------
     def test_1_985_the_runs_view_shows_the_model_fields_as_the_runs_values(self) -> None:
         """
@@ -100,8 +114,9 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         When:  the page is built and compiled.
         Then:  it compiles; a field alone is a fact labelled as the model labels it; every field is the
                run's value (the state's run), never the model's descriptor; the view has the status
-               badge, the progress that follows the run when it shows, the error, and the log; a field
-               of another model is refused, saying how to show records of another model.
+               badge, the progress whose ticker reads the run again (ui_refresh with the page's load, only
+               while the tab is visible) when it shows, the error, and the log; a field of another model is
+               refused, saying how to show records of another model.
         """
         _, module = compile_page(ROUTE, self.page.build(CTX))
         text = str(self.page.build(CTX))
@@ -111,7 +126,9 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         self.assertNotIn("DeferredAttribute", module, "no model descriptor reaches the page")
         self.assertIn("rfds-progress-bar", module, "the progress of a run that goes")
         self.assertIn('"Done"', text, "the status badge words a run's status")
-        self.assertIn("follow", module, "the progress part follows the run when it appears")
+        self.assertIn("ui_refresh", module, "the progress part reads the run again while it shows")
+        self.assertIn(handlers.load_id(self.state.open), module, "with the page's own load")
+        self.assertIn("visibilityState", module, "only while the tab is visible")
         self.assertIn('"Log"', text, "the run's log")
         with self.assertRaises(PageError) as other:
             region_reports(result=[Group.name]).build(CTX)
@@ -123,10 +140,11 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         """
         Scenario 1.986: following a run with Celery off.
         Given: a run started through lex-app and held open inside calculate(), in lex-app's process.
-        When:  the run's address is opened and the page follows it; then the run is let go.
-        Then:  while it is held the page says IN_PROGRESS and its progress message is the newest line the
-               run logged, or "Running"; once it ended the following stops by itself, the page holds
-               SUCCESS, the run's values (orders 3, the revenue) and its log; the run's name heads it.
+        When:  the run's address is opened and the run view's ticker reads it; then the run is let go.
+        Then:  while it is held the page says IN_PROGRESS and its progress line is the newest line the run
+               logged, or none (the bar says "Running"); nothing runs on the server for the view; once it
+               ended the page holds SUCCESS, the run's values (orders 3, the revenue) and its log; the run's
+               name heads it.
         """
         UiRegionReport.gate = threading.Event()
         record = self._created()
@@ -136,38 +154,37 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
             async with Session(self.client) as session:
                 await session.visit(f"{ROUTE}?run={record.pk}")
                 opened = await self._fields(session)
-                following = await session.harness.send(self.state, "follow")
-                key = runs.key_of(self.state.follow)
-
-                async def reporting():
-                    return key in (await self._fields(session))["ui_progress_message"]
-
-                await session.until(reporting, "the page never reported the run's progress")
+                await self._tick(session)
                 during = await self._fields(session)
                 UiRegionReport.gate.set()
-                await following
+
+                async def ended():
+                    return (await self._fields(session))["run_status"] != "IN_PROGRESS"
+
+                await self._ticks_until(session, ended, "the page never saw the run end")
                 return opened, during, await self._fields(session)
 
         opened, during, after = asyncio.run(scenario())
         self.assertEqual((opened["run_id"], opened["run_status"]), (str(record.pk), "IN_PROGRESS"),
                          "the run's address opens that run, running")
         self.assertEqual(opened["run_name"], "north 2026", "the run is named as lex-app names the record")
-        message = during["ui_progress_message"][runs.key_of(self.state.follow)]
-        self.assertIn(message, ("Running", "Reading the orders of north."), "the run's own reporting, or Running")
+        self.assertEqual(during["run_status"], "IN_PROGRESS", "read again while held")
+        self.assertIn(during["run_note"], ("", "Reading the orders of north."), "the run's own reporting, or none")
+        self.assertEqual(during["ui_running"], {}, "nothing runs on the server for the view")
         self.assertEqual(after["run_status"], "SUCCESS", "followed until it settled")
         self.assertEqual((after["run"]["orders"], after["run"]["revenue"]), (3, "1250.50"), "the run's values")
         self.assertTrue(any("Reading the orders of north." in entry for entry in after["run_log"]), "and its log")
-        self.assertEqual(after["ui_running"], {}, "the following stopped by itself")
+        self.assertEqual(after["ui_running"], {}, "nothing left running")
 
     # -- 1.987 ---------------------------------------------------------
     def test_1_987_a_run_on_a_worker_is_followed_until_the_worker_reports(self) -> None:
         """
         Scenario 1.987: following a run with Celery on.
         Given: Celery in use; the run is handed to a worker (recorded), so it stays IN_PROGRESS.
-        When:  the run's page follows it for a while; then the worker runs it and reports, as lex-app's
-               worker does (its task's success callback writes SUCCESS).
-        Then:  meanwhile the page still says IN_PROGRESS, and nothing ran in the API's process; after
-               the report the page holds SUCCESS and what the worker computed.
+        When:  the run's view reads it for a while (its ticker); then the worker runs it and reports, as
+               lex-app's worker does (its task's success callback writes SUCCESS).
+        Then:  meanwhile the page still says IN_PROGRESS, nothing ran in the API's process and nothing runs on
+               the server for the view; after the report the page holds SUCCESS and what the worker computed.
         """
         from lex.lex_app.celery_tasks import calc_and_save
 
@@ -186,16 +203,20 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         async def scenario():
             async with Session(self.client) as session:
                 await session.visit(f"{ROUTE}?run={record.pk}")
-                following = await session.harness.send(self.state, "follow")
-                await asyncio.sleep(0.2)
+                await self._tick(session)
+                await self._tick(session)
                 meanwhile = await self._fields(session)
                 await asyncio.to_thread(the_worker_runs_and_reports)
-                await following
+
+                async def ended():
+                    return (await self._fields(session))["run_status"] != "IN_PROGRESS"
+
+                await self._ticks_until(session, ended, "the page never saw the worker's report")
                 return meanwhile, await self._fields(session)
 
         meanwhile, after = asyncio.run(scenario())
         self.assertEqual(meanwhile["run_status"], "IN_PROGRESS", "the worker has not reported: still running")
-        self.assertEqual(meanwhile["ui_running"], {runs.key_of(self.state.follow): [""]}, "and followed")
+        self.assertEqual(meanwhile["ui_running"], {}, "followed from the browser: nothing runs on the server")
         self.assertEqual(after["run_status"], "SUCCESS", "the worker's report is what the page shows")
         self.assertEqual(after["run"]["orders"], 3, "with what the worker computed")
 
@@ -259,10 +280,10 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
     def test_1_990_leaving_stops_the_watching_never_the_run(self) -> None:
         """
         Scenario 1.990: the user leaves a running run's page.
-        Given: a run held open in lex-app's process, followed by the page.
-        When:  the user opens another page; then the run is let go.
-        Then:  the following stops (nothing is left running for the tab), and the run itself still
-               ends in SUCCESS: watching is the page's, the run is lex-app's.
+        Given: a run held open in lex-app's process, read by the run view's ticker.
+        When:  the user opens another page (the ticker goes with the view); then the run is let go.
+        Then:  nothing is left running for the tab, and the run itself still ends in SUCCESS: watching is
+               the page's, the run is lex-app's.
         """
         UiRegionReport.gate = threading.Event()
         record = self._created()
@@ -271,19 +292,14 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         async def scenario():
             async with Session(self.client) as session:
                 await session.visit(f"{ROUTE}?run={record.pk}")
-                following = await session.harness.send(self.state, "follow")
-                key = runs.key_of(self.state.follow)
-
-                async def started():
-                    return key in (await self._fields(session))["ui_running"]
-
-                await session.until(started, "the following never started")
+                await self._tick(session)
+                watching = await self._fields(session)
                 await session.visit("/elsewhere")
-                await asyncio.wait_for(following, 5)
-                return await self._fields(session)
+                return watching, await self._fields(session)
 
-        after = asyncio.run(scenario())
-        self.assertEqual(after["ui_running"], {}, "leaving stopped the following")
+        watching, after = asyncio.run(scenario())
+        self.assertEqual(watching["run_status"], "IN_PROGRESS")
+        self.assertEqual((watching["ui_running"], after["ui_running"]), ({}, {}), "nothing runs for the tab")
         UiRegionReport.gate.set()
         self.assertEqual(settled(record), CalculationModel.SUCCESS, "the run went on and ended")
 
@@ -294,13 +310,12 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
         Scenario 1.999: the socket drops while a run is followed (merge of the calculation page with the
         review's same visit and the frame's opened=).
         Given: ui.frame(opened=) recording each opening; a run held open in lex-app's process; its
-               address opened and followed.
+               address opened and read by the run view's ticker.
         When:  the socket drops and Reflex reconnects on the same address (``hydrate`` and ``on_load``
-               again, on a new connection): the page's load runs again and the progress part, mounted
-               again, sends ``follow`` again; then the run is let go.
-        Then:  the reconnect is the same visit: the following goes on (leaving would stop it) and the
-               second ``follow`` is a repeat, not a second follower; the load read the run again; the
-               page was opened once; when the run ends the one following stops by itself with SUCCESS.
+               again, on a new connection): the page's load runs again and the ticker, mounted again,
+               goes on; then the run is let go.
+        Then:  the reconnect is the same visit; the load read the run again; the page was opened once;
+               the ticker reads the run to its end, SUCCESS; nothing ran on the server for the view.
         """
         import reflex as rx
 
@@ -335,34 +350,28 @@ class TestCluster01eg_CalculationRun(E2ETestCase):
 
                 await connect("socket-1")
                 visit = (await harness.fields(State))["ui_visit"]
-                following = await harness.send(self.state, "follow", _router_data=at("socket-1"))
-                follow = runs.key_of(self.state.follow)
-
-                async def running():
-                    return follow in (await self._fields(session))["ui_running"]
-
-                await session.until(running, "the following never started")
+                await self._tick(session, at=at("socket-1"))
                 await session.until(lambda: opened, "the page was never opened")
                 await harness.set_fields(self.state, run_name="")              # what the load reads again
                 await connect("socket-2")
-                again = await harness.send(self.state, "follow", _router_data=at("socket-2"))
-                await asyncio.wait_for(again, 5)
-                await asyncio.sleep(0.1)
+                await self._tick(session, at=at("socket-2"))
                 during = await self._fields(session)
                 during["ui_visit"] = (await harness.fields(State))["ui_visit"]
                 UiRegionReport.gate.set()
-                await asyncio.wait_for(following, 10)
+
+                async def ended():
+                    return (await self._fields(session))["run_status"] != "IN_PROGRESS"
+
+                await self._ticks_until(session, ended, "the page never saw the run end", at=at("socket-2"))
                 return visit, during, await self._fields(session)
 
         visit, during, after = asyncio.run(scenario())
-        follow = runs.key_of(self.state.follow)
         self.assertEqual(during["ui_visit"], visit, "the reconnect is the same visit")
-        self.assertEqual(during["ui_running"], {follow: [""]}, "the one following goes on: no second follower")
         self.assertEqual((during["run_status"], during["run_name"]), ("IN_PROGRESS", "north 2026"),
                          "the load read the run again")
         self.assertEqual(opened, [url], "the page was opened once")
         self.assertEqual(after["run_status"], "SUCCESS", "followed until it settled")
-        self.assertEqual(after["ui_running"], {}, "and the following stopped by itself")
+        self.assertEqual((during["ui_running"], after["ui_running"]), ({}, {}), "nothing ran on the server for it")
 
 
 def _waited(condition, seconds: float = 10) -> bool:
@@ -378,7 +387,7 @@ def _waited(condition, seconds: float = 10) -> bool:
 
 
 class SlowRunApi:
-    """lex-app's API as a page following a run sees it: running for ten readings, then done."""
+    """lex-app's API as a page reading a run sees it: running for ten readings, then done."""
 
     def __init__(self):
         self.reads, self.logs = 0, 0
@@ -394,26 +403,42 @@ class SlowRunApi:
 
 
 class TestCluster01eg_FollowReadsTheLog(SimpleTestCase):
-    """1.1116: following a run reads its record each time and its log every few times."""
+    """1.1116: the run view's ticks read its record each time and its log every few times."""
 
     # -- 1.1116 --------------------------------------------------------
     def test_1_1116_following_a_run_reads_its_log_every_few_readings(self) -> None:
         """
-        Scenario 1.1116: a run followed for ten readings (review 2, minor: the log is the heavier read).
+        Scenario 1.1116: a run read for ten readings (review 2, minor: the log is the heavier read).
         Given: the page's state; a run that is IN_PROGRESS for ten readings of its record, then SUCCESS.
-        When:  the page follows it.
+        When:  its address is opened, then the run view's ticker ticks ten times (ui_refresh with the
+               page's load).
         Then:  the record is read each time; the log, for the line the progress shows, every
-               calculations.LOG_EVERY readings, and once more when the run has ended; the progress still
-               shows the newest line read.
+               calculations.LOG_EVERY readings, and once more when the run has ended; the line shown is
+               the newest read.
         """
+        from lex.lex_app.reflex.ui import testing
+        from lex.lex_app.reflex.ui.state import State
+
         page = region_reports()
         page.build(CTX)
+        handlers.register_page(ROUTE, *page.loads(), "")
         api = SlowRunApi()
-        with patch.object(calculations, "POLL_SECONDS", 0):
-            ran = ui.testing.run(page.state, "follow", api=api, fields={"run_id": "7"})
-        self.assertEqual(ran.error, "")
+        url = f"{ROUTE}?run=7"
+
+        async def scenario():
+            async with testing.Harness(api=api, params={"run": "7"}) as h:
+                await h.open_tab(url)
+                await (await h.send(State, "ui_open", page=ROUTE)).wait_all()
+                notes = []
+                for _ in range(10):
+                    notes.append((await h.fields(page.state))["run_note"])
+                    await (await h.send(State, "ui_refresh", load=handlers.load_id(page.state.open))).wait_all()
+                return notes, await h.fields(page.state)
+
+        notes, fields = asyncio.run(scenario())
         self.assertEqual(api.reads, 11, "the record, each reading")
         every = calculations.LOG_EVERY
         self.assertGreater(every, 1)
         self.assertEqual(api.logs, -(-10 // every) + 1, "the log every few readings, and at the end")
-        self.assertEqual(ran.fields["run_log"], ["## Step 11"])
+        self.assertEqual(fields["run_log"], ["## Step 11"])
+        self.assertEqual(notes[-1], "Step 10", "the newest line read, its Markdown marks taken off")

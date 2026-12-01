@@ -257,7 +257,8 @@ class Calculation(kinds.Kind):
         """One run, as it stands: its status, its inputs; its progress, its result or its error; its log."""
         import rfds
 
-        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui import handlers
+        from lex.lex_app.reflex.ui.pages import live
         from lex.lex_app.reflex.ui.state import State
 
         S = self.state
@@ -267,12 +268,15 @@ class Calculation(kinds.Kind):
         header = kinds._rfds(ctx, lambda: rfds.page_header(title=self._title(ctx), path=ctx.route or "/",
                                                            subtitle=S.run_name, status=badge,
                                                            back_href=ctx.route or "/"))
-        note = State.ui_progress_message.get(runs.key_of(S.follow), "")
-        # The progress part follows the run while it shows: it starts the job that reads the record.
+        note = S.run_note
+        # The progress part follows the run while it shows, from the browser: a live part's ticker (the tab visible)
+        # asks the page's load to read the run again; the server decides, and no server loop waits on the run.
+        ident = handlers.load_id(S.open)
+        handlers.watch_live(S.open, runtime.TICK_SECONDS)
         stop = vocab.button("Stop", S.stop, confirm="Stop this run?", visible=guard.edit(self.model))
         progress = rx.box(rfds.stack(rfds.progress_bar(None, label=rx.cond(note != "", note, say("Running")),
                                                        indeterminate=True), stop.build(ctx.at("stop"))),
-                          on_mount=S.follow, width="100%")
+                          live.ticker(State.ui_refresh(ident), runtime.TICK_SECONDS, False), width="100%")
         problem = rx.match(
             status,
             (runtime.ERROR, rfds.inline_message(rx.cond(S.run_error != "", S.run_error,

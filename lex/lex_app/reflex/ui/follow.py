@@ -2,8 +2,9 @@
 
 The job wrapper tells this module when a run starts, reports progress and ends (:func:`began`, :func:`progressed`,
 :func:`ended`), per person, job and tab, in this process's memory. A load that returns ``ui.follow(State.job)``
-starts following (:func:`start`): the tab's own marks for that job -- running, its progress -- show the other tab's
-run, so every view of the job (its button's spinner, a form's progress, Stop) shows it too. lex-app's frame sends
+starts following (:func:`start`): the tab marks the job running with a mark of the follow's own, beside any run of
+the tab's, and shows the other tab's progress, so every view of the job (its button's spinner, a form's progress,
+Stop) shows it too; the follow removes its own mark, and only it, when it ends. lex-app's frame sends
 ``State.ui_follow_tick`` every two seconds while something is followed (:func:`tick`); when the run has ended the
 follow ends and the load that followed runs again.
 """
@@ -20,6 +21,9 @@ _LOCK = threading.Lock()
 _LOADS: dict[str, Any] = {}
 #: Seconds between two ticks of the frame while a run is followed.
 TICK_SECONDS = 2
+#: The running mark a follow places for the run it shows: the call a job without arguments marks (``""``), so every
+#: view of the job shows it running; the follow removes the one it placed, and only that one, when it ends.
+FOLLOWED = ""
 
 
 def began(owner: str, key: str, token: str) -> None:
@@ -73,17 +77,32 @@ def _own(state: Any, key: str, token: str) -> bool:
         return any(tab == token and name == key for tab, name, _ in runs._ACTIVE)
 
 
-def _show(state: Any, key: str, others: dict) -> None:
-    """The tab's marks for ``key`` say the other tab's run: running, with its progress. Hold the tab's lock."""
+def _show(state: Any, key: str, others: dict, place: bool = False) -> None:
+    """The tab's marks for ``key`` say the other tab's run: its progress -- and, as the follow starts (``place``), one
+    running mark of its own beside the tab's own runs' marks. Hold the tab's lock."""
     fraction, message = max(others.values())
-    state.ui_running = {**dict(state.ui_running), key: [""]}
+    if place:
+        running = dict(state.ui_running)
+        state.ui_running = {**running, key: [*running.get(key, []), FOLLOWED]}
     state.ui_progress = {**dict(state.ui_progress), key: fraction}
     state.ui_progress_message = {**dict(state.ui_progress_message), key: message}
 
 
 def _unmark(state: Any, key: str) -> None:
-    """The followed run's marks go (only those: this tab ran none of its own). Hold the tab's lock."""
-    for name in ("ui_running", "ui_progress", "ui_progress_message"):
+    """The follow's own running mark goes -- one, the one it placed: a run of this tab keeps its own marks, and its
+    progress while it runs. Hold the tab's lock."""
+    running = dict(state.ui_running)
+    left = list(running.get(key, []))
+    if FOLLOWED in left:
+        left.remove(FOLLOWED)
+    if left:
+        running[key] = left
+        state.ui_running = running
+        return
+    if key in running:
+        running.pop(key)
+        state.ui_running = running
+    for name in ("ui_progress", "ui_progress_message"):
         values = dict(getattr(state, name))
         if key in values:
             values.pop(key)
@@ -91,11 +110,10 @@ def _unmark(state: Any, key: str) -> None:
 
 
 def leave_all(state: Any, token: str) -> None:
-    """A new visit: each followed run's marks go -- except where this tab runs that job itself (its marks are then its
-    own run's). The caller then forgets what was followed. Hold the tab's lock."""
+    """A new visit: each followed run's own mark goes (the marks of a run of this tab stay). The caller then forgets
+    what was followed. Hold the tab's lock."""
     for key in dict(state._ui_following):
-        if not _own(state, key, token):
-            _unmark(state, key)
+        _unmark(state, key)
 
 
 def start(state: Any, item: Any, ident: str, session: Any, load: Any) -> None:
@@ -108,7 +126,7 @@ def start(state: Any, item: Any, ident: str, session: Any, load: Any) -> None:
     _LOADS[ident] = load
     state._ui_following = {**dict(state._ui_following), item.key: ident}
     state.ui_following = sorted(state._ui_following)
-    _show(state, item.key, others)
+    _show(state, item.key, others, place=True)
 
 
 async def tick(state: Any) -> list:
@@ -127,8 +145,7 @@ async def tick(state: Any) -> list:
             _show(state, key, others)
             continue
         following.pop(key)
-        if not _own(state, key, token):
-            _unmark(state, key)
+        _unmark(state, key)                 # its own mark, always: a run of this tab keeps its own
         load = _LOADS.get(ident)
         if load is not None:
             event = await handlers.rerun(state, ident, load)

@@ -26,7 +26,7 @@ from reflex.compiler.compiler import compile_page
 
 from lex import ui
 from lex.core.models.CalculationModel import CalculationModel
-from lex.lex_app.reflex.ui import calculations, handlers, results, runs
+from lex.lex_app.reflex.ui import handlers, results, runs
 from lex.lex_app.reflex.ui.pages.parts import Build
 from lex.test_project.tests._e2e_test_case import E2ETestCase
 from lex.test_project.tests.init._ui_calc_aids import Session, settled
@@ -56,9 +56,6 @@ class TestCluster01ei_CalculationFileAndStop(E2ETestCase):
         super().setUp()
         UiRegionReport.gate, UiRegionReport.with_file = None, False
         self.addCleanup(self._release)
-        poll = patch.object(calculations, "POLL_SECONDS", 0.02)
-        poll.start()
-        self.addCleanup(poll.stop)
         self.page = region_reports()
         self.page.build(CTX)
         self.state = self.page.state
@@ -133,9 +130,10 @@ class TestCluster01ei_CalculationFileAndStop(E2ETestCase):
         """
         Scenario 1.995: Stop, with the run on a worker.
         Given: Celery in use; the run handed to a worker whose task lex-app recorded.
-        When:  the run's page follows it and the user presses Stop.
-        Then:  lex-app's cancel revokes the worker's task and the record is CANCELLED; the page stops
-               following and holds CANCELLED -- the view's "stopped" sentence -- without an error.
+        When:  the run's view reads it (its ticker) and the user presses Stop; the ticker ticks once more.
+        Then:  lex-app's cancel revokes the worker's task and the record is CANCELLED; the page holds
+               CANCELLED -- the view's "stopped" sentence, which has no ticker -- without an error, and
+               nothing runs on the server for the view.
         """
         from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
 
@@ -149,10 +147,12 @@ class TestCluster01ei_CalculationFileAndStop(E2ETestCase):
             record = self._started("south")
 
             async def steps(session):
-                following = await session.harness.send(self.state, "follow")
-                await asyncio.sleep(0.1)
+                from lex.lex_app.reflex.ui.state import State
+
+                tick = handlers.load_id(self.state.open)
+                await (await session.harness.send(State, "ui_refresh", load=tick)).wait_all()
                 await (await session.harness.send(self.state, "stop"))
-                await asyncio.wait_for(following, 5)
+                await (await session.harness.send(State, "ui_refresh", load=tick)).wait_all()
                 return await session.harness.fields(self.state), list(session.harness.outcomes)
 
             after, outcomes = self._on_run(record, steps)
@@ -160,7 +160,7 @@ class TestCluster01ei_CalculationFileAndStop(E2ETestCase):
         record.refresh_from_db()
         self.assertEqual(record.is_calculated, CalculationModel.CANCELLED, "lex-app's cancel ended the run")
         self.assertEqual(after["run_status"], "CANCELLED", "the page holds the stop")
-        self.assertEqual(after["ui_running"], {}, "and stopped following")
+        self.assertEqual(after["ui_running"], {}, "nothing runs on the server for the view")
         self.assertEqual([o for o in outcomes if o.kind != "ok"], [], "a stop is no failure")
 
     # -- 1.996 ---------------------------------------------------------

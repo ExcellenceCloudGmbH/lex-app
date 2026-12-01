@@ -148,7 +148,10 @@ class QueueTable(Part):
         counted = say("{done, number} of {total, number} done", done=done, total=total)
         at = ctx.at("queue")
         asks = self.confirm
-        start = vocab.button(self.start, self.handler, "", confirm=asks).build(at)     # "": every row
+        # Start, Continue and each Retry only while the tab's stored mark says no run goes: the mark is the tab's,
+        # seen by every backend process, so a reconnect to a process that does not hold the run never offers a
+        # second run of the same rows (the server refuses one sent anyway).
+        start = vocab.button(self.start, self.handler, "", confirm=asks, visible=~going).build(at)   # "": every row
         stop = rfds.button(say("Stop"), intent="secondary", on_click=runs.cancel(self.handler))
         rest = vocab.button("Retry all failed", self.handler, "failed", visible=~going & (failed > 0), confirm=asks)
         again = vocab.button("Continue", self.handler, "rest", visible=~going & (stopped > 0), confirm=asks)
@@ -166,7 +169,7 @@ class QueueTable(Part):
             badge = rx.match(status, *[(word, rfds.lozenge(say(_WORD[word]), tone=_TONE[word])) for word in _WORD],
                              rx.fragment())
             again_row = retry("Retry", self.handler, args=(rx.Var.create("row:") + row["_key"].to(str),),
-                              visible=status == "failed", confirm=asks).build(row_at)
+                              visible=(status == "failed") & ~going, confirm=asks).build(row_at)
             return tr(*[render_value(spec, row) for spec in specs], td(badge), td(rx.text(row["_words"].to(str))),
                       td(again_row))
 

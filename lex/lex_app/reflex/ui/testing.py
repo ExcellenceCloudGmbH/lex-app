@@ -182,11 +182,14 @@ def _load_app_states() -> None:
     shared states. Loaded halfway through a test, they would register in that harness's fork
     only, after the user's state tree was built without them, and every later event would fail.
     ``lex.lex_app.reflex.data`` (a failure's classification imports it) defines a state whose
-    computed vars follow the router, so it must exist before a test moves the browser.
+    computed vars follow the router, so it must exist before a test moves the browser; so must
+    ``lex.lex_app.reflex.dashboards``' state (a page's permission check, a person change on the tab and
+    a live part's refresh import it).
     """
     import rfds
 
     import lex.lex_app.reflex.auth  # noqa: F401 - defines the signed-in user's state (a grant check imports it)
+    import lex.lex_app.reflex.dashboards  # noqa: F401 - defines LexDashboardState
     import lex.lex_app.reflex.data  # noqa: F401 - defines LexRecordState
 
     rfds.toast  # noqa: B018 - the lazy import is the point

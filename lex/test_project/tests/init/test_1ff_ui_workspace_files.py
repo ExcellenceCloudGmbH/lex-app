@@ -267,8 +267,12 @@ class TestCluster01ff_StagedFiles(SimpleTestCase):
         Then: it removes nothing and the root directory is not created
         """
         elsewhere = Path(self.dir.name) / "never"
+        from lex.lex_app.reflex.ui import handlers, queues, review
+
+        # Nothing else kept in one process's memory either (a queue, a review): no warning (fix batch B7, 1.1518).
         with mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": str(elsewhere)}), \
-                mock.patch.dict(workspace._DECLARED, clear=True):
+                mock.patch.dict(workspace._DECLARED, clear=True), mock.patch.dict(queues._DECLARED_IN, clear=True), \
+                mock.patch.object(handlers, "_REVIEWED", set()), mock.patch.dict(review._GUARDED, clear=True):
             self.assertEqual(asyncio.run(workspace.sweep_dirs()), 0)
             self.assertFalse(workspace.warn_if_many_processes(lambda: 5))
         self.assertFalse(elsewhere.exists())

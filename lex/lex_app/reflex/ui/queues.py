@@ -1,7 +1,11 @@
 """@ui.queue: one function run for each row of a ``@ui.rows`` source, one row at a time, each row's status kept.
 
 The rows' statuses live in this process's memory, per tab and person (like a ``ui.private`` value): never in a state
-Reflex stores. ``ui.queue_table`` (``pages/queueparts.py``) shows them.
+Reflex stores. ``ui.queue_table`` (``pages/queueparts.py``) shows them. Another backend process does not see them: a tab
+whose socket reaches another process (a reconnect, with several processes) reads its rows anew -- each Waiting -- and
+is offered no Start while the tab's stored running mark (seen by every process) says the run goes; a start sent anyway
+is refused, so no row runs twice. Rows left idle for :data:`IDLE_SECONDS` leave with the lex.ui clock, a person's rows
+when they sign out, the oldest when all of them pass :data:`MAX_MB`; a run's rows stay while it goes.
 """
 
 from __future__ import annotations
@@ -18,6 +22,10 @@ from typing import Any, Callable
 MAX_ROWS = 1000
 #: The most (tab, queue) entries kept in this process; the oldest go first -- never one whose run is going.
 TABS = 2000
+#: How long rows no table read and no run touched stay in memory, in seconds (the lex.ui clock sweeps them).
+IDLE_SECONDS = 60 * 60
+#: About how many megabytes every queue's rows in this process may take together; the oldest idle ones go first.
+MAX_MB = 200
 #: The shortest time between two updates a run sends its page, in seconds: a fast queue does not flood the browser;
 #: the last statuses always arrive with the run's end.
 SHOW_EVERY = 0.5
@@ -36,6 +44,8 @@ class Rows:
     rows: dict[str, dict] = dataclasses.field(default_factory=dict)     # key -> the row, in the source's order
     status: dict[str, list] = dataclasses.field(default_factory=dict)   # key -> [status, words]
     running: bool = False
+    touched: float = 0.0                # the lex.ui clock when a table or a run last used them
+    size: int = 0                       # about how many bytes the rows take
 
 
 #: (tab, queue key) -> its rows; the newest last.
@@ -56,6 +66,38 @@ def forget_tab(tab: str) -> int:
         for place in gone:
             del _STORE[place]
     return len(gone)
+
+
+def forget(owner: str) -> int:
+    """``owner`` signed out: their rows go, but those of a run still going (it ends on its own); returns how many."""
+    with _LOCK:
+        gone = [place for place, entry in _STORE.items() if entry.owner == owner and not entry.running]
+        for place in gone:
+            del _STORE[place]
+    return len(gone)
+
+
+def sweep() -> int:
+    """The lex.ui clock: rows idle for :data:`IDLE_SECONDS` go, never a running run's; returns how many."""
+    from lex.lex_app.reflex.ui import private
+
+    now = private._now()
+    with _LOCK:
+        gone = [place for place, entry in _STORE.items() if not entry.running and now - entry.touched > IDLE_SECONDS]
+        for place in gone:
+            del _STORE[place]
+    return len(gone)
+
+
+def _bounded() -> None:
+    """At most :data:`TABS` entries and :data:`MAX_MB` of rows: the oldest go first, never a run's. Hold the lock."""
+    limit = MAX_MB * 1024 * 1024
+    total = sum(entry.size for entry in _STORE.values())
+    while len(_STORE) > TABS or total > limit:
+        oldest = next((place for place, one in _STORE.items() if not one.running), None)
+        if oldest is None:                    # every entry kept is a run going: none is dropped
+            break
+        total -= _STORE.pop(oldest).size
 
 
 def _keys_of(qid: str, rows: list, key_field: str) -> list[str]:
@@ -85,35 +127,42 @@ def _trimmed(row: dict, key_field: str, fields: Any) -> dict:
     return {name: row[name] for name in (key_field, *fields) if name in row}
 
 
-def put(tab: str, owner: str, qid: str, rows: list, key_field: str, *, fields: Any = None) -> Rows:
+def put(tab: str, owner: str, qid: str, rows: list, key_field: str, *, fields: Any = None, run: bool = False) -> Rows:
     """The rows the source gives now, each with the status the last run left it (a new row: waiting).
 
     ``fields``: keep only the key and these of each row (a table's open; a run keeps whole rows while it goes). A run
-    going for the same tab and person keeps its rows: a table's late read never replaces them.
+    going for the same tab and person keeps its rows: a table's late read never replaces them. ``run``: a run's rows,
+    made running at once, under the lock, so a table's read in between never puts other rows in their place.
     """
+    from lex.lex_app.reflex.ui import private
+
     keys = _keys_of(qid, rows, key_field)
+    held = {key: _trimmed(row, key_field, fields) for key, row in zip(keys, rows)}
+    size = private._size(held)
     with _LOCK:
         old = _STORE.get((tab, qid))
         if old is not None and old.owner == owner and old.running:
+            old.touched = private._now()
             return old
         kept = old.status if old is not None and old.owner == owner else {}
-        entry = Rows(owner, key_field, {key: _trimmed(row, key_field, fields) for key, row in zip(keys, rows)},
-                     {key: list(kept.get(key) or ["waiting", ""]) for key in keys})
+        entry = Rows(owner, key_field, held, {key: list(kept.get(key) or ["waiting", ""]) for key in keys},
+                     running=run, touched=private._now(), size=size)
         _STORE[(tab, qid)] = entry
         _STORE.move_to_end((tab, qid))
-        while len(_STORE) > TABS:
-            oldest = next((place for place, one in _STORE.items() if not one.running), None)
-            if oldest is None:                    # every entry kept is a run going: none is dropped
-                break
-            del _STORE[oldest]
+        _bounded()
         return entry
 
 
 def found(tab: str, owner: str, qid: str) -> Rows | None:
     """The queue's rows for this tab and person; ``None`` without them (or kept for another person)."""
+    from lex.lex_app.reflex.ui import private
+
     with _LOCK:
         entry = _STORE.get((tab, qid))
-        return entry if entry is not None and entry.owner == owner else None
+        if entry is None or entry.owner != owner:
+            return None
+        entry.touched = private._now()
+        return entry
 
 
 def running(tab: str, owner: str, qid: str) -> bool:
@@ -253,15 +302,17 @@ def _body(fn: Callable[..., Any], source: Any, key_field: str) -> Callable[..., 
         inv = context.active()
         qid, tab, owner = inv.handler, inv.session.tab, inv.session.user.id
         handler = source_of(type(workcopy.raw(inv.live)), source)
-        entry = put(tab, owner, qid, inv.on_loop(read(inv.live, handler)), key_field)
-        chosen = targets(entry, str(only or ""))
-        if not chosen:
-            return results.toast(results.message("lex.ui.queue.none", "There are no rows to run."))
-        total, finished, failed = len(chosen), 0, 0
-        entry.running = True
+        entry = put(tab, owner, qid, inv.on_loop(read(inv.live, handler)), key_field, run=True)   # running at once
+        chosen: list = []
         broke = True                                      # until it ends as it should (done, or stopped)
         in_hand = ""                                      # the row its function runs for now
+        finished = failed = total = 0
         try:
+            chosen = targets(entry, str(only or ""))
+            if not chosen:
+                broke = False
+                return results.toast(results.message("lex.ui.queue.none", "There are no rows to run."))
+            total = len(chosen)
             # The row about to run is marked before each update the page is sent: a row that takes long is shown
             # Running, never Waiting (a row's own mark sends no update of its own).
             mark(entry, chosen[0], "running")
@@ -338,7 +389,9 @@ def queue(fn: Callable[..., Any] | None = None, *, rows: Any, key: str = "id", w
     queue's ``requires=``; the rows are read when a run starts, through the rows handler (its own ``requires=``
     too). One run per tab at a time: a press while it runs is ignored. Stop ends the run between rows -- the row in
     hand finishes, the rest are Stopped (Continue runs them). The statuses are kept in the server's memory for the
-    tab and person, never in the stored state; at most 1,000 rows run at once.
+    tab and person, never in the stored state; at most 1,000 rows run at once. With several backend processes, a tab
+    that reconnects to another process sees its rows Waiting and no Start while the run goes (the running mark is
+    stored with the state): no row runs twice.
 
     ``rows=`` is the rows handler: its name on the queue's state (``rows="files"``), or another state's
     (``rows=Uploads.files``). ``key=`` the field that tells rows apart (``"id"``). ``workspace=`` pins the area while

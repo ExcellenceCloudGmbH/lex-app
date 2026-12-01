@@ -832,6 +832,13 @@ def _again_refusal(fn: Callable[..., Any]) -> results.Refuse:
                                           words=runs.words_of(fn)))
 
 
+def _queue_going(fn: Callable[..., Any]) -> results.Refuse:
+    """A queue's start while the tab's stored mark says its run goes where this process cannot see its rows."""
+    return results.Refuse(results.message("lex.ui.queue.going",
+                                          "{words} is running. Its rows show here when it has finished.",
+                                          words=fn.__name__.replace("_", " ").strip().capitalize()))
+
+
 def _same_start(token: str, key: str, claimed_as: str, review_key: str) -> bool:
     """Whether the run going for this call was started with this very review key: the same job event sent again
     (a replay) while the first start runs -- ignored, so it never ends the key the first start is about to spend."""
@@ -839,12 +846,17 @@ def _same_start(token: str, key: str, claimed_as: str, review_key: str) -> bool:
     return going is not None and bool(review_key) and going.review == review_key
 
 
-def _claimed_as(fn: Callable[..., Any], args: tuple, kwargs: dict, latest: bool, queued: bool) -> str:
+def _claimed_as(fn: Callable[..., Any], args: tuple, kwargs: dict, latest: bool, queued: bool,
+                visit: int | None = None) -> str:
     """What a start claims in the tab (``runs.claim``): its call -- every argument, a table's rows once given -- so
-    the same call again is a repeat; ``latest=True`` makes every start its own, a queue's job is one run per tab."""
+    the same call again is a repeat; ``latest=True`` makes every start its own, a queue's job is one run per tab.
+    ``visit``: a ``stop_on_leave`` job's claim is the visit's -- a start in a new visit is never a repeat of the last
+    visit's run, which stops at its next yield."""
     if queued:
         return "queue"
     call = runs.call_key(fn, args, kwargs)
+    if visit is not None:
+        call = f"{call}|visit {visit}"
     return f"{call}|{uuid.uuid4().hex}" if latest else call
 
 
@@ -1113,6 +1125,8 @@ _JOB_MODULE: dict[str, str] = {}
 #: The keys of the jobs a ``ui.export`` prepares: the file they hand over (``ui.download(file=)``) is kept with their
 #: outcome and offered by the card, not sent to the browser as the run ends.
 _PREPARED: set[str] = set()
+#: The jobs reviewed before they run (``confirm=``): their one-time keys live in this process's memory.
+_REVIEWED: set[str] = set()
 
 
 def _utcnow() -> datetime.datetime:
@@ -1338,6 +1352,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
         if job_workspace is not None:
             _JOB_WORKSPACE[key] = job_workspace.name
             from lex.lex_app.reflex.ui.pages import jobparts  # noqa: F401 - OutcomeView exists before the app
+        if confirm is not None:
+            _REVIEWED.add(place)
         #: A ``@ui.queue``'s job: one run per tab whatever was pressed (Start, Retry); its rows' view reads at its end.
         queued = getattr(fn, "__ui_queue__", None) is not None
         if queued:
@@ -1361,8 +1377,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             claimed_as = ""
             again = False                                  # a reviewed start of a run already going: told, not ignored
             about_own = False                              # refused because this job's own run goes: a toast only
+            claim_visit: int | None = None                 # stop_on_leave: the visit the start belongs to
+            if stop_on_leave:
+                async with self:
+                    claim_visit = int(self.ui_visit)
             if not held_by_table:
-                claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
+                claimed_as = _claimed_as(fn, args, kwargs, latest, queued, claim_visit)
                 run = runs.claim(token, key, claimed_as)
                 if run is None:
                     if not review_key or _same_start(token, key, claimed_as, review_key):
@@ -1482,7 +1502,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 failure = exc
                         if failure is None:
                             # Claimed for these rows: the same rows again are a repeat, other rows another run.
-                            claimed_as = _claimed_as(fn, args, kwargs, latest, queued)
+                            claimed_as = _claimed_as(fn, args, kwargs, latest, queued, claim_visit)
                             run = runs.claim(token, key, claimed_as)
                             if run is None:
                                 if not review_key or _same_start(token, key, claimed_as, review_key):
@@ -1575,6 +1595,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             about_own = about_own or (review_spent and _exclusive_own(self, key))
                             failure = busy = _late_refusal(self, key, fn) if review_spent else \
                                 _exclusive_refusal(self, key)
+                            if failure is None and queued and dict(self.ui_running).get(key):
+                                # The tab's stored mark says its run goes -- in another backend process (a reconnect
+                                # reached this one) or followed from another tab: its rows are never run twice.
+                                about_own = True
+                                failure = busy = _queue_going(fn)
                             try:
                                 draft = None if failure is not None else workcopy.Draft(own, workcopy.snapshot(self))
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block

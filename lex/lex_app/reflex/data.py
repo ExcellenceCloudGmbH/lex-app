@@ -27,7 +27,7 @@ reads the annotations of the state classes defined below at class creation.
 import dataclasses
 import datetime
 import decimal
-import itertools
+import hashlib
 import os
 import re
 import types
@@ -712,7 +712,6 @@ class LexGridState(rx.State, mixin=True):
 
 
 _STATE_CACHE: dict[tuple, type] = {}
-_COUNTER = itertools.count(1)
 
 
 #: A memory address in a value's text (``<object at 0x7f...>``, ``0x7f...``): never part of a stable key.
@@ -791,7 +790,10 @@ def _state_for(base: type, model: Any, classvars: Mapping[str, Any], *, defaults
            tuple(sorted((k, stable(v)) for k, v in defaults.items())), identity)
     cls = _STATE_CACHE.get(key)
     if cls is None:
-        name = f"{base.__name__.removeprefix('Lex').removesuffix('State')}_{model_id(model)}_{next(_COUNTER)}"
+        # Named by what the table is, never by the order tables were built in: Reflex stores a state under its class's
+        # name, and every process -- whichever pages it built, in whatever order -- must find the same class by it.
+        digest = hashlib.sha256(repr(key).encode()).hexdigest()[:12]
+        name = f"{base.__name__.removeprefix('Lex').removesuffix('State')}_{model_id(model)}_{digest}"
         annotations = {"resource": ClassVar[str], **{k: ClassVar[Any] for k in classvars}}
         annotations.update({k: type(v) for k, v in defaults.items()})
         namespace = {"__module__": __name__, "resource": model_id(model), **classvars, **defaults,
@@ -799,15 +801,14 @@ def _state_for(base: type, model: Any, classvars: Mapping[str, Any], *, defaults
         cls = type(name, (base, rx.State), namespace)
         # Reachable by name, as a class written in this module would be: Reflex's state managers
         # pickle state -- to disk in development, to Redis across workers -- and pickle finds a
-        # class by its module and name. Every worker compiles the same pages in the same order,
-        # so the name means the same class in each.
+        # class by its module and name, which is the same in every process (above).
         globals()[name] = cls
         _STATE_CACHE[key] = cls
     return cls
 
 
 def _filters_identity(filters: Mapping[str, Any] | None) -> tuple:
-    return tuple(sorted((str(k), repr(v)) for k, v in (filters or {}).items()))
+    return tuple(sorted((str(k), stable(v)) for k, v in (filters or {}).items()))
 
 
 def table_state(model: Any, *, columns: Sequence[Mapping[str, Any]], search_field: str = "",
@@ -942,7 +943,8 @@ def lex_grid(
     """
     import rfds
 
-    state = grid_state(model, fields=fields if columns is None else [repr(c) for c in columns], filters=filters)
+    state = grid_state(model, fields=fields if columns is None else [repr(stable(c)) for c in columns],
+                       filters=filters)
     cols = list(columns) if columns is not None else lex_grid_columns(model, fields)
     grid = rfds.data_grid(
         id=grid_id or f"lex-grid-{model_id(model)}",

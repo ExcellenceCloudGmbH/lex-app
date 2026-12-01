@@ -317,7 +317,8 @@ class TestCluster01ef_CalculationStart(E2ETestCase):
         Given: @ui.page(ROUTE, requires=north_team), a rule that grants anna and refuses bob with its
                own sentence; the page's handlers are lex-app's, so the project cannot give them requires=.
         When:  each opens the page, sends the form, and -- bob, as a browser may -- sends the page's other
-               events by name: its load on a run's address, Stop, the download and the following.
+               events by name: its load on a run's address, Stop, the download, and the run view's ticker
+               (ui_refresh with the page's load).
         Then:  anna's page is granted and her run starts as before; bob's page is refused with the rule's
                sentence and every one of his events is refused with it, before lex-app's API is called:
                no record is created, no run read, stopped or downloaded. The same page on a @ui.page without
@@ -366,8 +367,9 @@ class TestCluster01ef_CalculationStart(E2ETestCase):
                     await session.harness.navigate(f"{ROUTE}?run={existing.pk}")
                     await (await session.harness.send(state, "open"))
                     await session.harness.set_fields(state, run_id=str(existing.pk))
-                    for event, arguments in (("stop", {}), ("download", {"field": "report_file"}), ("follow", {})):
+                    for event, arguments in (("stop", {}), ("download", {"field": "report_file"})):
                         await (await session.harness.send(state, event, **arguments))
+                    await (await session.harness.send(State, "ui_refresh", load=handlers.load_id(state.open))).wait_all()
                 await asyncio.sleep(0.05)
                 return access, list(session.harness.outcomes), list(session.harness.results), \
                     await session.harness.fields(state), list(session.views.calls)
@@ -382,8 +384,9 @@ class TestCluster01ef_CalculationStart(E2ETestCase):
         access, outcomes, went, fields, calls = asyncio.run(scenario("bob"))
         refusal = "Only the north team runs region reports."
         self.assertEqual(dict(access[ROUTE]), {"granted": "no", "message": refusal}, "bob's page is refused")
-        self.assertEqual([(o.kind, o.message) for o in outcomes], [("denied", refusal)] * 5,
-                         "calculate, the load, Stop, the download and the following: each refused with the rule's sentence")
+        self.assertEqual([(o.kind, o.message) for o in outcomes], [("denied", refusal)] * 4,
+                         "calculate, the load, Stop and the download: each refused with the rule's sentence; the "
+                         "ticker's refresh of a refused page starts nothing (B7: the run view has no job of its own)")
         self.assertEqual(calls, [], "before lex-app's API is called")
         self.assertEqual(UiRegionReport.objects.count(), 2, "no record created for bob")
         self.assertEqual((fields["run_status"], fields["run"]), ("", {}), "and no run read")

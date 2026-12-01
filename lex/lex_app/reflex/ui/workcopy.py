@@ -196,9 +196,30 @@ class Draft:
 
 
 def merge(state: Any, draft: Draft) -> list[str]:
-    """Write the draft's changed fields to ``state``, then refresh the draft from it."""
+    """Write the draft's changed fields to ``state``, then refresh the draft from it -- all of them or none.
+
+    Every value is copied first, and a private value is checked against what a person may keep, before any field is
+    written; a field that still cannot be written puts the ones written before it back. So a step whose writes fail
+    part way writes nothing, and its draft is not rebased."""
+    from lex.lex_app.reflex.ui import private
+
     changed = draft.changed()
-    for name, value in changed.items():
-        setattr(state, name, copy.deepcopy(value))
+    copies = {name: copy.deepcopy(value) for name, value in changed.items()}
+    held = private.fields(type(raw(state)))
+    for name, value in copies.items():
+        if name in held:
+            private.check_room(raw(state), held[name], value)
+    before: dict[str, Any] = {}
+    try:
+        for name, value in copies.items():
+            before[name] = _value(raw(state), name)
+            setattr(state, name, value)
+    except BaseException:
+        for name, value in reversed(list(before.items())):
+            try:
+                setattr(state, name, value)
+            except Exception:  # noqa: BLE001 - putting back what was there: the first failure is the one told
+                pass
+        raise
     draft.rebase(snapshot(state))
     return list(changed)

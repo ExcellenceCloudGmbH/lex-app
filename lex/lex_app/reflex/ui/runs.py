@@ -117,6 +117,9 @@ def mark_finished(s: Any, key: str, arg: str, error: Any = None) -> None:
 #: Tab -> handler key -> its lines, the newest tabs last; at most :data:`LINES_TABS` tabs are kept.
 _LINES: "collections.OrderedDict[str, dict[str, list]]" = collections.OrderedDict()
 LINES_TABS = 2000
+#: Tab -> the lex.ui clock when its lines were last written; a tab's lines idle for :data:`LINES_IDLE_SECONDS` go.
+_LINES_AT: dict[str, float] = {}
+LINES_IDLE_SECONDS = 60 * 60
 
 
 def _tab_of(s: Any) -> str:
@@ -135,13 +138,16 @@ def _show_lines(s: Any, keys: list, held: dict) -> None:
 
 def lines_write(s: Any, key: str, lines: list) -> None:
     """``key``'s lines are ``lines``: the browser gets them, beside the other handlers'. Hold the tab's lock."""
+    from lex.lex_app.reflex.ui import private
+
     tab = _tab_of(s)
     with _LOCK:
         held = _LINES.setdefault(tab, {})
         _LINES.move_to_end(tab)
+        _LINES_AT[tab] = private._now()
         held[key] = [dict(one) for one in lines]
         while len(_LINES) > LINES_TABS:
-            _LINES.popitem(last=False)
+            _LINES_AT.pop(_LINES.popitem(last=False)[0], None)
         held = dict(held)
     keys = [one for one in getattr(s, "_ui_lines_keys", ()) if one != key]
     _show_lines(s, [*keys, key], held)
@@ -163,6 +169,7 @@ def lines_clear_all(s: Any) -> None:
     """Every handler's lines go (a new visit). Hold the tab's lock."""
     with _LOCK:
         _LINES.pop(_tab_of(s), None)
+        _LINES_AT.pop(_tab_of(s), None)
     if getattr(s, "_ui_lines_keys", None) or getattr(s, "ui_lines", None):
         _show_lines(s, [], {})
 
@@ -254,12 +261,27 @@ def supersede(token: str, key: str, newer: Run) -> int:
     return len(found)
 
 
+def sweep_lines() -> int:
+    """The lex.ui clock: the lines of a tab nobody wrote to for :data:`LINES_IDLE_SECONDS` go; returns how many tabs.
+    (A closed tab's lines would otherwise stay until :data:`LINES_TABS` newer tabs pushed them out.)"""
+    from lex.lex_app.reflex.ui import private
+
+    now = private._now()
+    with _LOCK:
+        gone = [tab for tab in _LINES if now - _LINES_AT.get(tab, 0.0) > LINES_IDLE_SECONDS]
+        for tab in gone:
+            _LINES.pop(tab, None)
+            _LINES_AT.pop(tab, None)
+    return len(gone)
+
+
 def forget_tab(token: str) -> int:
     """Another person signed in on tab ``token``: every run of it stops at its next yield and writes, says and marks
     nothing more there, its end included; the lines kept for the tab go. Returns how many runs."""
     with _LOCK:
         found = [run for (tab, _, _), run in _ACTIVE.items() if tab == token]
         _LINES.pop(token, None)
+        _LINES_AT.pop(token, None)
     for run in found:
         run.forgotten = run.superseded = run.cancel = True
     return len(found)
@@ -438,13 +460,17 @@ async def heartbeat(app: Any):
     global _CLIENT
 
     async def beat() -> None:
-        from lex.lex_app.reflex.ui import private, workspace
+        from lex.lex_app.reflex.ui import private, queues, workspace
 
         while True:
             with contextlib.suppress(Exception):
                 private.sweep()         # private values past their idle time or age leave memory
             with contextlib.suppress(Exception):
                 workspace.sweep()       # areas past their idle time or age leave too
+            with contextlib.suppress(Exception):
+                queues.sweep()          # a queue's rows no table or run used for an hour
+            with contextlib.suppress(Exception):
+                sweep_lines()           # a tab's lines nobody wrote to for an hour
             try:
                 redis = _redis()
                 if redis is not None:
