@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import collections
 import contextlib
 import dataclasses
 import inspect
 import os
+import textwrap
 import threading
 import time
 import uuid
@@ -284,10 +286,11 @@ WAITING_WORDS = "Waiting for the last run to stop"
 
 def can_stop(handler: Any) -> bool:
     """Whether a run of the job ``handler`` can be stopped: its body yields (the stop is raised at its next
-    ``yield``) or calls ``self.progress`` (raised there) -- itself, or in a method of its state it calls: ``return
-    self._steps()`` of a generator method (the runner goes through what it returns) and a helper calling
-    ``self.progress`` stop too, looked for three calls deep. A body that does none of this runs to its end whatever is
-    pressed, so no Stop is offered for it."""
+    ``yield``), returns a generator method's run (``return self._steps()``: the runner goes through what it
+    returns), or calls ``self.progress`` (raised there) -- itself, or in a method of its state it calls, looked for
+    three calls deep. A body that only loops over a generator method (``for chunk in self._chunks(): ...``) runs it
+    as plain Python, so no yield reaches the runner; such a body, like any other that does none of this, runs to its
+    end whatever is pressed, so no Stop is offered for it."""
     fn = getattr(handler, "fn", handler)
     body = inspect.unwrap(getattr(fn, "__ui_fn__", fn))
     owner = getattr(handler, "state", None)
@@ -299,10 +302,13 @@ def can_stop(handler: Any) -> bool:
                 found |= names(one)
         return found
 
-    def stops(one: Any, depth: int, seen: set) -> bool:
-        one = inspect.unwrap(one)
-        if inspect.isgeneratorfunction(one):
-            return True
+    def method(name: str) -> Any:
+        found = inspect.getattr_static(owner, name, None) if owner is not None else None
+        found = getattr(found, "__func__", found)
+        return inspect.unwrap(found) if inspect.isfunction(found) else None
+
+    def reports(one: Any, depth: int, seen: set) -> bool:
+        """``one`` calls ``self.progress``, itself or through the state's own methods it names."""
         code = getattr(one, "__code__", None)
         if code is None or code in seen:
             return False
@@ -310,16 +316,47 @@ def can_stop(handler: Any) -> bool:
         called = names(code)
         if "progress" in called:
             return True
-        if depth <= 0 or owner is None:
+        if depth <= 0:
             return False
-        for name in called:                 # the state's own methods the body names (self._steps, self._work)
-            method = inspect.getattr_static(owner, name, None)
-            method = getattr(method, "__func__", method)
-            if inspect.isfunction(method) and stops(method, depth - 1, seen):
-                return True
-        return False
+        return any(reports(found, depth - 1, seen) for found in map(method, called) if found is not None)
 
-    return stops(body, 3, set())
+    def returned(one: Any) -> list:
+        """The state's methods ``one`` returns a call of (``return self._steps()``), read from its source."""
+        try:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(one)))
+        except (OSError, TypeError, SyntaxError):
+            return []
+        defined = next((node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))),
+                       None)
+        if defined is None or not defined.args.args:
+            return []
+        me = defined.args.args[0].arg
+        found: list = []
+
+        def walk(node: Any) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                    continue                # a nested function's return is not this body's
+                if isinstance(child, ast.Return) and isinstance(child.value, ast.Call):
+                    call = child.value.func
+                    if isinstance(call, ast.Attribute) and isinstance(call.value, ast.Name) and call.value.id == me:
+                        found.append(call.attr)
+                walk(child)
+
+        walk(defined)
+        return [one for one in map(method, found) if one is not None]
+
+    def hands_back(one: Any, depth: int, seen: set) -> bool:
+        """``one`` returns a generator method's run, directly or through a method that returns one."""
+        if depth <= 0 or one in seen:
+            return False
+        seen.add(one)
+        return any(inspect.isgeneratorfunction(found) or hands_back(found, depth - 1, seen)
+                   for found in returned(one))
+
+    if inspect.isgeneratorfunction(body):
+        return True
+    return reports(body, 3, set()) or hands_back(body, 3, set())
 
 
 #: Job id (module and qualified name) -> how many of its runs hold a place under its ``limit=`` in this process.
