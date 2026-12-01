@@ -221,6 +221,9 @@ class Area:
         self._folder: pathlib.Path | None = None     # set at the first staged file
         #: Job key -> how its latest run ended (``@ui.job(workspace=)``). Short texts: not counted toward ``max_mb``.
         self._endings: dict[str, Ending] = {}
+        #: The bytes each file being staged has written so far (``Staging`` -> bytes): they count toward ``max_mb``
+        #: while they arrive, so files staged at the same time never take more of the disk than the area may hold.
+        self._arriving: dict[Staging, int] = {}
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -276,10 +279,14 @@ class Area:
             "lex.ui.workspace.full", "This file would take the working area over its limit of {mb} MB.",
             mb=f"{self.ws.max_mb:g}"))
 
-    def _room(self, key: str) -> int:
-        """Bytes left for the file ``key`` (it replaces one of that name). Call under _LOCK."""
+    def _room(self, key: str, writing: "Staging | None" = None) -> int:
+        """Bytes left for the file ``key`` (it replaces one of that name), besides what the other files being staged
+        (all but ``writing``) have written so far. Call under _LOCK.
+
+        ``max_mb`` counts mebibytes here (1,048,576 bytes); a form's file field's ``max_mb`` counts megabytes."""
         limit = int(self.ws.max_mb * 1024 * 1024)
-        return limit - sum(f.size for n, f in self._files.items() if n != key)
+        arriving = sum(size for other, size in self._arriving.items() if other is not writing)
+        return limit - sum(f.size for n, f in self._files.items() if n != key) - arriving
 
     @property
     def files(self) -> list[StagedFile]:
@@ -408,15 +415,16 @@ class Staging:
     """One file being staged in parts: :meth:`write` each part, then :meth:`commit`; :meth:`abort` leaves nothing.
 
     The bytes go to a part file in the area's directory outside the lock; past the area's room the write is
-    refused (``ui.Refuse``) and the part file removed. Committed, the file takes its place under the lock.
+    refused (``ui.Refuse``) and the part file removed. Each part is counted toward the room under the lock before it
+    is written, with what the area's other files being staged have written so far: files dropped at the same time
+    never take more of the disk than ``max_mb`` (the one that would is refused). Committed, the file takes its place
+    under the lock.
     """
 
     def __init__(self, area: Area, name: str, key: str, folder: pathlib.Path):
         self.area, self.name, self.key, self.folder = area, name, key, folder
         self.partial = folder / f".{uuid.uuid4().hex}.part"
         self.written = 0
-        with _LOCK:
-            self.room = area._room(key)
         try:
             self._out = os.fdopen(os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
         except FileNotFoundError:
@@ -425,14 +433,18 @@ class Staging:
             raise
 
     def write(self, part: bytes) -> None:
-        self.written += len(part)
-        if self.written > self.room:
-            raise self.area._full()
+        with _LOCK:
+            if self.written + len(part) > self.area._room(self.key, self):
+                self.written += len(part)
+                raise self.area._full()
+            self.written += len(part)
+            self.area._arriving[self] = self.written     # counted before it reaches the disk
         self._out.write(part)
 
     def commit(self) -> StagedFile:
         self._out.close()
         with _LOCK:
+            self.area._arriving.pop(self, None)
             self.area._live()
             if self.written > self.area._room(self.key):
                 raise self.area._full()    # another write took the room meanwhile
@@ -443,11 +455,13 @@ class Staging:
             return handle
 
     def abort(self) -> None:
-        """Close and remove the part file (nothing once committed)."""
+        """Close and remove the part file (nothing once committed); then its bytes no longer count toward the room."""
         with contextlib.suppress(Exception):
             self._out.close()
         with contextlib.suppress(OSError):
             self.partial.unlink()
+        with _LOCK:
+            self.area._arriving.pop(self, None)
 
 
 _AREAS: "collections.OrderedDict[tuple[str, str, str], Area]" = collections.OrderedDict()
@@ -480,15 +494,31 @@ def _drop_locked(area: Area) -> None:
 _ON_DROP: list = []
 
 
+def _delete_folder(folder: pathlib.Path) -> None:
+    try:
+        shutil.rmtree(folder)
+    except FileNotFoundError:
+        pass
+    except Exception:  # noqa: BLE001 - left for the sweep of a later start; the area is gone either way
+        logger.warning("lex.ui: could not delete the staged files in %s", folder, exc_info=True)
+
+
 def _delete_files(area: Area) -> None:
+    """The dropped area's folder leaves its place at once (a rename, under the lock), and is deleted on a thread of
+    its own: a large staged archive never holds up the other areas' work, nor the event loop a sweep runs on."""
     area._files.clear()
-    if area._folder is not None:        # the folder this area made, never one worked out again now
-        try:
-            shutil.rmtree(area._folder)
-        except FileNotFoundError:
-            pass
-        except Exception:  # noqa: BLE001 - a drop must finish: later hooks and the caller's lock depend on it
-            logger.warning("lex.ui: could not delete the staged files in %s", area._folder, exc_info=True)
+    folder = area._folder               # the folder this area made, never one worked out again now
+    if folder is None:
+        return
+    leaving = folder.with_name(f".{folder.name}.{uuid.uuid4().hex[:8]}.deleting")
+    try:
+        os.rename(folder, leaving)
+    except FileNotFoundError:
+        return
+    except Exception:  # noqa: BLE001 - a drop must finish: deleted where it is, still off the lock
+        logger.warning("lex.ui: could not move the staged files in %s aside", folder, exc_info=True)
+        leaving = folder
+    threading.Thread(target=_delete_folder, args=(leaving,), name="lex-ui-workspace-delete", daemon=True).start()
 
 
 _ON_DROP.append(_delete_files)
@@ -850,8 +880,12 @@ def _hold_if_unlocked(mark: pathlib.Path):
 async def sweep_dirs(alive: Any = None) -> int:
     """Remove the staged files of backend processes that are no longer running; returns how many directories.
 
-    A directory younger than the heartbeat's lifetime is left: its process may not have beaten yet.
+    A directory younger than the heartbeat's lifetime is left: its process may not have beaten yet. It runs at
+    start-up and again every :data:`runs.SWEEP_DIRS_SECONDS` from the heartbeat, so the folder of a process that
+    ended just before this one started is swept once it is old enough, not only at the next start.
     """
+    import asyncio
+
     from lex.lex_app.reflex.ui import runs
 
     if not _DECLARED:
@@ -879,7 +913,8 @@ async def sweep_dirs(alive: Any = None) -> int:
                 # no lock file: an older process, or another kind: ask the heartbeat
                 if held is False and await check(folder.name):
                     continue
-                shutil.rmtree(folder, ignore_errors=True)
+                # on a thread: a large staged archive never holds up the event loop the sweep runs on
+                await asyncio.to_thread(shutil.rmtree, folder, ignore_errors=True)
                 removed += 1
             finally:
                 if held:
@@ -971,7 +1006,7 @@ async def serve(scope: Any, principal: Any = None) -> Any:
     import hmac
 
     from starlette.requests import Request
-    from starlette.responses import FileResponse, Response
+    from starlette.responses import Response
 
     from lex.lex_app.reflex import session
 
@@ -996,8 +1031,8 @@ async def serve(scope: Any, principal: Any = None) -> Any:
             return missing()
     except (private.Gone, OSError):
         return missing()
-    return FileResponse(path, filename=shown, content_disposition_type="attachment",
-                        headers={"Cache-Control": "no-store"})
+    return _staged_response(path, filename=shown, content_disposition_type="attachment",
+                            headers={"Cache-Control": "no-store"})
 
 
 # -- previews: a staged PDF or image shown inline, to its area's person only --------------------------
@@ -1026,7 +1061,7 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
     import hmac
 
     from starlette.requests import Request
-    from starlette.responses import FileResponse, Response
+    from starlette.responses import Response
 
     from lex.lex_app.reflex import session
 
@@ -1054,5 +1089,35 @@ async def serve_preview(scope: Any, principal: Any = None) -> Any:
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
     if previewed(handle.name).startswith("image/"):      # a PDF's viewer does not run sandboxed; an image does
         headers["Content-Security-Policy"] = "sandbox"
-    return FileResponse(path, filename=handle.name, media_type=previewed(handle.name),
-                        content_disposition_type="inline", headers=headers)
+    return _staged_response(path, filename=handle.name, media_type=previewed(handle.name),
+                            content_disposition_type="inline", headers=headers)
+
+
+_STAGED_RESPONSE: list = []
+
+
+def _staged_response(path: pathlib.Path, **options: Any) -> Any:
+    """Starlette's ``FileResponse`` for a staged file, which answers the same empty 404 when the file goes between
+    the route's checks and the answer (removed, or its area dropped) -- never a server error."""
+    if not _STAGED_RESPONSE:
+        from starlette.responses import FileResponse, Response
+
+        class StagedFileResponse(FileResponse):
+            async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+                started = False
+
+                async def sending(message: Any) -> None:
+                    nonlocal started
+                    if message.get("type") == "http.response.start":
+                        started = True
+                    await send(message)
+
+                try:
+                    await super().__call__(scope, receive, sending)
+                except (RuntimeError, OSError):
+                    if started:                     # the file went while it was sent: the connection ends
+                        raise
+                    await Response(status_code=404, headers={"Cache-Control": "no-store"})(scope, receive, send)
+
+        _STAGED_RESPONSE.append(StagedFileResponse)
+    return _STAGED_RESPONSE[0](path, **options)

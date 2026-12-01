@@ -44,7 +44,7 @@ Saved as `_dashboards/funds.py`, it gets this report (the path is printed in ful
 ```text
 [warning] /work/myproject/_dashboards/funds.py:9  Funds.open: names a model manager without requires=. The query will be refused at run time; use self.api or declare requires=.
 [error  ] /work/myproject/_dashboards/funds.py:15  Funds.close: calls the handler self.open(), which does not run from a handler's body. Move the shared work into a method whose name starts with '_' (self._open()) and call it from both handlers.
-[error  ] /work/myproject/_dashboards/funds.py:17  Funds.total: a public method with no lex.ui decorator. Reflex makes every public method a handler the browser can call; decorate it with @ui.action, @ui.job, @ui.load or @ui.custom, or, if it is a helper, rename it with a leading underscore.
+[error  ] /work/myproject/_dashboards/funds.py:17  Funds.total: a public method with no lex.ui decorator. Reflex makes every public method a handler the browser can call; decorate it with @ui.action, @ui.job, @ui.load, @ui.rows, @ui.custom or @ui.queue, or, if it is a helper, rename it with a leading underscore.
 lex.ui check: 2 error(s), 1 warning(s), 0 listed for review
 ```
 
@@ -79,9 +79,9 @@ reads.
 
 | Finding | Level | Why it matters |
 | --- | --- | --- |
-| a public method (no leading `_`) without a lex.ui decorator | error | Reflex makes every public method of a state something the browser can call |
+| a public method (no leading `_`) without a lex.ui decorator: `@ui.action`, `@ui.job`, `@ui.load`, `@ui.rows`, `@ui.custom` or `@ui.queue` | error | Reflex makes every public method of a state something the browser can call |
 | a raw `@rx.event` on a `ui.State` | error | it skips what lex.ui does for a handler; use `@ui.action`, `@ui.job` or `@ui.load`, or mark it `@ui.custom` |
-| a field, computed var or method named `user`, `api`, `params`, `can`, `state`, `tab_id` or `progress` | error | it would hide the helper of that name in every handler |
+| a field, computed var or method named `user`, `api`, `params`, `can`, `state`, `tab_id`, `progress` or `workspace` | error | it would hide the helper of that name in every handler |
 | `self.<handler>(...)` of the state's own handler, or one it inherits | error | a handler called from another handler's body does not run |
 | a handler that names `.objects` or `._default_manager` without `requires=` | warning | the query is refused when it runs: read through `self.api`, or declare `requires=` |
 | a `@ui.custom` handler | note | listed for review |

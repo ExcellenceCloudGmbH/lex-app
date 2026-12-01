@@ -136,6 +136,11 @@ again, from where the user left them: on a `@ui.page`, a `@ui.dashboard` and in
 - What the user typed in the search box and chose in a filter is stored, as the table's state.
 - A table drawn with `lex_table` on a [raw page](/make-it-your-app/your-own-reflex) still stores its
   rows, since no lex.ui page tells it to read them again.
+- What a browser sends a table or a grid over a model (`ui.table(Model)`, and `lex_table` or
+  `lex_grid` on a raw page) filters only on the model's own fields. lex-app alone sets the page,
+  the page size and the order it asks its API for: a filter named `perPage`, `page`, `ordering`,
+  `as_of`, `serializer` or `pk_only` is refused, so no browser makes the server read every row at
+  once.
 
 ## Columns
 

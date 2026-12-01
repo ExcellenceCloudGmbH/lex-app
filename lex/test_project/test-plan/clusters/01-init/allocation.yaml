@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1528
+max_scenario: 1540
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3652,3 +3652,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B7, fix round 1 (review I-1, I-2, I-3, m-1, m-2, m-4, m-5; 2026-12-01). These tests fail when a reconnect while following adds a second running mark that stays, one failed or refused reading of a calculation run sends the person to the error page, the run view's ticker is not paused on the form or a settled run (or a settled run is read again), a stop_on_leave start in a new visit runs beside the last visit's run or never gives up waiting, the queue rows' size cap is not applied, or a left page's state keeps the last write of a job (through self.state) or of its on_end.
       Eight failed at 86569496 (run on a snapshot of that commit); 1.1525 passes there (the cap was added in B7 untested). Brought to the design: 1.1512, 1.1513 (1hu), the 1eg/1ei ticks (watch), 1.978 (1ef, five refusals again).
+  hw:
+    title: 'Final review fix B8: the data layer and the check -- every handler kind known, no control parameter from a browser, form values and keys sent as lex-app reads them, an area''s disk bounded'
+    scenarios: '1.1529-1.1540'
+    status: complete
+    tests:
+      pass: 12
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B8 (R14, R22, R23; minor R46; 2026-12-01). These tests fail when lex reflex check reports a @ui.queue (or any handler kind) as an undecorated method or misses a sibling call to one, a reserved name is missing from the check's docstring or the docs, a raw lex_table or lex_grid passes perPage, page, ordering, as_of, serializer, pk_only or a field the model lacks from the browser to the list API (or sends more than one perPage), self.api.list takes a control parameter as a filter or a page size under one, self.api.create/update cannot send a Decimal, date, datetime, time or UUID, a record's key is not quoted in an API path, a proxy's HTML or a 401 is shown as the API's words, files staged at the same time take more than max_mb on disk, a download whose file went is a 500, a dropped area's folder is deleted under the lock, or a dead process's folder is swept only at start-up.
+      All twelve failed at baf8804f (its six source files restored in the worktree for the run). Brought to the design: 1.808 (1cv) reads the check's handler list through checks._ui_handlers().

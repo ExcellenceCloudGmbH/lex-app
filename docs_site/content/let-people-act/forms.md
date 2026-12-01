@@ -91,6 +91,12 @@ The submit handler is an `@ui.action` (or an `@ui.job`: see [Tool pages](/long-r
 Other kinds arrive as `None` when nothing was entered. A field with `options=` is a choice even
 without `kind="choice"`. Values for fields the page did not declare never reach the handler.
 
+The values can go straight on to lex-app's API, as the first example does with
+`self.api.create(Fund, {**values, "status": "open"})`: `self.api.create` and `self.api.update`
+send a `Decimal` as its digits, a date, a date and time or a `datetime.time` in ISO form, and a
+`uuid.UUID` as text, which is how lex-app reads them. A file's `ui.StagedFile` is not a value the
+API takes: read it (`handle.read()`) and send what your model stores.
+
 ### What each kind accepts
 
 The server reads every value by one plain form, whatever the browser sends, and refuses anything
@@ -230,7 +236,8 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
 
 - **`accept=`** is required: the endings the field takes (`[".pdf"]`, `[".csv", ".xlsx"]`). RFDS's
   drop zone refuses other files at once; the server checks again.
-- **`max_mb=`** is the largest file (10 by default), **`max_files=`** how many (1 by default, up to
+- **`max_mb=`** is the largest file, in megabytes of 1,000,000 bytes (10 by default; a
+  [workspace's](/long-running-work/workspace) `max_mb` counts mebibytes), **`max_files=`** how many (1 by default, up to
   20). With one, a new drop replaces the file; with several, the handler gets a `list`.
 - **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns
   `None` to take the file. Anything else refuses it: a sentence, or a `ui.Refuse` returned or

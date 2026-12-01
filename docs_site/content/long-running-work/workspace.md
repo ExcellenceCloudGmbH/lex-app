@@ -138,12 +138,19 @@ def build_zip(self):
 handle that knows the file's `name`, `size` and when it was `staged`. `area.files` lists the area's files,
 `area.file(handle)` opens one for reading and `area.remove_file(handle)` deletes it. A name never carries path
 parts: `"../x"` is refused. If a file would take the area past `max_mb`, the person sees "This file would take
-the working area over its limit of 200 MB."
+the working area over its limit of 200 MB." The bytes of files still arriving count too: when several files are
+staged into one area at the same time (a person dropping files into two fields at once, a script sending many),
+they never hold more of the disk than `max_mb` together, and the one that would is refused as it arrives.
+
+`max_mb` of a workspace counts mebibytes (1,048,576 bytes: `max_mb=200` is 209,715,200 bytes), while `max_mb` of a
+form's [file field](/let-people-act/forms#a-file) counts megabytes (1,000,000 bytes), as a file's size is shown to
+the person. The two are close but not equal: a field's `max_mb=10` takes a file of 10,000,000 bytes, and a
+workspace's `max_mb=10` holds 10,485,760.
 
 `ui.download(file=handle)` offers the file to the person. The browser gets a link that is valid until the area is
 dropped, or for 15 minutes, whichever comes first. Only the person who owns the area can use it; anyone else, an
-expired link and an unknown link all get a plain "not found". The file is streamed in pieces, so a large archive
-never sits whole in memory.
+expired link and an unknown link all get a plain "not found", and so does a link whose file was removed while it
+was being answered. The file is streamed in pieces, so a large archive never sits whole in memory.
 
 A form's [file field](/let-people-act/forms#a-file) stages what the person drops in an area too: in the area of
 the form's `workspace=` (`ui.form(..., workspace=SYNC)`), else in lex-app's own area for forms. Such a file is
@@ -154,8 +161,11 @@ handler, only for the person whose area holds it: for anyone else the file is go
 only.
 
 Files live under the folder named by `LEX_UI_WORKSPACE_DIR` (by default a folder in the system's temp directory),
-readable only by the server's user. They are deleted with their area, and at start-up lex-app removes the files
-of server processes that no longer run. Never point the setting at a folder your web server serves.
+readable only by the server's user. They are deleted with their area - the area's folder leaves at once and is
+deleted in the background, so a large archive never holds up other people's work - and lex-app removes the files of
+server processes that no longer run, at start-up and every five minutes while it runs (a process that ended just
+before this one started is swept once its folder is half a minute old). Never point the setting at a folder your
+web server serves.
 
 ## One server process
 

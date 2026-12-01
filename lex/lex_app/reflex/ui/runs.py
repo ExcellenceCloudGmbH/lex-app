@@ -363,6 +363,9 @@ def cancel(handler: Any) -> Any:
 
 HEARTBEAT_SECONDS = 10
 HEARTBEAT_TTL_SECONDS = 30
+#: How often the heartbeat removes the staged files of processes that ended (``workspace.sweep_dirs``), besides at
+#: start-up: a process that ended just before this one started is swept once its folder is old enough.
+SWEEP_DIRS_SECONDS = 300
 #: Longest a Redis call may take: a sweep runs under the user's lock, a beat must not stall.
 REDIS_TIMEOUT_SECONDS = 2
 
@@ -470,14 +473,22 @@ async def _close(client: Any) -> None:
 async def heartbeat(app: Any):
     """A lifespan task: while the backend runs, keep this process's heartbeat in Redis.
 
-    The same clock drops the ``ui.private`` values that are past their idle time or maximum age.
+    The same clock drops the ``ui.private`` values that are past their idle time or maximum age, and every
+    :data:`SWEEP_DIRS_SECONDS` removes the staged files of processes that ended (as at start-up).
     """
     global _CLIENT
 
     async def beat() -> None:
+        import time
+
         from lex.lex_app.reflex.ui import private, queues, workspace
 
+        swept = time.monotonic()
         while True:
+            if time.monotonic() - swept >= SWEEP_DIRS_SECONDS:
+                swept = time.monotonic()
+                with contextlib.suppress(Exception):
+                    await workspace.sweep_dirs()    # a process that ended after this one started
             with contextlib.suppress(Exception):
                 private.sweep()         # private values past their idle time or age leave memory
             with contextlib.suppress(Exception):

@@ -2,17 +2,19 @@
 
 The analysis is static (``ast``): project code is never imported or run.
 
-* Every public method (no leading ``_``) of a ``ui.State`` must be ``@ui.action``, ``@ui.job``,
-  ``@ui.load`` or ``@ui.custom``; Reflex makes any other public method a handler the browser can
-  call, so an undecorated one or a raw ``@rx.event`` is an error. Properties, static and class
-  methods and computed vars are not handlers.
+* Every public method (no leading ``_``) of a ``ui.State`` must carry one of lex.ui's handler
+  decorators -- ``@ui.action``, ``@ui.job``, ``@ui.load``, ``@ui.rows``, ``@ui.custom`` or
+  ``@ui.queue``, the list ``context.HANDLER_DECORATORS`` keeps beside them; Reflex makes any other
+  public method a handler the browser can call, so an undecorated one or a raw ``@rx.event`` is an
+  error. Properties, static and class methods and computed vars are not handlers.
 * Each file's imports are resolved first, so ``from lex import ui as u``, ``from lex.ui import
   State`` or ``from reflex import event`` are recognised like the plain spellings.
 * A state is a ``ui.State`` when it has ``ui.State`` as a base, or a base that is a class of that
   kind anywhere in the files given. Bases are matched by their last name component, by name across
   the project: a class that shares the name of a ui state may be over-reported, never missed.
-* A field, computed var or method of a ``ui.State`` named ``user``, ``api``, ``params``, ``can`` or
-  ``state`` is an error: it would hide the body's helper of that name.
+* A field, computed var or method of a ``ui.State`` named like one of the body's helpers -- ``user``,
+  ``api``, ``params``, ``can``, ``state``, ``tab_id``, ``progress`` or ``workspace``
+  (``context.RESERVED``) -- is an error: it would hide that helper.
 * ``self.<handler>(...)`` in a method of a ``ui.State``, where ``<handler>`` is a lex.ui handler of
   that state (its own, or a base's that the check follows), is an error: a handler called from
   another handler's body does not run. Shared work belongs in a method whose name starts with ``_``.
@@ -35,9 +37,23 @@ import dataclasses
 from pathlib import Path
 
 _UI_PACKAGES = ("lex.ui", "lex.lex_app.reflex.ui")
-_UI_HANDLERS = {"ui.action", "ui.job", "ui.load", "ui.rows", "ui.custom"}
 _NOT_HANDLERS = {"property", "staticmethod", "classmethod", "reflex.var", "cached_property",
                  "functools.cached_property"}
+
+
+def _ui_handlers() -> set[str]:
+    """``ui.action``, ``ui.queue``...: lex.ui's handler decorators, from the one list kept beside them."""
+    from lex.lex_app.reflex.ui.context import HANDLER_DECORATORS
+
+    return {f"ui.{name}" for name in HANDLER_DECORATORS}
+
+
+def _decorators_said() -> str:
+    """``@ui.action, @ui.job, ... or @ui.queue``: the decorators a public method may take, said in a finding."""
+    from lex.lex_app.reflex.ui.context import HANDLER_DECORATORS
+
+    named = [f"@ui.{name}" for name in HANDLER_DECORATORS]
+    return f"{', '.join(named[:-1])} or {named[-1]}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -222,7 +238,7 @@ def _reserved(path: Path, cls: ast.ClassDef) -> tuple[list[Finding], set[str]]:
 def _handler_names(cls: ast.ClassDef, names: dict[str, str]) -> set[str]:
     """The methods of ``cls`` decorated with a lex.ui handler decorator."""
     return {fn.name for fn in _methods(cls)
-            if any(_decorator(node, names)[0] in _UI_HANDLERS for node in fn.decorator_list)}
+            if any(_decorator(node, names)[0] in _ui_handlers() for node in fn.decorator_list)}
 
 
 def _sibling_calls(path: Path, cls: ast.ClassDef, handlers: set[str]) -> list[Finding]:
@@ -242,6 +258,7 @@ def _sibling_calls(path: Path, cls: ast.ClassDef, handlers: set[str]) -> list[Fi
 
 
 def _check_class(path: Path, cls: ast.ClassDef, names: dict[str, str], handlers: set[str] = frozenset()) -> list[Finding]:
+    ui_handlers = _ui_handlers()
     out, reserved = _reserved(path, cls)
     out.extend(_sibling_calls(path, cls, handlers))
     for fn in _methods(cls):
@@ -252,11 +269,11 @@ def _check_class(path: Path, cls: ast.ClassDef, names: dict[str, str], handlers:
         if any(d in _NOT_HANDLERS or d.endswith((".setter", ".deleter", ".cached_property"))
                for d, _ in decorators):
             continue
-        if not any(d in _UI_HANDLERS or d == "reflex.event" for d, _ in decorators):
+        if not any(d in ui_handlers or d == "reflex.event" for d, _ in decorators):
             out.append(Finding("error", str(path), fn.lineno,
                                f"{name}: a public method with no lex.ui decorator. Reflex makes every public method "
-                               "a handler the browser can call; decorate it with @ui.action, @ui.job, @ui.load or "
-                               "@ui.custom, or, if it is a helper, rename it with a leading underscore."))
+                               f"a handler the browser can call; decorate it with {_decorators_said()}, or, if it "
+                               "is a helper, rename it with a leading underscore."))
             continue
         for dotted, keywords in decorators:
             if dotted == "reflex.event":
@@ -265,7 +282,7 @@ def _check_class(path: Path, cls: ast.ClassDef, names: dict[str, str], handlers:
                                    "@ui.load, or mark it @ui.custom."))
             elif dotted == "ui.custom":
                 out.append(Finding("note", str(path), fn.lineno, f"{name}: custom region (@ui.custom)."))
-            elif dotted in _UI_HANDLERS:
+            elif dotted in ui_handlers:
                 requires = next((k.value for k in keywords if k.arg == "requires"), None)
                 if requires is None:
                     uses_manager = any(isinstance(n, ast.Attribute) and n.attr in ("objects", "_default_manager")

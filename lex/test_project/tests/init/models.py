@@ -168,3 +168,44 @@ class UiCustomerReport(CalculationModel):
 
 
 UI_FK_MODELS = [UiCustomer, UiCustomerReport]
+
+
+# -- A record a form writes through lex-app's API (cluster 1hw) ----------------------------------------
+
+
+class UiFundBook(LexModel):
+    """A fund as the forms docs' first example creates it: each value kind a form hands a handler, and two more."""
+
+    name = models.CharField(max_length=50)
+    vintage = models.IntegerField()
+    currency = models.CharField(max_length=3)
+    size = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=20, default="draft")
+    signed_on = models.DateField(null=True, blank=True)
+    closes_at = models.DateTimeField(null=True, blank=True)
+    cut_off = models.TimeField(null=True, blank=True)
+    ref = models.UUIDField(null=True, blank=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def permission_create(self, user_context):
+        return True
+
+    def permission_read(self, user_context):
+        return PermissionResult.allow_all("cluster 1hw")
+
+    def permission_edit(self, user_context):
+        return PermissionResult.allow_all("cluster 1hw")
+
+    def permission_delete(self, user_context):
+        return True
+
+    def permission_list(self, user_context):
+        return True
+
+
+UI_FUND_MODELS = [UiFundBook]

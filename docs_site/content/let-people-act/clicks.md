@@ -100,8 +100,10 @@ If the body raises, the state's fields go back to what the browser last saw, and
   done.", and `ui.Refuse("", title="Nothing to export")` says its title.
 - If lex-app's API refuses a call because the request is wrong (a 4xx answer), the API's reason
   is shown; if it refuses for lack of permission, the user is told they are not permitted to do
-  this. `ui.ApiError` is that refusal, with `.status`, `.denied` and `.detail`, for a handler that
-  wants to catch it.
+  this, and when their sign-in has ended (a 401), that it has ended and to sign in again. An answer
+  that is not lex-app's own words (a proxy's page in front of it) is never shown: the user reads
+  that the request was refused, with its status. `ui.ApiError` is that refusal, with `.status`,
+  `.denied` and `.detail`, for a handler that wants to catch it.
 - Anything else is logged, and the user sees "Something went wrong" with a reference to find the
   log entry by.
 

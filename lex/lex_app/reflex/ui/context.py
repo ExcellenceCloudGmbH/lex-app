@@ -19,6 +19,12 @@ LOOP_TIMEOUT_SECONDS = 60.0
 #: every state, which it reads before the helper).
 RESERVED = ("user", "api", "params", "can", "state", "tab_id", "progress", "workspace")
 
+#: lex.ui's handler decorators, as ``ui.<name>``: a public method of a ``ui.State`` that carries one of them is a
+#: lex.ui handler. Any other public method is one Reflex lets the browser call, which ``lex reflex check`` reports;
+#: the check reads this list, so a new kind of handler is added here, beside the decorators' own modules
+#: (``handlers``: action, job, load, custom; ``rows``; ``queues``).
+HANDLER_DECORATORS = ("action", "job", "load", "rows", "custom", "queue")
+
 
 @dataclasses.dataclass(frozen=True)
 class User:
@@ -303,10 +309,16 @@ class Api:
 
         ``search=`` matches the first plain text field the model itself declares (never the
         ``created_by`` audit field every LexModel inherits); ``filters={"<field>__icontains": text}``
-        searches another field.
+        searches another field. ``page`` and ``per_page`` are 1 or more; a filter named like one of the
+        list's own parameters (``page``, ``perPage``, ``ordering``, ``as_of``, ``serializer``...) is
+        refused with a ``ValueError``: the API would take it as that parameter, not as a filter.
         """
-        from lex.lex_app.reflex.data import _default_search_field, scope_params, wire_value
+        from lex.lex_app.reflex.data import _default_search_field, is_control, scope_params, wire_value
 
+        own = [key for key in (filters or {}) if is_control(key)]
+        if own:
+            raise ValueError(f"self.api.list(filters=...): {own[0]!r} is one of lex-app's own list parameters, not a "
+                             f"filter; the page, the page size and the order are page=, per_page= and ordering=")
         params = scope_params(filters or {})
         if search:
             field = _default_search_field(model) if not isinstance(model, str) else ""

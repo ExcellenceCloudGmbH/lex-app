@@ -5927,3 +5927,34 @@ old run instead of starting beside it; 1.1513 (1hu) and the 1eg/1ei ticks send t
 | 1.1526 | A revoked grant is said in the run view | a guarded calculation (`@ui.rule`); the rule refuses, a tick: the read's `ui_failed` is the rule's sentence, `ui_error` {}, no record read |
 | 1.1527 | A state a job writes is reset after the job | HvWriter's job wrote "first" into HvShown and waits; the page is left; the job writes "second" and ends: HvShown.text "", nothing pending or drafting |
 | 1.1528 | A job's state is reset after its on_end | a workspace job with on_end; the page is left; the job ends: on_end ran ("done"), HvEnding.note "", nothing pending or held |
+
+### Batch 1hw — Final review fix B8: the data layer and the check ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1529 – 1.1540 |
+| Type | U (the check, the workspace's disk and routes, the heartbeat) and E (lex-app's real views answer the API in-process: `ui.testing.lex_api`, a raw table's and grid's events through `ui.testing.Harness`) |
+| Files covered | `lex/lex_app/reflex/ui/checks.py` (`_ui_handlers`, `_check_class`, the docstring), `ui/context.py` (`HANDLER_DECORATORS`, `Api.list`), `lex/lex_app/reflex/data.py` (`control_params`, `api_fields`, `api_value`, `LexApi.list/get/create/update/delete/calculate`, `_send`, `LexApiError.text`, `filter_params`, `scope_params`, `LexTableState`, `LexGridState`, `_state_for`), `ui/handlers.py` (`_classify`: 401, a body not lex-app's), `ui/workspace.py` (`Staging`, `Area._room`, `_delete_files`, `_staged_response`, `serve`, `serve_preview`, `sweep_dirs`), `ui/runs.py` (`heartbeat`, `SWEEP_DIRS_SECONDS`) |
+| Test file | `lex/test_project/tests/init/test_1hw_ui_data_layer_and_checks.py` |
+| Test classes | `TestCluster01hw_TheCheck` (1.1529–1.1530), `TestCluster01hw_ControlParameters` (1.1531–1.1533), `TestCluster01hw_WritesAndPaths` (1.1534–1.1536), `TestCluster01hw_WorkspaceDisk` (1.1537–1.1540) |
+| Fixtures | `UiFundBook` (init models: a Decimal, a date, a date and time, a time, a UUID); a recording `ui.testing.LexViews` (each request's query and rows answered); a proxy answering 413/401/400/502; a slow `shutil.rmtree`; the heartbeat with its clocks shortened |
+| Tests landed | **12 pass / 0 fail** (all twelve failed at baf8804f) |
+| Status | ✅ Complete |
+
+Review findings S2-5, S2-10a, S8-6 (R14), S4-2 (R22), S4-3, S4-12, S4-14a (R23), S4-7, S4-8, S4-14b, S4-14c, S4-14e
+(R46) (2026-12-01). Brought to the design: 1.808 (1cv) reads the check's handler list through `checks._ui_handlers()`.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1529 | Every handler kind is known to the check | a state with `@ui.load`, `@ui.action`, `@ui.job`, `@ui.rows`, `@ui.custom`, `@ui.queue(rows="files")`: no "no lex.ui decorator" finding; a subclass action calling each: six sibling-call errors; the custom note; `HANDLER_DECORATORS` is the six; the undecorated-method error names each |
+| 1.1530 | The reserved names are one list everywhere | a field of each `context.RESERVED` name: each an error; the check's docstring, what-code-knows.md, check.md and addresses.md name all eight (`workspace` too); the helper table lists `self.workspace(` |
+| 1.1531 | A raw lex_table's browser never sets a control parameter | 30 books; `open` with perPage=-1, as_of, serializer, pk_only, page, `perPage!`, ordering, an unknown field and `vintage`; apply_filter perPage/serializer/ordering, then `name` contains: every list request one `page`, one `perPage` 25, no other control parameter, no unknown field, no ordering; the API answered ≤ 25 rows each time; the scope keeps `vintage`; no control filter stored; `name__icontains` sent |
+| 1.1532 | A raw lex_grid's browser never sets a control parameter | `open` with perPage=-1, pk_only, as_of, serializer, an unknown field, `currency`: the request is `currency`, `page`, `perPage` (2,000); the scope keeps `currency`; 30 rows answered |
+| 1.1533 | self.api.list refuses a control parameter in words | filters perPage, as_of, pk_only, page, `perPage!`; per_page -1 and 0: each run an error whose logged exception says "lex-app's own" or "page size", nothing reached the API; `{"name": "Oak 07"}` lists one book |
+| 1.1534 | The forms docs' first example writes through lex-app's API | the form (name, year, choice, money, date, datetime) built; submitted Oak/2025/EUR/1250.50/2026-11-30/2026-12-15T09:30 through the in-process API; the handler got Decimal, date, datetime; the record: 2025, EUR, open, size 2501.00 after the update, signed_on 2026-12-01, the instant, 17:30, the UUID; "Oak (2025, EUR)"; the success toast; no failure |
+| 1.1535 | A record's key is quoted in every API path | keys `<b>?x=1`, `<b>#top`, `<a>/../<b>`, `a/b` for get, update, delete: each refused, b never read; each path ends with the quoted key; b still "B"; b's own key reads it |
+| 1.1536 | An API refusal is said in words for people | 413 HTML: refused, the status said, no `<`; 401: "sign-in has ended"; 400 `{"detail"}`: refused with lex-app's words; 502: an error with a reference |
+| 1.1537 | Files staged at the same time never exceed max_mb on disk | max_mb 0.1; two 60 KB files written in turns: one refused while written ("over its limit"), the folder never over the limit, the other committed whole; then room again; three 60 KB drops through the upload route at once: the disk's peak ≤ the limit, at most one kept |
+| 1.1538 | A download whose file went is a 404 | the link and the preview, answered with the file there: 200 and the bytes; the file removed before the answer is sent: 404 and an empty body |
+| 1.1539 | A dropped area's folder is deleted without holding up others | anna's sign-out while her folder's deletion is slow: the drop returns in < 1.5 s, her folder is gone from its place, bob stages and lists within 1 s; her files are deleted once the deletion goes on |
+| 1.1540 | Ended processes' folders are swept while the server runs | the heartbeat with `SWEEP_DIRS_SECONDS` 0.05; a dead process's folder too young at start-up stays, then aged: removed while the heartbeat runs; this process's folder stays |

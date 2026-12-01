@@ -105,7 +105,7 @@ class TestCluster01cv_RowsHandler(SimpleTestCase):
 
         from lex.lex_app.reflex.ui import checks
 
-        self.assertIn("ui.rows", checks._UI_HANDLERS, "lex reflex check knows @ui.rows as a handler")
+        self.assertIn("ui.rows", checks._ui_handlers(), "lex reflex check knows @ui.rows as a handler")
 
     # -- 1.809 ---------------------------------------------------------
     def test_1_809_rows_are_read_as_the_user_on_a_read_only_copy(self) -> None:

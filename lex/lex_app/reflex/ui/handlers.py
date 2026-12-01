@@ -352,9 +352,27 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
         outcome = Outcome("missing", exc.title, exc.message)
     elif isinstance(exc, results.Refuse):
         outcome = Outcome("refused", exc.title, exc.message)
+    elif isinstance(exc, LexApiError) and exc.status == 401:        # the sign-in ended (the token expired)
+        logger.warning("lex.ui handler %s: lex-app's API no longer took the sign-in of user %s", key,
+                       user or "(unknown)")
+        outcome = Outcome("denied", "", results.message(
+            "lex.ui.api.signed_out", "Your sign-in has ended. Sign in again, then try once more."))
     elif isinstance(exc, _NotPermitted) or (isinstance(exc, LexApiError) and exc.denied):
         logger.warning("lex.ui handler %s was not permitted for user %s", key, user or "(unknown)")
         outcome = Outcome("denied", "", getattr(exc, "sentence", "") or denied)
+    elif isinstance(exc, LexApiError) and 400 <= exc.status < 500 and exc.detail is None:
+        # Not lex-app's own words (a proxy's page): the status, said for people; the page itself only in the log.
+        import http
+
+        logger.warning("lex.ui handler %s: lex-app's API answered %s without its own words: %r", key, exc.status,
+                       exc.text)
+        try:
+            reason = http.HTTPStatus(exc.status).phrase
+        except ValueError:
+            reason = ""
+        outcome = Outcome("refused", "", results.message(
+            "lex.ui.api.refused_status", "This request was refused ({status}{reason}). Try again; if it happens "
+            "again, tell your administrator.", status=exc.status, reason=f" {reason}" if reason else ""))
     elif isinstance(exc, LexApiError) and 400 <= exc.status < 500:
         outcome = Outcome("refused", "", _detail_text(exc.detail) or denied)
     else:

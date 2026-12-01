@@ -33,6 +33,7 @@ import re
 import types
 import uuid
 from typing import Any, ClassVar, Iterable, Mapping, Sequence
+from urllib.parse import quote
 
 import reflex as rx
 from rfds.state.table import DataTableMixin
@@ -47,13 +48,95 @@ API_TIMEOUT_SECONDS = 30.0
 _TRUTHY = {"1", "true", "yes", "y", "on"}
 
 
-class LexApiError(Exception):
-    """The lex-app API refused or failed a call: ``status`` is the HTTP status (0 = unreachable)."""
+def control_params() -> frozenset:
+    """The parameters of lex-app's list API that steer its answer instead of filtering it.
 
-    def __init__(self, status: int, detail: Any = None):
+    The API's own reserved names (``page``, ``perPage`` -- ``-1`` answers every row --, ``ordering``,
+    ``serializer``, ``as_of``, ``startRow``...) and ``pk_only``. Only lex-app sets them: never a filter, and never
+    from what a browser sends.
+    """
+    from lex.api.views.model_entries.List import RESERVED_QUERY_PARAMS
+
+    return frozenset(RESERVED_QUERY_PARAMS) | {"pk_only"}
+
+
+def is_control(key: Any) -> bool:
+    """Whether ``key`` (``perPage``, or an exclusion ``perPage!``) is one of :func:`control_params`."""
+    return str(key).removesuffix("!") in control_params()
+
+
+def _filters_on(key: Any, fields: Iterable[str]) -> bool:
+    """Whether a browser's filter ``key`` (``fund``, ``fund__name__icontains``, ``status!``) may reach the list API.
+
+    Never a control parameter; and, when ``fields`` names the model's fields, only a path that starts at one of them.
+    """
+    if is_control(key):
+        return False
+    allowed = set(fields or ())
+    return not allowed or str(key).removesuffix("!").split("__")[0] in allowed
+
+
+def api_fields(model: Any) -> tuple:
+    """The names a filter of ``model`` may start with: its fields, their columns (``fund_id``) and ``pk``."""
+    if isinstance(model, str) or getattr(model, "_meta", None) is None:
+        return ()
+    names = {"pk"}
+    for field in model._meta.get_fields():
+        names.add(field.name)
+        if getattr(field, "attname", None):
+            names.add(field.attname)
+    return tuple(sorted(names))
+
+
+def api_value(value: Any) -> Any:
+    """``value`` as lex-app's API reads it in a request's body.
+
+    What a form hands a handler goes as the API takes it: a Decimal as its digits (``"1250.50"``), a date, a date
+    and time or a time in ISO 8601, a UUID as text, a record as its key; mappings and lists value by value. A value
+    the API cannot take -- a file's handle, an object of the project's, a number that is not finite -- is a
+    ``TypeError`` (``ValueError``) that names it, before anything is sent.
+    """
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError(f"{value!r} cannot be sent to lex-app's API: it takes finite numbers only")
+        return value
+    if isinstance(value, decimal.Decimal):
+        if not value.is_finite():
+            raise ValueError(f"{value!r} cannot be sent to lex-app's API: it takes finite numbers only")
+        return format(value, "f")
+    if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, Mapping):
+        return {str(k): api_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [api_value(v) for v in value]
+    if getattr(value, "_meta", None) is not None and getattr(value, "pk", None) is not None:
+        return api_value(value.pk)
+    raise TypeError(f"a {type(value).__name__} cannot be sent to lex-app's API: send its text, a number, a Decimal, "
+                    f"a date, a date and time, a time, a UUID, a record (its key), or a list or dict of those")
+
+
+def _key(pk: Any) -> str:
+    """A record's key as one segment of an API path: ``/``, ``?``, ``#`` and ``..`` never change the request."""
+    return quote(str(pk), safe="")
+
+
+class LexApiError(Exception):
+    """The lex-app API refused or failed a call: ``status`` is the HTTP status (0 = unreachable).
+
+    ``detail`` is the API's own answer (its JSON body); ``None`` when the body was not JSON -- a proxy's or a
+    gateway's page, whose ``text`` is kept for the log and never shown to people.
+    """
+
+    def __init__(self, status: int, detail: Any = None, *, text: str = ""):
         self.status = int(status)
         self.detail = detail
-        super().__init__(f"lex-app API answered {self.status}: {detail!r}")
+        self.text = text
+        super().__init__(f"lex-app API answered {self.status}: {detail!r}" + (f" ({text!r})" if text else ""))
 
     @property
     def denied(self) -> bool:
@@ -134,7 +217,8 @@ class LexApi:
             try:
                 detail = response.json()
             except ValueError:
-                detail = response.text[:500]
+                # Not lex-app's own words (a proxy's page, a gateway's text): never shown to people, kept for the log.
+                raise LexApiError(response.status_code, None, text=str(getattr(response, "text", "") or "")[:500])
             raise LexApiError(response.status_code, detail)
         return response
 
@@ -151,35 +235,54 @@ class LexApi:
 
         ``params`` are lex-app's list filters -- ``field=value``, a lookup such as
         ``amount__gte=100``, ``field!=value`` to exclude, a field repeated for
-        any of several values.
+        any of several values. The list's own parameters are this method's: a page and a page size of 1 or
+        more, and ``ordering``; one of them, or another of :func:`control_params`, among ``params`` is a
+        ``ValueError`` -- the API would take it instead (``perPage=-1`` answers every row).
         """
-        query = [("page", str(int(page))), ("perPage", str(int(per_page)))]
+        page, per_page = int(page), int(per_page)
+        if page < 1 or per_page < 1:
+            raise ValueError(f"list(page={page}, per_page={per_page}): the page and the page size are 1 or more")
+        params = [(str(k), str(v)) for k, v in params]
+        own = [k for k, _ in params if is_control(k)]
+        if own:
+            raise ValueError(f"list(params=...): {own[0]!r} is one of lex-app's own list parameters, not a filter; "
+                             f"the page, the page size and the order are list()'s page=, per_page= and ordering=")
+        query = [("page", str(page)), ("perPage", str(per_page))]
         if ordering:
             query.append(("ordering", ordering))
-        query.extend((str(k), str(v)) for k, v in params)
+        query.extend(params)
         data = await self._request("GET", f"model_entries/{model_id(model)}/list", params=query)
         if isinstance(data, list):
             return {"count": len(data), "results": data}
         return {"count": int((data or {}).get("count", 0)), "results": list((data or {}).get("results", []))}
 
     async def get(self, model: Any, pk: Any) -> dict:
-        """One record; :class:`LexApiError` with ``denied`` when it is not the user's to see."""
-        return await self._request("GET", f"model_entries/{model_id(model)}/{operation_id(model, 'read')}/one/{pk}")
+        """One record; :class:`LexApiError` with ``denied`` when it is not the user's to see.
+
+        ``pk`` is quoted into the address: a key with ``/``, ``?``, ``#`` or ``..`` never asks for another record.
+        """
+        return await self._request("GET",
+                                   f"model_entries/{model_id(model)}/{operation_id(model, 'read')}/one/{_key(pk)}")
 
     async def create(self, model: Any, data: Mapping[str, Any]) -> dict:
-        """Create a record as the user; returns it as lex-app serialises it."""
+        """Create a record as the user; returns it as lex-app serialises it.
+
+        ``data`` may hold what a form hands a handler -- a Decimal, a date, a date and time -- and a time or a UUID:
+        each is sent as lex-app reads it (:func:`api_value`).
+        """
         return await self._request("POST", f"model_entries/{model_id(model)}/{operation_id(model, 'create')}/one",
-                                   json=dict(data))
+                                   json=api_value(dict(data)))
 
     async def update(self, model: Any, pk: Any, data: Mapping[str, Any]) -> dict:
-        """Change some fields of a record as the user (a partial update)."""
+        """Change some fields of a record as the user (a partial update); ``data`` is sent as :meth:`create` sends it."""
         return await self._request("PATCH",
-                                   f"model_entries/{model_id(model)}/{operation_id(model, 'update')}/one/{pk}",
-                                   json=dict(data))
+                                   f"model_entries/{model_id(model)}/{operation_id(model, 'update')}/one/{_key(pk)}",
+                                   json=api_value(dict(data)))
 
     async def delete(self, model: Any, pk: Any) -> None:
         """Delete a record as the user."""
-        await self._request("DELETE", f"model_entries/{model_id(model)}/{operation_id(model, 'delete')}/one/{pk}")
+        await self._request("DELETE",
+                            f"model_entries/{model_id(model)}/{operation_id(model, 'delete')}/one/{_key(pk)}")
 
     async def calculate(self, model: Any, pk: Any) -> dict:
         """Start a calculation record's run as the user, as lex-app's Calculate button does.
@@ -190,7 +293,8 @@ class LexApi:
         """
         name = model_id(model)
         run = f"{name}_{pk}_update_{uuid.uuid4()}"
-        return await self._request("PATCH", f"model_entries/{name}/{run}/one/{pk}", json={"calculate": "true"})
+        return await self._request("PATCH", f"model_entries/{name}/{_key(run)}/one/{_key(pk)}",
+                                   json={"calculate": "true"})
 
     async def file(self, model: Any, pk: Any, field: str) -> dict:
         """A record's file, as the user may download it through lex-app (its checks and audit entry apply).
@@ -393,11 +497,17 @@ _OPS = {"lt": "__lt", "lte": "__lte", "gt": "__gt", "gte": "__gte",
         "contains": "__icontains", "starts_with": "__istartswith"}
 
 
-def filter_params(filters: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str]]:
-    """RFDS table filters (``{field: {op, value, values, value_to}}``) as lex-app list parameters."""
+def filter_params(filters: Mapping[str, Mapping[str, Any]], fields: Iterable[str] = ()) -> list[tuple[str, str]]:
+    """RFDS table filters (``{field: {op, value, values, value_to}}``) as lex-app list parameters.
+
+    A browser sends them, so a key that is one of the list API's own parameters (:func:`control_params`) is left
+    out, and so, when ``fields`` names the model's fields (:func:`api_fields`), is a key that starts at none of them.
+    """
     params: list[tuple[str, str]] = []
     for field, spec in (filters or {}).items():
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(__[A-Za-z_][A-Za-z0-9_]*)*", str(field)):
+            continue
+        if not _filters_on(field, fields) or not hasattr(spec, "get"):
             continue
         op = spec.get("op")
         value = spec.get("value")
@@ -418,11 +528,15 @@ def filter_params(filters: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, s
     return params
 
 
-def scope_params(scope: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """A table's fixed filters (``lex_table(..., filters={"fund": pk})``) as list parameters."""
+def scope_params(scope: Mapping[str, Any], fields: Iterable[str] = ()) -> list[tuple[str, str]]:
+    """A table's fixed filters (``lex_table(..., filters={"fund": pk})``) as list parameters.
+
+    The browser sends them when the table mounts: as in :func:`filter_params`, a control parameter is left out,
+    and so, when ``fields`` names the model's fields, is a key that starts at none of them.
+    """
     params = []
     for field, value in (scope or {}).items():
-        if value is None or value == "":
+        if value is None or value == "" or not _filters_on(field, fields):
             continue
         for item in value if isinstance(value, (list, tuple)) else [value]:
             params.append((str(field), str(item)))
@@ -584,6 +698,9 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
     #: The ``requires=`` of the ``@ui.page`` the table is on (``ui.table``): asked before every read, so a
     #: user the page refuses cannot read its rows by sending the table's events by name. ``()``: none.
     requires: ClassVar[tuple] = ()
+    #: The names a browser's filter or fixed filter may start with: the model's fields (:func:`api_fields`), set when
+    #: the table's state is made from a model. Never one of the list API's own parameters (:func:`control_params`).
+    api_fields: ClassVar[tuple[str, ...]] = ()
 
     @rx.event
     async def set_dates(self, field: str, value: Mapping[str, Any]):
@@ -615,7 +732,7 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
 
     def _store_filter(self, key: str, value: Mapping[str, Any]) -> bool:
         allowed = type(self).choice_fields
-        if allowed is not None and key not in allowed:
+        if (allowed is not None and key not in allowed) or not _filters_on(key, type(self).api_fields):
             raise ValueError(f"{type(self).__name__}: {key!r} is not one of the table's filters")
         return super()._store_filter(key, value)
 
@@ -625,7 +742,7 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
         from lex.lex_app.reflex.ui.pages.rows_table import choose
 
         allowed = type(self).choice_fields
-        if allowed is not None and field not in allowed:
+        if (allowed is not None and field not in allowed) or not _filters_on(field, type(self).api_fields):
             return
         async for _ in choose(self, field, value):
             yield
@@ -649,8 +766,9 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
     async def open(self, scope: dict):
         """Mount: take the table's fixed filters (state vars resolved by now), then load."""
         allowed = type(self).scope_fields
-        self.scope = {str(k): "" if v is None else str(v) for k, v in (scope or {}).items()
-                      if allowed is None or str(k) in allowed}
+        fields = type(self).api_fields
+        self.scope = {str(k): "" if v is None else str(v) for k, v in (scope if isinstance(scope, Mapping) else {}).items()
+                      if (allowed is None or str(k) in allowed) and _filters_on(k, fields)}
         self.page = 0
         async for _ in self.load():
             yield
@@ -661,7 +779,8 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
             from lex.lex_app.reflex.ui.handlers import check_page_requires
 
             await check_page_requires(self, requires)
-        params = scope_params(self.scope) + filter_params(filters) + LexTableState._date_params(self)
+        fields = getattr(type(self), "api_fields", ())
+        params = scope_params(self.scope, fields) + filter_params(filters, fields) + LexTableState._date_params(self)
         if query and type(self).search_field:
             params.append((f"{type(self).search_field}__icontains", query))
         # A foreign key's column shows the related record's name and sorts by the key, as lex-app's grid does.
@@ -684,11 +803,19 @@ class LexGridState(rx.State, mixin=True):
     dataset_version: int = 0
     error: str = ""
     scope: dict[str, str] = {}
+    #: The names a fixed filter may start with: the model's fields (:func:`api_fields`), as for a table.
+    api_fields: ClassVar[tuple[str, ...]] = ()
 
     @rx.event
     async def open(self, scope: dict):
-        """Mount: take the grid's fixed filters, then load up to :data:`GRID_ROW_LIMIT` rows."""
-        self.scope = {str(k): "" if v is None else str(v) for k, v in (scope or {}).items()}
+        """Mount: take the grid's fixed filters, then load up to :data:`GRID_ROW_LIMIT` rows.
+
+        The browser sends them: only filters on the model's fields are kept, never one of the list API's own
+        parameters (``perPage=-1`` would answer every row).
+        """
+        fields = type(self).api_fields
+        self.scope = {str(k): "" if v is None else str(v) for k, v in (scope if isinstance(scope, Mapping) else {}).items()
+                      if _filters_on(k, fields)}
         await self._reload()
 
     @rx.event
@@ -700,7 +827,7 @@ class LexGridState(rx.State, mixin=True):
         try:
             api = await lex_api(self)
             data = await api.list(type(self).resource, page=1, per_page=GRID_ROW_LIMIT,
-                                  params=scope_params(self.scope))
+                                  params=scope_params(self.scope, getattr(type(self), "api_fields", ())))
         except LexApiError as exc:
             self.rows, self.total_rows, self.error = [], 0, "denied" if exc.denied else "unavailable"
             return
@@ -794,10 +921,13 @@ def _state_for(base: type, model: Any, classvars: Mapping[str, Any], *, defaults
         # name, and every process -- whichever pages it built, in whatever order -- must find the same class by it.
         digest = hashlib.sha256(repr(key).encode()).hexdigest()[:12]
         name = f"{base.__name__.removeprefix('Lex').removesuffix('State')}_{model_id(model)}_{digest}"
-        annotations = {"resource": ClassVar[str], **{k: ClassVar[Any] for k in classvars}}
+        annotations = {"resource": ClassVar[str], "api_fields": ClassVar[tuple],
+                       **{k: ClassVar[Any] for k in classvars}}
         annotations.update({k: type(v) for k, v in defaults.items()})
-        namespace = {"__module__": __name__, "resource": model_id(model), **classvars, **defaults,
-                     "__annotations__": annotations}
+        # The model's fields are what a browser's filter may name; they follow from the model, so they are not part
+        # of the key (the class's name stays what it was).
+        namespace = {"__module__": __name__, "resource": model_id(model), "api_fields": api_fields(model),
+                     **classvars, **defaults, "__annotations__": annotations}
         cls = type(name, (base, rx.State), namespace)
         # Reachable by name, as a class written in this module would be: Reflex's state managers
         # pickle state -- to disk in development, to Redis across workers -- and pickle finds a

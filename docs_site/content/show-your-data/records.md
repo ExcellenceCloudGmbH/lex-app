@@ -242,12 +242,14 @@ When lex-app's API refuses a call, the call raises `ui.ApiError`:
 | --- | --- |
 | `.status` | the HTTP status of the answer; `0` when lex-app could not be reached |
 | `.denied` | true for 401, 403 and 404: the user may not do this, or the record is not theirs to see |
-| `.detail` | the body of the answer, usually with lex-app's reason in it |
+| `.detail` | the body of the answer, usually with lex-app's reason in it; `None` when the body was not lex-app's JSON (a proxy's page), whose text is in `.text` for your log |
 
-You rarely catch it. Left alone, it fails the handler, and the user is told: "You are not
-permitted to do this." when `.denied` is true, lex-app's own reason for any other refusal (a
-validation error, a field the user may not change), and "Something went wrong" with a reference
-when lex-app could not answer. Catch it, as `remove` does above, when you can say something more
+You rarely catch it. Left alone, it fails the handler, and the user is told: "Your sign-in has
+ended. Sign in again, then try once more." for a 401, "You are not permitted to do this." when
+`.denied` is true otherwise, lex-app's own reason for any other refusal (a validation error, a
+field the user may not change), "This request was refused" with its status when the answer was
+not lex-app's own words, and "Something went wrong" with a reference when lex-app could not
+answer. Catch it, as `remove` does above, when you can say something more
 useful. A record the user may not see answers 404, exactly like one that does not exist.
 
 ## What the user may see

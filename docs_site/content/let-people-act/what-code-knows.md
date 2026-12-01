@@ -34,12 +34,13 @@ Inside a handler, `self` has helpers for the request it is running for:
 | Helper | What it is |
 | --- | --- |
 | `self.user` | the signed-in user: `.id`, `.name`, `.username`, `.email`, and `.permissions` (their grants as Keycloak lists them) |
-| `self.api` | lex-app's API as that user: `list`, `all`, `get`, `create`, `update`, `delete`; `list` returns one page of records, `all` every one |
+| `self.api` | lex-app's API as that user: `list`, `all`, `get`, `create`, `update`, `delete`; `list` returns one page of records, `all` every one; `create` and `update` take a form's values as they are (a Decimal, a date, a date and time, a time, a UUID) |
 | `self.can(Model, scope)` | whether the user is granted `scope` - `"read"`, `"create"`, `"edit"` or `"delete"` - on the model |
 | `self.params` | the page's route and query values: `self.params.key`, `self.params["key"]`, or `self.params.get("w")` for an optional one |
 | `self.state(Other)` | another state of the same user, to read or change |
 | `self.tab_id` | the browser tab the handler runs for, for a per-tab store of your own |
 | `self.progress(fraction, message)` | in a `@ui.job` only: shows its progress, also when a library calls it ([`@ui.job`](/long-running-work/jobs#progress-from-a-library)) |
+| `self.workspace(WS)` | the tab's and the person's area of a [workspace](/long-running-work/workspace): working data and staged files |
 
 They work only inside a handler body (`@ui.load`, `@ui.action`, `@ui.job`, `@ui.rows`); anywhere
 else they raise an error that says so.
@@ -107,6 +108,9 @@ with `_`: one handler cannot call another, and a method with a leading `_` is no
 `self.api.list(Model, ...)` returns **one page** of the matching records: 25 unless you pass
 `per_page=`, and the page you ask for with `page=` (the first by default). The rows it returns
 carry `.count`, the number of matching records across all pages, so a count needs nothing more.
+The page and the page size are 1 or more, and they are `list`'s own: a filter named like one of
+the list's parameters (`page`, `perPage`, `ordering`, `as_of`, `serializer`...) is refused with an
+error, because lex-app's API would read it as that parameter instead of as a filter.
 
 A handler that needs every record - a `@ui.rows` table, a total - calls `self.api.all` instead:
 
@@ -134,8 +138,8 @@ def pick(self, pk: int):
 
 ## What a state may hold
 
-- A field may not be called `user`, `api`, `params`, `can`, `state`, `tab_id` or `progress`: those
-  names are the helpers. A state that declares one is refused when the class is defined, with a message saying
+- A field may not be called `user`, `api`, `params`, `can`, `state`, `tab_id`, `progress` or
+  `workspace`: those names are the helpers. A state that declares one is refused when the class is defined, with a message saying
   what to rename.
 - lex-app copies a state's fields - to undo a failed action, and as a job's working copy - so a
   field cannot hold something that cannot be copied, such as a lock or a client. Keep those outside

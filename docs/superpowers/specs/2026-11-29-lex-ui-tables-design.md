@@ -161,3 +161,51 @@ Review rulings (batch 1gr, 1.1308-1.1316):
 - Final re-review C-1: the digest of the table as declared is now process-stable for a `show=` (or any) function
   whose code holds a set literal, and for a bound method (no address): `data.stable` encodes code objects and sets
   in a fixed order (actions-and-dialogs spec, "Final re-review rulings").
+
+## 7. Final review, fix batch B8: the data layer and the check (batch 1hw, 1.1529-1.1540; 2026-12-01)
+
+Findings S2-5, S2-10a, S8-6 (R14), S4-2 (R22), S4-3, S4-12, S4-14a (R23), S4-7, S4-8, S4-14b/c/e (R46).
+
+- **B8-1 One list of handler decorators, beside them.** `context.HANDLER_DECORATORS` (`action`, `job`, `load`,
+  `rows`, `custom`, `queue`) is what `lex reflex check` reads (`checks._ui_handlers`), for the undecorated-method
+  error, the sibling-call error and its own message; the reserved names stay `context.RESERVED`, and the check's
+  docstring and the three docs pages name all eight (`workspace` was missing). A new handler kind is added there.
+- **B8-2 The list API's control parameters are lex-app's alone.** `data.control_params()` is the API's
+  `RESERVED_QUERY_PARAMS` plus `pk_only`. What a browser sends a model table or grid (`ui.table(Model)`, a raw
+  `lex_table`/`lex_grid`) filters only on names that start at one of the model's fields (`data.api_fields`: field
+  names, their columns, `pk`; set on the state class from the model, outside the class-name key, so no name
+  changes) and never on a control parameter, with or without `!`: `apply_filter`/`set_filter` refuse it
+  (`ValueError`, as a `ui.table`'s `choice_fields` already did), `set_choice` and `open` ignore it, and
+  `filter_params`/`scope_params` drop it as the last guard. `LexApi.list` takes `page`/`per_page` of 1 or more and
+  refuses a control parameter among `params` (lex-app's own code never sends one); `self.api.list(filters=)` refuses
+  one in words (`ValueError`). Ruled against the plan's "append page/perPage/ordering last": with no second copy
+  possible the order no longer matters, and the existing query pins (1bu) stay.
+- **B8-3 Writes are sent as lex-app reads them.** `LexApi.create`/`update` send `data.api_value(data)`: a Decimal as
+  its digits, a date, a date and time and a time in ISO 8601, a UUID as text, a record as its key, mappings and lists
+  value by value. Unlike `wire_value` (for the browser) it has no `str()` fallback: anything else -- a
+  `ui.StagedFile`, a project's object -- is a `TypeError` naming the type, and a non-finite number a `ValueError`,
+  before anything is sent.
+- **B8-4 A key is one path segment.** `get`, `update`, `delete` and `calculate` (its run id too) quote the key with
+  `quote(str(pk), safe="")`: `/`, `?`, `#` and `..` never reach another record or drop a query (a record page's
+  `?pk=`, a calculation's run id).
+- **B8-5 Refusals in words for people.** A 4xx whose body is not JSON (a proxy's page) is `ApiError(detail=None)`
+  with the body's first 500 characters in `.text` for the log; the person reads "This request was refused ({status}
+  {phrase}). Try again; if it happens again, tell your administrator." A 401 is "Your sign-in has ended. Sign in
+  again, then try once more." (kind `denied`, logged as a warning). lex-app's own JSON words are shown as before.
+- **B8-6 Files staged at the same time share `max_mb`.** Each `Staging.write` counts its part toward the area's
+  room under the lock before writing it, together with what the area's other files being staged have written
+  (`Area._arriving`); the part that would pass the room is refused (`ui.Refuse`, the area's sentence), so the disk
+  never holds more than `max_mb` for the area. `commit` and `abort` release the count (abort after the part file is
+  gone). Ruled over "one drop per field at a time": two fields of one form may still receive at once.
+- **B8-7 Deleting is off the lock and off the loop.** A dropped area's folder is renamed aside under the lock (it is
+  gone from its place at once) and deleted on a daemon thread; `sweep_dirs` deletes on a thread too and runs from
+  the heartbeat every `runs.SWEEP_DIRS_SECONDS` (300) besides at start-up, so a process that ended just before this
+  one started is swept once its folder is past the heartbeat's lifetime.
+- **B8-8 A vanished download is a 404.** The download and preview routes answer through a `FileResponse` that sends
+  the same empty 404 when the file goes before the answer starts (after it started, the connection ends).
+- **B8-9 Two `max_mb` units, documented, not unified.** A workspace's `max_mb` counts MiB, a file field's MB;
+  changing either would move limits existing projects set. workspace.md and forms.md say which is which.
+- Searched for every other place a browser's input reaches the API: a record page's `?pk=` (`LexRecordState.record`)
+  and a calculation's run id go through B8-4; a raw table's `set_choice` (which bypassed `_store_filter`) through
+  B8-2; `self.api.file`/`log` send the key as a query value (encoded by the client). `lex_view`'s frame address is
+  the browser's own request to lex-app's frontend, not a server call.
