@@ -138,6 +138,24 @@ def _balanced(text: str) -> bool:
     return depth == 0
 
 
+def _filled(code: str, values: dict) -> list:
+    """A code piece's text with each ``{name}`` given in ``values`` put in -- a state value as its text -- and nothing
+    sent for translation; a ``{name}`` not given stays as written."""
+    out: list = []
+    at = 0
+    for found in re.finditer(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", code):
+        if found.group(1) not in values:
+            continue
+        if found.start() > at:
+            out.append(code[at:found.start()])
+        value = values[found.group(1)]
+        out.append(value.to(str) if isinstance(value, rx.Var) else str(value))
+        at = found.end()
+    if at < len(code):
+        out.append(code[at:])
+    return out or [code]
+
+
 def marked(sentence: Any, **values: Any) -> Any:
     """A written sentence with its emphasis drawn: ``**bold**`` as RFDS's semibold and `` `code` `` in its mono face.
 
@@ -165,9 +183,8 @@ def marked(sentence: Any, **values: Any) -> Any:
         if found.group(1) is not None:
             pieces.append(rx.el.strong(say(found.group(1), **values), custom_attrs={"data-lex-strong": "true"}))
         else:
-            code = found.group(2)
-            literal = say(code, **values) if "{" in code and values else code       # code is never translated
-            pieces.append(rx.el.code(literal, custom_attrs={"data-lex-code": "true"}))
+            code = found.group(2)       # never translated: a {name} in it is filled as written
+            pieces.append(rx.el.code(*_filled(code, values), custom_attrs={"data-lex-code": "true"}))
         at = found.end()
     if at < len(sentence):
         pieces.append(say(sentence[at:], **values))

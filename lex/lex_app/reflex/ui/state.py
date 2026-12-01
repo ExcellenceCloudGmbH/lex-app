@@ -444,15 +444,18 @@ class State(rx.State, metaclass=_StateMeta):
 
         changed = _another_person(self, context.user_id_of(self))
         _answers_for(self)                          # another user on this tab: nothing decided for the last one
-        if await runs.sweep(self):                  # runs of a process that is gone: also after a reconnect
-            from lex.lex_app.reflex.ui import leave
+        # Runs of a process that is gone (also after a reconnect): a left page's reset that waited on one of them
+        # happens once the tab's page is known -- never for a page the person has come back to (``leave.on_open``).
+        swept = await runs.sweep(self)
+        from lex.lex_app.reflex.ui import leave
 
-            await leave.after_job(self)             # a left page's reset that waited on one of them happens now
         location = handlers._location(self)
         from lex.lex_app.reflex.ui.pages import steps
 
         if not changed and page == self._ui_page and steps.only_moved(page, self._ui_location, location):
             self._ui_location = location            # another step of the same page: not a new visit
+            if swept:
+                await leave.after_job(self)
             return await steps.follow(self, page, location, moved=True)
         connection = str(self.router.session.session_id or "")
         # Another person on the tab is never a reconnect of the last one's visit: theirs starts here.
@@ -463,6 +466,8 @@ class State(rx.State, metaclass=_StateMeta):
             from lex.lex_app.reflex.ui.pages import declare
 
             await declare.learn_again()             # anything not learned at the start yet (each part once per process)
+            if swept:
+                await leave.after_job(self)
             started = await self._ui_start(page, again=True)
             moved = await steps.follow(self, page, location, moved=True)
             return [*(started or []), *moved] if moved else started
@@ -511,10 +516,10 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_following = []
         if self.ui_slow:                            # an earlier page's loads are no longer shown
             self.ui_slow = {}
-        from lex.lex_app.reflex.ui import leave
-
         leaving = leave.on_open(self, self._ui_page, page, location)   # another page: the left one's is reset
         self._ui_page = page
+        if swept:                                   # judged against the page opened now, after on_open kept its states
+            await leave.after_job(self)
         shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
         if shown != dict(self.ui_exclusive):
             self.ui_exclusive = shown

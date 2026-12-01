@@ -3559,3 +3559,16 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1752 | The dropdown is drawn only while its column offers it | the built table: `filter_fund` and `filter_status` each inside a `Cond` on the state's `crowded` |
 
 **Scenario range:** 1.1750 – 1.1752. **Test file:** `lex/test_project/tests/init/test_1ih_ui_crowded_filter.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ih](batches.md).
+
+### 1ii. Final review fix B12, fix round 1: the B12 review's minor findings ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1821 | Reveal pairs are checked on a page with a dialog | a tool whose "Note" button opens a `ui.dialog`: the pair builds with the dialog; a typo'd reveal → `PageError` naming "Correction" and `` `Corrections` ``; a hidden section without a reveal → `PageError` naming `ui.reveal` |
+| 1.1822 | Coming back after a dead process keeps what the job wrote | writer job wrote "first" into `B12rShown`; calm page opened (reset waits); `runs.BOOT` another process, writer page opened again: still "first" |
+| 1.1823 | Stop for a job that stops through its state's methods | `return self._steps()` (generator method), a helper calling `self.progress`, a helper's helper: `can_stop` True and `ui_cancel` drawn; a helper doing neither: False, no `ui_cancel` |
+| 1.1824 | A code piece holding a name is filled, never translated | "Run `lex {cmd}` now." with "check" and with a state value: no `rfdsI18n.t("lex {cmd}"`, `"lex "` and the value inside the code, the words around translated |
+| 1.1825 | A held reset waits at most HOLDING_SECONDS | a `_ui_holding` stamp: kept at an open HOLDING_SECONDS - 60 later, cleared at HOLDING_SECONDS + 1 |
+| 1.1826 | A catch-all reaches a handler as a browser sends it | `/b12r/docs/[[...splat]]`: `/b12r/docs/a/b` → `{"splat": ["a", "b"]}`, `/b12r/docs/x` → `{"splat": ["x"]}`, `/b12r/docs` → no `splat` |
+
+**Scenario range:** 1.1821 – 1.1826. **Test file:** `lex/test_project/tests/init/test_1ii_ui_b12_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ii](batches.md).

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1820
+max_scenario: 1826
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3808,3 +3808,18 @@ letters:
       offer the dropdown again once the column holds 50 values or fewer, or draws the dropdown unconditionally.
       All three failed at 14d79280, run on a snapshot of it.
       1.1753-1.1820 are 1ad's two batches' renumbered scenarios (see ad); the next free scenario is 1.1821.
+  ii:
+    title: 'Final review fix B12, fix round 1: reveal pairs checked beside dialogs, a returning page kept after a dead process, Stop for jobs that stop through their state''s methods, code never translated, the hold bound, a catch-all as splat'
+    scenarios: '1.1821-1.1826'
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B12, fix round 1 (B12 review m-1, m-2, m-4, n-1, n-2, n-3; 2026-12-01). These
+      tests fail when a page whose button opens a dialog builds with a dead ui.reveal or a hidden section nothing
+      reveals, a dead process's marks reset a page the person comes back to, a job returning a generator method's
+      run or calling a helper that reports progress shows no Stop (or a job that cannot stop shows one), a code
+      piece holding {name} is sent for translation, a held reset outlives HOLDING_SECONDS, or the harness sends a
+      catch-all route value other than a browser's splat list. Five failed at 14d79280 (1.1821, 1.1822, 1.1823's three stopping jobs, 1.1824, 1.1826; run on a snapshot of it); 1.1825 pins a bound that held, and fails there with the bound removed (a mutation of runs.sweep).

@@ -6157,3 +6157,21 @@ Final review R60, decision challenge S6-DC2 accepted (2026-12-01). The same batc
 1ad's two batches renumbered where they collided (the asset bundle 1.247–1.302 → 1.1753–1.1808, the theme follower's
 1.283–1.294 → 1.1809–1.1820); letters ic, if, ig reserved for the branches that hold them; twenty stale "Tests
 landed" counts corrected.
+
+### Batch 1ii — Final review fix B12, fix round 1: the B12 review's minor findings ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1821 – 1.1826 |
+| Type | U (page builds; `ui_open` and handlers through `ui.testing.Harness`) |
+| Files covered | `lex/lex_app/reflex/ui/pages/kinds.py` (`Kind.build`: `pairs` before `with_overlays`), `lex/lex_app/reflex/ui/state.py` (`ui_open`: the sweep's `after_job` after `leave.on_open`), `lex/lex_app/reflex/ui/runs.py` (`can_stop` through the state's own methods; `sweep`'s `HOLDING_SECONDS`), `lex/lex_app/reflex/ui/pages/vocab.py` (`marked`, `_filled`), `lex/lex_app/reflex/ui/testing.py` (`_route_values`: `splat`) |
+| Test file | `lex/test_project/tests/init/test_1ii_ui_b12_review_round_1.py` |
+| Test classes | `TestCluster01ii_B12ReviewRound1` (1.1821–1.1826) |
+| Fixtures | `B12rDesk` (a form, a dialog, four jobs), `B12rWriter`/`B12rShown`/`B12rCalm` (the pages /b12r/writer and /b12r/calm), `B12rRouter` |
+| Tests landed | **6 pass / 0 fail** (five failed at 14d79280 (1.1821, 1.1822, 1.1823's three stopping jobs, 1.1824, 1.1826; run on a snapshot of it); 1.1825 pins a bound that held, and fails there with the bound removed (a mutation of runs.sweep)) |
+| Status | ✅ Complete |
+
+B12 review m-1, m-2, m-4, n-1, n-2, n-3 (2026-12-01); the docs items m-3 (the Stop rule on every page showing Stop)
+and n-4 (positional-only parameters) went with B13's docs. Decision X16 in the adoption-gaps-2 spec; roadmap row 55.
+The whole-cluster run of this round found 1.817 (1cw) pinning the table error R60 (B13) replaced: brought to the design
+(commit before this one).

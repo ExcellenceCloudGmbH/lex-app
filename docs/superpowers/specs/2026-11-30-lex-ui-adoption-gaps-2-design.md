@@ -142,3 +142,13 @@ The Minor groups R47, R48, R49, R52, R56, R57 and the parked Minor findings of t
   refuses before a byte is read (the end-of-drop visit check alone already left nothing staged).
 - X15. `follow.running_elsewhere`'s own-tab exclusion is equivalent through the public entry (`follow._own`
   refuses the same follow): kept as depth; 1.1616 pins the property.
+- X16. From the B12 review (fix round 1, batch 1ii): the reveal/hidden pair check runs before a page's dialogs are
+  placed (placing them cleared what the parts noted, so any page with a dialog skipped it; m-1). A sweep that found a
+  dead process's marks runs the waiting resets only once the tab's page is known -- after `leave.on_open` for a new
+  visit, so a page the person comes back to keeps its states (m-2). `runs.can_stop` also follows the state's own
+  methods the body names, three calls deep: `return self._steps()` of a generator method and a helper calling
+  `self.progress` stop, so they show Stop (m-4; ruled over "document `yield from` only": the runner already stops
+  them, hiding Stop was the defect). A code piece's `{name}` is filled in place, never sent for translation (n-1).
+  `HOLDING_SECONDS` is pinned (n-2). The harness sends a catch-all route's segments as `state.js` does: `splat`, a
+  list, nothing for an empty optional one (n-3). Docs: the Stop rule on every page that shows Stop (m-3), the
+  positional-only refusal (n-4).

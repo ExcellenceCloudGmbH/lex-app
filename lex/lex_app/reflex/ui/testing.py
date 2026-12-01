@@ -196,7 +196,10 @@ def _route_values(path: str) -> dict:
     values: dict = {}
     for index, segment in enumerate(found.strip("/").split("/")):
         if segment.startswith("[[...") or segment.startswith("[..."):
-            values[segment.strip("[]").removeprefix("...")] = "/".join(shown[index:])
+            # As Reflex's state.js sends a catch-all: always as "splat", its segments as a list, and nothing at all
+            # for an optional one with no segment.
+            if shown[index:]:
+                values["splat"] = list(shown[index:])
             break
         if segment.startswith("[") and index < len(shown):
             values[segment.strip("[]")] = shown[index]

@@ -10,7 +10,7 @@
 
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
-| 1. Init — Project Bootstrap | 237 | 1820 | 1503 | 3 | 0 |
+| 1. Init — Project Bootstrap | 238 | 1826 | 1509 | 3 | 0 |
 | 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
@@ -266,6 +266,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 1if | Reserved: lex.ui family I1 | 1.1630-1.1679 | planned | 0 | 0 | 0 | Held for lex.ui family I1 (its own branch), reserved 2026-12-01 (lex.ui review B13) so validate and the merge agree. The family's own allocation entry replaces this one. |
 | 1ig | Reserved: lex.ui family I2 | 1.1680-1.1749 | planned | 0 | 0 | 0 | Held for lex.ui family I2 (its own branch), reserved 2026-12-01 (lex.ui review B13) so validate and the merge agree. The family's own allocation entry replaces this one. |
 | 1ih | Final review fix B13 (R60): a filtered column with more than 50 values drops its dropdown, not the table | 1.1750-1.1752 | complete | 3 | 0 | 0 | lex.ui final review, fix batch B13 (R60, decision S6-DC2; 2026-12-01). These tests fail when a rows table whose filtered column holds more than 50 values shows "Something went wrong" instead of its rows, logs the column on every read, keeps filtering by a choice on a column that no longer shows its dropdown, does not offer the dropdown again once the column holds 50 values or fewer, or draws the dropdown unconditionally. All three failed at 14d79280, run on a snapshot of it. 1.1753-1.1820 are 1ad's two batches' renumbered scenarios (see ad); the next free scenario is 1.1821. |
+| 1ii | Final review fix B12, fix round 1: reveal pairs checked beside dialogs, a returning page kept after a dead process, Stop for jobs that stop through their state's methods, code never translated, the hold bound, a catch-all as splat | 1.1821-1.1826 | complete | 6 | 0 | 0 | lex.ui final review, fix batch B12, fix round 1 (B12 review m-1, m-2, m-4, n-1, n-2, n-3; 2026-12-01). These tests fail when a page whose button opens a dialog builds with a dead ui.reveal or a hidden section nothing reveals, a dead process's marks reset a page the person comes back to, a job returning a generator method's run or calling a helper that reports progress shows no Stop (or a job that cannot stop shows one), a code piece holding {name} is sent for translation, a held reset outlives HOLDING_SECONDS, or the harness sends a catch-all route value other than a browser's splat list. Five failed at 14d79280 (1.1821, 1.1822, 1.1823's three stopping jobs, 1.1824, 1.1826; run on a snapshot of it); 1.1825 pins a bound that held, and fails there with the bound removed (a mutation of runs.sweep). |
 | 1j |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |
 | 1k |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |
 | 1l |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |

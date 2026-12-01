@@ -573,8 +573,9 @@ class Kind:
         vocab.page_built(ctx)                       # a page lex.ui knows: lines without a place there are toasts
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
-        page = with_overlays(ctx, self._page(ctx))
-        pairs(ctx)                                  # every reveal shows a hidden section, every one is revealed
+        built = self._page(ctx)
+        pairs(ctx)              # every reveal shows a hidden section, every one is revealed (before the dialogs, which
+        page = with_overlays(ctx, built)            # clear what the page's parts noted)
         from lex.lex_app.reflex.ui.pages import raw
 
         for one in self.overlays:                   # an embedded table made outside the page function

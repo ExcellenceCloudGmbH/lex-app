@@ -284,12 +284,13 @@ WAITING_WORDS = "Waiting for the last run to stop"
 
 def can_stop(handler: Any) -> bool:
     """Whether a run of the job ``handler`` can be stopped: its body yields (the stop is raised at its next
-    ``yield``) or calls ``self.progress`` (raised there). A body that does neither runs to its end whatever is pressed,
-    so no Stop is offered for it."""
+    ``yield``) or calls ``self.progress`` (raised there) -- itself, or in a method of its state it calls: ``return
+    self._steps()`` of a generator method (the runner goes through what it returns) and a helper calling
+    ``self.progress`` stop too, looked for three calls deep. A body that does none of this runs to its end whatever is
+    pressed, so no Stop is offered for it."""
     fn = getattr(handler, "fn", handler)
     body = inspect.unwrap(getattr(fn, "__ui_fn__", fn))
-    if inspect.isgeneratorfunction(body):
-        return True
+    owner = getattr(handler, "state", None)
 
     def names(code: Any) -> set:
         found = set(code.co_names)
@@ -298,8 +299,27 @@ def can_stop(handler: Any) -> bool:
                 found |= names(one)
         return found
 
-    code = getattr(body, "__code__", None)
-    return code is not None and "progress" in names(code)
+    def stops(one: Any, depth: int, seen: set) -> bool:
+        one = inspect.unwrap(one)
+        if inspect.isgeneratorfunction(one):
+            return True
+        code = getattr(one, "__code__", None)
+        if code is None or code in seen:
+            return False
+        seen.add(code)
+        called = names(code)
+        if "progress" in called:
+            return True
+        if depth <= 0 or owner is None:
+            return False
+        for name in called:                 # the state's own methods the body names (self._steps, self._work)
+            method = inspect.getattr_static(owner, name, None)
+            method = getattr(method, "__func__", method)
+            if inspect.isfunction(method) and stops(method, depth - 1, seen):
+                return True
+        return False
+
+    return stops(body, 3, set())
 
 
 #: Job id (module and qualified name) -> how many of its runs hold a place under its ``limit=`` in this process.
