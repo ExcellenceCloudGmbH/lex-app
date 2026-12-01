@@ -189,3 +189,37 @@ every `ui.raw_build` page (added after `create_app`, when `install` had already 
   no page requirements (unchanged: a `lex_page`'s `requires=` is what the user sees).
 - I25. **A kind is built under its page's raw build** (`declare._build`, in `finalize`, a rebuild and a dashboard):
   `ui.opens`/`ui.asks` in `ui.each`'s function or a lazily made `ui.switch` case work as in the page function.
+
+### Fix round 1 (review B2-1..B2-7; batch 1hk, scenarios 1.1441-1.1447)
+
+- I26. **Routes are compared as Reflex keys them** (B2-1). `app._unevaluated_pages` is keyed by `format_route`
+  (`"/tools"` is `"tools"`, `/` is `index`); `_added_at` normalises both sides and names the route with its slash.
+  Tested on a real `rx.App` through Reflex's own `_compile_page`, with a route argument.
+- I27. **Every page the app holds is learned in every process** (B2-2, controller ruling). `learn_all` also builds
+  each page of `app._unevaluated_pages` that lex-app does not build itself (`__lex_built__` marks `lex_page`,
+  `raw_build`, `/`, `/ui-error`, `/logout`, the 404 page) and Reflex has not evaluated here, each through
+  `learn_part`. The app's pages are complete only once the project's module has run, so `install` does not build
+  them (`learn_all(app_pages=False)`: an app page's function may also declare a `ui.reflex_page` the route check at
+  install would see too early); it puts a pass-through into `app.api_transformer` (after RFDS's routes, before the
+  outermost sign-in layer): Reflex applies it in `app()`, in every worker, after `_compile` and before the first
+  request, outside the event loop under granian and gunicorn. A reconnect learns them too. Ruling on the plan's "under a raw
+  build": an app page is built as Reflex builds it, with no raw build, so the backend registers exactly what the
+  compile registers (under a raw build, `ui.asks`/`ui.opens` and steps would pass where the compile refuses them).
+- I28. **Fail-closed covers what a failed part never reached** (B2-3, controller ruling). Any page or part that
+  fails during the start's learning puts its name into `leave._UNKNOWN`; from then on `_spend_guard` refuses every
+  `@ui.action`/`@ui.job` whose id is not in `leave._SEEN` ("A page of this app could not be started ..."), and one
+  ERROR says so. `_SEEN` is filled by `review.guard`/`plain`, `table_actions.hold`/`placed`, a page's `on_leave` and
+  `lex_page` `on_load`, and the handlers every completed build's components send (`leave._walk_component`). With no
+  failure nothing changes.
+- I29. **Over-refusal stays** (B2-4, ruling: fail-closed wins): a handler a failed part held is refused also where a
+  working page's table holds it; documented.
+- I30. **No tree kept for a compile that never comes** (B2-5): `declare.will_compile()` (Reflex's
+  `__REFLEX_SKIP_COMPILE`, the dev backend's `nocompile`); `dashboards._FIRST` and `finalize`'s first build are kept
+  only where it is true, and a compile takes them.
+- I31. **A table embedded outside any build is refused on a guarded page** (B2-6, the safer option): `embed` records
+  a loose embed holding a table (`raw._LOOSE`); a `@ui.page` with `requires=` that shows one in a custom block or in
+  `overlays=` fails at the start, saying to call `ui.embed` in the page function. A page without `requires=` is
+  unchanged.
+- I32. **Tests** (B2-7): the reconnect's `learn_all`, and a subprocess that starts a backend as production does
+  (`import lex.reflex_app`, a page added after `create_app`, `app()` with `__REFLEX_SKIP_COMPILE`, the stateful
+  marker empty: Reflex evaluates nothing) and finds `main()`'s and the plain page's handlers guarded.

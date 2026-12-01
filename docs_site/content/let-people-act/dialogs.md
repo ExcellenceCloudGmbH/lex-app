@@ -123,10 +123,17 @@ dialog closes with a toast.
   an action is shown inside the dialog, above its buttons; the dialog closes when the action succeeds. A job's
   dialog closes when the job starts, and the job shows its progress where its button is.
 - **`submit_label=`** are the submit button's words; without it, the handler's name ("Rename").
-- **Declare a dialog beside its state**, as above, or inside a page function: lex-app builds every page it
-  builds -- `@ui.page`s, raw pages, `main()`, the models' dashboard hooks, the frame's header -- as the app
-  starts, in every server process, so what a dialog guards is known before anyone opens a page. A page that cannot
-  be built then is logged, and the handlers it guarded run nowhere.
+- **Declare a dialog beside its state**, as above, or inside a page function. A dialog declared beside its
+  state guards its submit as the module loads. One declared inside a page function guards it once that page is
+  built, and every server process builds every page before it serves anyone:
+  - as the app is imported: every `@ui.page`, raw `lex_page` and `ui.raw_build` page, `main()`, each model's
+    dashboard hook and the frame's header;
+  - when the server makes the app, before the first request: the app's own pages - `app.add_page(fn)` and
+    `@rx.page`, also those added after `create_app` - and again on a tab's reconnect, for a page added later still.
+
+  A page that cannot be built then is logged as an error, and that process refuses what it might have guarded: see
+  [Learned as the app starts](/make-it-your-app/your-own-reflex#learned-as-the-app-starts). In a test, build the page
+  (or start the app) before you send its handler.
 - **Only its dialog starts a guarded submit.** A raw start -- an `@ui.custom` handler that hands the submit's
   event on, an `rx.button` in a `ui.custom_block` that sends it -- is refused with "This dialog is no longer
   current." Open the dialog with `ui.button(..., opens=...)` instead.

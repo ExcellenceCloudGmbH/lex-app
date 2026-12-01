@@ -270,19 +270,38 @@ message saying so: there, put a `ui.button` in `ui.embed(...)`.
 
 A production server never compiles the pages: it serves the compiled frontend and builds only the pages whose
 build makes a state of their own - often not `/`, which shows `main()`. So lex-app does not wait for a page to be
-built. As the app starts,
-in every server process, it builds everything it builds once - each `@ui.page`, each raw `lex_page` and
-`ui.raw_build` page, the project's `main()`, every model's dashboard hook, the frame's header - and learns what each
-guards (a dialog's check, a confirmation's ticks), gates by a locked step or hands to a table, and the dialogs its
-buttons open. A handler guarded there runs only from its dialog before any tab has opened the page, and the page's
-dialogs open in every process. A process that compiles uses that same build, so each page function still runs once
-per start.
+built. Every server process builds every page once before it serves anyone, and learns what each guards (a dialog's
+check, a confirmation's ticks), gates by a locked step or hands to a table, and the dialogs its buttons open:
 
-Building them runs your page functions, as the compile does: keep them free of database reads (read data in a
-load or a rows handler). A raw page, `main()`, a hook or the header that cannot be built at the start does not stop
-the app: it is logged (a raw page as a warning, the others as an error with the traceback), and fails closed - a
-handler it had guarded, gated or handed to a table, or that a table it had made would hold, is refused rather than
-run, in that process. A `@ui.page` that cannot be built stops the start, as it always has.
+- **As the app is imported** (`create_app`): each `@ui.page`, each raw `lex_page`, the project's `main()`, every
+  model's dashboard hook and the frame's header. A `ui.raw_build` page is learned the moment it is handed over.
+- **When the server makes the app**, after your module has added its pages and before the first request: the app's
+  own pages - `app.add_page(fn)` and `@rx.page` - so a `ui.embed` in them (a confirmation's ticks, a dialog
+  declared in the function) is guarded too.
+- **On a tab's reconnect**, anything added since.
+
+A handler guarded there runs only from its dialog before any tab has opened the page, and the page's dialogs open in
+every process. A process that compiles uses the start's build of a `@ui.page`, `main()` and the hooks, so those
+functions still run once per start; a backend, which never compiles, keeps no page tree.
+
+Building them runs your page functions in every server process as it starts - as the compile already did - so a
+page function with a side effect (registering something, logging, reading a file) has it there too. Keep them free
+of database reads: read data in a load or a rows handler.
+
+A `@ui.page` that cannot be built stops the start, as it always has. Any other page or part that cannot be built at
+the start does not stop the app: it is logged (a raw page as a warning, the others as an error with the traceback),
+and the process fails closed:
+
+- a handler it had guarded, gated or handed to a table, or that a table it had made would hold, is refused - also
+  where a working page shows it (its table's action, for instance): the failed page might have guarded it;
+- every lex.ui action or job that no page built in that process shows is refused too, saying that a page of the
+  app could not be started. A handler cannot tell it is guarded until its button is built, and the failed page may
+  have been about to build it. Handlers the working pages show run as usual.
+
+The refusals last until the process restarts; the error in the log names the page and the cause.
+
+Call `ui.embed` inside the page function (or a function it calls). An embedded table made at module level knows no
+page's `requires=`, so a `@ui.page` with `requires=` that shows it is refused at the start, saying so.
 
 ## A page you register by hand
 

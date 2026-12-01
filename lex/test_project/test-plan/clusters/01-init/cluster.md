@@ -3188,3 +3188,19 @@ These tests simulate a production backend (install, no compile, `/` never evalua
 
 **Scenario range:** 1.1432 – 1.1440. **Test file:** `lex/test_project/tests/init/test_1hj_ui_learned_at_start.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hj](batches.md).
 
+### 1hk. Final review fix B2, fix round 1: every page the app holds learned at the start, real fail-closed, routes as Reflex keys them ✅
+
+These tests fail when a documented ui.raw_build page stops Reflex's own compile, an embedded confirmation or a function-declared dialog of a plain app.add_page page can be bypassed in a backend, a handler a failed main() never reached runs, a reconnect learns nothing, a real backend start leaves a guarded handler unlearned, a backend keeps page trees, or a module-level embedded table shows on a page with requires=.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1441 | A documented raw_build page builds under Reflex's own compile | a real rx.App: `add_page(ui.raw_build(fn, route=r), route=r)` for a plain route and one with a route argument builds with its dialog; a page added at another route is refused when built, naming it with its slash |
+| 1.1442 | A plain page's embedded confirmation and dialog are learned when the app is served | `app.add_page(fn)` after create_app; once the server makes the app, Zap (ui.confirm(acknowledge=)) and a function-declared dialog's submit sent straight run nothing; the ticked Zap runs once; the dialog opens |
+| 1.1443 | A handler no build has shown runs nowhere once a part failed | main() raises before its button: one error says what is refused; Nuke sent straight is refused ("A page of this app could not be started"); with no failure an unseen plain action runs |
+| 1.1444 | A tab's reconnect learns what was added since the start | a plain page added after the start is not learned until a tab reconnects on it; then its embedded confirmation's handler sent straight runs nothing |
+| 1.1445 | A backend started as production starts it has learned | a subprocess imports the app, adds a plain page, and Reflex makes the app with its compile skipped and no stateful page: no page evaluated; main()'s and the plain page's handlers are guarded |
+| 1.1446 | A backend keeps no page tree it will never compile | with the compile skipped the start learns a @ui.page and main() and keeps neither tree |
+| 1.1447 | An embedded table made outside the page function is refused on a guarded page | a module-level ui.embed table in a custom block: refused at the start on a page with requires=, built on one without |
+
+**Scenario range:** 1.1441 – 1.1447. **Test file:** `lex/test_project/tests/init/test_1hk_ui_learned_at_start_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hk](batches.md).
+

@@ -5609,3 +5609,28 @@ Review fix plan R1, R5, R51, R58 (S7-1..S7-3, S7-5, S2-3, S10-1, S10-4, S10-7). 
 | 1.1438 | A raw part made by the page's build may open a dialog | ui.opens in ui.each's function builds on a @ui.page and a @ui.dashboard and registers the dialog |
 | 1.1439 | ui.raw_build checks its route | a route argument named like a ui.State helper is refused at once; a page added at another route is refused when built, naming both |
 | 1.1440 | A compiling process builds main() and the hooks once per start | the compile of `/` uses the start's build; a later compile builds again |
+
+### Batch 1hk — Final review fix B2, fix round 1 ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1441 – 1.1447 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/pages/declare.py` (`_added_at`, `install`, `learn_all`, `_learn_app_pages`, `_learn_when_served`, `will_compile`, `finalize`, `embed`), `lex/lex_app/reflex/ui/leave.py` (`learn_part`, `_failed`, `seen`, `unstarted`, `_handler_state`), `ui/handlers.py` (`_spend_guard`, `UNSTARTED`), `ui/review.py`, `ui/table_actions.py`, `ui/pages/raw.py` (`loose`, `refuse_loose`), `ui/pages/vocab.py` (`CustomBlock`), `ui/pages/kinds.py` (overlays), `lex/lex_app/reflex/dashboards.py`, `lex/lex_app/reflex/shell.py`, `ui/state.py`, `lex/lex_app/reflex/app.py` |
+| Test file | `lex/test_project/tests/init/test_1hk_ui_learned_at_start_round_1.py` |
+| Test classes | `TestCluster01hk_LearnedAtStartRound1` (1.1441–1.1447) |
+| Fixtures | a real `rx.App` and Reflex's `_compile_page` (1.1441); a bare app keyed like Reflex (`format_route`) whose `api_transformer` is applied as `app()` applies it; the compile's ids from a throwaway build; `ui.testing.Harness` with two sockets for the reconnect; a subprocess that imports `lex.reflex_app` in an empty project directory and calls `app()` with `__REFLEX_SKIP_COMPILE` and an empty stateful marker (1.1445); `environment.REFLEX_SKIP_COMPILE` set (1.1446) |
+| Tests landed | **7 pass / 0 fail** (all seven failed at 40c42bd6) |
+| Status | ✅ Complete |
+
+Review B2-1..B2-7 (2026-12-01). Test 1.1436 (1hj) also counts the single error that says what is refused.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1441 | A documented raw_build page builds under Reflex's own compile | a real rx.App: `add_page(ui.raw_build(fn, route=r), route=r)` for a plain route and one with a route argument builds with its dialog; a page added at another route is refused when built, naming it with its slash |
+| 1.1442 | A plain page's embedded confirmation and dialog are learned when the app is served | `app.add_page(fn)` after create_app; once the server makes the app, Zap (ui.confirm(acknowledge=)) and a function-declared dialog's submit sent straight run nothing; the ticked Zap runs once; the dialog opens |
+| 1.1443 | A handler no build has shown runs nowhere once a part failed | main() raises before its button: one error says what is refused; Nuke sent straight is refused ("A page of this app could not be started"); with no failure an unseen plain action runs |
+| 1.1444 | A tab's reconnect learns what was added since the start | a plain page added after the start is not learned until a tab reconnects on it; then its embedded confirmation's handler sent straight runs nothing |
+| 1.1445 | A backend started as production starts it has learned | a subprocess imports the app, adds a plain page, and Reflex makes the app with its compile skipped and no stateful page: no page evaluated; main()'s and the plain page's handlers are guarded |
+| 1.1446 | A backend keeps no page tree it will never compile | with the compile skipped the start learns a @ui.page and main() and keeps neither tree |
+| 1.1447 | An embedded table made outside the page function is refused on a guarded page | a module-level ui.embed table in a custom block: refused at the start on a page with requires=, built on one without |
