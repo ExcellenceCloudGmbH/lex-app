@@ -374,6 +374,10 @@ class ReviewView(RowsNotStored, rx.State):
                     raise TypeError(f"{job}'s summary writes {own[0]}, a field of lex.ui itself: with "
                                     f"summary_writes=True it may write the fields the state declares.")
             then = list(answer.then) if isinstance(answer, reviews.Summary) else []
+            # the boxes: the review's own, then those the summary worked out (one per finding), counted by the key
+            boxes = [*wanted.acknowledge, *(answer.acknowledge if isinstance(answer, reviews.Summary) else ())]
+            if len(boxes) > reviews.BOXES_MOST:
+                raise ValueError(f"{job}'s review asks to tick {len(boxes)} boxes; at most {reviews.BOXES_MOST}.")
             if then and not wanted.summary_writes:
                 raise TypeError(f"{job}'s summary hands on events (ui.summary(then=)); that needs "
                                 f"ui.review(..., summary_writes=True).")
@@ -384,7 +388,7 @@ class ReviewView(RowsNotStored, rx.State):
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
             call = review_call(body, given_args, given_kwargs, sent_from, convert=not held)
             key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=call,
-                                boxes=len(wanted.acknowledge), word=wanted.type_word)
+                                boxes=len(boxes), word=wanted.type_word)
             if wanted.snapshot:
                 area = workspace.reach_for(options["workspace"], tab=session.tab, owner=session.user.id)
                 area[("review", key)] = answer.value
@@ -405,7 +409,7 @@ class ReviewView(RowsNotStored, rx.State):
             self._opening = ""
             self.asking, self.title, self.facts = dialog, wanted.title, shown
             self.items, self.skipped, self.note_error = items, skipped, ""
-            self.acknowledge, self.ticked = list(wanted.acknowledge), [False] * len(wanted.acknowledge)
+            self.acknowledge, self.ticked = list(boxes), [False] * len(boxes)
             self.type_word, self.typed = wanted.type_word or "", ""
             self._key, self._job, self._args = key, job, args
             self._rows_dropped = False

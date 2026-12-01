@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1581
+max_scenario: 1647
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3718,3 +3718,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B10, fix round 1 (review I-1, I-2, m-1, m-2, m-3; 2026-12-01). These tests fail when a guarded form's run sends the browser its navigation directly (or ui_go answers none, or answers twice), a button in a table's expand= details may show the row's words in its dialog, the loop refusal prints a Var's raw text, a keyword-only parameter given a value is refused or a *args handler given values builds, or a form's action holds its toasts and downloads until it ends.
       All five failed at ee26b187 (run on a snapshot of that commit). Brought to the design: 1.1555 (1hy) accepts the guarded form's script, which asks for the redirect, as what sends the person on. Brought to the design: 1.1166 (1fi) opens anna's second tab with h.tab(); 1.1137 (1fd) signs bob in with h.sign_in(); 1.1309 and 1.1316 (1gr) and 1.1352 (1gy) assert through public entry points; 1.980 (1ef) no longer leaves a declared page behind; 1hy, 1hh, 1hs and 1el read h.events and h.sent instead of the private sink; 1gb, 1gi, 1gj and 1hw name their tab "tab1" or read it before the harness closes.
+  if:
+    title: 'lex.ui family I1: live fields (on_change=, a file read on drop, a server-worked "Still missing" line, fields that follow the state), up to 500 files per drop, a counted max_length, ui.repeat rows from the state, a dialog title from the state, boxes worked out when a dialog or review opens, ui.open_dialog'
+    scenarios: '1.1630-1.1647'
+    status: complete
+    tests:
+      pass: 18
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family I1 (gaps G21, G22, G23, G27, G28, G29, G30, G33, G35; 2026-12-01; spec docs/superpowers/specs/2026-12-01-lex-ui-family-i1-design.md). These tests fail when a live handler gets a value its field's rules did not read, a field that did not change runs its handler, a live handler marks the form (a message, sent, done, a refusal above the submit), on_change= is declared wrongly and builds, the missing line counts hidden fields or later wizard steps, a field stops following its state value in a live form (or follows outside one), a dropped file is not handed to its field's handler, a drop is capped at 20 files or exceeds the field's own max_files, a text over max_length reaches the handler, ui.repeat(value=) does not seed its rows or skips the server's checks, a dialog title cannot be a state value, a dialog's boxes are counted against anything but the server's copy or survive a changed list, a review ignores the summary's boxes, or a follow-up dialog opens with browser-named values, off its page, or from a straight ui_dialog_next.
+      All eighteen failed before the change (the module did not import: ui.open_dialog, ui.dialog(acknowledge=), ui.field(on_change=, max_length=) did not exist). Family I1 holds scenarios 1.1630-1.1679 (other branches hold other ranges); 1.1648-1.1679 are unused.

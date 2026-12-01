@@ -503,12 +503,15 @@ def _section_ids(titles: list) -> list:
 
 def overlaid(kind: Any, overlays: Any) -> Any:
     """``kind`` with its ``overlays=`` (raw components drawn beside the page) checked and set; returns ``kind``."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
     items = _many(overlays)
     for item in items:
-        if not isinstance(item, rx.Component):
-            raise TypeError(f"overlays= holds raw Reflex components drawn beside the page -- a dialog "
-                            f"(`rfds.dialog(...)`) with a grid or a PDF frame in it; got {called(item)}. A part "
-                            f"of the page belongs in `sections=`, a dialog lex.ui draws in `ui.dialog(...)`.")
+        if not isinstance(item, (rx.Component, dialogs.Dialog)):
+            raise TypeError(f"overlays= holds what is drawn beside the page: raw Reflex components -- a dialog "
+                            f"(`rfds.dialog(...)`) with a grid or a PDF frame in it -- and the `ui.dialog(...)`s a "
+                            f"handler opens with `ui.open_dialog`; got {called(item)}. A part of the page belongs in "
+                            f"`sections=`.")
     kind.overlays = items
     return kind
 
@@ -531,12 +534,17 @@ class Kind:
         vocab.page_built(ctx)                       # a page lex.ui knows: lines without a place there are toasts
         if not ctx.exclusive and vocab.holds_exclusive(self):   # its buttons wait while such a run goes
             ctx = dataclasses.replace(ctx, exclusive=True)
-        page = with_overlays(ctx, self._page(ctx))
-        from lex.lex_app.reflex.ui.pages import raw
+        from lex.lex_app.reflex.ui.pages import dialogs, raw
 
-        for one in self.overlays:                   # an embedded table made outside the page function
+        built = self._page(ctx)
+        drawn = [one for one in self.overlays if not isinstance(one, dialogs.Dialog)]
+        for one in self.overlays:                   # a dialog a handler opens as its follow-up (ui.open_dialog)
+            if isinstance(one, dialogs.Dialog):
+                dialogs.follow_up(ctx, one)
+        page = with_overlays(ctx, built)
+        for one in drawn:                           # an embedded table made outside the page function
             raw.refuse_loose(ctx, one)
-        return rx.fragment(page, *self.overlays) if self.overlays else page
+        return rx.fragment(page, *drawn) if drawn else page
 
     def _page(self, ctx: Build) -> rx.Component:
         raise NotImplementedError

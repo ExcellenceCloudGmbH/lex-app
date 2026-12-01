@@ -227,6 +227,62 @@ lex.ui handler hands them on. They run once the review is open, after its facts 
 summary fails, the review is refused (a summary that hands on events without `summary_writes=True` is refused
 and nothing runs) or it is closed while the summary works. A summary itself writes only the job's own state.
 
+### Boxes the summary works out
+
+A review's `acknowledge=[...]` boxes are the same each time. When the boxes depend on what the summary finds -
+one per late payment, one per investor without a contact - the summary returns them:
+`ui.summary(*facts, acknowledge=[...])`. They come after the review's own boxes, and the review's one-time key
+counts them all: Confirm starts the job only with every box ticked, checked on the server.
+
+```python exec
+from lex import ui
+
+LATE = {"P-7": ["Investor 12 paid the last call 40 days late."], "P-8": []}
+
+
+class Calls(ui.State):
+    sent: list[str] = []
+
+    def _call_summary(self, plan: str):
+        late = LATE.get(plan, [])
+        return ui.summary(ui.fact("Plan", plan), ui.fact("Late payers", len(late), kind="number"),
+                          acknowledge=[f"I have seen: {line}" for line in late])
+
+    @ui.job(confirm=ui.review("Send the capital call", summary="_call_summary",
+                              acknowledge=["The amounts match the plan"]))
+    def send_call(self, plan: str):
+        self.sent = [*self.sent, plan]
+```
+
+```python
+from lex import ui
+
+LATE = {"P-7": ["Investor 12 paid the last call 40 days late."], "P-8": []}
+
+
+class Calls(ui.State):
+    sent: list[str] = []
+
+    def _call_summary(self, plan: str):
+        late = LATE.get(plan, [])
+        return ui.summary(ui.fact("Plan", plan), ui.fact("Late payers", len(late), kind="number"),
+                          acknowledge=[f"I have seen: {line}" for line in late])
+
+    @ui.job(confirm=ui.review("Send the capital call", summary="_call_summary",
+                              acknowledge=["The amounts match the plan"]))
+    def send_call(self, plan: str):
+        self.sent = [*self.sent, plan]
+```
+
+```python demo
+ui.section("Capital calls", ui.button("Send P-7", Calls.send_call, "P-7"), ui.button("Send P-8", Calls.send_call, "P-8"))
+```
+
+**Send P-7** asks for two boxes, the plan's and the late payment's; **Send P-8** for the plan's only. At most 50
+boxes in all, of 500 characters each: more is the summary's failure (a toast, and no review). Boxes worked out by
+a dialog's check, for a dialog that is no reviewed job, are
+[`ui.dialog(acknowledge=State.findings)`](/let-people-act/dialogs#boxes-the-check-works-out).
+
 ## Saying more before it runs, and after
 
 - [`confirm=ui.confirm(...)`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen) adds what

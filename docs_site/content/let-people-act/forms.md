@@ -238,7 +238,10 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
   drop zone refuses other files at once; the server checks again.
 - **`max_mb=`** is the largest file, in megabytes of 1,000,000 bytes (10 by default; a
   [workspace's](/long-running-work/workspace) `max_mb` counts mebibytes), **`max_files=`** how many (1 by default, up to
-  20). With one, a new drop replaces the file; with several, the handler gets a `list`.
+  500). With one, a new drop replaces the file; with several, the handler gets a `list`. A drop of
+  a few hundred files is checked file by file as it arrives, like one; the area holding them is
+  sized for the field (`max_mb` times `max_files`, at least 200 MB), and a form with `workspace=`
+  is bounded by that workspace's `max_mb` (a drop that does not fit is refused in words).
 - **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns
   `None` to take the file. Anything else refuses it: a sentence, or a `ui.Refuse` returned or
   raised, shown in its words (an empty one in its title or "This cannot be done."). It runs on the
@@ -324,8 +327,76 @@ the message is at that row's share.
 - **A row left empty is skipped**; every other row's fields are checked like any field.
 - A row holds text, numbers, dates, boxes and choices from fixed options. A file or a choice
   searched on the server goes beside the rows.
-- Rows the server keeps -- records already saved -- are a [table](/show-your-data/tables) with
-  `row_actions=` instead.
+- Rows the server keeps and changes one at a time -- records already saved -- are a
+  [table](/show-your-data/tables) with `row_actions=` instead.
+
+### Rows that start from the state
+
+`value=State.lines` fills the rows from a state value: a list of dicts keyed by the row's fields,
+which the page's load (or a dialog's check) filled -- a template, or rows saved earlier and read
+back to be edited. There are as many rows as it holds (at least `min=`, at most `max=`), each field
+starting from its row's value. They stay the person's: they edit, add and remove rows, and what is
+sent is checked on the server like any rows. A fixed list of dicts works the same way.
+
+```python exec
+TEMPLATES = {
+    "Quarterly": [{"item": "Capital account statement", "copies": 1}, {"item": "Valuation report", "copies": 1}],
+    "Annual": [{"item": "Audited accounts", "copies": 2}, {"item": "Tax statement", "copies": 1}],
+}
+
+
+class Mailing(ui.State):
+    lines: list[dict] = []
+    sent: str = ""
+
+    @ui.load
+    def open(self):
+        self.lines = list(TEMPLATES["Quarterly"])
+
+    @ui.action
+    def send_mailing(self, values):
+        self.sent = ", ".join(f"{row['item']} x{row['copies']}" for row in values["lines"])
+```
+
+```python
+TEMPLATES = {
+    "Quarterly": [{"item": "Capital account statement", "copies": 1}, {"item": "Valuation report", "copies": 1}],
+    "Annual": [{"item": "Audited accounts", "copies": 2}, {"item": "Tax statement", "copies": 1}],
+}
+
+
+class Mailing(ui.State):
+    lines: list[dict] = []
+    sent: str = ""
+
+    @ui.load
+    def open(self):
+        self.lines = list(TEMPLATES["Quarterly"])
+
+    @ui.action
+    def send_mailing(self, values):
+        self.sent = ", ".join(f"{row['item']} x{row['copies']}" for row in values["lines"])
+```
+
+```python demo
+ui.form(
+    title="Investor mailing",
+    load=Mailing.open,
+    fields=[ui.repeat("lines", [ui.field("item", required=True), ui.field("copies", kind="number", required=True)],
+                      value=Mailing.lines, max=6, add_label="Add a document")],
+    submit=Mailing.send_mailing,
+    result=[ui.text(Mailing.sent)],
+)
+```
+
+The two rows of the quarterly template are there when the form opens. Change a number of copies
+to `two` and press **Send mailing**: the message is at that row, and nothing is sent.
+
+- A row does not keep a key of its own: to know which saved record a row was, the handler compares
+  what it receives with what it read (kept in a `_` field of its state).
+- In a [dialog](/let-people-act/dialogs) the rows are put back to the value each time it opens;
+  in a form with a [field that runs a handler](#a-field-that-runs-a-handler-as-it-changes) they
+  follow the value whenever a handler changes it (a template chosen in another field).
 
 ## Fields that depend on another
 
@@ -390,6 +461,183 @@ ui.form(
 
 Choose **Asia** and open the city: Osaka and Seoul. Switch to **Europe** and the city empties;
 open it again for Europe's three. **What for** appears only once the reason is **Other**.
+
+## A field that runs a handler as it changes
+
+`on_change=State.handler` on a field runs that `@ui.action` while the form is being filled in,
+each time the field's value changes: a choice that loads what another field offers, a date that
+proposes another, a file read as soon as it is dropped. The handler takes the form's values,
+`def fund_changed(self, values)`, and may set state values; the fields follow:
+
+- **Options from a state field** (`options=Order.classes`) show what the handler set, at once,
+  and the submit is checked against that list, as always.
+- **A field whose `value=` is a state value** shows the value again whenever a handler changes
+  it. A field the person typed into is overwritten only then: a handler that proposes a value
+  checks `values[...]` first, as `fund_changed` does below with the date.
+
+`ui.form(missing=True)` adds a line above the submit button that names the required fields still
+empty, "Still missing: Fund, Settlement date", as the person fills the form in.
+
+```python exec
+import datetime
+
+CLASSES = {"Harbour Infrastructure": ["A", "B"], "Cedar Venture III": ["Founders", "Standard"]}
+SETTLES_AFTER = {"Harbour Infrastructure": 10, "Cedar Venture III": 30}
+
+
+class Order(ui.State):
+    classes: list[str] = []
+    settles: str = ""
+    _proposed: str = ""
+    placed: str = ""
+
+    @ui.action
+    def fund_changed(self, values):
+        self.classes = CLASSES.get(values["fund"] or "", [])
+        typed = str(values["settles"] or "")
+        if values["fund"] and typed in ("", self._proposed):      # the person has not chosen a date of their own
+            days = SETTLES_AFTER[values["fund"]]
+            self.settles = self._proposed = str(datetime.date.today() + datetime.timedelta(days=days))
+
+    @ui.action
+    def place_order(self, values):
+        self.placed = f"{values['amount']} in {values['fund']} ({values['share_class']}), settles {values['settles']}"
+```
+
+```python
+import datetime
+
+CLASSES = {"Harbour Infrastructure": ["A", "B"], "Cedar Venture III": ["Founders", "Standard"]}
+SETTLES_AFTER = {"Harbour Infrastructure": 10, "Cedar Venture III": 30}
+
+
+class Order(ui.State):
+    classes: list[str] = []
+    settles: str = ""
+    _proposed: str = ""
+    placed: str = ""
+
+    @ui.action
+    def fund_changed(self, values):
+        self.classes = CLASSES.get(values["fund"] or "", [])
+        typed = str(values["settles"] or "")
+        if values["fund"] and typed in ("", self._proposed):      # the person has not chosen a date of their own
+            days = SETTLES_AFTER[values["fund"]]
+            self.settles = self._proposed = str(datetime.date.today() + datetime.timedelta(days=days))
+
+    @ui.action
+    def place_order(self, values):
+        self.placed = f"{values['amount']} in {values['fund']} ({values['share_class']}), settles {values['settles']}"
+```
+
+```python demo
+ui.form(
+    title="Place a subscription",
+    missing=True,
+    fields=[
+        ui.field("fund", options=list(CLASSES), required=True, on_change=Order.fund_changed),
+        ui.field("share_class", options=Order.classes, required=True),
+        ui.field("settles", kind="date", value=Order.settles, required=True, label="Settlement date"),
+        ui.field("amount", kind="money", required=True),
+    ],
+    submit=Order.place_order,
+    result=[ui.text(Order.placed)],
+)
+```
+
+"Still missing: Fund, Share class, Settlement date, Amount" is there from the start. Choose
+**Cedar Venture III**: the share classes become Founders and Standard, the settlement date is
+proposed 30 days ahead, and the line shrinks. Choose another date, then the other fund: your date
+stays, since it is not the one proposed.
+
+How it works:
+
+- **The browser sends the whole form, never a field's name**: once as the form appears, then
+  300 ms after the person's last change. The server works out which fields changed since the last
+  time this tab sent the form and runs their handlers, each once, in the order of the fields.
+- **Every value is read by its field's rules**, as when the form is sent. A value that does not
+  pass yet (a year of two digits, a date half typed) arrives empty -- `None`, `""`, `False`, `[]`
+  -- instead of stopping the handler, because the person is still typing. Nothing is marked: no
+  message at a field, no result, the form not sent.
+- **The handler is an `@ui.action` taking only `values`**, with its own `requires=`. Its
+  `ui.Refuse` is a toast. The same handler's event sent straight from a browser gets values read
+  the same way. A job, a handler taking other values, the form's own submit, a field of a
+  `ui.repeat` row and a field of a button's `ask=` are refused when the page is built.
+- **"Still missing"** lists the required fields the form shows (`visible_when=` respected; in a
+  [wizard](/let-people-act/steps-and-confirmations#a-form-in-steps), those of the steps up to the
+  open one) that hold nothing. It is a help, never a check: the submit still checks every field.
+- It works in a `ui.form` and in a [`ui.dialog`](/let-people-act/dialogs)'s fields (`missing=` is
+  a form's only).
+
+When to use something else: a check that only matters when the form is sent belongs in the submit
+handler; a field that narrows a choice searched on the server needs no handler (its `@ui.rows`
+handler [takes `values`](#fields-that-depend-on-another)). The way out: RFDS's inputs in a
+`ui.custom_block` with events of your own (`@ui.custom`).
+
+### A file read as it is dropped
+
+On a file field, `on_change=` runs once the server has taken a drop -- every check passed and the
+files are staged -- and the handler finds them in `values` as `ui.StagedFile`s, which it may read
+(`.read()`, `.open()`) to fill other fields. A refused drop runs nothing; the files stay in the
+field until the form is sent, as always.
+
+```python exec
+import csv
+import io
+
+
+class Prices(ui.State):
+    summary: str = ""
+    imported: str = ""
+
+    @ui.action
+    def read_prices(self, values):
+        staged = values["prices"]
+        if staged is None:
+            return
+        rows = list(csv.DictReader(io.StringIO(staged.read().decode("utf-8", "replace"))))
+        self.summary = f"{len(rows)} prices, from {staged.name}"
+
+    @ui.action
+    def import_prices(self, values):
+        self.imported = f"Imported: {values['summary']}"
+```
+
+```python
+import csv
+import io
+
+
+class Prices(ui.State):
+    summary: str = ""
+    imported: str = ""
+
+    @ui.action
+    def read_prices(self, values):
+        staged = values["prices"]
+        if staged is None:
+            return
+        rows = list(csv.DictReader(io.StringIO(staged.read().decode("utf-8", "replace"))))
+        self.summary = f"{len(rows)} prices, from {staged.name}"
+
+    @ui.action
+    def import_prices(self, values):
+        self.imported = f"Imported: {values['summary']}"
+```
+
+```python demo
+ui.form(
+    title="Import prices",
+    fields=[
+        ui.field("prices", kind="file", accept=[".csv"], max_mb=5, required=True, on_change=Prices.read_prices),
+        ui.field("summary", value=Prices.summary, help="Worked out from the file as it arrives."),
+    ],
+    submit=Prices.import_prices,
+    result=[ui.text(Prices.imported)],
+)
+```
+
+Drop a CSV of prices: as soon as it is in, the summary reads "12 prices, from prices.csv".
 
 ## Choose or add new
 
@@ -566,7 +814,50 @@ until you open it ([Laying out a result](/long-running-work/tools#laying-out-a-r
 - `lines=` goes with text only. On any other kind the page stops with an error saying so, and a
   number below 2 is refused where the field is written: one line is the default.
 - `required=True` refuses a text of only spaces and empty lines, at the field.
-- There is no limit on the length and no character count.
+- Without `max_length=` there is no limit on the length and no character count.
+
+## A limit on the length
+
+`max_length=280` on a text field -- one line or several -- stops the field at 280 characters and
+counts them under it as they are typed ("12 / 280"). The server checks again when the form is
+sent: a longer value is "At most 280 characters." at the field, and the handler does not run.
+
+```python exec
+class Notice(ui.State):
+    posted: str = ""
+
+    @ui.action
+    def post_notice(self, values):
+        self.posted = f"{values['headline']}: {values['body']}"
+```
+
+```python
+class Notice(ui.State):
+    posted: str = ""
+
+    @ui.action
+    def post_notice(self, values):
+        self.posted = f"{values['headline']}: {values['body']}"
+```
+
+```python demo
+ui.form(
+    title="Post a notice to investors",
+    fields=[
+        ui.field("headline", max_length=60, required=True),
+        ui.field("body", lines=4, max_length=280, required=True),
+    ],
+    submit=Notice.post_notice,
+    result=[ui.text(Notice.posted)],
+)
+```
+
+- The server counts the characters of the text trimmed at both ends, which is never more than
+  the browser counted: a text the field let through is never refused for its length.
+- `max_length=` is a whole number from 1 to 100,000, on a text field only; anything else is
+  refused where the field is written.
+- When to use something else: a limit that depends on other values (a longer note for a larger
+  amount) is a check in the handler, which raises `ui.Refuse`.
 
 ## When the handler says no
 
@@ -685,4 +976,7 @@ named `values`, two fields with the same key, a `kind=` lex-app does not know, `
 that is not text, a searched choice with `value=` or `kind="choices"`, `tabs=True` without two
 sections, or one handler used by two forms with different fields (a handler receives one set of
 fields). So is a file field without `accept=`, `visible_when=` naming a later field or a text field,
-`allow_new=` on anything but a choice, and a file or a searched choice inside `ui.repeat`.
+`allow_new=` on anything but a choice, and a file or a searched choice inside `ui.repeat`. So is
+`max_length=` on a field that is not text, `on_change=` that is not an `@ui.action` taking only
+`values` (or is the form's own submit, or sits in a `ui.repeat` row or a button's `ask=`), and a
+`ui.repeat(value=)` that is neither a state value nor a list of dicts keyed by the row's fields.

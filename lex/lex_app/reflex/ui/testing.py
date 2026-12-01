@@ -642,14 +642,18 @@ class Harness:
         return _Watched(future, self._processor, name)
 
     async def fields(self, state_cls: Any) -> dict:
-        """The state's own fields and the status fields, as they stand."""
+        """The state's own fields and the status fields (of a ``ui.State``), as they stand."""
         from lex.lex_app.reflex.ui import workcopy
 
         state = await self._state(state_cls)
         values = workcopy.snapshot(state)
         for name in ("ui_running", "ui_failed", "ui_progress", "ui_progress_message", "ui_visit", "ui_error",
-                     "ui_invalid", "ui_step", "ui_done", "ui_refused", "ui_asking"):
-            values[name] = workcopy._plain(getattr(state, name))
+                     "ui_invalid", "ui_step", "ui_done", "ui_refused", "ui_asking", "ui_asking_ticks", "ui_missing",
+                     "ui_uploads", "ui_sent"):
+            try:
+                values[name] = workcopy._plain(getattr(state, name))
+            except AttributeError:          # a state of lex.ui's own parts (a review's): it has its fields only
+                continue
         return values
 
     async def open_tab(self, url: str = "/") -> None:
@@ -737,6 +741,24 @@ class Harness:
             await self.open_tab()
         await (await self.send(State, "ui_search", field=field, text=text)).wait_all()
         return [dict(one) for one in dict((await self._state(State)).ui_matches).get(field, [])]
+
+    async def fill(self, handler: Any, values: dict, *, start: bool = False) -> None:
+        """The person has filled the live form ``handler`` receives (a field's ``on_change=``, ``ui.form(missing=True)``)
+        so that it holds ``values``: what the page sends 300 ms after their last change, ``{"key": "text", ...}`` as
+        the form holds it. ``start=True`` is what the page sends as the form appears: the baseline, which runs no
+        handler. Returns once every ``on_change=`` handler it started has run. The form's page must be built first,
+        as when lex-app starts.
+        """
+        from lex.lex_app.reflex.ui import forms
+        from lex.lex_app.reflex.ui.state import State
+
+        form = forms.ident(handler)
+        if form not in forms._LIVE:
+            raise ValueError(f"{form} receives no live form: a live form has a field with on_change= or "
+                             "ui.form(missing=True), and its page is built first")
+        if not self._opened:
+            await self.open_tab()
+        await (await self.send(State, "ui_form_live", form=form, values=dict(values), start=bool(start))).wait_all()
 
     async def upload(self, handler: Any, key: str, files: Any, *, visit: int | None = None,
                      chunk: int = 65536, cut: int | None = None) -> int:

@@ -21,18 +21,86 @@ from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, sa
 class Dialog:
     """A declared dialog: what ``ui.dialog(...)`` returns and ``ui.button(opens=)`` takes. It is no slot's part."""
 
-    title: str
+    title: Any                  # a sentence, or a state value (the record it edits)
     body: tuple = ()
     fields: tuple = ()
     submit: Any = None
     submit_label: Any = None
     check: Any = None
+    acknowledge: Any = None     # a state value holding the sentences to tick, worked out by the check as it opens
+    ack_field: tuple | None = None      # (the state class, the field's name) the boxes are read from on the server
 
 
 #: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
 _OPENED: dict[str, Dialog] = {}
 #: Where a dialog was built (a route, or ``part:<name>``) -> its ids: a page or part built again forgets them first.
 _BUILT_ON: dict[str, set[str]] = {}
+#: A declared dialog's name (:func:`name_of`) -> the dialog: what ``ui.open_dialog`` keeps in the tab's state.
+_BY_NAME: dict[str, Dialog] = {}
+#: The name of the box group of a dialog with ``acknowledge=``: its form sends the ticked boxes' numbers under it.
+TICKS = "ack"
+#: The most boxes a dialog's ``acknowledge=`` may hold, and the longest sentence of one: more keeps it closed.
+TICKS_MOST = 50
+TICK_CHARS = 500
+
+
+def name_of(declared: Dialog) -> str:
+    """A declared dialog's name, the same in every process: a digest of its title, submit and check as written."""
+    from lex.lex_app.reflex.ui.pages.parts import digest
+
+    return digest("dialog", declared.title, _named(declared.submit), _named(declared.check))
+
+
+def named(name: str) -> Dialog | None:
+    """The declared dialog called ``name`` (:func:`name_of`); ``None`` for a name no dialog has."""
+    return _BY_NAME.get(str(name or ""))
+
+
+def on_page(declared: Dialog | None, page: str) -> str | None:
+    """The id under which the page ``page`` (a route) built ``declared`` -- for a button's ``opens=`` or its
+    ``overlays=`` -- so a handler's ``ui.open_dialog`` opens it there; ``None`` when that page does not hold it. A part
+    built without a route (``ui.embed`` in a raw page) counts on a page lex.ui did not build."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    if declared is None:
+        return None
+    places = [str(page or "")] if page else []
+    if page not in vocab._SLOTS:
+        places.extend(sorted(one for one in _BUILT_ON if one.startswith("part:")))
+    for where in places:
+        for ident in sorted(_BUILT_ON.get(where, ())):
+            if _OPENED.get(ident) is declared:
+                return ident
+    return None
+
+
+async def ticks_of(state: Any, declared: Dialog) -> list[str] | None:
+    """The sentences to tick that the dialog's ``acknowledge=`` state value holds now, read on the server; ``None``
+    (and an error in the log) when it is not a list of at most :data:`TICKS_MOST` sentences of at most
+    :data:`TICK_CHARS` characters -- the dialog then stays closed: a box is never dropped or cut short."""
+    import logging
+
+    cls, name = declared.ack_field or (None, "")
+    owner = await state.get_state(cls) if cls is not None else None
+    found = getattr(owner, name, None) if owner is not None else None
+    lines = list(found) if isinstance(found, (list, tuple)) else None
+    if lines is None or len(lines) > TICKS_MOST or not all(
+            isinstance(one, str) and one.strip() and len(one) <= TICK_CHARS for one in lines):
+        logging.getLogger(__name__).error(
+            "lex.ui: the dialog %r ticks %s.%s, which holds no list of at most %d sentences of at most %d characters; "
+            "it stays closed", declared.title, getattr(cls, "__name__", "?"), name, TICKS_MOST, TICK_CHARS)
+        return None
+    return [str(one) for one in lines]
+
+
+def all_ticked(sent: Any, boxes: int) -> bool:
+    """Whether ``sent`` (what the box group sent: the ticked boxes' numbers, as text) ticks each of ``boxes``."""
+    if isinstance(sent, str):
+        sent = [sent]
+    if not isinstance(sent, (list, tuple)):
+        return boxes == 0
+    ticked = {one for one in sent[:TICKS_MOST + 1] if isinstance(one, str)}
+    return all(str(number) in ticked for number in range(boxes))
 
 
 def forget(where: str) -> None:
@@ -50,8 +118,8 @@ def _kind(handler: Any) -> str:
     return getattr(getattr(handler, "fn", None), "__ui_kind__", "")
 
 
-def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
-           check: Any = None) -> Dialog:
+def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
+           check: Any = None, acknowledge: Any = None) -> Dialog:
     """A dialog with fields, declared once and opened by a button: no open flag, no open or close handler.
 
     ::
@@ -84,18 +152,41 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
     so it must be safe to repeat: it reads and refuses, or fills the fields' values, and changes nothing else.
     Without ``fields=`` it is an information dialog with one Close.
 
+    The title may be a state value that names the record the dialog edits, which the check fills before it opens:
+    ``ui.dialog(FundState.edit_title, ...)`` with ``self.edit_title = f"Edit: {fund['name']}"`` in the check; the
+    body takes state values too (``ui.text(FundState.summary)``).
+
+    ``acknowledge=MergeState.findings`` (with ``check=``) asks for a box per sentence of that state value, which the
+    check works out as the dialog opens (one per finding): the server copies the list then, the submit runs only
+    with every box of that copy ticked, and a list that changed by the time the dialog is sent (the check runs
+    again) makes the dialog no longer current. At most 50 sentences; more keeps it closed. A dialog with
+    ``acknowledge=`` may have no fields. A handler opens a dialog after its work with ``ui.open_dialog``.
+
     Use it for a change that needs a few values; a whole page of input is a ``ui.form``, a question before a
     handler runs is ``ui.button(confirm=...)``. Cancel, Esc and the focus going back come from RFDS. A dialog
     drawn otherwise is ``rfds.dialog(...)`` in a ``ui.custom_block``, opened by a ``@ui.custom`` handler.
     """
-    if not isinstance(title, str) or not title.strip():
-        raise ValueError(f"ui.dialog() takes its title first, a sentence: ui.dialog(\"Change the deadline\", ...); "
-                         f"got {title!r}")
+    if not (isinstance(title, rx.Var) or (isinstance(title, str) and title.strip())):
+        raise ValueError(f"ui.dialog() takes its title first, a sentence or a state value: ui.dialog(\"Change the "
+                         f"deadline\", ...); got {title!r}")
     given = tuple(fields) if isinstance(fields, (list, tuple)) else (fields,)
+    ack_field = None
+    if acknowledge is not None:
+        from lex.lex_app.reflex.ui.pages.parts import state_field
+
+        ack_field = state_field(acknowledge, list, list[str]) if isinstance(acknowledge, rx.Var) else None
+        if ack_field is None:
+            raise TypeError(f"ui.dialog({title!r}, acknowledge=) is a state value holding the sentences to tick -- a "
+                            f"field or computed var, `acknowledge=MergeState.findings` -- which the dialog's check "
+                            f"fills as it opens; got {acknowledge!r}. Fixed boxes are "
+                            f"`ui.button(..., confirm=ui.confirm(..., acknowledge=[...]))`.")
+        if check is None or submit is None:
+            raise TypeError(f"ui.dialog({title!r}, acknowledge=) needs check= (it works the list out as the dialog "
+                            f"opens, and runs again when it is sent) and submit= (what runs once each box is ticked).")
     if given and submit is None:
         raise TypeError(f"ui.dialog({title!r}) has fields and no submit=: name the handler that receives what was "
                         f"entered: submit=OrderState.set_deadline.")
-    if submit is not None and not given:
+    if submit is not None and not given and acknowledge is None:
         raise TypeError(f"ui.dialog({title!r}) has submit= and no fields: a dialog without fields is information "
                         f"with one Close. To ask before a handler runs, write ui.button(..., confirm=\"...?\").")
     if submit is not None and _kind(submit) not in ("action", "job"):
@@ -112,7 +203,9 @@ def dialog(title: str, *body: Any, fields: Any = (), submit: Any = None, submit_
         review.guard(submit, "dialog", check)
     elif submit is not None:
         review.plain(submit, f"the dialog `{title}` (without check=)")
-    return Dialog(title, tuple(body), given, submit, submit_label, check)
+    declared = Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field)
+    _BY_NAME[name_of(declared)] = declared
+    return declared
 
 
 def _body(ctx: Build, parts: tuple) -> list:
@@ -126,11 +219,54 @@ def _body(ctx: Build, parts: tuple) -> list:
     return kinds._stacked(ctx, found)
 
 
-def opened(ctx: Build, button: Any) -> list:
+@dataclasses.dataclass(frozen=True)
+class _FollowUp:
+    """What a page's ``overlays=[DIALOG]`` builds the dialog as: a button no one sees, for ``ui.open_dialog``."""
+
+    opens: Dialog
+    label: str = ""
+    args: tuple = ()
+
+
+def follow_up(ctx: Build, declared: Dialog) -> None:
+    """Build ``declared`` beside the page ``ctx`` builds, for a handler that opens it with ``ui.open_dialog``: drawn
+    and registered as a button's ``opens=`` dialog is, with the values the handler gives (unknown at build)."""
+    opened(ctx.at("overlays", "overlays"), _FollowUp(declared), follow=True)
+
+
+def _before_values(handler: Any) -> int:
+    """How many values a dialog's submit takes before ``values``: a follow-up's handler gives them."""
+    import inspect
+
+    body = getattr(handler.fn, "__ui_fn__", handler.fn)
+    return max(len(inspect.signature(body).parameters) - 2, 0)
+
+
+def _ticks(handler: Any, resets: list) -> rx.Component:
+    """The boxes of a dialog with ``acknowledge=``: one per sentence the server copied as it opened
+    (``ui_asking_ticks``), a box group whose ticked numbers the submit counts on the server."""
+    import rfds
+    from rfds.components.inputs._shared import client_state
+
+    from lex.lex_app.reflex.ui.state import State
+
+    lines = State.ui_asking_ticks
+    options = rx.Var(_js_expr=f"(({lines}) || []).map((line, at) => ({{value: String(at), label: line}}))",
+                     _var_type=list[dict[str, str]], _var_data=lines._get_all_var_data())
+    ticked = client_state("lexTicks", [])
+    resets.append(ticked.set_value([]))
+    return rx.cond(lines.length() > 0, rfds.checkbox_group(
+        options=options, value=ticked.value, on_change=ticked.set_value, name=TICKS,
+        label=say("Tick each to confirm"), required=True,
+        error=State.ui_invalid.get(f"{runs.key_of(handler)}|{TICKS}", "")))
+
+
+def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     """The dialog ``button`` opens (``opens=``), built beside the page once; returns the events that open it.
 
     One dialog per button as written, also for a button on every row of a table: the row's values are kept
-    with the open dialog (``ui_asking_args``) and passed on to the check and the submit.
+    with the open dialog (``ui_asking_args``) and passed on to the check and the submit. ``follow``: built for
+    ``ui.open_dialog`` (``overlays=``), whose values a handler gives when it opens the dialog.
     """
     import rfds
     from rfds.components.inputs import form_actions, form_scope
@@ -150,26 +286,35 @@ def opened(ctx: Build, button: Any) -> list:
     ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:],
                       owner=declared)
     is_open = State.ui_asking == ident
-    if declared.check is not None:
+    if declared.check is not None and not follow:
         _check_takes(at, declared, button)
     body = _body(at, declared.body)
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
     if declared.submit is not None:
-        handler = forms._receiver(at, declared.submit, also=len(button.args))
+        handler = forms._receiver(at, declared.submit, also=_before_values(declared.submit) if follow
+                                  else len(button.args))
         asked = forms._fields(at.at(f"{at.slot}.fields"), list(declared.fields))
-        forms._register(at, handler, rules.Receives(
-            fields=tuple(one.expect(at, handler) for one in asked),
-            where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True))
+        receives = rules.Receives(fields=tuple(one.expect(at, handler) for one in asked),
+                                  where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True)
+        forms._register(at, handler, receives)
+        live = forms.live_of(at, handler, receives, ident, asked)
         with form_scope(ident):
-            controls = forms._controls(at, handler, asked, resets)
+            controls = forms._controls(at, handler, asked, resets, live=live)
+        if declared.acknowledge is not None:
+            controls.append(_ticks(handler, resets))
         words = declared.submit_label if declared.submit_label is not None else \
             handler.fn.__name__.replace("_", " ").capitalize()
         runs.name_job(handler, words)
         why_not = exclusive_reason(ctx, handler)
         send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
-        content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,
-                            on_submit=lambda data: State.ui_dialog_submit(ident, data))
+        if live is None:
+            content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,
+                                on_submit=lambda data: State.ui_dialog_submit(ident, data))
+        else:
+            content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel),
+                                *live.watchers(), id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data),
+                                custom_attrs={"onInput": live.on_input()})
         if resets:      # the dialog's content mounts when it opens: each field starts from its value as it is now
             content = rx.fragment(content, on_mount=list(resets))
     else:

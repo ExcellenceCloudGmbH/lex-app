@@ -44,6 +44,12 @@ class Summary:
     value: Any
     skipped: tuple = ()         # ({"label", "reason"}, ...): what the job leaves out, behind a closed fold
     then: tuple = ()            # events handed on once the review is open (summary_writes=True only)
+    acknowledge: tuple = ()     # boxes the summary worked out (one per finding), after the review's own
+
+
+#: The most boxes a review may ask to tick, its own and its summary's together, and the longest sentence of one.
+BOXES_MOST = 50
+BOX_CHARS = 500
 
 
 def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_word: str | None = None,
@@ -102,10 +108,16 @@ def review(title: str, *, summary: Any, acknowledge: Sequence[str] = (), type_wo
     return Review(title, summary, lines, type_word, bool(snapshot), note, summary_writes)
 
 
-def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = (), then: Any = ()) -> Summary:
+def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = (), then: Any = (),
+            acknowledge: Sequence[str] = ()) -> Summary:
     """What a review shows (``parts``: facts, texts, notes, messages, stats), the value the job receives as
     ``reviewed=`` (``snapshot=True``), and ``skipped=``: ``{"label", "reason"}`` for each thing the job leaves out,
     shown behind a closed "Show the N skipped".
+
+    ``acknowledge=[...]`` are boxes the summary worked out as the review opened -- one per finding (a late payment,
+    a missing contact) -- shown after the review's own ``acknowledge=`` boxes: the review's one-time key counts them
+    all, so Confirm runs the job only with every one ticked, checked on the server. At most 50 boxes in all, of 500
+    characters each; more is the summary's failure (a toast, and no review).
 
     ``then=[PlanTool.replan(key)]`` hands events on once the review is open, for a summary that must re-plan into
     another state -- a raw ``rx.State``'s handler, an ``@ui.action`` of another state, or one of Reflex's own
@@ -126,7 +138,11 @@ def summary(*parts: Any, value: Any = None, skipped: Sequence[dict] = (), then: 
                             f"Reflex's own events; got {one!r}")
         if results._is_state_handler(one):
             results._check_hand_on(one, handler="ui.summary(then=)", state=None)
-    return Summary(tuple(parts), value, left, handed)
+    boxes = tuple(acknowledge) if isinstance(acknowledge, (list, tuple)) else None
+    if boxes is None or not all(isinstance(line, str) and line.strip() and len(line) <= BOX_CHARS for line in boxes):
+        raise TypeError(f"ui.summary(acknowledge=) is a list of sentences to tick, one per finding, each at most "
+                        f"{BOX_CHARS} characters; got {acknowledge!r}")
+    return Summary(tuple(parts), value, left, handed, boxes)
 
 
 def is_reviewed(handler: Any) -> bool:

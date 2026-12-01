@@ -3490,3 +3490,30 @@ These tests fail when a guarded form can be asked "Leave without sending?" after
 | 1.1581 | A form's action shows its news as it goes | a guarded form's action yields a toast and a download, waits, then `ui.goto`: while it waits the browser has the download and the toast, no `_redirect`, the form not yet marked sent |
 
 **Scenario range:** 1.1577 – 1.1581. **Test file:** `lex/test_project/tests/init/test_1ib_ui_page_vocabulary_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ib](batches.md).
+
+### 1if. lex.ui family I1: live fields, files read on drop, a counted length, rows from the state, dialogs that name their record, tick what was found and follow up a handler ✅
+
+These tests fail when a live handler gets a value its field's rules did not read or runs for a field that did not change, a live handler marks the form, a drop is capped at 20 files, a text over `max_length` reaches the handler, `ui.repeat(value=)` skips the server's checks, a dialog's boxes are counted against anything but the server's copy, a review ignores its summary's boxes, or a follow-up dialog opens with values a browser named or off its page.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1630 | A text longer than max_length is refused on the server | `ui.field("note", max_length=5)`: "  hello  " reaches the handler as "hello"; "hello!" → "At most 5 characters." at the field, handler not run; `max_length=` on a number, with options, 0, True, 100001, "5" → `TypeError` |
+| 1.1631 | The limit and a live count are drawn | one-line and `lines=` fields: `maxLength` 40 / 280, `rfdsCountChars(e.target` on input, counters "/ 40" and "/ 280"; a field without it has neither |
+| 1.1632 | A drop takes up to 500 files within the field's limits | `max_files=40`: 30 files → 202, 30 listed; 11 more → 400, "Choose at most 40 files.", still 30; `max_files=500` builds, 501 → `TypeError` "1 to 500" |
+| 1.1633 | A changed field runs its handler with checked values | live form start runs nothing; region Asia → `region_changed` once (city None, year None), cities follow; same values → nothing; year "20" → None, "2026" → 2026 |
+| 1.1634 | A live handler marks nothing and says no in a toast | `year_changed` sent straight with "abc"/"Mars" → None/None; a refusing `code_changed` → toast; no `ui_invalid`, `ui_sent`, `ui_done`, `ui_refused` for the state |
+| 1.1635 | on_change is declared rightly or refused | a job, a plain function → `TypeError`; (key, values), the form's own submit, a repeat row's field, a button's `ask=` → `PageError` naming `on_change=`; a plain form has no `ui_form_live`, a live one sends it debounced 300 ms |
+| 1.1636 | A still-missing line worked out on the server | `missing=True`: start → [region, name]; Asia → [reason, name] (shown by `visible_when=`); filled → []; the page draws "Still missing:" from `ui_missing` |
+| 1.1637 | In a live form a field follows its state value | `data-lex-follows` on name (text) and start (choice), keyed by the state value; not in a form that is not live; region change sets the title the name field shows |
+| 1.1638 | A dropped file is read by its field's handler | `.txt` drop → `read_bundle` once with the staged file's bytes, title set; unchanged values and a refused `.pdf` drop run nothing |
+| 1.1639 | Rows start from the state and are still checked | `ui.repeat(value=IfText.lines)`: rows and cells from the state value; a bad quantity refused at `lines.1.qty`, good rows typed; `value=` a text, numbers, an unknown key → `TypeError` |
+| 1.1640 | A dialog title from the state | the title reads `notify_title`, not a translated sentence; the dialog id is the same in two builds; title 12 or "" refused |
+| 1.1641 | A handler opens a dialog as its follow-up | `ui.open_dialog(NOTIFY, 7)` from Add (NOTIFY in `overlays=`): check ran with 7, title names order 7, open holding [7]; submit receives 7 and the note (check again with 7), closed |
+| 1.1642 | A follow-up never takes values from the browser | `ui_dialog_next` sent straight opens nothing; a dialog not on the page → nothing, "This cannot be done.", error logged naming it; a refused check → toast; a load's `ui.open_dialog` and a non-dialog → `TypeError` |
+| 1.1643 | A dialog's boxes come from its check, counted on the server | `acknowledge=IfDialogs.findings`: the server copied two findings (`ui_asking_ticks`); one tick → "Tick each box to continue.", merge not run; both → merge(1) |
+| 1.1644 | A changed list or a wrong declaration runs nothing | a third finding before sending → stale, closed; 51 findings → closed, "This cannot be done."; `acknowledge=` without check, as a text, and `ui.confirm(acknowledge=State.x)` → `TypeError` |
+| 1.1645 | A review's summary works out more boxes | fixed box + two from `ui.summary(acknowledge=)`: three shown; two ticked → still open, nothing sent; three → the job runs once; 51 boxes → error outcome, no review; a non-text box → `TypeError` |
+| 1.1646 | ui.testing fill reaches the form as the browser would | `h.fill` for a handler without a live form → `ValueError` "page"; `ui_form_live` for an unknown form id → nothing ran, `ui_missing` empty |
+| 1.1647 | A wizard lists what is missing up to its open step | two steps, `missing=True`: start → [name] only |
+
+**Scenario range:** 1.1630 – 1.1647. **Test file:** `lex/test_project/tests/init/test_1if_ui_fields_forms_dialogs.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1if](batches.md).
