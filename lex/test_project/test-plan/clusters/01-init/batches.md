@@ -5705,3 +5705,33 @@ Review B3 N1-N3 (2026-12-01).
 | 1.1462 | A file check takes a file only when it returns None | returned Refuse("", title=) / "" / Refuse("") and a raised Refuse each refuse the drop in its words or the standard sentence, nothing logged; None stages the file |
 | 1.1463 | A dialog check that hands its decision on keeps the dialog closed | production backend: a check returning RulesDesk.may_edit(key): dialog closed, standard refusal, the hand-on not run, one error naming both; submits sent straight run nothing |
 | 1.1464 | A dialog check that ran nothing keeps the dialog closed | a check that is also a form's submit is stopped by its receive: no failure written, the dialog stays closed |
+
+### Batch 1ho — Final review fix B4: form values ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1465 – 1.1474 |
+| Type | I (1.1465 in its own process under a hard timeout) |
+| Files covered | `lex/lex_app/reflex/ui/forms.py` (`_number`, `whole`, `zone_name`, `clean`, `_several`, `_rows`), `ui/pages/forms.py` (`Field._start`, `wall_time`), `ui/state.py` (`ui_left`, `ui_search_run`, `ui_upload`, `ui_step_open`), `reflex/session.py` (`_attempts`), `reflex/data.py` (`_iso_day`), `ui/pages/rows_table.py` (`set_dates`) |
+| Test file | `lex/test_project/tests/init/test_1ho_ui_form_values.py` |
+| Test classes | `TestCluster01ho_FormValues` (1.1465–1.1474) |
+| Fixtures | `ui.testing.run` and `ui.testing.Harness` over forms built with `Build`; a subprocess (`setup_django`) with a 180 s timeout for the hostile values; `node` for the browser expression (skipped without it); `LEX_TIME_ZONE=Europe/Berlin`; `LexSessionMiddleware` and `/auth/start` through Starlette's `TestClient` |
+| Tests landed | **10 pass / 0 fail** (all failed at 8adfab13: 1.1465 by its timeout, 1.1473 in its subtests) |
+| Status | ✅ Complete |
+
+Final review findings S4-1, S4-4, S4-5, S4-13 (docs), S4-14d, S5-6 (2026-12-01). One case of 1.833 (1dh) changed:
+it checked a choice declared without options and so asserted the R9 defect (any value taken); it now declares the
+option, as every built choice does.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1465 | A hostile number is refused at once, in a submit and in a search | own process, 180 s timeout: "1e10000000", a million digits, 31 digits, 13 decimals, "1_000", Arabic-Indic digits, Infinity, NaN, 0x10 in number/money/percent each refused at the field within 50 ms, the handler not run; in a search's values the value is left out, the good one kept |
+| 1.1466 | Numbers within the bounds arrive exactly | "-42", " 1250.50 ", "+.5", "12.", 30 nines, 12 decimals, "0.0525", a float and a Decimal arrive exact (int when whole); "1e3" refused |
+| 1.1467 | Years, days and times take one form each | Europe/Berlin: 2026 / 2026-11-30 / 10:00 Berlin; 0000, 20261130, 2026-W48-1, T1000, T10 refused; "+00:00" arrives as the same instant in Berlin's zone |
+| 1.1468 | A repeat row is named by ASCII digits only | rows "²", Arabic-Indic three, "1000", "x" ignored: only row 0 arrives, no failure, no field refused |
+| 1.1469 | Options a state field does not hold yet accept nothing | options= field None: choice "Choose one of the options.", several "Choose from the options.", handler not run; allow_new keeps the text as new; once loaded "Oak" is taken |
+| 1.1470 | A fixed date and time starts as app-zone wall time | Berlin: 10:00 UTC shows 11:00, a naive 09:30:15 shows 09:30; sent back unchanged each is its instant (to the minute) |
+| 1.1471 | A date and time from the state shows as app-zone wall time | the built page's expression under node: aware, naive with microseconds, summer, None and text show 11:00, 09:30, 12:00, "" and ""; 11:00 sent back is 10:00 UTC |
+| 1.1472 | Made-up numbers in lex.ui's events are ignored | ui_step_open with a dict / infinity / "-1", ui_left and ui_search_run with a list / dict / text, a drop with a dict visit: no failure, nothing staged |
+| 1.1473 | The hand-off counter takes ASCII digits only | lex_hs=² or 5,000 digits: the middleware sends the hand-off, /auth/start answers 303 with lex_hs=1 |
+| 1.1474 | A date filter takes ASCII days only | a rows table's range from Arabic-Indic digits leaves the filter empty and both rows; 2026-04-01 keeps April |

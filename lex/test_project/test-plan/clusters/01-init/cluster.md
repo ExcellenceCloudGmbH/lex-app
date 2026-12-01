@@ -3247,3 +3247,22 @@ These tests fail when a file field's check that returns an empty refusal or "" l
 | 1.1464 | A dialog check that ran nothing keeps the dialog closed | a check that is also a form's submit is stopped by its receive: no failure written, the dialog stays closed |
 
 **Scenario range:** 1.1462 – 1.1464. **Test file:** `lex/test_project/tests/init/test_1hn_ui_server_checks_round_1.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1hn](batches.md).
+
+### 1ho. Final review fix B4: form values and other browser numbers read by one strict rule ✅
+
+These tests fail when a number past 30 digits before the point or 12 after it, an exponent, "_" or other digits is accepted or takes long to refuse, a year 0000, a compact or week day or a short time is accepted, a time with an offset keeps it, a made-up repeat row fails or counts, a state-field options= holding None accepts a value, a datetime start shows another zone's wall time or the raw text, a made-up event number or hand-off counter fails, or a date filter takes other digits.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1465 | A hostile number is refused at once, in a submit and in a search | own process, 180 s timeout: "1e10000000", a million digits, 31 digits, 13 decimals, "1_000", Arabic-Indic digits, Infinity, NaN, 0x10 in number/money/percent each refused at the field within 50 ms, the handler not run; in a search's values the value is left out, the good one kept |
+| 1.1466 | Numbers within the bounds arrive exactly | "-42", " 1250.50 ", "+.5", "12.", 30 nines, 12 decimals, "0.0525", a float and a Decimal arrive exact (int when whole); "1e3" refused |
+| 1.1467 | Years, days and times take one form each | Europe/Berlin: 2026 / 2026-11-30 / 10:00 Berlin; 0000, 20261130, 2026-W48-1, T1000, T10 refused; "+00:00" arrives as the same instant in Berlin's zone |
+| 1.1468 | A repeat row is named by ASCII digits only | rows "²", Arabic-Indic three, "1000", "x" ignored: only row 0 arrives, no failure, no field refused |
+| 1.1469 | Options a state field does not hold yet accept nothing | options= field None: choice "Choose one of the options.", several "Choose from the options.", handler not run; allow_new keeps the text as new; once loaded "Oak" is taken |
+| 1.1470 | A fixed date and time starts as app-zone wall time | Berlin: 10:00 UTC shows 11:00, a naive 09:30:15 shows 09:30; sent back unchanged each is its instant (to the minute) |
+| 1.1471 | A date and time from the state shows as app-zone wall time | the built page's expression under node: aware, naive with microseconds, summer, None and text show 11:00, 09:30, 12:00, "" and ""; 11:00 sent back is 10:00 UTC |
+| 1.1472 | Made-up numbers in lex.ui's events are ignored | ui_step_open with a dict / infinity / "-1", ui_left and ui_search_run with a list / dict / text, a drop with a dict visit: no failure, nothing staged |
+| 1.1473 | The hand-off counter takes ASCII digits only | lex_hs=² or 5,000 digits: the middleware sends the hand-off, /auth/start answers 303 with lex_hs=1 |
+| 1.1474 | A date filter takes ASCII days only | a rows table's range from Arabic-Indic digits leaves the filter empty and both rows; 2026-04-01 keeps April |
+
+**Scenario range:** 1.1465 – 1.1474. **Test file:** `lex/test_project/tests/init/test_1ho_ui_form_values.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1ho](batches.md).

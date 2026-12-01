@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1464
+max_scenario: 1474
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3562,3 +3562,14 @@ letters:
     note: >-
       lex.ui final review, fix batch B3, fix round 1 (review N1-N3; 2026-12-01). These tests fail when a file field's check that returns an empty refusal or "" lets the file in, a raised ui.Refuse is shown as a failed check, a dialog opens because its check handed the decision on to another handler, or a dialog opens because its check wrote no failure though it never ran (the decision read from ui_failed instead of the run's outcome).
       1.1462 and 1.1463 failed at a443bf89; 1.1463 and 1.1464 fail with ui_dialog reading ui_failed again, 1.1462 with the file check decided by its text (mutations in a scratch copy).
+  ho:
+    title: 'Final review fix B4: form values and other browser numbers read by one strict rule'
+    scenarios: '1.1465-1.1474'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui final review, fix batch B4 (R9, R10, R11; 2026-12-01). These tests fail when a number past 30 digits before the point or 12 after it, an exponent, "_" or other digits is accepted or takes long to refuse (1.1465 runs in its own process under a hard timeout), a year 0000, a compact or week day or a short time is accepted, a time with an offset keeps it, a made-up repeat row fails or counts, a state-field options= holding None accepts a value, a datetime start shows another zone's wall time or the raw text, a made-up event number or hand-off counter fails, or a date filter takes other digits.
+      All ten failed at 8adfab13 (1.1465 by its 180 s timeout; 1.1473 in both its subtests). One case of 1.833 (1dh) asserted the R9 defect (a choice declared without options took any value); it now declares the option.

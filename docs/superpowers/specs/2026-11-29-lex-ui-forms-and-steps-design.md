@@ -198,3 +198,35 @@ Follow-ups carried into family C (batch 1gk, 1.1286-1.1287, written first and fa
   as a toast); it is refused when the page is built, saying to write a computed var.
 - `ui.field(options=<state value>)` is the same: a field or a computed var of the receiving handler's state.
 - Rulings T1-T5 of the actions-and-dialogs spec; batch 1hm (1.1453-1.1461).
+
+## 7. Final review fix B4 (2026-12-01): form values
+
+Rule: **what a browser sends is read by one strict form per kind, in a few steps whatever was sent.**
+
+- **V1 One grammar for numeric text** (`forms._NUMBER`): an optional sign, at most 30 ASCII digits before the point
+  and 12 after it; no exponent, no `_`, no space inside, no other script's digits. `number`, `money` and `percent`
+  use it in a submit, a wizard's step, a `ui.repeat` row and a searched choice's `values`; a JSON number or a test's
+  `Decimal` must fit the same bounds. "1e10000000" (13 characters) had frozen a worker for about 25 minutes
+  (`int(Decimal)` is quadratic); it is now refused in under a millisecond. Downstream: exponent text is refused.
+- **V2 Year, day and date-and-time have one form each**: a year is four ASCII digits from 0001 (0000 was taken as
+  0); a day is `YYYY-MM-DD` (the compact `20261130` and the week `2026-W48-1` that `fromisoformat` takes are
+  refused); a date and time is `YYYY-MM-DDTHH:MM`, seconds, a fraction and an offset optional. One sent with an
+  offset is converted to the app's zone (it kept the offset before; the instant is unchanged).
+- **V3 No options is no option.** A choice or several choices whose `options=` is a state field holding `None`
+  (not loaded, or the load refused) accepts no value -- before, it accepted any; with `allow_new=True` the text is
+  the user's own, as before. Downstream: a form submitted before its options load is refused at the field.
+- **V4 A date and time starts as app-zone wall time.** `ui.field(kind="datetime", value=)`: a fixed aware value is
+  converted to the app's zone (it showed its own zone's wall time, read back in the app's: shifted); a state value
+  is formatted in the browser (`pages.forms.wall_time`, `Intl.DateTimeFormat` with the zone `forms.zone_name()`),
+  since Reflex sends `str(datetime)` -- "2026-11-30 10:00:00+00:00" -- which a `datetime-local` input drops (the
+  field showed empty and an edit form sent unchanged cleared it). Shown to the minute: seconds are dropped.
+- **V5 Offers stay valid (by design, documented).** A searched choice's offered value stays valid across searches,
+  also once the form's other values changed; a handler that needs the pair to match checks it again (S4-13).
+- **V6 lex.ui's other browser numbers** take ASCII digits only and ignore anything else, never failing:
+  `forms.whole` for `ui_step_open`'s step, `ui_left`'s and `ui_search_run`'s number, and a file drop's visit (a
+  dict, a list or infinity raised a `TypeError`/`OverflowError` before); a `ui.repeat` row name is 1-3 ASCII digits
+  ("²" raised, "٣" was row 3); the hand-off counter `lex_hs` is 1-3 ASCII digits (`²` or 5,000 digits in a link made
+  the page's first event and `/auth/start` fail); a date filter's day is ASCII (`data._iso_day`, one rule for model
+  and rows tables).
+
+Batch 1ho (1.1465-1.1474); 1.1465 runs the hostile values in a process of its own under a hard timeout.

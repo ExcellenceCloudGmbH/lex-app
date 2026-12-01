@@ -91,6 +91,20 @@ The submit handler is an `@ui.action` (or an `@ui.job`: see [Tool pages](/long-r
 Other kinds arrive as `None` when nothing was entered. A field with `options=` is a choice even
 without `kind="choice"`. Values for fields the page did not declare never reach the handler.
 
+### What each kind accepts
+
+The server reads every value by one plain form, whatever the browser sends, and refuses anything
+else at the field at once:
+
+- **`number`, `money` and `percent`**: at most 30 digits before the point and 12 after it, with an
+  optional sign. No exponent (`1e3`), no `_`, no spaces inside, no other script's digits: those
+  are "Enter a number, such as 1250.50.". RFDS's inputs never send them, so a person typing never
+  meets the limit.
+- **`year`**: four digits, from `0001`.
+- **`date`**: `YYYY-MM-DD`, a day that exists.
+- **`datetime`**: `YYYY-MM-DDTHH:MM`, seconds optional, read as the app's wall time (see
+  [Dates](/let-people-act/forms#dates)).
+
 ## Fields
 
 ```python
@@ -119,7 +133,9 @@ ui.field("customer", options=Orders.customers)       # a @ui.rows handler: searc
   `options=[2024, 2025]` gives an `int`, as does `{1: "Q1", 2: "Q2"}`. Options held in the state are a
   field or a computed var of the state whose handler receives the form, which the server reads as the
   browser shows it; a list worked out in the page (an `rx.cond`, an item of a dict, a part of a list) is
-  refused when the page is built: make it a computed var.
+  refused when the page is built: make it a computed var. While that field holds nothing (`None`:
+  the load has not filled it yet, or it refused), the field offers nothing and the server accepts
+  no value for it -- unless the choice has `allow_new=True`, where what was typed is the user's own.
 - **`kind="choices"`** lets the user choose several: boxes to tick for up to 12 fixed options, a
   list to pick from above that. `required=True` then means at least one. A **Clear** button beside
   the field empties it at once, in the browser; it shows while something is chosen.
@@ -408,6 +424,13 @@ ui.form(
 and a time (the browser's own input in RFDS's field), arriving as a `datetime.datetime` in the
 app's time zone. A value that is not a date is "Enter a date." at the field.
 
+A date and time is the app's wall time, in the zone `LEX_TIME_ZONE` names (UTC when none is set),
+the zone RFDS shows dates and times in -- not the zone of the person's computer. Its `value=`
+is shown the same way: a fixed `datetime` or a state field holding one (with a time zone, as
+Django gives it, or without one, meant in the app's zone) appears as that zone's wall time, to
+the minute. A form sent back unchanged therefore arrives as the instant it started with (its
+seconds dropped).
+
 ## Before unsent input is lost
 
 `ui.form(guard=True)` asks "Leave without sending?" before the page is left while the form holds
@@ -622,7 +645,10 @@ receives the investor's `id`, a number, and lists their commitments.
   into again, which searches anew.
 - The server accepts only a value it offered to this browser tab, so a value made up in the
   browser is refused at the field ("Choose one of the options."). A value offered by an earlier
-  search stays valid while the user types on.
+  search stays valid while the user types on -- also after the form's other values changed: an
+  offer is not tied to the `values` it was searched with. In the visit planner above, the page
+  empties the city when the region changes, but a submit sent with region Europe and Osaka (offered earlier, for Asia) is
+  accepted. When the pair must match, the submit handler checks it again.
 - The handler receives the row's `id` itself, of its own type: a number stays a number, a UUID
   stays a UUID.
 - A searched choice starts empty and chooses one: `value=` and `kind="choices"` are refused when
