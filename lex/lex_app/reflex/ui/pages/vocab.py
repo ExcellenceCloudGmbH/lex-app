@@ -425,12 +425,15 @@ def marked_text(text: Any) -> rx.Component:
     data = text._get_all_var_data()
     pieces = rx.Var(_js_expr=f"String({text} ?? '').split({_MARKS_JS})", _var_type=list[str], _var_data=data)
 
-    def piece(one: Any) -> rx.Component:
+    def piece(one: Any, index: Any) -> rx.Component:
         def js(expr: str, kind: type) -> Any:
-            return rx.Var(_js_expr=expr.format(one=one), _var_type=kind, _var_data=one._get_all_var_data())
+            return rx.Var(_js_expr=expr.format(one=one, index=index), _var_type=kind,
+                          _var_data=rx.vars.VarData.merge(one._get_all_var_data(), index._get_all_var_data()))
 
-        bold = js("(({one}).length > 4 && ({one}).startsWith('**') && ({one}).endsWith('**'))", bool)
-        code = js("(({one}).length > 2 && ({one}).startsWith('`') && ({one}).endsWith('`'))", bool)
+        # split() with a capture puts what the pattern matched at the odd places, and only there: a piece at an even
+        # place is text whatever it looks like (``**a*b**`` matched nothing), as vocab.marked reads it on the server.
+        bold = js("(({index}) % 2 === 1 && ({one}).startsWith('**'))", bool)
+        code = js("(({index}) % 2 === 1 && ({one}).startsWith('`'))", bool)
         return rx.cond(bold, rx.el.strong(js("({one}).slice(2, -2)", str), custom_attrs={"data-lex-strong": "true"}),
                        rx.cond(code, rx.el.code(js("({one}).slice(1, -1)", str), custom_attrs={"data-lex-code": "true"}),
                                js("({one})", str)))
@@ -1543,10 +1546,10 @@ def pick(label: str, handler: Any, *, value: Any, options: Any = None, visible: 
     body = getattr(fn, "__ui_fn__", fn)
     import inspect
 
-    taken = [one for one in list(inspect.signature(body).parameters.values())[1:]
-             if one.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
-    if len(taken) < 2:
-        raise TypeError(f"ui.pick()'s handler {body.__qualname__} takes the item's key and the value: "
+    given_params = list(inspect.signature(body).parameters.values())[1:]
+    if len(given_params) != 2 or any(one.kind is not inspect.Parameter.POSITIONAL_OR_KEYWORD for one in given_params):
+        raise TypeError(f"ui.pick()'s handler {body.__qualname__} takes the item's key and the value, and nothing "
+                        f"else (a browser could send any further value unchecked): "
                         f"def {body.__name__}(self, key, value).")
     if not isinstance(value, rx.Var):
         raise TypeError(f"ui.pick(value=) is the item's field holding the current value (value=doc[\"decision\"]); "
@@ -1655,11 +1658,14 @@ from lex.lex_app.reflex.ui.pages.finds import Find  # noqa: E402 - a search box 
 SHORTCUT_KEYS = ("Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight")
 
 #: The region's key handler: a key presses its button only with no modifier held, never in a field, a list box or a
-#: menu, and Enter never on a control Enter already operates; a disabled button is never pressed.
-_KEYS_JS = rx.Var(
+#: menu, and Enter never on a control Enter already operates; a disabled button is never pressed. A letter or digit
+#: follows the person's single-key preference (RFDS's ``rfds.shortcuts``, WCAG 2.1.4): "off" turns it off; else it
+#: acts only while the focus is in the region, which this handler is always. ``{pref}`` is that preference.
+_KEYS_JS = (
     "((e) => { if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;"
     " const region = e.currentTarget; const t = e.target;"
     " const key = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;"
+    " if (key && key.length === 1 && String({pref} ?? '') === 'off') return;"
     " if (t && t.closest && t.closest('input, textarea, select, [contenteditable=\"\"], [contenteditable=\"true\"],"
     " [role=\"textbox\"], [role=\"combobox\"], [role=\"listbox\"], [role=\"menu\"], [role=\"menubar\"], [role=\"grid\"],"
     " [role=\"tree\"], [role=\"slider\"], [role=\"spinbutton\"], [role=\"dialog\"]')) return;"
@@ -1670,6 +1676,14 @@ _KEYS_JS = rx.Var(
     " const button = place && place.querySelector('button');"
     " if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;"
     " e.preventDefault(); button.click(); })")
+
+
+def _keys_handler() -> rx.Var:
+    """:data:`_KEYS_JS` reading the person's single-key preference from RFDS's preferences state."""
+    from rfds.state.preferences import PreferencesState
+
+    pref = PreferencesState.shortcuts
+    return rx.Var(_js_expr=_KEYS_JS.replace("{pref}", str(pref)), _var_data=pref._get_all_var_data())
 
 
 @dataclasses.dataclass(eq=False)
@@ -1687,15 +1701,21 @@ class Keys(Part):
                            "Give it the part the keys act in -- a `ui.each`, a `ui.table`, a `ui.text` -- and the "
                            "buttons they press: `ui.keys(ui.each(...), keys={\"ArrowDown\": ui.button(...)}, "
                            "label=\"Documents\")`.")
+        from rfds.a11y.regions import hotkey_region
+
+        from lex.lex_app.reflex.ui.pages.parts import digest
+
         place = ctx.at("keys")
         presses = [rx.el.span(button.build(place), custom_attrs={"data-lex-key": key}) for key, button in self.keys]
         names = " ".join(key if len(key) > 1 else key.upper() for key, _ in self.keys)
-        return rx.el.div(
+        inner = rx.el.div(
             self.part.build(ctx),
             rx.el.div(*presses, hidden=True, custom_attrs={"data-lex-keys-buttons": "true"}),
             tab_index=0,
             custom_attrs={"role": "group", "data-lex-keys": "true", "aria-label": say(self.label),
-                          "aria-keyshortcuts": names, "onKeyDown": _KEYS_JS})
+                          "aria-keyshortcuts": names, "onKeyDown": _keys_handler()})
+        # RFDS's region: labelled, a stop of its mod+F6 cycle; the same in every process (the page and the words).
+        return hotkey_region(inner, id="lex-keys-" + digest(ctx.route or ctx.page, self.label), label=say(self.label))
 
 
 def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # noqa: A002 - the design's word
@@ -1713,9 +1733,12 @@ def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # 
     Enter, the four arrows, and single letters and digits; Tab, Escape, Space, Home/End, the page keys and anything with
     Ctrl, Alt, Meta or Shift are refused, as they are the browser's and the screen reader's. A key does nothing in a text
     field, a select, a list box or a menu, and Enter does nothing on a control Enter already operates (a button, a
-    link). The region is a labelled group that says its shortcuts (``aria-keyshortcuts``); its buttons are not shown
-    -- say the keys on the page (a ``ui.note``), as nothing else does. The way out: an ``on_key_down`` of your own in a
-    ``ui.custom_block``.
+    link). A letter or digit follows the person's single-key preference (RFDS's ``rfds.shortcuts``: "off" turns them
+    off); RFDS's reserved keys are refused. The region is RFDS's ``hotkey_region`` (labelled, a stop of its mod+F6
+    cycle) around a group that says its shortcuts (``aria-keyshortcuts``); its buttons are not shown -- say the keys
+    on the page (a ``ui.note``), as nothing else does. RFDS's own ``hotkeys`` are not used: they cancel every key they
+    match, so Enter on a focused button inside the region would no longer press it. The way out: an ``on_key_down``
+    of your own in a ``ui.custom_block``.
     """
     if not isinstance(label, str) or not label.strip():
         raise TypeError(f"ui.keys(label=) names the region for screen readers (label=\"Documents\"); got {label!r}")
@@ -1728,6 +1751,10 @@ def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # 
             raise ValueError(f"ui.keys(keys=) takes Enter, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, or one letter or "
                              f"digit; got {key!r}. Other keys -- Tab, Escape, Space, Home, End, the page keys, anything "
                              f"with Ctrl, Alt, Meta or Shift -- belong to the browser and the screen reader.")
+        from rfds.a11y.keymap import is_reserved
+
+        if is_reserved(key):                     # RFDS's list of the browser's and assistive technology's keys
+            raise ValueError(f"ui.keys(keys=) got {key!r}, a key RFDS keeps for the browser or assistive technology.")
         if not isinstance(button, Button) or button.handler is None:
             raise TypeError(f"ui.keys(keys={{{key!r}: ...}}) takes the ui.button the key presses, with its handler; "
                             f"got {called(button)}")

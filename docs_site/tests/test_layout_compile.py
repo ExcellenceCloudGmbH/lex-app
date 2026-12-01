@@ -178,10 +178,10 @@ def test_the_api_names_are_tags_under_the_title_linking_to_the_reference(compile
     from docs_site import layout
 
     out = _page("show-your-data/tables")
-    assert '"In the API"' in out and out.count('className:"docs-api-tag"') == 5
+    assert '"In the API"' in out and out.count('className:"docs-api-tag"') == 6
     for name, href in (("ui.table", "/reference/parts#ui-table"), ("ui.column", "/reference/parts#ui-column"),
                        ("@ui.rows", "/reference/state#ui-rows"), ("ui.chips", "/reference/parts#ui-chips"),
-                       ("ui.switch_filter", "/reference/parts#ui-switch-filter")):
+                       ("ui.switch_filter", "/reference/parts#ui-switch-filter"), ("ui.find", "/reference/parts#ui-find")):
         assert layout.api_href(name) == href
         assert f'to:"{href}"' in out and f'"{name}"' in out
     plain = _page("show-your-data/records")

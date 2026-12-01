@@ -92,6 +92,13 @@ class SandboxApi:
         row.update({k: v for k, v in data.items() if k in model.fields and k != "id"})
         return dict(row)
 
+    def file(self, model: Any, pk: Any, field: str) -> dict:
+        """A record's file, as lex-app's API gives it: ``{"data": bytes}``. The sandbox's funds keep a report each."""
+        row = self._find(model, pk)
+        if model.__name__ != "Fund" or field != "report":
+            raise LexApiError(404, f"{model.__name__} {pk} has no file {field!r}")
+        return {"data": f"Report of {row['name']} ({row['vintage']}).\n".encode()}
+
     def delete(self, model: Any, pk: Any) -> None:
         _, rows = self._rows(model)
         rows.remove(self._find(model, pk))

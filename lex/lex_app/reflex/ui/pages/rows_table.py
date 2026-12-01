@@ -631,6 +631,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         held = await self._tickable(chosen)
         if len(held) != len(chosen):            # a row went, or may no longer be ticked: the person looks again
             self.selected_ids = held
+            await self._keep_ticks()            # ticked=: the field drops the gone rows too
             raise refuse("chosen_gone", "A row you chose is no longer in the table. Check the selection and try again.")
         return held[0] if one else held
 
@@ -843,8 +844,9 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         return labels, out, about
 
 
-#: A picture's address a card may show: a path of the app (never ``//host``) or an ``https://`` address, of printable
-#: characters without spaces, quotes or angle brackets, at most 2,000 of them.
+#: A picture's address a card may show: a path of the app (never ``//host``) or an ``https://`` address, without
+#: whitespace, quotes, a backslash or angle brackets, at most 2,000 characters. Other control or invisible characters
+#: may remain: harmless, since the browser percent-encodes them and the address stays the app's own or https.
 _PICTURE = re.compile(r"(?:/(?!/)|https://)[^\s\"'<>\\]{0,1990}")
 
 

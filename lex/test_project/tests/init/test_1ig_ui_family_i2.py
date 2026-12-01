@@ -40,7 +40,7 @@ from reflex.compiler.compiler import compile_page
 from lex import ui
 from lex.lex_app.reflex import auth
 from lex.lex_app.reflex._js import HERE
-from lex.lex_app.reflex.ui import private, testing, workspace
+from lex.lex_app.reflex.ui import private, table_actions, testing, workspace
 from lex.lex_app.reflex.ui.pages import declare, finds, rows_table
 from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
@@ -53,6 +53,7 @@ CALLS: list = []
 SEEN: list = []
 LEFT: list = []
 MODE = {"stored": "file"}
+GONE_ROWS: set = set()
 
 
 class I2Fund(ui.State):
@@ -82,6 +83,10 @@ class I2Fund(ui.State):
     @ui.action
     def archive(self):
         self.gone = True
+
+    @ui.job(workspace=REPORTS)
+    def make_plain(self):
+        return None
 
     @ui.action
     def read_params(self):
@@ -131,6 +136,10 @@ class I2Review(ui.State):
     def one_value(self, key):
         return None
 
+    @ui.action
+    def three_values(self, key, value, note=""):
+        return None
+
 
 class I2Pick(ui.State):
     """Rows ticked by a rule, kept by the server."""
@@ -140,11 +149,16 @@ class I2Pick(ui.State):
 
     @ui.rows
     def people(self):
-        return [{"id": "1", "name": "Ada"}, {"id": "2", "name": "Grace"}, {"id": "3", "name": "Alan"}]
+        rows = [{"id": "1", "name": "Ada"}, {"id": "2", "name": "Grace"}, {"id": "3", "name": "Alan"}]
+        return [one for one in rows if one["id"] not in GONE_ROWS]
 
     @ui.action
     def by_rule(self):
         self.chosen = ["2"]
+
+    @ui.action
+    def remind(self, keys):
+        SEEN.append(("remind", keys))
 
 
 class I2Other(ui.State):
@@ -228,6 +242,68 @@ class I2Leave(ui.State):
         LEFT.append(to)
 
 
+@ui.page("/i2/funds")
+def i2_funds_page():
+    return ui.record(title="Funds", sections=[ui.section("All", ui.text("Every fund."))])
+
+
+@ui.page("/i2/draft", on_leave=I2Leave.left)
+def i2_draft_page():
+    return ui.record(title="Draft", sections=[ui.section("Draft", ui.text(I2Leave.draft))])
+
+
+@ui.page("/i2/other")
+def i2_other_page():
+    return ui.record(title="Other", sections=[ui.section("Other", ui.text("Another page."))])
+
+
+PAGES = ("/i2/funds/[key]", "/i2/tools/[tool]", "/i2/funds", "/i2/draft", "/i2/other")
+
+
+def _finalize_pages():
+    """Hand this module's pages to lex-app, as it does when the app starts (the other modules' are left as they are)."""
+    others = {route: one for route, one in declare._DECLARED.items() if route not in PAGES and not one.done}
+    for route in others:
+        declare._DECLARED.pop(route)
+    try:
+        declare.finalize()
+    finally:
+        declare._DECLARED.update(others)
+
+
+def _opener_of(events) -> str:
+    """The page lex-app's opener among a page's load events names (``""`` without one)."""
+    for one in events:
+        if getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") == "ui_open":
+            return str(one.args[0][1]).strip('"')
+    return ""
+
+
+def _real_app(*pages):
+    """A real Reflex app installed by lex-app, ``pages`` added with app.add_page, then served: each page's load
+    events as the backend answers them."""
+    from reflex_base.registry import RegistrationContext
+
+    from lex.lex_app.reflex.ui import leave
+
+    with RegistrationContext.ensure_context().fork():
+        app = rx.App()
+        with mock.patch.object(app, "register_lifespan_task", lambda task: None), \
+                mock.patch("lex.lex_app.reflex.ui.state.check_app_routes", lambda app: None), \
+                mock.patch.object(declare, "_APP", None, create=True), \
+                mock.patch.object(leave, "_PARTS", set(), create=True):
+            declare.install(app)
+            for fn, route, on_load in pages:
+                app.add_page(fn, route=route, on_load=on_load)
+            asgi = object()
+            for one in app.api_transformer:             # the server makes the app: its transformers run
+                asgi = one(asgi) if callable(one) else asgi
+            from lex.lex_app.reflex.ui.state import ERROR_ROUTE
+
+            routes = [*(route for _, route, _ in pages), ERROR_ROUTE]    # lex-app's own error page too
+            return {route: list(app.get_load_events(route)) for route in routes}
+
+
 def _walk(node, ancestors=()):
     """Every component under ``node`` with the components above it (a condition's branches included)."""
     yield node, ancestors
@@ -239,10 +315,21 @@ def _attrs(node) -> dict:
     return getattr(node, "custom_attrs", None) or {}
 
 
+async def _go(h, url):
+    """The browser opens ``url``: its address, then lex-app's opener for the page declared there (its route)."""
+    if h._opened:
+        await h.navigate(url)
+    else:
+        await h.open_tab(url)
+    route = testing._route_of(url.split("?")[0])
+    if route in declare._DECLARED:
+        await (await h.send(State, "ui_open", page=route)).wait_all()
+
+
 def _session(steps, url="/", user="anna", **kwargs):
     async def scenario():
         async with testing.Harness(user=user, **kwargs) as h:
-            await h.open_tab(url)
+            await _go(h, url)
             result = await steps(h)
             await asyncio.sleep(0.05)
             return result
@@ -253,6 +340,11 @@ def _session(steps, url="/", user="anna", **kwargs):
 class TestCluster01ig_FamilyI2(SimpleTestCase):
     """Cluster 1ig: lex.ui family I2."""
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _finalize_pages()
+
     def setUp(self) -> None:
         workspace.clear()
         private.clear()
@@ -260,6 +352,7 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         SEEN.clear()
         LEFT.clear()
         MODE["stored"] = "file"
+        GONE_ROWS.clear()
         self.dir = tempfile.TemporaryDirectory()
         patcher = mock.patch.dict(os.environ, {"LEX_UI_WORKSPACE_DIR": self.dir.name})
         patcher.start()
@@ -308,6 +401,7 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertIn("data-lex-strong", marked)
         self.assertIn("data-lex-code", marked)
         self.assertIn("slice(2, -2)", marked)
+        self.assertIn("% 2 === 1", marked, "a piece is markup only where split() put a match (review M1)")
         self.assertNotIn("dangerouslySetInnerHTML", marked, "a line is never HTML")
         plain = str(ui.messages(I2Fund.lines).build(ctx))
         self.assertNotIn(".split(", plain)
@@ -338,15 +432,13 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             on_seven = dict((await h._state(OutcomeView)).endings).get(REPORT_KEY)
             area = workspace.find(REPORTS.name, tab=h.token, owner="anna")
             files_before = [one.name for one in area.files]
-            await h.navigate("/i2/funds/8")
-            await (await h.send(OutcomeView, "load")).wait_all()
+            await _go(h, "/i2/funds/8")             # the same page on another record: the card reads again
             on_eight = dict((await h._state(OutcomeView)).endings).get(REPORT_KEY)
             files_after = [one.name for one in area.files]
             h.results.clear()
             await (await h.send(OutcomeView, "download", key=REPORT_KEY)).wait_all()
             refused = [str(getattr(one, "message", one)) for one in h.results]
-            await h.navigate("/i2/funds/7")
-            await (await h.send(OutcomeView, "load")).wait_all()
+            await _go(h, "/i2/funds/7")
             back = dict((await h._state(OutcomeView)).endings).get(REPORT_KEY)
             return on_seven, files_before, on_eight, files_after, refused, back
 
@@ -359,6 +451,33 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertTrue(any("no longer there" in one for one in refused), refused)
         self.assertIsNone(back)
         self.assertEqual(CALLS.count(("job", "7")), 1)
+
+    # -- 1.1701 G24 -----------------------------------------------------------------------------------------------
+    def test_1_1701_a_page_without_the_record_leaves_the_file(self) -> None:
+        """
+        Scenario 1.1701 (G24, review I2-2): only the card's page on another record drops the file.
+        Given: report-7.pdf prepared on /i2/funds/7.
+        When:  the person opens the list /i2/funds (no record), a tool page /i2/tools/3 (no card), then fund 7 again.
+        Then:  the file stays in the area on both pages, and back on fund 7 the card offers it.
+        """
+        MODE["stored"] = "none"
+
+        async def steps(h):
+            await (await h.send(OutcomeView, "load", key=REPORT_KEY)).wait_all()
+            await (await h.send(I2Fund, "make_report")).wait_all()
+            area = workspace.find(REPORTS.name, tab=h.token, owner="anna")
+            files = []
+            for url in ("/i2/funds", "/i2/tools/3"):
+                await _go(h, url)
+                await (await h.send(OutcomeView, "load")).wait_all()
+                files.append([one.name for one in area.files])
+            await _go(h, "/i2/funds/7")
+            await (await h.send(OutcomeView, "load")).wait_all()
+            return files, dict((await h._state(OutcomeView)).endings).get(REPORT_KEY)
+
+        files, back = _session(steps, url="/i2/funds/7")
+        self.assertEqual(files, [["report-7.pdf"], ["report-7.pdf"]])
+        self.assertEqual(back["file"]["name"], "report-7.pdf")
 
     # -- 1.1683 G24 (harness) -------------------------------------------------------------------------------------
     def test_1_1683_a_tabs_parameters_come_from_its_address(self) -> None:
@@ -472,10 +591,15 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertIn("names no method", str(none.exception))
 
         async def steps(h):
+            await (await h.send(OutcomeView, "stored", key="I2Fund.make_plain")).wait_all()
             await (await h.send(OutcomeView, "stored", key="ExportState.build_zip")).wait_all()
+            area = workspace.find(REPORTS.name, tab=h.token, owner="anna")
+            return workspace.ending_of(area, "I2Fund.make_plain"), list(h.outcomes)
 
-        _session(steps, url="/i2/funds/7")
+        ending, outcomes = _session(steps, url="/i2/funds/7")
         self.assertEqual(CALLS, [])
+        self.assertIsNone(ending, "a job without stored= is never read for a stored file")
+        self.assertEqual([one for one in outcomes if one.kind != "ok"], [])
 
     # -- 1.1687 G26 -----------------------------------------------------------------------------------------------
     def test_1_1687_a_record_section_is_shown_by_the_state(self) -> None:
@@ -557,8 +681,19 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
                 refusals.append([str(getattr(one, "message", "")) for one in h.results])
             return refusals, list((await h._state(I2Review)).documents)
 
+        async def extra(h):
+            h.results.clear()
+            await (await h.send(I2Review, "decide", key="1", value="drop", note="forged")).wait_all()
+            return [str(getattr(one, "message", "")) for one in h.results]
+
         refusals, documents = _session(steps, url="/i2/review")
         self.assertEqual(SEEN, [("decide", "2", "drop"), ("include", "2", True)])
+        try:
+            forged = _session(extra, url="/i2/review")
+        except Exception:  # noqa: BLE001 - Reflex refusing the unknown argument outright is as good
+            forged = ["refused by Reflex"]
+        self.assertEqual(len(SEEN), 2, "a value beyond the key and the value never reaches the body (review M2)")
+        self.assertTrue(forged)
         self.assertEqual(refusals[1], ["This item is no longer here."])
         self.assertEqual(refusals[2], ["That choice is not offered."])
         self.assertEqual(refusals[3], ["That choice is not offered."])
@@ -585,6 +720,8 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             ui.pick("Go", I2Fund.make_report, value=I2Fund.name)
         with self.assertRaises(TypeError):
             ui.pick("Go", I2Review.one_value, value=I2Fund.name)
+        with self.assertRaises(TypeError):
+            ui.pick("Go", I2Review.three_values, value=I2Fund.name)
         ui.record(title="R", sections=[ui.section("S", ui.each(
             I2Review.documents, lambda doc: ui.pick("Include", I2Review.lonely, value=doc["include"]), key="id"))]
         ).build(ctx)
@@ -604,7 +741,8 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         Then:  the table opens with 1 and 3 ticked and the field keeps only those; the tick on 2 is written back;
                the handler's choice is the table's ticks; clearing empties the field.
         """
-        table = ui.table(I2Pick.people, columns=["name"], select="many", ticked=I2Pick.chosen)
+        table = ui.table(I2Pick.people, columns=["name"], select="many", ticked=I2Pick.chosen,
+                         actions=[ui.button("Remind", I2Pick.remind, needs="many")])
         table.build(Build(page="i2_ticks", route="/i2/ticks", caption="People"))
         state = rows_table._CACHE_BY_TABLE[table]
 
@@ -624,6 +762,12 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             await look()
             await (await h.send(state, "clear_selection"))
             await look()
+            await (await h.send(state, "toggle_row", row_id="1"))
+            await (await h.send(state, "toggle_row", row_id="3"))
+            GONE_ROWS.add("3")                              # row 3 goes; the table's kept rows expire
+            rows_table.forget_rows(tab=h.token)
+            await (await h.send(I2Pick, "remind", keys=table_actions.TOKEN + state.get_full_name())).wait_all()
+            await look()
             return seen
 
         seen = _session(steps, url="/i2/ticks")
@@ -631,6 +775,8 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertEqual(seen[1], (["1", "2", "3"], ["1", "3", "2"]))
         self.assertEqual(seen[2], (["2"], ["2"]))
         self.assertEqual(seen[3], ([], []))
+        self.assertEqual(seen[4], (["1"], ["1"]), "a refused action drops the gone row from the field too (M3)")
+        self.assertNotIn(("remind", ["1", "3"]), SEEN)
 
     # -- 1.1692 G32 -----------------------------------------------------------------------------------------------
     def test_1_1692_ticked_takes_a_list_field_of_the_rows_state(self) -> None:
@@ -653,73 +799,65 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         """
         Scenario 1.1693 (G34): lex-app adds ui.State.ui_open(route) to the load events of every page the app holds.
         Given: a real Reflex app installed by lex-app, a raw page added with app.add_page (with an on_load of its
-               own), one that sends ui_open already, and lex-app's error page.
+               own), one that sends ui_open already, lex-app's own signing-out page, and lex-app's error page.
         When:  the server makes the app (its transformers run).
         Then:  the raw page's load events end with ui_open("/i2raw"), after its own; the page that sent it keeps one;
-               the error page is left as it was.
+               the signing-out page and the error page are left as lex-app made them (no on_leave beside a sign-out).
         """
-        from reflex_base.registry import RegistrationContext
-
-        from lex.lex_app.reflex.ui import leave
+        from lex.lex_app.reflex import app as lex_app_module
         from lex.lex_app.reflex.ui.state import ERROR_ROUTE
 
         def raw_page():
             return rx.text("raw")
 
-        with RegistrationContext.ensure_context().fork():
-            app = rx.App()
-            with mock.patch.object(app, "register_lifespan_task", lambda task: None), \
-                    mock.patch("lex.lex_app.reflex.ui.state.check_app_routes", lambda app: None), \
-                    mock.patch.object(declare, "_APP", None, create=True), \
-                    mock.patch.object(leave, "_PARTS", set(), create=True):
-                declare.install(app)
-                app.add_page(raw_page, route="/i2raw", on_load=I2Leave.left)
-                app.add_page(raw_page, route="/i2opened", on_load=State.ui_open("/i2opened"))
-                declare.opens_raw_pages(app)
-                raw = app.get_load_events("/i2raw")
-                opened = app.get_load_events("/i2opened")
-                error = app.get_load_events(ERROR_ROUTE)
+        events = _real_app((raw_page, "/i2raw", I2Leave.left),
+                           (raw_page, "/i2opened", State.ui_open("/i2opened")),
+                           (lex_app_module._signing_out, "/i2logout", None))
 
-        def names(events):
-            return [getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") for one in events]
+        def names(found):
+            return [getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") for one in found]
 
-        self.assertEqual(names(raw), ["left", "ui_open"])
-        self.assertIn("/i2raw", str(raw[-1].args))
-        self.assertEqual(names(opened), ["ui_open"])
-        self.assertNotIn("ui_open", names(error))
+        self.assertEqual(names(events["/i2raw"]), ["left", "ui_open"])
+        self.assertEqual(_opener_of(events["/i2raw"]), "/i2raw")
+        self.assertEqual(names(events["/i2opened"]), ["ui_open"])
+        self.assertNotIn("ui_open", names(events["/i2logout"]))
+        self.assertNotIn("ui_open", names(events[ERROR_ROUTE]))
 
     # -- 1.1694 G34 -----------------------------------------------------------------------------------------------
-    def test_1_1694_leaving_for_a_raw_page_runs_on_leave(self) -> None:
+    def test_1_1694_a_raw_page_between_two_pages_runs_on_leave_and_the_reset_follows(self) -> None:
         """
-        Scenario 1.1694 (G34): @ui.page(on_leave=) before a raw page.
-        Given: a lex.ui page /i2/draft with on_leave=I2Leave.left; its state holds a draft.
-        When:  the tab opens it, then opens the raw page /i2raw (its opener, as lex-app added it).
-        Then:  on_leave runs once, given the address the tab went to; nothing is reset (a page lex.ui does not know).
+        Scenario 1.1694 (G34, review I2-1): A -> a raw page -> B.
+        Given: lex.ui page /i2/draft (on_leave=I2Leave.left) holding a draft; a raw page /i2raw whose opener is the
+               one lex-app added to it when the app was served; lex.ui page /i2/other.
+        When:  the tab opens /i2/draft, types a draft, opens /i2raw (sending the load events the backend answers), then
+               /i2/other; and, in another tab, /i2/draft -> /i2raw -> /i2/draft.
+        Then:  on_leave runs once, at the raw page, given its address; the draft is kept while the tab is on the raw
+               page (lex.ui does not know what it shows) and reset once it opens /i2/other; back on /i2/draft itself
+               nothing of the page is reset (the page the tab shows).
         """
-        def i2_draft_page():
-            return ui.record(title="Draft", sections=[ui.section("Draft", ui.text(I2Leave.draft))])
+        def raw_page():
+            return rx.text("raw")
 
-        if "/i2/draft" not in declare._DECLARED:
-            ui.page("/i2/draft", on_leave=I2Leave.left)(i2_draft_page)
-        others = {route: one for route, one in declare._DECLARED.items() if route != "/i2/draft" and not one.done}
-        for route in others:
-            declare._DECLARED.pop(route)
-        try:
-            declare.finalize()                  # this page only, as lex-app hands its pages over
-        finally:
-            declare._DECLARED.update(others)
+        raw = _opener_of(_real_app((raw_page, "/i2raw", None))["/i2raw"])
+        self.assertEqual(raw, "/i2raw", "lex-app added the opener")
 
-        async def steps(h):
-            await (await h.send(State, "ui_open", page="/i2/draft")).wait_all()
-            await h.set_fields(I2Leave, draft="kept")
+        async def steps_to(h, last):
+            await h.set_fields(I2Leave, draft="typed")
             await h.navigate("/i2raw")
-            await (await h.send(State, "ui_open", page="/i2raw")).wait_all()
+            await (await h.send(State, "ui_open", page=raw)).wait_all()
             await asyncio.sleep(0.05)
-            return (await h._state(I2Leave)).draft
+            on_raw = (await h._state(I2Leave)).draft
+            await _go(h, last)
+            await asyncio.sleep(0.05)
+            return on_raw, (await h._state(I2Leave)).draft
 
-        draft = _session(steps, url="/i2/draft")
+        on_raw, after = _session(lambda h: steps_to(h, "/i2/other"), url="/i2/draft")
         self.assertEqual(LEFT, ["/i2raw"])
-        self.assertEqual(draft, "kept")
+        self.assertEqual(on_raw, "typed", "on the raw page: nothing reset yet")
+        self.assertEqual(after, "", "on /i2/other: the left page's state is reset")
+        LEFT.clear()
+        on_raw, back = _session(lambda h: steps_to(h, "/i2/draft"), url="/i2/draft")
+        self.assertEqual((on_raw, back), ("typed", "typed"), "back on the page itself: nothing of it is reset")
 
     # -- 1.1695 G37 -----------------------------------------------------------------------------------------------
     def test_1_1695_a_handler_and_a_rule_read_the_tokens_claims(self) -> None:
@@ -778,12 +916,14 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             first["realm_access"]["roles"].append("changed")
             second = asyncio.run(auth.claims_of("t1"))
             bad = asyncio.run(auth.claims_of("bad"))
+            asyncio.run(auth.claims_of("bad"))
             none = asyncio.run(auth.claims_of(""))
             asyncio.run(auth.claims_of("old"))
             asyncio.run(auth.claims_of("old"))
         self.assertEqual(second["realm_access"]["roles"], ["admin"], "a copy each time")
         self.assertEqual(calls.count("t1"), 1)
         self.assertEqual((bad, none), ({}, {}))
+        self.assertEqual(calls.count("bad"), 1, "a token that failed is not verified again at once (M7)")
         self.assertEqual(calls.count("old"), 2, "an expired token is never kept")
 
         from lex.lex_app.reflex import session as sessions
@@ -866,16 +1006,20 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             unknown = (await h._state(people_state)).query
             await (await h.send(State, "ui_find", feed=feed, text="x" * 300)).wait_all()
             cut = len((await h._state(orders_state)).query)
+            kept = len(dict((await h._state(State)).ui_found)[feed])
             await (await h.send(State, "ui_find", feed=feed, text="bob")).wait_all()
             await (await h.send(orders_state, "close"))
             await (await h.send(orders_state, "open"))
-            return shown, unknown, cut, (await h._state(orders_state)).query
+            late = (await h._state(orders_state)).query
+            await _go(h, "/i2/other")                    # a new visit: the box starts empty
+            return shown, unknown, (cut, kept), late, dict((await h._state(State)).ui_found)
 
-        shown, unknown, cut, late = _session(steps, url="/i2/find")
+        shown, unknown, cut, late, after_visit = _session(steps, url="/i2/find")
         self.assertEqual(shown, (["Ada"], ["Ada-7"]))
         self.assertIn(("people", "ada"), SEEN)
         self.assertEqual(unknown, "ada")
-        self.assertEqual(cut, 200)
+        self.assertEqual(cut, (200, 200), "the box's own text is cut too")
+        self.assertEqual(after_visit, {})
         self.assertEqual(late, "bob")
         self.assertIn(feed, finds._FEEDS)
 
@@ -901,7 +1045,8 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertTrue('role:"group"' in flat or '"role":"group"' in flat)
         self.assertIn('"aria-keyshortcuts":"ArrowDownEnterN"', flat)
         for needed in ("e.ctrlKey", "e.altKey", "e.metaKey", "e.shiftKey", "input, textarea, select", "listbox",
-                       "key === 'Enter'", "button.disabled", "data-lex-key", "open_current"):
+                       "key === 'Enter'", "button.disabled", "data-lex-key", "open_current", "data-rfds-hotkey-region",
+                       "=== 'off'", "shortcuts"):
             self.assertIn(needed, module, needed)
         for wrong in ("Tab", "Escape", " ", "Home", "PageDown", "ctrl+s", "F5", "ab"):
             with self.subTest(key=wrong), self.assertRaises(ValueError):

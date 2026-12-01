@@ -99,7 +99,7 @@ class TestCluster01ew_SectionOpenedTitleActions(SimpleTestCase):
                frame's navigation; then actions= that is not a button.
         Then:  the title is the state value and the button sits in RFDS's section actions; on a record
                page a state title is refused, and in a form's tab a state title and actions (a record page's
-               section holds actions in its heading since 1.1689), saying what to write; the
+               section holds actions in its heading since 1.1688), saying what to write; the
                navigation refuses a state title; a text in actions= is refused.
         """
         form = ui.form(title="Figures", submit=FiguresState.read, fields=[ui.field("name")], result=[

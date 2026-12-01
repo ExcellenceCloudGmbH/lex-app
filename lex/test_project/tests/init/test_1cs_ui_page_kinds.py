@@ -129,7 +129,7 @@ class TestCluster01cs_PageKinds(SimpleTestCase):
         When:  each is built.
         Then:  each is a PageError naming the page and the slot and saying what to write --
                also two sections with one title, a section hidden by something that is neither a permission nor a
-               state value (a state value shows it, 1.1688), a blank title, a title that is not words, two badges,
+               state value (a state value shows it, 1.1687), a blank title, a title that is not words, two badges,
                and an action called Save (one
                fact or one section given without brackets is a list of one); a limit of RFDS's
                own (five tables on one page) names the page and the sections, in lex.ui's words (1.1037).

@@ -349,6 +349,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: resets each (``leave``). ``_ui_leave_seq`` numbers them.
     _ui_leaving: list[list] = []
     _ui_leave_seq: int = 0
+    #: A lex.ui page left for a page lex.ui does not know (a raw page): its on_leave ran then; its reset is owed until
+    #: the tab opens a page lex.ui knows (``leave.on_open``). "" when nothing is owed.
+    _ui_leave_owed: str = ""
     #: The full names of the states of a left page whose reset waits for a running job of theirs.
     _ui_leave_pending: list[str] = []
     #: The states a running job of this tab holds a working copy of (``self.state(Other)``), once per copy: a leave's

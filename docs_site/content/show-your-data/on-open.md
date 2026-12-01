@@ -354,8 +354,10 @@ state expires.
 a page of the app too: when the server starts, lex-app adds its opener (`ui.State.ui_open("/tools")`) to that page's
 load events, after the page's own `on_load`, unless the page sends it already. Opening it is then a leave of the
 lex.ui page before it, so that page's `on_leave` runs, given the address (`to="/tools"` when the action takes
-`to`). Nothing is reset for such a page - lex-app does not know what it shows, so it keeps every state - and the
-visit ends as for any page: a job declared `stop_on_leave=True` stops. Your page's code is unchanged and nothing is
+`to`). What the lex.ui page showed is reset once the tab opens a page lex-app knows - a lex.ui page, minus what that
+page shows too - since lex-app does not know what the raw page shows; back on the page itself, nothing of it is reset.
+The visit ends as for any page: a job declared `stop_on_leave=True` stops. lex-app's own pages (signing out, the error
+page) are left as they are. Your page's code is unchanged and nothing is
 compiled again; there is no raw unmount handler to write. A page whose `on_load` already sends the opener (a
 [`ui.raw_build`](/make-it-your-app/your-own-reflex) page that names it) is left as you wrote it.
 

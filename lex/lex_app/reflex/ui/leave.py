@@ -450,18 +450,36 @@ def on_open(state: Any, previous: str, page_route: str, to: str = "") -> list:
     now = page(page_route)
     if state._ui_leave_pending and now is not None:
         state._ui_leave_pending = [name for name in state._ui_leave_pending if name not in now.states]
+    events: list = []
+    owed = str(getattr(state, "_ui_leave_owed", "") or "")
+    if owed and now is not None:
+        # The tab reached a page lex.ui knows after one it does not (a raw page): the lex.ui page left before it is
+        # reset now, minus what this page shows -- its on_leave ran when it was left.
+        state._ui_leave_owed = ""
+        if owed != page_route:
+            events.append(State.ui_left(_note_leave(state, owed, page_route)))
     if not previous or previous == page_route:
-        return []
+        return events
     left = page(previous)
     if left is None or not left.drops:
-        return []
+        return events
+    leaving = [] if left.on_leave is None else [left.on_leave(to=str(to or "")[:2000])] \
+        if takes_to(left.on_leave) else [left.on_leave]
+    if now is None:
+        # A page lex.ui does not know (an app.add_page page): it is left now, so its on_leave runs; what it showed
+        # is reset once the tab opens a page lex.ui knows, which may show some of it (never here: unknown).
+        state._ui_leave_owed = previous
+        return [*events, *leaving]
+    return [*events, *leaving, State.ui_left(_note_leave(state, previous, page_route))]
+
+
+def _note_leave(state: Any, previous: str, page_route: str) -> int:
+    """Note the leave of ``previous`` for ``page_route`` with the tab's next number (``ui_left`` resets by it)."""
     number = int(state._ui_leave_seq) + 1
     state._ui_leave_seq = number
     # At most MAX_LEAVES wait: an older one is dropped, and its ui_left then resets nothing (fail safe).
     state._ui_leaving = [*[list(one) for one in state._ui_leaving], [number, previous, page_route]][-MAX_LEAVES:]
-    leaving = [] if left.on_leave is None else [left.on_leave(to=str(to or "")[:2000])] \
-        if takes_to(left.on_leave) else [left.on_leave]
-    return [*leaving, State.ui_left(number)]
+    return number
 
 
 async def reset_left(state: Any, number: int) -> None:
