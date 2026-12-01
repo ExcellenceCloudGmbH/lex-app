@@ -59,6 +59,9 @@ class Build:
     #: The names of the loop variables in scope (``ui.each``'s item, a table row's): a part drawn here is drawn once
     #: per item, and what is drawn once beside the page (a button's dialog) cannot use them.
     loop: tuple = ()
+    #: Inside a keyed ``ui.each(items, render, key=)``: (the items' state class, its field, the key's name, the item):
+    #: a ``ui.pick`` there sends its handler the item's key, checked on the server against that field.
+    each: tuple = ()
 
     def __lex_stable__(self) -> tuple:
         """What a build context stands for in a key (``data.stable``): where it builds, never what it has collected

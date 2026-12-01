@@ -284,6 +284,19 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
     fields: set[str] = set()
     out: dict[str, Any] = {}
     needing = [one for one in table.actions if isinstance(one, vocab.Button) and one.needs]
+    if getattr(table, "ticked", None) is not None:  # the ticks are a field of the rows handler's own state
+        from lex.lex_app.reflex.ui.pages.parts import state_field
+
+        found = state_field(table.ticked)
+        kind = getattr(getattr(found[0], found[1], None), "_var_type", None) if found else None
+        if not table.select:
+            raise ctx.fail("`ticked=` and the table's rows cannot be ticked.",
+                           "Let rows be ticked: `ui.table(State.rows, select=\"many\", ticked=State.chosen)`.")
+        if found is None or not issubclass(owner, found[0]) or kind != list[str]:
+            raise ctx.fail(f"`ticked=` is {called(table.ticked)}.",
+                           f"Give it a `list[str]` field of {owner.__name__}, the state of the rows handler: "
+                           f"`chosen: list[str] = []`, then `ticked={owner.__name__}.chosen`.")
+        out["ticked_field"] = found[1]
     if table.select:
         out["select"] = table.select
         if table.select_if:

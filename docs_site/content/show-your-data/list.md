@@ -163,6 +163,45 @@ are.
 Use cards for a few dozen items a person scans and switches on or off; for many rows to compare,
 sort and export, use a table.
 
+### Tiles that open a page
+
+A catalogue - reports, tools, the places a person goes from here - is cards with an icon or a picture, each one
+link:
+
+```python demo
+ui.cards(WatchedFunds.rows, title="name", facts=["vintage"], icon="folder")
+```
+
+```python
+@ui.page("/funds/[key]", requires=ui.read(Fund))
+def fund():
+    ...
+
+
+class Catalogue(ui.State):
+    @ui.rows
+    def tiles(self):
+        return [{"id": row["id"], "name": row["name"], "kind": row["kind"], "logo": row["logo_url"],
+                 "page": ui.address(fund, key=row["id"])} for row in self.api.all(Fund)]
+
+
+ui.cards(Catalogue.tiles, title="name", icon=("kind", {"report": "file-text", "tool": "wrench"}),
+         picture="logo", open="page")
+```
+
+- **`icon=`** is an RFDS icon for every card, or `(field, {value: icon})`: the icon the row's value names, none for
+  another value. An unknown icon stops the page when it is built, with RFDS's suggestion.
+- **`picture=`** names the row's field holding an image's address, shown at the card's top. Only an address of the
+  app (`/static/logo.png`) or an `https://` one is kept - checked on the server as the rows are read; anything else
+  (`javascript:`, `//elsewhere`) reaches the browser as nothing. Icons and pictures are decorative: the title names
+  the card for screen readers.
+- **`open=`** names the row's field holding a `ui.address(...)`: the card's title becomes its link and the whole card
+  opens it. It is one tab stop, read as the title; the card's own buttons and switch stay above the link and keep
+  their own keys. A row whose field holds no address has a plain title.
+
+For a tile drawn otherwise (a corner star, a closed tile), `rfds.card` under `rx.foreach` in a
+[custom block](/make-it-your-app/your-own-reflex).
+
 ## When not to use it
 
 - **One thing and its parts**: a [record page](/show-your-data/one-record).

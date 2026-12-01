@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Callable
 
 import reflex as rx
 
-from lex.lex_app.reflex.ui import context, forms, guard, pools, results, runs, table_actions, workcopy
+from lex.lex_app.reflex.ui import context, forms, guard, picks, pools, results, runs, table_actions, workcopy
 
 logger = logging.getLogger(__name__)
 
@@ -1107,6 +1107,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 failure = busy = await _step_refusal(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
+            if failure is None and picks.holds(fn):  # a ui.pick's item key and value: checked against the state now
+                try:
+                    args, kwargs = await picks.checked(self, fn, args, kwargs)
+                except results.Refuse as exc:
+                    failure = busy = exc
             held_by_table = table_actions.holds(fn)  # a table's rows: taken from the table, checked now
             pressed = runs.arg_key(args, kwargs)     # what the button sent (its table's token): its spinner's key
             if failure is None and held_by_table:
@@ -1246,6 +1251,27 @@ _JOB_MODULE: dict[str, str] = {}
 #: The keys of the jobs a ``ui.export`` prepares: the file they hand over (``ui.download(file=)``) is kept with their
 #: outcome and offered by the card, not sent to the browser as the run ends.
 _PREPARED: set[str] = set()
+#: ``ui.export(record=)``: job key -> the page parameter naming the record its outcome belongs to.
+_EXPORT_RECORD: dict[str, str] = {}
+#: ``ui.export(stored=)``: job key -> the name of the method of the job's state that offers a file stored earlier.
+_EXPORT_STORED: dict[str, str] = {}
+#: ``ui.export(stored=)``: job key -> its module-qualified id (:func:`load_id`), by which its state is found.
+_EXPORT_KEYS: dict[str, str] = {}
+
+
+def export_record(key: str, session: Any) -> str | None:
+    """The record a run of the export job ``key`` is for: its page parameter's value as the server read the page's
+    address (``ui.export(record=)``); ``None`` for a job whose outcome is bound to no record."""
+    name = _EXPORT_RECORD.get(key)
+    if name is None:
+        return None
+    try:
+        value = session.params.get(name)
+    except Exception:  # noqa: BLE001 - no parameters: no record
+        value = None
+    return "" if value is None else str(value)[:1000]
+
+
 #: The jobs reviewed before they run (``confirm=``): their one-time keys live in this process's memory.
 _REVIEWED: set[str] = set()
 
@@ -1862,6 +1888,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     else:
                         ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items,
                                                    file=prepared)
+                    bound = export_record(key, session)    # ui.export(record=): the record the run started for
+                    if bound is not None:
+                        ending = dataclasses.replace(ending, record=bound)
                     if prepared is not None and ending.status != "done":
                         # A ui.export's file handed over before the run failed or stopped is never offered: it goes.
                         with contextlib.suppress(Exception):

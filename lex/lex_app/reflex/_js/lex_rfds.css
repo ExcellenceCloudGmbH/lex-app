@@ -156,3 +156,17 @@ html [data-lex-queue-count] { font-weight: var(--rfds-font-weight-semibold); }
  * the design draws it -- a dashed 1px border, RFDS's 8px radius, its parts centred, 12px inner space. */
 html .rfds-field:has(~ [data-lex-files]) .rfds-upload-zone { border-style: dashed; border-width: 1px;
   border-radius: var(--rfds-radius-lg); align-items: center; text-align: center; padding: var(--rfds-space-3); }
+
+/* A card that is one link (`ui.cards(open=)`): its title's link covers the card (the stretched-link pattern), its own
+   controls stay above it, and the focused link rings the whole card. */
+[data-lex-card-open="true"] { position: relative; }
+[data-lex-card-open="true"] [data-lex-card-link]::after { content: ""; position: absolute; inset: 0; }
+[data-lex-card-open="true"] [data-lex-card-link]:focus-visible { outline: none; }
+[data-lex-card-open="true"]:focus-within:has([data-lex-card-link]:focus-visible) {
+  outline: 2px solid var(--rfds-color-focus-ring, currentColor); outline-offset: 2px; border-radius: var(--rfds-radius-md, 6px);
+}
+[data-lex-card-open="true"] button, [data-lex-card-open="true"] label,
+[data-lex-card-open="true"] [role="switch"] { position: relative; z-index: 1; }
+/* A card's picture (`ui.cards(picture=)`): as wide as the card, never taller than a third of it. */
+[data-lex-card-picture] { display: block; width: 100%; max-height: 10rem; object-fit: cover;
+  border-radius: var(--rfds-radius-sm, 4px); }

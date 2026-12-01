@@ -36,6 +36,8 @@ class User:
     email: str = ""
     #: The permissions read for a project's rule or frame function, which run outside a handler body.
     _permissions: tuple | None = dataclasses.field(default=None, compare=False, repr=False)
+    #: The token's claims read for a rule or a frame function, as (name, value) pairs.
+    _claims: tuple | None = dataclasses.field(default=None, compare=False, repr=False)
 
     @property
     def permissions(self) -> list:
@@ -53,19 +55,82 @@ class User:
                                "or a function lex-app's frame calls")
         return list(inv.on_loop(inv.session.permissions()))
 
+    @property
+    def claims(self) -> dict:
+        """The claims of the sign-in's access token, as the identity provider signed them: a copy, ``{}`` when the
+        token cannot be verified (or nobody is signed in).
+
+        The token is the one the server holds for the sign-in, never one a browser sends, verified with the
+        identity provider's keys. Inside a handler body, a ``@ui.rule`` and a function of the user lex-app's frame
+        calls. For the two read most, see :attr:`roles` and :attr:`auth_time`.
+        """
+        import copy
+
+        if self._claims is not None:
+            return copy.deepcopy(dict(self._claims))
+        inv = active()
+        if inv is None:
+            raise RuntimeError("self.user.claims only works inside a lex.ui handler body, a @ui.rule "
+                               "or a function lex-app's frame calls")
+        claims = getattr(inv.session, "claims", None)
+        return copy.deepcopy(dict(inv.on_loop(claims()))) if claims is not None else {}
+
+    @property
+    def roles(self) -> list:
+        """The user's roles in the token: the realm's (``realm_access``) and this app's client's
+        (``resource_access[<client>]``), each once, in that order."""
+        return token_roles(self.claims)
+
+    @property
+    def auth_time(self) -> Any:
+        """When the user signed in (the token's ``auth_time``), as a UTC ``datetime``; ``None`` without it."""
+        import datetime
+
+        value = self.claims.get("auth_time")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        try:
+            return datetime.datetime.fromtimestamp(value, tz=datetime.timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+
     @classmethod
     def from_profile(cls, profile: Mapping[str, Any]) -> "User":
         return cls(id=str(profile.get("sub") or ""), name=str(profile.get("name") or ""),
                    username=str(profile.get("preferred_username") or ""), email=str(profile.get("email") or ""))
 
 
+def token_roles(claims: Mapping[str, Any]) -> list:
+    """The realm's roles, then this app's client's roles, of a token's claims (``realm_access``, ``resource_access``)."""
+    try:
+        from oauth2_authcodeflow.conf import settings    # the client lex-app signs in as (OIDC_RP_CLIENT_ID)
+    except Exception:  # noqa: BLE001 - no sign-in library: the realm's roles only
+        settings = None
+    found: list[str] = []
+
+    def add(roles: Any) -> None:
+        for one in roles if isinstance(roles, (list, tuple)) else ():
+            if isinstance(one, str) and one not in found:
+                found.append(one)
+
+    realm = claims.get("realm_access")
+    add(realm.get("roles") if isinstance(realm, Mapping) else None)
+    client = str(getattr(settings, "OIDC_RP_CLIENT_ID", "") or "")
+    access = claims.get("resource_access")
+    mine = access.get(client) if isinstance(access, Mapping) and client else None
+    add(mine.get("roles") if isinstance(mine, Mapping) else None)
+    return found
+
+
 async def with_permissions(session: "Session") -> User:
-    """The session's user, carrying its permissions, for code that runs outside a handler body.
+    """The session's user, carrying its permissions and its token's claims, for code that runs outside a handler body.
 
     Rules and the frame's functions of the user run on worker threads, where no handler body is
-    active; their ``user.permissions`` are read here first, on the event loop (cached per token).
+    active; their ``user.permissions`` and ``user.claims`` are read here first, on the event loop (cached per token).
     """
-    return dataclasses.replace(session.user, _permissions=tuple(await session.permissions()))
+    claims = await session.claims() if session.claims is not None else {}
+    return dataclasses.replace(session.user, _permissions=tuple(await session.permissions()),
+                               _claims=tuple(dict(claims).items()))
 
 
 class Params:
@@ -111,6 +176,8 @@ class Session:
     tab: str = ""
     #: The answers of the project's rules (``@ui.rule``) in this event: each is asked once.
     rules: dict = dataclasses.field(default_factory=dict)
+    #: The claims of the sign-in's access token, verified on the server (``self.user.claims``); ``None``: none.
+    claims: Callable[[], Awaitable[dict]] | None = None
 
 
 def _params_of(state: Any) -> Params:
@@ -139,12 +206,15 @@ async def _default_resolve(state: Any) -> Session:
     async def permissions() -> list:
         return await auth.permissions_of(await token())
 
+    async def claims() -> dict:
+        return await auth.claims_of(await token())
+
     try:
         tab = str(target.router.session.client_token or "")
     except Exception:  # noqa: BLE001 - a state without router data comes from no tab
         tab = ""
     return Session(user=User.from_profile(session.profile(target)), params=_params_of(target),
-                   token=token, permissions=permissions, tab=tab)
+                   token=token, permissions=permissions, tab=tab, claims=claims)
 
 
 _resolver: Callable[[Any], Awaitable[Session]] = _default_resolve

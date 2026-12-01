@@ -558,6 +558,8 @@ class Ending:
     items: tuple = ()
     #: The file a job a ``ui.export`` prepares staged (``ui.download(file=)``): offered by the card; ``None`` without.
     file: Any = None
+    #: ``ui.export(record=)``: the record the run was for (the page parameter's value at its start); ``None`` unbound.
+    record: str | None = None
 
     def as_dict(self) -> dict:
         """The ending as ``on_end`` and the page get it: ``ended`` in ISO 8601, UTC; ``items`` when the run returned
@@ -592,6 +594,19 @@ def ending_of(area: Area | None, job_key: str) -> Ending | None:
         return None
     with _LOCK:
         return None if area.dropped else area._endings.get(job_key)
+
+
+def drop_ending(area: Area | None, job_key: str, ending: Ending) -> None:
+    """Forget ``ending`` as the latest of ``job_key`` in ``area`` -- and remove the file it holds -- unless a newer
+    one took its place meanwhile (``ui.export(record=)``: the card opened on another record)."""
+    if area is None:
+        return
+    with _LOCK:
+        if area.dropped or area._endings.get(job_key) is not ending:
+            return
+        del area._endings[job_key]
+        if ending.file is not None and still_staged(area, ending.file):
+            area.remove_file(ending.file)
 
 
 def reach_for(ws: Workspace, *, tab: str, owner: str) -> Area:

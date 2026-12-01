@@ -36,7 +36,8 @@
 **Handlers and returns**
 
 ==========================  =====================================================
-``ui.State``                base class of a page state: ``self.user`` (``.permissions``), ``self.api``,
+``ui.State``                base class of a page state: ``self.user`` (``.permissions``; ``.claims``,
+                            ``.roles``, ``.auth_time`` of the sign-in's token, verified), ``self.api``,
                             ``self.tab_id`` (the browser tab, for a project's per-tab store),
                             ``self.params``, ``self.can()``, ``self.state()``; in a job
                             ``self.progress(fraction, message)``, also from a library's thread
@@ -124,7 +125,8 @@ progress_of/cancel``        event of a Cancel button
                             opens it, and mounts what it holds then (a table reads at once); ``tabs=True``
                             on ``ui.record`` or a ``ui.form``'s result shows one section at a time;
                             ``hidden=True`` keeps it off the page until ``ui.reveal(title)``; ``live=10``
-                            reads its load again every 10 s while watched ("Pause updates")
+                            reads its load again every 10 s while watched ("Pause updates"); on
+                            ``ui.record`` ``visible=State.flag`` shows it (and its entry) by state
 ``ui.address``              a page's address, for a row that leads to a page of its own
 ==========================  =====================================================
 
@@ -138,12 +140,17 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             tones={...}, words={...})`` and ``ui.message(tone=State.tone)`` take
                             the tone from a state value, as a table's status column does
 ``ui.messages``             several notices a handler writes: a list of ``{"tone", "text"}``
+                            (``marked=True``: ``**bold**`` and `` `code` `` drawn); ``ui.status(word,
+                            tone=State.tone)`` a tone a handler worked out
 ``ui.note/help``            a small muted line; a "?" that opens an explanation (``help=`` on a
                             fact, a button, a section or a stat puts it beside them; ``ui.help``
                             is left out of ``import *``, which would hide Python's ``help``)
 ``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar
 ``ui.each/switch``          repetition and choice; ``visible=`` on every component
                             decides what is shown, never what is allowed
+``ui.pick``                 a tick or a choice on each item of ``ui.each(..., key="id")``: its handler
+                            gets the item's key and the value, both checked on the server
+``ui.keys``                 shortcuts in a region: Enter, arrows, a letter press its ``ui.button``s
 ``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
                             hidden section and scrolls to it
 ``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
@@ -195,11 +202,14 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``group_label=`` its second line, ``group_tick=True`` a tick per group
                             (with ``select="many"``);
                             ``ui.column(hidden=True)`` (shown from the Columns menu),
-                            ``ui.column(visible=State.flag)``
+                            ``ui.column(visible=State.flag)``; ``ticked=State.chosen`` keeps the
+                            ticks in a ``list[str]`` field a handler may set (checked against the rows)
+``ui.find``                 one search box for several tables of a page (``search=FIND`` on each)
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
-                            read and paged on the server like a table's rows
+                            read and paged on the server like a table's rows; ``icon=``,
+                            ``picture=``, ``open=`` (the whole card is one link)
 ==========================  =====================================================
 
 **Long work**
@@ -228,7 +238,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
 ``ui.outcome``              the latest outcome of a ``@ui.job(workspace=)``: done, failed (with its
                             reference), stopped (with the job's words) or interrupted by a restart
 ``ui.export``               a card that prepares a file with a ``@ui.job(workspace=)`` and offers it: Prepare,
-                            progress, Download (the staged file, its person only), Prepare again
+                            progress, Download (the staged file, its person only), Prepare again;
+                            ``record="key"`` bound to the record shown, ``stored="_method"`` a file
+                            stored earlier, offered without running the job
 ``ui.follow``               what a ``@ui.load`` returns to show the person's run of a job going in another
                             tab (running, progress, Stop) until it ends; then the load runs again
 ``ui.workspace``            a tool's working data on the server, for one tab and person:
@@ -279,6 +291,7 @@ from lex.lex_app.reflex.ui.pages.cards import cards
 from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page, raw_build
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.exportparts import export
+from lex.lex_app.reflex.ui.pages.finds import find
 from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
 from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
@@ -292,8 +305,9 @@ from lex.lex_app.reflex.ui.pages.steps import next_bar, steps
 from lex.lex_app.reflex.ui.pages.table_parts import chips, switch_filter, toggle
 from lex.lex_app.reflex.ui.pages.tables import column, table
 from lex.lex_app.reflex.ui.pages.vocab import help_ as help  # noqa: A001 - ui.help is the part
-from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, lines_of, link, menu, message,
-                                               messages, note, preview, reveal, stat, stats, status, switch, text)
+from lex.lex_app.reflex.ui.pages.vocab import (button, confirm, custom_block, each, fact, keys, lines_of, link, menu,
+                                               message, messages, note, pick, preview, reveal, stat, stats, status,
+                                               switch, text)
 from lex.lex_app.reflex.ui.private import private
 from lex.lex_app.reflex.ui.queues import queue
 from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, open_dialog, progress,
@@ -307,11 +321,11 @@ from lex.lex_app.reflex.ui.workspace import StagedFile, area_for_request, area_o
 __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
-    "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed",
-    "export", "fact", "failed", "field", "follow", "form", "frame", "goto", "job", "keep", "line", "lines",
+    "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
+    "fact", "failed", "field", "find", "follow", "form", "frame", "goto", "job", "keep", "keys", "line", "lines",
     "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "open_dialog", "opens",
-    "outcome", "page", "permission", "preview", "private", "progress", "progress_of", "queue", "queue_table",
-    "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule", "running", "script",
-    "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary", "switch",
-    "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
+    "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of", "queue", "queue_table",
+    "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule",
+    "running", "script", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary",
+    "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

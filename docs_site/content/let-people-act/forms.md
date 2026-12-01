@@ -6,6 +6,7 @@ api:
   - "ui.field"
   - "ui.repeat"
   - "ui.preview"
+  - "ui.pick"
 ---
 
 `ui.form` is a page kind for entering something: a list of fields, a submit button, and a handler
@@ -863,6 +864,67 @@ ui.form(
   refused where the field is written.
 - When to use something else: a limit that depends on other values (a longer note for a larger
   amount) is a check in the handler, which raises `ui.Refuse`.
+
+## A choice on each item of a list
+
+A decision per item - keep or drop each document, include each investor - where a whole form would be too much is
+a `ui.pick` on each item of a keyed `ui.each`. Each change reaches a `@ui.action` at once, with the item's key:
+
+```python exec
+class Decisions(ui.State):
+    documents: list[dict[str, str]] = [
+        {"id": "1", "name": "Subscription agreement", "decision": "keep", "include": ""},
+        {"id": "2", "name": "Side letter", "decision": "keep", "include": ""},
+    ]
+
+    @ui.action
+    def decide(self, key, value):
+        self.documents = [{**one, "decision": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def include(self, key, value):
+        self.documents = [{**one, "include": "yes" if value else ""} if one["id"] == key else one
+                          for one in self.documents]
+```
+
+```python
+class Decisions(ui.State):
+    documents: list[dict[str, str]] = [
+        {"id": "1", "name": "Subscription agreement", "decision": "keep", "include": ""},
+        {"id": "2", "name": "Side letter", "decision": "keep", "include": ""},
+    ]
+
+    @ui.action
+    def decide(self, key, value):
+        self.documents = [{**one, "decision": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def include(self, key, value):
+        self.documents = [{**one, "include": "yes" if value else ""} if one["id"] == key else one
+                          for one in self.documents]
+```
+
+```python demo
+ui.section("Documents",
+           ui.each(Decisions.documents, lambda doc: ui.pick(doc["name"], Decisions.decide, value=doc["decision"],
+                                                            options={"keep": "Keep", "drop": "Drop"}), key="id"),
+           ui.each(Decisions.documents, lambda doc: ui.pick("Include in the pack", Decisions.include,
+                                                            value=doc["include"]), key="id"))
+```
+
+- **`ui.each(..., key="id")`** names the items' field that tells them apart; the items are a list field of a state,
+  which the server reads.
+- **`ui.pick(label, handler, value=, options=)`** is a choice of `options` (value to words), or without `options=` a
+  tick box. `value=` is the item's field showing the current value.
+- **The handler takes the key and the value**, both checked on the server before it runs: the key must be an item
+  the state holds now and the value one the pick offers (a tick's `True` or `False`). Otherwise the person reads
+  "This item is no longer here." or "That choice is not offered." and nothing runs. The page's build teaches the
+  server which list a handler's keys come from, as the app starts, so the check holds in every process; one handler
+  takes its keys from one list.
+
+For several values entered together and sent once, use a [form](#rows-the-user-adds); for a table's rows, `select=`
+or `row_actions=`. The way out: raw inputs in a [custom block](/make-it-your-app/your-own-reflex) whose
+`@ui.action` checks the key and the value itself.
 
 ## When the handler says no
 

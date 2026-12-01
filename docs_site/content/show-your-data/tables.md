@@ -7,6 +7,7 @@ api:
   - "@ui.rows"
   - "ui.chips"
   - "ui.switch_filter"
+  - "ui.find"
 ---
 
 `ui.table` shows rows on a page: from a `@ui.rows` handler on your state, or straight from a model.
@@ -384,6 +385,48 @@ values or fewer again.
 A dropdown's choice is checked on the server: only a value the column holds is taken, however long it is
 (a folder's full path filters as any other value). Something else sent from the browser changes nothing.
 
+## One search box for several tables
+
+A page that finds one thing across several lists - funds and investors under one box - gives each table the same
+`ui.find` box as its `search=`, and places the box once:
+
+```python exec
+FIND = ui.find("Search funds and investors")
+
+
+class AllInvestors(ui.State):
+    @ui.rows
+    def rows(self, search):
+        found = self.api.all(Investor, ordering="name")
+        return [row for row in found if search.lower() in row["name"].lower()]
+```
+
+```python
+FIND = ui.find("Search funds and investors")
+
+
+class AllInvestors(ui.State):
+    @ui.rows
+    def rows(self, search):
+        found = self.api.all(Investor, ordering="name")
+        return [row for row in found if search.lower() in row["name"].lower()]
+```
+
+```python demo
+ui.section("Directory",
+           FIND,
+           ui.table(AllFunds.rows, columns=["name", "vintage"], search=FIND),
+           ui.table(AllInvestors.rows, columns=["name"], search=FIND))
+```
+
+Type in the box: once you pause, both tables search on the server, each as its own search would - a handler that
+takes `search` is asked for the text, any other table matches its text columns - with its own loading state and
+"No rows match". The tables draw no box of their own. The box names nothing the server trusts: it sends its text,
+and the server searches exactly the tables this page's build gave the box (text cut to 200 characters). The text is
+kept for the visit, so a table shown later - a closed section opened - starts with it. For one table, `search=True`
+is its own box. The way out: an `rfds.search_input` in a custom block whose handler writes a state field your
+`@ui.rows` handlers read, then returns `ui.refresh(...)` of them.
+
 ## Filtering by date
 
 A `date` or `datetime` column in `filters=` gets a date-range picker instead of a dropdown. The
@@ -565,6 +608,50 @@ one** stays greyed and says "Choose one row." The commitments of the closed fund
   (`row_actions=`) run their handler with what the browser sends, so a handler of theirs that takes `view`
   stops the page when it is built: hold it in the table (`needs="many"`, or a group action), or read what it
   needs on the server.
+
+### Ticks the server sets and keeps
+
+When the ticks are data - rows a rule ticks before the person looks, a choice that must survive a reload and
+drive a count - keep them in a `list[str]` field of the rows handler's state and give it as `ticked=`:
+
+```python exec
+class Invitations(ui.State):
+    invited: list[str] = []
+
+    @ui.rows
+    def rows(self):
+        return [{"id": str(row["id"]), "name": row["name"]} for row in self.api.all(Investor, ordering="name")]
+
+    @ui.action
+    def invite_all(self):
+        self.invited = [row["id"] for row in self.api.all(Investor)][:3]
+```
+
+```python
+class Invitations(ui.State):
+    invited: list[str] = []
+
+    @ui.rows
+    def rows(self):
+        return [{"id": str(row["id"]), "name": row["name"]} for row in self.api.all(Investor, ordering="name")]
+
+    @ui.action
+    def invite_all(self):
+        self.invited = [row["id"] for row in self.api.all(Investor)][:3]
+```
+
+```python demo
+ui.section("Invitations",
+           ui.button("Tick the first three", Invitations.invite_all),
+           ui.table(Invitations.rows, columns=["name"], select="many", ticked=Invitations.invited))
+```
+
+Each read of the rows takes the ticks from the field - **Tick the first three** sets it, and the table reads again
+- and each tick the person makes is written back to it, so a handler reads `self.invited` as the person left it.
+Only keys of rows the table holds and may tick (`select_if=`) are kept, at most the table's 2,000; a tick on a row a
+search or filter hides is dropped, as on any table. A toolbar action still gets its `keys` from the table, checked.
+Leave `ticked=` out when the ticks are only the selection for an action: they belong to the visit then. The way
+out: RFDS's own selection on a `ui.custom_block` table.
 
 ### A reviewed job on ticked rows
 

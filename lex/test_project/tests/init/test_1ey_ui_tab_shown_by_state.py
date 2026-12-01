@@ -21,7 +21,7 @@ from django.test import SimpleTestCase
 from reflex.compiler.compiler import compile_page
 
 from lex import ui
-from lex.lex_app.reflex.ui.pages.parts import Build, PageError
+from lex.lex_app.reflex.ui.pages.parts import Build
 
 pytestmark = pytest.mark.init
 
@@ -64,7 +64,8 @@ class TestCluster01ey_TabShownByState(SimpleTestCase):
         When:  each is built and compiled.
         Then:  the Figures tab's trigger and panel are each under a condition on has_figures, the
                Summary tab's are not; the page compiles; on a record page with tabs the same; on a
-               record page without tabs a state value is still refused, pointing to tabs=True.
+               record page without tabs the section and its "On this page" entry are shown by the same state
+               value (family I2, 1.1687; it was refused before).
         """
         sections = [ui.section("Summary", ui.text("The report.")),
                     ui.section("Figures", ui.text("The figures."), visible=ResultState.has_figures)]
@@ -79,9 +80,8 @@ class TestCluster01ey_TabShownByState(SimpleTestCase):
         built_record = record.build(Build(page="report", route="/report"))
         self.assertEqual(_hidden_by(built_record, "figures"), [True, True], "a record page's tab too")
         compile_page("/report", built_record)
-        with self.assertRaises(PageError) as anchors:
-            ui.record(title="Report", sections=list(sections)).build(Build(page="report", route="/report"))
-        self.assertIn("give the record `tabs=True`, where a state value hides a tab", str(anchors.exception))
+        anchors = ui.record(title="Report", sections=list(sections)).build(Build(page="report", route="/report"))
+        self.assertIn("has_figures", compile_page("/report", anchors)[1], "anchor navigation: shown by state too")
 
 
     # -- 1.1121 --------------------------------------------------------

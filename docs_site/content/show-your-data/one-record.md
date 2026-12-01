@@ -205,18 +205,41 @@ A record page's sections are always open: `collapsed=True`, which closes a secti
 [form's result](/long-running-work/tools#laying-out-a-result), stops a record page with an error. To show one
 section at a time, give the record `tabs=True`.
 
-A record page names its sections itself, so two things a [form's
-result](/long-running-work/tools#laying-out-a-result) allows stop the page here, with what to write instead:
-a title from the state (put the value inside the section, as a `ui.fact` or a `ui.text`), and a
-section's `actions=` (put the buttons inside the section, or in the page's `actions=`). A handler
-can still bring a section into view by its title, with
+A record page names its sections itself, so a title from the state, which a [form's
+result](/long-running-work/tools#laying-out-a-result) allows, stops the page here: put the value inside the
+section, as a `ui.fact` or a `ui.text`. A handler can still bring a section into view by its title, with
 [`ui.scroll_to("Commitments")`](/long-running-work/tools#bringing-a-part-into-view).
 
-On a record page, a section's `visible=` takes a permission, such as `visible=ui.read(Investor)`:
-a user without it still sees the section's heading, with a note that they may not see it. To show
-different content depending on the record, put a `ui.switch(...)` inside the section. With
-`tabs=True`, `visible=` may also be a state value: the tab shows while it is true. The page opens
-on its first tab, so that one cannot depend on the state.
+**Buttons in a section's heading.** `actions=[...]` on a record page's section puts its buttons (and links,
+menus, reveals) in the section's heading, beside its title - for what acts on that part of the record only:
+
+```python demo
+ui.record(title=FundPage.name, load=FundPage.open, sections=[
+    ui.section("Commitments", ui.table(FundPage.commitments, columns=["investor", "amount"]),
+               actions=[ui.button("Export", FundPage.export)]),
+])
+```
+
+With `tabs=True` the tab is the section's heading, so its buttons sit at the top of the tab. A button for the
+whole record belongs in the page's `actions=`.
+
+**A section shown by the state.** A section's `visible=` takes a permission, such as `visible=ui.read(Investor)`:
+a user without it still sees the section's heading, with a note that they may not see it. It also takes a state
+value: the section, and its entry under "On this page", are there only while the value is true - a "This fund has
+been closed" section that replaces the others once a handler closed it:
+
+```python
+ui.record(title=FundPage.name, load=FundPage.open, sections=[
+    ui.section("Commitments", ui.table(FundPage.commitments, columns=["investor", "amount"]),
+               visible=~FundPage.closed),
+    ui.section("Closed", ui.message("This fund has been closed."), visible=FundPage.closed),
+])
+```
+
+`visible=` decides what is shown, never what is allowed: a handler keeps its own `requires=`. To show different
+content inside one section, put a `ui.switch(...)` in it. With `tabs=True` a state value shows or hides a tab;
+the page opens on its first tab, so that one cannot depend on the state. The way out is a raw section in a
+[custom block](/make-it-your-app/your-own-reflex) under `rx.cond`.
 
 ```python
 ui.record(title=FundPage.name, load=FundPage.open, tabs=True, sections=[

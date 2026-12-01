@@ -20,7 +20,7 @@ class Export(Part):
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
-        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui import handlers, runs
         from lex.lex_app.reflex.ui.pages import vocab
         from lex.lex_app.reflex.ui.pages.forms import job_progress
         from lex.lex_app.reflex.ui.pages.jobparts import OutcomeView
@@ -28,6 +28,13 @@ class Export(Part):
 
         key = runs.key_of(self.prepare)
         at = ctx.at("export")
+        named = handlers._EXPORT_STORED.get(key)
+        if named is not None:
+            owner, _ = handlers.job_handler(handlers._EXPORT_KEYS[key])
+            if not callable(getattr(owner, named, None)):
+                raise at.fail(f"`ui.export(stored={named!r})` names no method of {owner.__name__}.",
+                              f"Define `def {named}(self):` on {owner.__name__}, returning "
+                              "`ui.download(data=..., filename=...)` or `None`.")
         known = OutcomeView.endings.contains(key)
         ending = OutcomeView.endings[key]
         status = ending["status"].to(str)
@@ -55,7 +62,8 @@ class Export(Part):
         return rx.box(card, restorer(OutcomeView), on_mount=OutcomeView.load(key), width="100%")
 
 
-def export(title: str, *, prepare: Any, about: Any = None, visible: Any = None) -> Export:
+def export(title: str, *, prepare: Any, about: Any = None, record: str | None = None, stored: str | None = None,
+           visible: Any = None) -> Export:
     """A file prepared on request, then downloaded: a card with Prepare, its progress, Download and Prepare again.
 
     For a file that takes a while to make -- every signed PDF in one ZIP, a year's statements -- so the person starts
@@ -78,6 +86,20 @@ def export(title: str, *, prepare: Any, about: Any = None, visible: Any = None) 
     offered. The file is not sent when the job ends; Download asks the server for a fresh link to the person's own
     file (anyone else gets "not found"). For a file made in a moment, return ``ui.download(...)`` from a button's
     handler instead. The way out: ``ui.outcome(job)`` and your own buttons in a ``ui.custom_block``.
+
+    ``record="key"`` binds the file to the record the page shows -- ``key`` names the page's parameter
+    (``/funds/[key]``): the outcome is kept with that parameter's value as the server read the address when the
+    job started, offered only while the page shows that record, and dropped (its file removed) when the card opens on
+    another one. ``stored="_stored_report"`` names a method of the job's own state (start it with ``_``: it is no
+    handler) that offers a file stored earlier -- a report made yesterday -- without running the job: called on the
+    server as the person, under the job's ``requires=``, when the card opens with nothing to offer; it returns
+    ``ui.download(data=..., filename=...)`` or ``None`` (nothing stored: Prepare shows). What it assigns to ``self``
+    is dropped. The file it returns is staged in the job's area and offered as a prepared one, with Prepare again::
+
+        @ui.page("/funds/[key]", requires=ui.read(Fund))
+        def fund():
+            return ui.record(title=FundState.name, load=FundState.open, sections=[ui.section(
+                "Report", ui.export("Report", prepare=FundState.make_report, record="key", stored="_stored_report"))])
     """
     from lex.lex_app.reflex.ui import handlers, runs
 
@@ -92,5 +114,27 @@ def export(title: str, *, prepare: Any, about: Any = None, visible: Any = None) 
         raise TypeError(f"ui.export(prepare={key}): the job is declared without workspace=, so its file and outcome "
                         f"are kept nowhere. Declare @ui.job(workspace=...), stage the file in that area and return "
                         f"ui.download(file=...).")
+    if record is not None:
+        if not (isinstance(record, str) and record.isidentifier()):
+            raise TypeError(f"ui.export(record=) names the page parameter that says which record the page shows "
+                            f"(record=\"key\" for /funds/[key]); got {record!r}")
+        if handlers._EXPORT_RECORD.get(key, record) != record:
+            raise ValueError(f"ui.export(prepare={key}) is bound to the page parameter "
+                             f"{handlers._EXPORT_RECORD[key]!r} already; one job's outcome belongs to one record kind.")
+    if stored is not None:
+        if callable(stored) or not (isinstance(stored, str) and stored.isidentifier()):
+            raise TypeError(f"ui.export(stored=) is the name of a method of the job's state that offers a file stored "
+                            f"earlier (stored=\"_stored_report\"), never a handler; got {stored!r}")
+        if not stored.startswith("_"):
+            raise TypeError(f"ui.export(stored={stored!r}): start the method's name with _ -- a public method of a "
+                            f"state is an event handler the browser could call.")
+        if handlers._EXPORT_STORED.get(key, stored) != stored:
+            raise ValueError(f"ui.export(prepare={key}) offers a stored file through "
+                             f"{handlers._EXPORT_STORED[key]!r} already.")
     handlers._PREPARED.add(key)
+    if record is not None:
+        handlers._EXPORT_RECORD[key] = record
+    if stored is not None:
+        handlers._EXPORT_STORED[key] = stored
+        handlers._EXPORT_KEYS[key] = handlers.load_id(prepare)
     return Export(title, about, prepare, visible)

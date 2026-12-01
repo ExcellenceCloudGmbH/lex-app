@@ -312,12 +312,27 @@ class Status(Part):
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
+        if isinstance(self.tone, rx.Var):                  # the tone a handler worked out, read in the browser
+            return toned_lozenge(self.word, self.tone.to(str), dict(self.words))
         if self.tone is None:                   # no tone given: each value's, then its word's meaning
             return toned(self.word, dict(self.tones), dict(self.words))
         return badge(say(self.word), tone=self.tone)
 
 
-def status(word: Any, *, tone: str | None = None, tones: dict | None = None, words: dict | None = None,
+def toned_lozenge(word: Any, tone: Any, words: dict) -> rx.Component:
+    """lex.ui's status badge (:func:`badge`) in the tone a state value names (a value that is no tone: neutral);
+    ``words`` names a code's word. An empty state word shows nothing."""
+    if isinstance(word, rx.Var):
+        text = word.to(str)
+        shown = rx.match(text, *[(one, say(words[one])) for one in words], text) if words else text
+    else:
+        text, shown = None, say(words.get(word, word))
+    drawn = rx.match(tone, *[(one, badge(shown, tone=one)) for one in TONES if one != "neutral"],
+                     badge(shown, tone="neutral"))
+    return drawn if text is None else rx.cond(text != "", drawn, rx.fragment())
+
+
+def status(word: Any, *, tone: Any = None, tones: dict | None = None, words: dict | None = None,
            visible: Any = None) -> Status:
     """A small badge: one word about the thing's state, in a tone: neutral, info, success, warning, danger.
 
@@ -331,9 +346,18 @@ def status(word: Any, *, tone: str | None = None, tones: dict | None = None, wor
     Without ``tone=``, a value ``tones=`` does not name takes the tone its word means -- "Done" and "Approved"
     success, "Waiting" and "Pending" warning, "Failed" danger, "Running" info (``MEANINGS`` in
     ``lex.lex_app.reflex.ui.pages.vocab``); any other word shows neutral, as it is, and ``tones={"open":
-    "neutral"}`` takes a word's meaning back. An empty value shows nothing. For a badge RFDS draws otherwise, put
-    ``rfds.lozenge(...)`` in a ``ui.custom_block``.
+    "neutral"}`` takes a word's meaning back. When a handler works out the tone itself, ``tone=`` takes a state
+    value holding one (``tone=OrderState.tone``), as ``ui.message(tone=)`` does; a value that is no tone shows
+    neutral. An empty value shows nothing. For a badge RFDS draws otherwise, put ``rfds.lozenge(...)`` in a
+    ``ui.custom_block``.
     """
+    if isinstance(tone, rx.Var):
+        if tones is not None:
+            raise ValueError("ui.status() takes its tone from a state value (tone=State.tone) or from tones= (a tone "
+                             "per value), not both.")
+        if words is not None and not isinstance(words, dict):
+            raise TypeError(f"ui.status(words=) takes a dict from each value to its word; got {words!r}")
+        return Status(word, tone, visible, (), tuple(dict(words or {}).items()))
     if tones is not None and tone is not None:
         raise ValueError("ui.status() takes tone= (one tone) or tones= (a tone per value), not both.")
     for name, given in (("tones", tones), ("words", words)):
@@ -375,20 +399,46 @@ def message(sentence: Any, *, tone: Any = "info", visible: Any = None, **values:
 class Messages(Part):
     lines: Any
     visible: Any = None
+    marked: bool = False
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
 
         if isinstance(self.lines, rx.Var):
             lines = self.lines.to(list[dict[str, str]])
-            each = rx.foreach(lines, lambda line: toned_message(line["text"].to(str), line["tone"].to(str)))
+            text = marked_text if self.marked else (lambda one: one)
+            each = rx.foreach(lines, lambda line: toned_message(text(line["text"].to(str)), line["tone"].to(str)))
             return rx.cond(lines.length() > 0, rfds.stack(each))
         if not self.lines:
             return rx.fragment()
-        return rfds.stack(*[notice(say(one["text"]), tone=one["tone"]) for one in self.lines])
+        written = marked if self.marked else say
+        return rfds.stack(*[notice(written(one["text"]), tone=one["tone"]) for one in self.lines])
 
 
-def messages(lines: Any, *, visible: Any = None) -> Messages:
+#: The two marks of :func:`marked`, as the browser splits a state value's text on them (the capture keeps the marks).
+_MARKS_JS = "/(\\*\\*[^*\\n]+\\*\\*|`[^`\\n]+`)/"
+
+
+def marked_text(text: Any) -> rx.Component:
+    """A state value's text with ``**bold**`` and `` `code` `` drawn: split in the browser on the marks
+    :func:`marked` reads, each piece a text node, a ``strong`` or a ``code`` -- never markup (React escapes it)."""
+    data = text._get_all_var_data()
+    pieces = rx.Var(_js_expr=f"String({text} ?? '').split({_MARKS_JS})", _var_type=list[str], _var_data=data)
+
+    def piece(one: Any) -> rx.Component:
+        def js(expr: str, kind: type) -> Any:
+            return rx.Var(_js_expr=expr.format(one=one), _var_type=kind, _var_data=one._get_all_var_data())
+
+        bold = js("(({one}).length > 4 && ({one}).startsWith('**') && ({one}).endsWith('**'))", bool)
+        code = js("(({one}).length > 2 && ({one}).startsWith('`') && ({one}).endsWith('`'))", bool)
+        return rx.cond(bold, rx.el.strong(js("({one}).slice(2, -2)", str), custom_attrs={"data-lex-strong": "true"}),
+                       rx.cond(code, rx.el.code(js("({one}).slice(1, -1)", str), custom_attrs={"data-lex-code": "true"}),
+                               js("({one})", str)))
+
+    return rx.fragment(rx.foreach(pieces, piece))
+
+
+def messages(lines: Any, *, visible: Any = None, marked: bool = False) -> Messages:
     """Several notices in place, one RFDS inline message each, in order: what a handler has to say.
 
     ``lines`` is a state value holding a list of ``{"tone": ..., "text": ...}`` (a tone of the five; the text
@@ -404,12 +454,18 @@ def messages(lines: Any, *, visible: Any = None) -> Messages:
 
         ui.messages(ImportState.lines)
 
+    ``marked=True`` draws ``**bold**`` and `` `code` `` in each line, as ``ui.text`` draws a written sentence (the
+    same two marks; every other character stays text, never markup). Use it for lines whose marks the handler wrote
+    on purpose: a line holding someone's data could be emphasised by that data. Without it a line is plain text.
+
     For one notice use ``ui.message``; for a notice that goes away by itself, a handler returns ``ui.toast``.
     A fixed list of such dicts is written in English and translated. Notices drawn otherwise (a title, buttons)
     are ``rfds.inline_message(...)`` in a ``ui.custom_block``.
     """
+    if not isinstance(marked, bool):
+        raise TypeError(f"ui.messages(marked=) is True or False; got {marked!r}")
     if isinstance(lines, rx.Var):
-        return Messages(lines, visible)
+        return Messages(lines, visible, marked)
     if not isinstance(lines, (list, tuple)):
         raise TypeError(f"ui.messages() takes a state value holding a list of {{\"tone\", \"text\"}}, or such a "
                         f"list; got {lines!r}")
@@ -417,7 +473,7 @@ def messages(lines: Any, *, visible: Any = None) -> Messages:
         if not (isinstance(one, dict) and isinstance(one.get("text"), str) and one.get("tone") in TONES):
             raise ValueError(f"ui.messages(): each line is {{\"tone\": one of {', '.join(TONES)}, \"text\": a "
                              f"sentence}}; got {one!r}")
-    return Messages(tuple(lines), visible)
+    return Messages(tuple(lines), visible, marked)
 
 
 @dataclasses.dataclass(eq=False)
@@ -1380,30 +1436,127 @@ class Each(Part):
     items: Any
     render: Callable[[Any], Part]
     visible: Any = None
+    key: str | None = None
 
     def _render(self, ctx: Build) -> rx.Component:
+        held: tuple = ()
+        if self.key is not None:
+            from lex.lex_app.reflex.ui.pages.parts import state_field
+
+            found = state_field(self.items)
+            kind = getattr(getattr(found[0], found[1], None), "_var_type", None) if found else None
+            if found is None or getattr(kind, "__origin__", kind) is not list:
+                raise ctx.fail(f"`ui.each(..., key={self.key!r})` got {called(self.items)} as its items.",
+                               "A keyed list is a list field of a state, read on the server too: "
+                               "`ui.each(ReviewState.documents, render, key=\"id\")`.")
+            held = (found[0], found[1], self.key)
+
         def one(item: Any) -> rx.Component:
             part = self.render(item)
             if not isinstance(part, Part):
                 raise ctx.fail("the function given to `ui.each` did not return a lex component.",
                                "Return one of the `ui.*` components, or `ui.custom_block(...)`.")
             _fits(ctx, part, "ui.each")
-            return part.build(dataclasses.replace(ctx, loop=(*ctx.loop, str(item))))
+            return part.build(dataclasses.replace(ctx, loop=(*ctx.loop, str(item)),
+                                                  each=(*held, item) if held else ()))
 
         return rx.foreach(self.items, one)
 
 
-def each(items: Any, render: Callable[[Any], Part], *, visible: Any = None) -> Each:
+def each(items: Any, render: Callable[[Any], Part], *, key: str | None = None, visible: Any = None) -> Each:
     """Repeats ``render`` for every item: a function of one item that returns a ``ui.*`` component.
 
     A button there with ``confirm=`` or ``ask=`` has one dialog for every item, drawn beside the page: give it
     fixed words and the item's values after the handler (``ui.button("Remove", State.remove, item["id"],
     confirm="Remove this item?")``); a dialog that would show an item's words stops the page when it is built.
+
+    ``key="id"`` names the field that tells the items apart, for a ``ui.pick`` on each item: ``items`` is then a
+    list field of a state, which the server reads to check the key a pick sends.
     """
     if not callable(render):
         raise TypeError("ui.each(items, render) takes a function that returns a `ui.*` component for one item; "
                         f"got {type(render).__name__}")
-    return Each(items, render, visible)
+    if key is not None and not (isinstance(key, str) and key.isidentifier()):
+        raise TypeError(f"ui.each(key=) names the items' field that tells them apart (key=\"id\"); got {key!r}")
+    return Each(items, render, visible, key)
+
+
+@dataclasses.dataclass(eq=False)
+class Pick(Part):
+    label: Any
+    handler: Any
+    value: Any
+    options: tuple | None = None
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from lex.lex_app.reflex.ui import picks, review
+
+        if not ctx.each:
+            raise ctx.fail(f"`ui.pick({self.label!r}, ...)` is outside a keyed `ui.each`.",
+                           "A pick sends its handler the item's key: put it in `ui.each(State.items, render, "
+                           "key=\"id\")`'s render function.")
+        owner, field, key_name, item = ctx.each
+        review.plain(self.handler, "a ui.pick")             # shown by this build; never a guarded handler
+        picks.hold(self.handler, picks.Held(owner.get_full_name(), field, key_name,
+                                            None if self.options is None else tuple(k for k, _ in self.options)),
+                   "this ui.pick")
+        key = item[key_name].to(str)
+        handler = self.handler
+        if self.options is None:                          # a tick: Radix's checkbox, labelled by its words
+            return rx.checkbox(say(self.label), checked=self.value.to(bool),
+                               on_change=lambda on: handler(key, on), custom_attrs={"data-lex-pick": "tick"})
+        choices = [rx.el.option(say(word), value=value) for value, word in self.options]
+        return rx.el.label(
+            rx.el.span(say(self.label)),
+            rx.el.select(*choices, value=self.value.to(str), on_change=lambda chosen: handler(key, chosen)),
+            custom_attrs={"data-lex-pick": "choice"},
+            style={"display": "inline-flex", "gap": "var(--rfds-space-2)", "alignItems": "center"})
+
+
+def pick(label: str, handler: Any, *, value: Any, options: Any = None, visible: Any = None) -> Pick:
+    """An input on one item of a keyed ``ui.each``: a tick box, or with ``options=`` a choice, sent to ``handler``.
+
+    For a decision per item -- keep or drop each document, include each person -- where a form would be too much::
+
+        class Review(ui.State):
+            documents: list[dict[str, str]] = []          # {"id", "name", "decision"}
+
+            @ui.action
+            def decide(self, key, value):
+                self.documents = [{**one, "decision": value} if one["id"] == key else one for one in self.documents]
+
+        ui.each(Review.documents, lambda doc: ui.pick(doc["name"], Review.decide, value=doc["decision"],
+                                                      options={"keep": "Keep", "drop": "Drop"}), key="id")
+
+    The handler is a ``@ui.action`` taking two values: the item's key (as text) and the new value (``True``/``False``
+    for a tick, one of ``options``' keys for a choice). Before it runs, the server checks the key is an item the state
+    holds now and the value one the pick offers; otherwise the person is told ("This item is no longer here.") and
+    nothing runs. ``value`` is the item's field that shows the current value. For several fields filled together, use
+    ``ui.form``; for a row of a table, ``ui.table(select=)`` or ``row_actions``. The way out: raw inputs in a
+    ``ui.custom_block`` with an ``@ui.action`` of your own that checks what it gets.
+    """
+    fn = getattr(handler, "fn", handler)
+    if getattr(fn, "__ui_kind__", "") != "action":
+        raise TypeError(f"ui.pick() sends its value to a @ui.action taking the item's key and the value; got "
+                        f"{handler!r}")
+    body = getattr(fn, "__ui_fn__", fn)
+    import inspect
+
+    taken = [one for one in list(inspect.signature(body).parameters.values())[1:]
+             if one.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    if len(taken) < 2:
+        raise TypeError(f"ui.pick()'s handler {body.__qualname__} takes the item's key and the value: "
+                        f"def {body.__name__}(self, key, value).")
+    if not isinstance(value, rx.Var):
+        raise TypeError(f"ui.pick(value=) is the item's field holding the current value (value=doc[\"decision\"]); "
+                        f"got {value!r}")
+    given = None
+    if options is not None:
+        if not isinstance(options, dict) or not options or not all(isinstance(k, str) for k in options):
+            raise TypeError(f"ui.pick(options=) is a dict from each value (text) to its words; got {options!r}")
+        given = tuple((k, str(v)) for k, v in options.items())
+    return Pick(label, handler, value, given, visible)
 
 
 @dataclasses.dataclass(eq=False)
@@ -1495,8 +1648,97 @@ from lex.lex_app.reflex.ui.pages.queueparts import QueueTable  # noqa: E402 - a 
 
 from lex.lex_app.reflex.ui.pages.exportparts import Export  # noqa: E402 - a prepared file's card sits in a section
 
+from lex.lex_app.reflex.ui.pages.finds import Find  # noqa: E402 - a search box for several tables sits in a section
+
+
+#: The keys a region's shortcut may use (``ui.keys``): none of them is a browser's or a screen reader's own there.
+SHORTCUT_KEYS = ("Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight")
+
+#: The region's key handler: a key presses its button only with no modifier held, never in a field, a list box or a
+#: menu, and Enter never on a control Enter already operates; a disabled button is never pressed.
+_KEYS_JS = rx.Var(
+    "((e) => { if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;"
+    " const region = e.currentTarget; const t = e.target;"
+    " const key = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;"
+    " if (t && t.closest && t.closest('input, textarea, select, [contenteditable=\"\"], [contenteditable=\"true\"],"
+    " [role=\"textbox\"], [role=\"combobox\"], [role=\"listbox\"], [role=\"menu\"], [role=\"menubar\"], [role=\"grid\"],"
+    " [role=\"tree\"], [role=\"slider\"], [role=\"spinbutton\"], [role=\"dialog\"]')) return;"
+    " if (key === 'Enter' && t !== region && t.closest && t.closest('button, a[href], summary, [role=\"button\"],"
+    " [role=\"link\"], [role=\"checkbox\"], [role=\"switch\"], [role=\"tab\"]')) return;"
+    " const place = Array.from(region.querySelectorAll('[data-lex-key]')).find((one) =>"
+    " one.closest('[data-lex-keys]') === region && one.getAttribute('data-lex-key') === key);"
+    " const button = place && place.querySelector('button');"
+    " if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;"
+    " e.preventDefault(); button.click(); })")
+
+
+@dataclasses.dataclass(eq=False)
+class Keys(Part):
+    part: Any
+    keys: tuple
+    label: Any
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from lex.lex_app.reflex.ui.pages import tables
+
+        if not isinstance(self.part, (*CONTENT, tables.Table)) or isinstance(self.part, Keys):
+            raise ctx.fail(f"`ui.keys` got {called(self.part)}.",
+                           "Give it the part the keys act in -- a `ui.each`, a `ui.table`, a `ui.text` -- and the "
+                           "buttons they press: `ui.keys(ui.each(...), keys={\"ArrowDown\": ui.button(...)}, "
+                           "label=\"Documents\")`.")
+        place = ctx.at("keys")
+        presses = [rx.el.span(button.build(place), custom_attrs={"data-lex-key": key}) for key, button in self.keys]
+        names = " ".join(key if len(key) > 1 else key.upper() for key, _ in self.keys)
+        return rx.el.div(
+            self.part.build(ctx),
+            rx.el.div(*presses, hidden=True, custom_attrs={"data-lex-keys-buttons": "true"}),
+            tab_index=0,
+            custom_attrs={"role": "group", "data-lex-keys": "true", "aria-label": say(self.label),
+                          "aria-keyshortcuts": names, "onKeyDown": _KEYS_JS})
+
+
+def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # noqa: A002 - the design's word
+    """Keyboard shortcuts in one region of a page: while the focus is inside ``part``, a key presses its button.
+
+    For a list a person works through beside a preview -- Enter opens, the arrows move::
+
+        ui.keys(ui.each(Inbox.documents, lambda doc: ui.text(doc["name"])),
+                keys={"ArrowDown": ui.button("Next", Inbox.next), "ArrowUp": ui.button("Previous", Inbox.previous),
+                      "Enter": ui.button("Open", Inbox.open_current)},
+                label="Documents")
+
+    A key presses the same ``ui.button`` a click would -- its handler's ``requires=``, ``exclusive=``, its
+    confirmation or dialog all hold, on the server -- so a shortcut never does what the person may not. The keys are
+    Enter, the four arrows, and single letters and digits; Tab, Escape, Space, Home/End, the page keys and anything with
+    Ctrl, Alt, Meta or Shift are refused, as they are the browser's and the screen reader's. A key does nothing in a text
+    field, a select, a list box or a menu, and Enter does nothing on a control Enter already operates (a button, a
+    link). The region is a labelled group that says its shortcuts (``aria-keyshortcuts``); its buttons are not shown
+    -- say the keys on the page (a ``ui.note``), as nothing else does. The way out: an ``on_key_down`` of your own in a
+    ``ui.custom_block``.
+    """
+    if not isinstance(label, str) or not label.strip():
+        raise TypeError(f"ui.keys(label=) names the region for screen readers (label=\"Documents\"); got {label!r}")
+    if not isinstance(keys, dict) or not keys:
+        raise TypeError(f"ui.keys(keys=) maps each key to the ui.button it presses; got {keys!r}")
+    given = []
+    for key, button in keys.items():
+        single = isinstance(key, str) and len(key) == 1 and key.isascii() and key.isalnum()
+        if not (single or key in SHORTCUT_KEYS):
+            raise ValueError(f"ui.keys(keys=) takes Enter, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, or one letter or "
+                             f"digit; got {key!r}. Other keys -- Tab, Escape, Space, Home, End, the page keys, anything "
+                             f"with Ctrl, Alt, Meta or Shift -- belong to the browser and the screen reader.")
+        if not isinstance(button, Button) or button.handler is None:
+            raise TypeError(f"ui.keys(keys={{{key!r}: ...}}) takes the ui.button the key presses, with its handler; "
+                            f"got {called(button)}")
+        given.append((key.lower() if single else key, button))
+    if len({one for one, _ in given}) != len(given):
+        raise ValueError("ui.keys(keys=) names one key twice (a letter in two cases).")
+    return Keys(part, tuple(given), label.strip(), visible)
+
+
 CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
-           Outcome, LinesOf, Menu, Reveal, Preview, Steps, QueueTable, Export)
+           Outcome, LinesOf, Menu, Reveal, Preview, Steps, QueueTable, Export, Pick, Find, Keys)
 
 
 def build_all(ctx: Build, parts: list) -> list:

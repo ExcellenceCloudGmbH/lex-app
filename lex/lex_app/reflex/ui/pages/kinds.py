@@ -150,13 +150,14 @@ class Section(Part):
             return content
         return rx.fragment(rfds.cluster(vocab.help_tip(self.title, self.help)), content)
 
-    def fixed(self, ctx: Build, where: str) -> None:
-        """Refuse what a section ``where`` (a record page's, a tab) cannot have: a title from the state, actions."""
+    def fixed(self, ctx: Build, where: str, actions: bool = False) -> None:
+        """Refuse what a section ``where`` (a record page's, a tab) cannot have: a title from the state, actions
+        (``actions=True``: a record page's section holds them in its heading)."""
         if not isinstance(self.title, str):
             raise ctx.fail(f"a section's title is a state value, and {where} names its sections with fixed words.",
                            "Give the section a sentence as its title; put the value inside it, as `ui.text(...)` "
                            "or `ui.fact(...)`.")
-        if self.actions:
+        if self.actions and not actions:
             raise ctx.fail(f"the section `{self.title}` has `actions=`, and {where} has no heading of its own "
                            "to hold them.",
                            "Put the buttons inside the section, or give the page `actions=[...]`.")
@@ -427,6 +428,74 @@ def hide_tabs(component: Any, shown: dict) -> Any:
     return component
 
 
+def placed_sections(component: Any, shown: dict, actions: dict) -> Any:
+    """RFDS's object page (anchor navigation) with each section of ``shown`` -- and its "On this page" entry -- drawn
+    only while its state value is true, and each section of ``actions`` holding those buttons in its heading.
+
+    RFDS's ``ObjectSection`` takes a permission only and no heading actions; this reads how RFDS builds the page (a
+    ``section`` marked ``data-slot="rfds-section"`` with the section's id, its header ``rfds-section-header``, a nav
+    link marked ``data-rfds-target``), as :func:`hide_tabs` does for tabs. When RFDS builds them otherwise the build
+    stops with a sentence: a section is never silently shown, nor its buttons dropped.
+    """
+    if not shown and not actions:
+        return component
+    wanted = {*shown, *actions}
+    found: dict = {ident: [] for ident in wanted}
+
+    def attrs(node: Any) -> dict:
+        return getattr(node, "custom_attrs", None) or {}
+
+    def text(value: Any) -> str:
+        return str(value or "").strip('"')
+
+    def section_of(node: Any) -> str | None:
+        if attrs(node).get("data-slot") == "rfds-section" and text(getattr(node, "id", "")) in wanted:
+            return text(node.id)
+        return None
+
+    def entry_of(node: Any) -> str | None:              # the nav's <li> whose link targets the section
+        for child in getattr(node, "children", None) or []:
+            target = attrs(child).get("data-rfds-target")
+            if isinstance(target, str) and target in shown:
+                return target
+        return None
+
+    def walk(node: Any) -> None:
+        children = getattr(node, "children", None)
+        if not isinstance(children, list):
+            return
+        for index, child in enumerate(children):
+            ident = section_of(child)
+            if ident is not None:
+                found[ident].append("section")
+                if ident in actions:
+                    header = next((one for one in child.children
+                                   if attrs(one).get("data-slot") == "rfds-section-header"), None)
+                    if header is not None:
+                        header.children.append(rx.el.div(actions[ident], class_name="rfds-section-actions",
+                                                         custom_attrs={"data-slot": "rfds-section-actions"}))
+                        found[ident].append("actions")
+                if ident in shown:
+                    children[index] = rx.cond(shown[ident], child)
+                continue
+            ident = entry_of(child)
+            if ident is not None:
+                found[ident].append("entry")
+                children[index] = rx.cond(shown[ident], child)
+                continue
+            walk(child)
+
+    walk(component)
+    wrong = {ident: parts for ident, parts in found.items()
+             if "section" not in parts or (ident in shown and "entry" not in parts)
+             or (ident in actions and "actions" not in parts)}
+    if wrong:
+        raise RuntimeError(f"lex.ui: RFDS's record page is not built as lex.ui reads it (section parts found: {wrong}), "
+                           "so a section shown by state or with heading actions cannot be drawn. lex.ui must be "
+                           "updated for this version of RFDS.")
+    return component
+
+
 def tab_visible(at: Build, part: "Section", first: bool) -> tuple[Any, Any]:
     """A tab's ``visible=``: (RFDS's permission string, or the state value that shows the tab)."""
     from lex.lex_app.reflex.access import permission
@@ -658,6 +727,7 @@ class Record(Kind):
 
     def _sections(self, ctx: Build) -> list:
         """The sections as RFDS's object page takes them, each checked first."""
+        import rfds
         from rfds import templates
 
         from lex.lex_app.reflex.access import permission
@@ -668,8 +738,11 @@ class Record(Kind):
             raise ctx.at("sections").fail("a record page needs at least one section.",
                                           "Add `sections=[ui.section(\"Details\", ...)]`.")
         self._shown_tabs = {}                       # a tab's id -> the state value that shows it
+        self._shown_sections = {}                   # anchor navigation: a section's id -> the state value showing it
+        self._section_actions = {}                  # anchor navigation: a section's id -> its heading's buttons
+        tabbed = self.tabs and len(parts) > 1
         for index, part in enumerate(parts):
-            part.fixed(ctx.at(f"sections[{index}]"), "a record page")
+            part.fixed(ctx.at(f"sections[{index}]"), "a record page", actions=True)
         self._at_most_tables(ctx, parts)
         titles = [part.title for part in parts]
         twice = sorted({title for title in titles if titles.count(title) > 1})
@@ -684,19 +757,29 @@ class Record(Kind):
                               "RFDS lists them under \"On this page\". To show one section at a time, give the "
                               "record `tabs=True`.")
             needs = None
-            if self.tabs and len(parts) > 1:
+            if tabbed:
                 needs, by_state = tab_visible(at, part, index == 0)
                 if by_state is not None:
                     self._shown_tabs[ident] = by_state
             elif isinstance(part.visible, guard.Requirement):
                 needs = permission(part.visible.target, part.visible.scope)     # RFDS keeps the heading and says why
+            elif isinstance(part.visible, rx.Var):
+                self._shown_sections[ident] = part.visible.bool()   # the section and its entry, while it is true
             elif not (part.visible is None or part.visible is guard.signed_in):
-                raise at.fail("`visible=` on a section of a record page takes a permission.",
-                              "A section's heading always shows. To hide the section from some users write "
-                              "`visible=ui.read(Model)`; to show different content by state, put `ui.switch(...)` "
-                              "inside the section, or give the record `tabs=True`, where a state value hides "
-                              "a tab.")
+                raise at.fail("`visible=` on a section of a record page takes a permission or a state value.",
+                              "Write `visible=ui.read(Model)` to hide the section from some users, or "
+                              "`visible=OrderState.open` to show it only while the record is open.")
             content = part.body(at)
+            if part.actions:                        # in the section's heading; a tab is the heading: at its top
+                place = at.at("actions")
+                buttons = take(place, list(part.actions), (vocab.Button, vocab.Link, vocab.Menu, vocab.Reveal),
+                               "A section's `actions=` holds `ui.button(...)`, `ui.link(...)`, `ui.menu(...)` and "
+                               "`ui.reveal(...)`.")
+                cluster = rfds.cluster(*[one.build(place) for one in buttons], gap="2")
+                if tabbed:
+                    content = rfds.stack(cluster, content, gap="3")
+                else:
+                    self._section_actions[ident] = cluster
             built.append(_rfds(at, lambda part=part, ident=ident, content=content, needs=needs: templates.ObjectSection(
                 id=ident, title_id=part.title, title_default=part.title, content=content, permission=needs)))
         return built
@@ -743,6 +826,7 @@ class Record(Kind):
             title=title, path=ctx.route or "/", header=header, sections=sections,
             navigation="tabs" if self.tabs and len(sections) > 1 else "anchor", actions=actions))
         page = hide_tabs(page, self._shown_tabs)
+        page = placed_sections(page, self._shown_sections, self._section_actions)
         return states(ctx, self.load, page, "rect")
 
 

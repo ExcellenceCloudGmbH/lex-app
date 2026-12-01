@@ -128,8 +128,9 @@ class TestCluster01cs_PageKinds(SimpleTestCase):
                status that is not a ui.status, and a section slot holding a text.
         When:  each is built.
         Then:  each is a PageError naming the page and the slot and saying what to write --
-               also two sections with one title, a section hidden by a state value, a blank
-               title, a title that is not words, two badges, and an action called Save (one
+               also two sections with one title, a section hidden by something that is neither a permission nor a
+               state value (a state value shows it, 1.1688), a blank title, a title that is not words, two badges,
+               and an action called Save (one
                fact or one section given without brackets is a list of one); a limit of RFDS's
                own (five tables on one page) names the page and the sections, in lex.ui's words (1.1037).
         """
@@ -152,12 +153,11 @@ class TestCluster01cs_PageKinds(SimpleTestCase):
         cases["same title"] = (dict(sections=[kinds.section("Notes", vocab.text("a")), kinds.section("Notes", vocab.text("b"))]),
                                "Page `fund`, slot `sections`: two sections are both called `Notes`.\n"
                                "Give each section its own title.")
-        cases["section by state"] = (
-            dict(sections=[kinds.section("Notes", vocab.text("a"), visible=KindDesk.name != "")]),
-            "Page `fund`, slot `sections[0]`: `visible=` on a section of a record page takes a permission.\n"
-            "A section's heading always shows. To hide the section from some users write `visible=ui.read(Model)`; "
-            "to show different content by state, put `ui.switch(...)` inside the section, or give the record "
-            "`tabs=True`, where a state value hides a tab.")
+        cases["section by something else"] = (
+            dict(sections=[kinds.section("Notes", vocab.text("a"), visible="always")]),
+            "Page `fund`, slot `sections[0]`: `visible=` on a section of a record page takes a permission or a "
+            "state value.\nWrite `visible=ui.read(Model)` to hide the section from some users, or "
+            "`visible=OrderState.open` to show it only while the record is open.")
         cases["blank title"] = (dict(title="   "), "Page `fund`: the page has no title.\n"
                                                     "Give the kind `title=\"...\"`, or a state value.")
         cases["title not words"] = (dict(title=5), "Page `fund`: the page's title is `5`.\n"

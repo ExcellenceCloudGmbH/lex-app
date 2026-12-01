@@ -30,7 +30,7 @@ class ImportCheck(ui.State):
     outcome: str = "warning"
     lines: list[dict[str, str]] = [
         {"tone": "success", "text": "12 rows read."},
-        {"tone": "warning", "text": "2 rows have no date."},
+        {"tone": "warning", "text": "2 rows have no date: use **Fill dates** or `--skip`."},
     ]
     rows: int = 12
     amount: int = 1_250_000
@@ -51,7 +51,7 @@ class ImportCheck(ui.State):
     outcome: str = "warning"
     lines: list[dict[str, str]] = [
         {"tone": "success", "text": "12 rows read."},
-        {"tone": "warning", "text": "2 rows have no date."},
+        {"tone": "warning", "text": "2 rows have no date: use **Fill dates** or `--skip`."},
     ]
     rows: int = 12
     amount: int = 1_250_000
@@ -98,6 +98,18 @@ the same value in a list always look alike. A value with no tone shows as it is,
 value shows nothing. The tones are neutral, info, success, warning and danger: they say how things
 stand for the system, not whether a number is good news.
 
+**A tone the handler worked out.** When the handler decides the tone itself - from a read, a rule, a
+count - keep it in the state and give it as `tone=`:
+
+```python demo
+ui.status(ImportCheck.stage, tone=ImportCheck.outcome, words={"checked": "Checked", "ready": "Ready"})
+```
+
+The badge shows the stage's word in the tone `ImportCheck.outcome` holds; a value that is no tone shows
+neutral. Use `tones=` when each value has one tone for good; `tone=State.value` when the tone is decided
+case by case. Both at once is refused, as two answers to one question. A badge drawn otherwise is
+`rfds.lozenge(...)` in a [custom block](/make-it-your-app/your-own-reflex).
+
 ## Notices
 
 `ui.message("...", tone="warning")` is one notice in place. Its tone can come from the state too -
@@ -108,6 +120,18 @@ shows neutral.
 each line is `{"tone": ..., "text": ...}`, and an empty list shows nothing. The handler decides what
 to say and the page says it; there is no list to draw yourself. A notice that should go away by
 itself is a [toast](/let-people-act/clicks) the handler returns instead.
+
+**Bold and code in a handler's notices.** `ui.messages(ImportCheck.lines, marked=True)` draws `**bold**`
+and `` `code` `` in each line, as a written sentence draws them below - the same two marks, and every
+other character is text, never markup:
+
+```python demo
+ui.messages(ImportCheck.lines, marked=True)
+```
+
+Mark only lines whose marks the handler wrote on purpose (`f"Row {n}: use **Retry**."`). A line that carries
+someone's data - a file name, a typed comment - could be emphasised by that data, so such lines stay
+unmarked (the default). For a notice with a title or buttons, `rfds.inline_message(...)` in a custom block.
 
 ## A note and a "?"
 

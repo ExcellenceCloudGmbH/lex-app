@@ -3591,6 +3591,36 @@ These tests fail when a live handler gets a value its field's rules did not read
 
 **Scenario range:** 1.1630 – 1.1647. **Test file:** `lex/test_project/tests/init/test_1if_ui_fields_forms_dialogs.py`. **Type:** I. **Status:** ✅ Complete (2026-12-01). Batch: [1if](batches.md).
 
+### 1ig. lex.ui family I2: tables, pages and the rest ✅
+
+These tests fail when a page shows another record's file, runs a pick for an item the state does not hold, trusts a browser's claims, loads a picture from any address, searches a table a browser names, or lets a shortcut take the browser's or screen reader's keys.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1680 | A status takes its tone from the state | `ui.status(I2Fund.stage, tone=I2Fund.tone, words=...)`: compiled page draws each of the five tones' badges and the code's word; `tones=` with a state tone: `ValueError` "not both"; a fixed tone is RFDS's lozenge |
+| 1.1681 | A handler's notices carry bold and code only when marked | `ui.messages(lines, marked=True)`: split in the browser, `data-lex-strong`/`data-lex-code`, no HTML; unmarked: no split; a fixed list marked draws strong; `marked="yes"`: `TypeError` |
+| 1.1682 | An export's file belongs to the record shown | report on /i2/funds/7: report-7.pdf offered; on /i2/funds/8: no outcome, the file removed, Download "no longer there"; back on 7: dropped; the job ran once |
+| 1.1683 | A tab's parameters come from its address | /i2/funds/7?tab=notes: key 7, tab notes; /i2/funds/8: key 8; `params=` wins |
+| 1.1684 | A file stored earlier is offered without the job | card opens twice: `_stored_report` ran once, as anna, for 7; done with stored-7.pdf; its writes dropped; Download hands out stored-7.pdf |
+| 1.1685 | A stored file is read under the job's rules | bob without the grant: nothing read; anna: minutes.pdf; a failing method: failed outcome with a reference, not its words; nothing stored: no outcome, asked once per open |
+| 1.1686 | stored= and record= are checked where written and where sent | public name, a handler, `record="fund key"`: `TypeError`; two record parameters: `ValueError`; a missing method: `PageError` "names no method"; OutcomeView.stored for another job: nothing read |
+| 1.1687 | A record section is shown by the state | "Closed" section and its "On this page" entry each under a condition on `I2Fund.gone`; "Details" under none; tabs build |
+| 1.1688 | A record section holds buttons in its heading | "Archive" in the section header's last child (`rfds-section-actions`); with tabs at the tab's top; a text refused |
+| 1.1689 | A pick reaches its handler with a key and value the server checked | decide(2, drop) and include(2, True) run; decide(9, ...) "This item is no longer here."; decide(1, burn) and include(1, "yes") "That choice is not offered." |
+| 1.1690 | A pick is refused where its key cannot be checked | outside a keyed each, a keyed each over a non-state list, a job, a one-value handler, a handler given two lists: refused |
+| 1.1691 | A table's ticks are a field the server sets and keeps | chosen [1, 3, 9] opens as [1, 3] (field too); tick 2 written back; a handler's [2] is the ticks; clear empties the field |
+| 1.1692 | ticked= takes a list field of the rows state | without select, another state's field, an int field: `PageError`; a list: `TypeError` |
+| 1.1693 | A raw page sends lex-app's opener | real rx.App: /i2raw's load events end with ui_open("/i2raw") after its own; a page sending it keeps one; the error page has none |
+| 1.1694 | Leaving for a raw page runs on_leave | /i2/draft then ui_open(/i2raw): on_leave once with to="/i2raw"; the draft kept |
+| 1.1695 | A handler and a rule read the token's claims | claims, roles [admin, editor] (realm first, the app's client), auth_time UTC; none: {}, [], None; a rule over roles admits the admin only; `claims=[...]`: `TypeError` |
+| 1.1696 | The claims are the server's verified token's | verified once per token, a copy each time; a failing one {}; no token {}; an expired one never kept; the resolver reads the session's own token |
+| 1.1697 | A card shows a safe picture, an icon and is one link | pictures: /static and https kept, javascript: and // dropped on the server; only addresses open; `data-lex-card-link`, `alt=""`, the stylesheet's stretched link; unknown icon, bad field refused |
+| 1.1698 | One box searches several tables, each on the server | "ada": the handler asked for ada, the other matched (Ada-7); one search box on the page; an unknown feed nothing; 300 chars cut to 200; a table opened later starts with the text |
+| 1.1699 | Shortcuts press a region's buttons and never the browser's keys | group, `aria-keyshortcuts`, modifier, field, list box and Enter-on-control guards, disabled skip; Tab, Escape, Space, Home, PageDown, ctrl+s, F5, two letters, a key twice, a link, no label: refused |
+| 1.1700 | A shortcut's button keeps its server rules | a region over the rule-guarded purge builds with its event; purge runs for the admin only |
+
+**Scenario range:** 1.1680 – 1.1700. **Test file:** `lex/test_project/tests/init/test_1ig_ui_family_i2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ig](batches.md).
+
 ### 1ih. Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
 
 A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60, decision S6-DC2).
