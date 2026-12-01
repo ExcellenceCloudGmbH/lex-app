@@ -158,7 +158,10 @@ ui.table(
   sent, and the handler runs, with the values the dialog was opened for, only by spending a one-time key armed
   then. Its event sent straight to the server runs nothing ("This dialog is no longer current. Open it again."),
   and a second press is ignored. Such a handler runs only from its confirmation: a plain button, a form or a
-  dialog on the same handler is refused when it is declared, so give the guarded write a handler of its own:
+  dialog on the same handler is refused when it is declared, so give the guarded write a handler of its own.
+  Only an `@ui.action` or an `@ui.job` can be guarded so: on an `@ui.custom` or raw Reflex handler, or on a
+  call of a handler with its values (`State.close(3)`), the button is refused when it is declared, since nothing
+  would count the ticks. Give it a plain `confirm=ui.confirm(...)` and check in the handler, or a lex.ui handler:
 
 ```python
 ui.button("Close for good", Closing.close_for_good, row["id"], confirm=ui.confirm(

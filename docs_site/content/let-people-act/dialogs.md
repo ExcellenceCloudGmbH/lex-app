@@ -108,7 +108,10 @@ dialog closes with a toast.
 - **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
   `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
   the fields start from. It runs again when the dialog is sent, so it must be safe to repeat: it reads and
-  refuses, or fills those values, and changes nothing else.
+  refuses, or fills those values, and changes nothing else. The dialog opens only when the check's body ran and
+  ended without refusing; that is decided by how it ended, never by its words. A `ui.Refuse(self.reason)` whose
+  reason is empty refuses too, told by its title, or by lex-app's standard sentence "This cannot be done." when it
+  has none; a check that is denied by its `requires=`, or fails, keeps the dialog closed as well.
 - **The check is enforced.** The dialog is sent to the server, which uses the values it holds for the open
   dialog, runs the check again, and only then arms a one-time key that the submit spends as it starts. So
   `rename` never runs for a closed fund: not when the fund closed while the dialog was open (the check refuses

@@ -5657,3 +5657,30 @@ Re-review RB-1..RB-5 (2026-12-01).
 | 1.1450 | lex.ui's own follow-ups of an allowed handler are never refused | in refusal mode a shown job runs and its on_end= action runs; a review opens and its summary's then= action runs |
 | 1.1451 | An action a learned raw page sends runs in refusal mode | a raw lex_page's on_click=RawDesk.act(3) is shown by its build: Act runs although another raw page failed at the start |
 | 1.1452 | Loose embeds are not kept | a plain page's embedded table is listed while the page exists and gone once it is dropped |
+
+### Batch 1hm — Final review fix B3: server checks ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1453 – 1.1461 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`Outcome`, `refused_words`, `said`, `run_check`, action/job/load wind-up), `ui/runs.py` (`mark_finished`), `ui/state.py` (`ui_dialog`, `ui_dialog_submit`), `ui/uploads.py` (`_refusal`), `ui/queues.py` (`_one`), `ui/pages/parts.py` (`state_field`), `ui/pages/steps.py` (`_source`, `Steps`), `ui/pages/forms.py` (`choices`, `_acknowledged`), `ui/pages/frame.py` (`_title_of`), `ui/pages/vocab.py` (`button`) |
+| Test file | `lex/test_project/tests/init/test_1hm_ui_server_checks.py` |
+| Test classes | `TestCluster01hm_ServerChecks` (1.1453–1.1459, 1.1461), `TestCluster01hm_PageTitle` (1.1460) |
+| Fixtures | a production backend (registries emptied, the compile's ids taken from a thrown-away build, `declare.install` with no compile); `ui.testing.Harness` and `ui.testing.run`; `Harness.upload` with a temporary workspace folder; `FrameCase` from 1eb |
+| Tests landed | **9 pass / 0 fail** (8 failed at 02851777; 1.1457 is a guard) |
+| Status | ✅ Complete |
+
+Final review findings S2-1, S2-1b, S5-1, S5-2 (2026-12-01).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1453 | A check refusing without words keeps its dialog closed and its submit unrun | production backend (install, no compile): Refuse("", title=) and Refuse("") checks keep their dialogs closed, told by the title or "This cannot be done."; submits sent straight or after the check refused again run nothing; a passing check opens and the submit runs once |
+| 1.1454 | An empty refusal says the standard sentence in every handler | ui.testing.run: an action's Refuse("") is a warning toast "This cannot be done."; a job's title-only refusal is said once; a load's is kept as its failure; none crashes |
+| 1.1455 | A drop refused without words is refused | a rule raising Refuse("") on the receiving handler: the drop stages nothing and the field says the standard sentence |
+| 1.1456 | A step's lock or mark the server cannot read is refused at the start | locked= rx.cond / dict item / bool field and done= comparison / rx.cond / text field each stop the start, naming a computed var; computed vars start |
+| 1.1457 | A computed var lock is read as the browser shows it (guard) | production backend: ?step=send and Send sent straight are refused with the reason while there are no rows; after a row both open and run |
+| 1.1458 | Ticks are accepted only where the server counts them | ui.button and ui.asks refuse acknowledge= on @ui.custom, raw @rx.event and a bound call; a page holding one stops the start; @ui.action/@ui.job and boxless confirmations stay accepted |
+| 1.1459 | Options from the state are a field or a computed var | options= rx.cond / dict item / slice stop the start; computed var options start and only a value they hold is taken |
+| 1.1460 | opened= gets a state title only when the server reads it as shown | a computed var title is reported as the load left it; an rx.cond title is reported as "", never its first field's value |
+| 1.1461 | A queue row refused without words says why | a row raising Refuse("") fails with "This cannot be done."; one returning Refuse("", title="Skipped") with its title |

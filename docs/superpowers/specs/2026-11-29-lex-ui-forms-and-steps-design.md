@@ -189,3 +189,12 @@ Follow-ups carried into family C (batch 1gk, 1.1286-1.1287, written first and fa
   spec and its entries in the placement registries (`_PLACED` places with that route, `_GATED` steps of that
   route); the build then records only what the page holds now. A page whose function changed (a hot reload) is not
   refused for its old build's places, nor its handlers gated by a step it no longer has.
+
+## 6. Final review fix B3 (2026-12-01)
+
+- `ui.step(locked=)` and `done=` are a field or a computed var of a state, of text and of yes/no: the server reads
+  the lock as the browser shows it. An expression (`rx.cond`, `State.rows > 0`, `State.reasons["send"]`) carried
+  its first field's name, so the server read another value than the browser showed (a gate inverted, a dict shown
+  as a toast); it is refused when the page is built, saying to write a computed var.
+- `ui.field(options=<state value>)` is the same: a field or a computed var of the receiving handler's state.
+- Rulings T1-T5 of the actions-and-dialogs spec; batch 1hm (1.1453-1.1461).

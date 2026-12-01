@@ -287,3 +287,28 @@ Each refines a decision of section 3 against the code; the roadmap's decision lo
 - M-1. Two different `ui.dialog`s behind the same words on one page (two `ui.button("About", opens=...)` over two
   `ui.dialog("About", ...)`) shared one id, so one opened the other. Within one build a clash is compared on (the
   text, the declared dialog): another declared dialog gets `-2`, `-3` in build order, the same in every process.
+
+### Final review fix B3 rulings (binding; T1-T5, batch 1hm 1.1453-1.1461)
+
+- T1. A refusal is decided by the run's outcome kind, never by its words. `handlers.Outcome` never carries an empty
+  sentence: a refusal without a message says its title (and the title is dropped, so it is said once), and one
+  without either says lex-app's standard sentence, "This cannot be done." (`lex.ui.refused`). So `ui.Refuse("")`
+  no longer crashes the toast, and every reader of the outcome's text shows words.
+- T2. A dialog's check is run by `handlers.run_check(state, check, args)`: the dialog opens (and its submit runs) only
+  when the check's body ran and ended `done`, recorded by the action's own run (a per-call `ContextVar`), never read
+  back from `ui_failed`. Stricter than the plan's "not refused": a check that ran nothing (a second press ignored)
+  has not passed. The check's events are sent once it has ended (it is a short action).
+- T3. `runs.mark_finished(error=)` takes the run's `Outcome`; a job refused before it started and a failed load mark
+  their failure by the outcome's presence, not by `if message`. Same flaw elsewhere, fixed the same way: a file drop's
+  refusal (`uploads._refusal`) is `None` when the person may drop, never `""`; a queue row's refusal and a full area
+  say `handlers.said(refusal)`.
+- T4. `ui.confirm(acknowledge=)` is accepted only on an `@ui.action` or `@ui.job` handler: `ui.button` (and
+  `ui.asks` and `ui.queue_table`, which go through it) raises `TypeError` for an `@ui.custom`, a raw `@rx.event` or
+  a bound call (`State.close(3)`), naming a plain `confirm=` or a lex.ui handler; `_acknowledged` refuses the build
+  too, for a button made otherwise.
+- T5. A state value the server reads with `getattr` is accepted only when it is exactly one field or computed var
+  (`parts.state_field`: its own Var's text equals the given one, of the accepted type). Applied to `ui.step(locked=)`
+  (text) and `done=` (yes/no; read only in the browser, refused the same way for one rule), to `ui.field(options=)`
+  from the state (an `rx.cond`, an item of a dict or a slice made the server check against the whole first field),
+  and to the page title `ui.frame(opened=)` hands on (`""` for an expression, not refused: the browser shows it
+  correctly and the server only reports it).

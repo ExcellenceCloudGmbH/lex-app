@@ -116,7 +116,10 @@ ui.field("customer", options=Orders.customers)       # a @ui.rows handler: searc
   words the user reads. Up to 12 fixed options make a dropdown; with more, or with options held in
   a state field, it is a box that filters the options as the user types. Either way the chosen
   value is checked on the server, and the handler receives the option itself, of its own type:
-  `options=[2024, 2025]` gives an `int`, as does `{1: "Q1", 2: "Q2"}`.
+  `options=[2024, 2025]` gives an `int`, as does `{1: "Q1", 2: "Q2"}`. Options held in the state are a
+  field or a computed var of the state whose handler receives the form, which the server reads as the
+  browser shows it; a list worked out in the page (an `rx.cond`, an item of a dict, a part of a list) is
+  refused when the page is built: make it a computed var.
 - **`kind="choices"`** lets the user choose several: boxes to tick for up to 12 fixed options, a
   list to pick from above that. `required=True` then means at least one. A **Clear** button beside
   the field empties it at once, in the browser; it shows while something is chosen.

@@ -397,7 +397,7 @@ def remember_page(user, page):
 | --- | --- |
 | `route` | the route as declared: `/orders/[key]` |
 | `address` | the address the browser has, with its values: `/orders/7` |
-| `title` | the page's title; a state value as the page's load left it |
+| `title` | the page's title; a field or computed var as the page's load left it; `""` for a title written as an expression (`rx.cond(...)`): make it a computed var |
 | `area` | its area in the navigation, `""` outside every area |
 | `params` | the page's route and query values |
 

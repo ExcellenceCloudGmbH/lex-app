@@ -133,6 +133,11 @@ refuses it, keeps the review open, puts the address back and says why in a toast
   refused.
 - **`done=`** is a state value that is true once the step is done: its mark in the list.
   **`locked=`** is a state value holding why the step cannot be opened yet, `""` once it can.
+  Each is a field or a computed var of a state - `locked=` of text, `done=` of yes/no - because the
+  server reads the lock exactly as the browser shows it. A value worked out from others (an `rx.cond`,
+  a comparison such as `Plan.rows > 0`, an item of a dict) is refused when the page is built: write a
+  computed var instead, `@rx.var def why_sending_waits(self) -> str`, returning `""` once rows were
+  added and "Add a row first." before.
 - **The open step is the server's.** It comes from the address (`query=` names the parameter,
   `step` by default), and the server refuses a locked step however it is asked for: a click in the
   list, a link, `ui.goto`, Back. A step that is open while it becomes locked shows its reason
@@ -216,7 +221,8 @@ and nothing runs) or it is closed while the summary works. A summary itself writ
 ## Saying more before it runs, and after
 
 - [`confirm=ui.confirm(...)`](/let-people-act/buttons-and-links#a-question-that-says-what-will-happen) adds what
-  will happen, "This cannot be undone." and boxes the server counts before the handler runs.
+  will happen, "This cannot be undone." and boxes the server counts before the handler runs (an `@ui.action` or
+  an `@ui.job`: on any other handler, boxes are refused when the button is declared).
 - [`ui.dialog`](/let-people-act/dialogs) declares a dialog once, with its fields and a check on the server
   before it opens, for a button on every row.
 - A job that changes another system takes a

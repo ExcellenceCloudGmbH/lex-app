@@ -95,7 +95,9 @@ If the body raises, the state's fields go back to what the browser last saw, and
   title="Nothing to export")` is a warning toast whose first line is the title and whose second is
   the sentence. A form's handler shows its refusal in the form instead, above the submit button
   ([Ask for input with a form](/let-people-act/forms#when-the-handler-says-no)); an action that a button's `ask=` dialog runs
-  shows it in the dialog, which stays open until the action succeeds.
+  shows it in the dialog, which stays open until the action succeeds. A refusal is a refusal whatever its words:
+  `ui.Refuse("")` (a reason field that happens to be empty) says lex-app's standard sentence, "This cannot be
+  done.", and `ui.Refuse("", title="Nothing to export")` says its title.
 - If lex-app's API refuses a call because the request is wrong (a 4xx answer), the API's reason
   is shown; if it refuses for lack of permission, the user is told they are not permitted to do
   this. `ui.ApiError` is that refusal, with `.status`, `.denied` and `.detail`, for a handler that
