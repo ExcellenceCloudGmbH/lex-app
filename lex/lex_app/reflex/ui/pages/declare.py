@@ -478,13 +478,74 @@ def _learn_when_served(app: Any) -> None:
         return
 
     def learn_then_serve(asgi: Any) -> Any:
-        learn_all()
+        learn_off_loop()
         return asgi
 
     given = app.api_transformer
     given = [] if given is None else list(given) if isinstance(given, (list, tuple)) else [given]
     # After the first (RFDS's routes stay mounted first) and before the sign-in layer (outermost, last): it only learns.
     app.api_transformer = [*given[:1], learn_then_serve, *given[1:]]
+
+
+#: Whether this process learned the app's own pages once it was complete: when the server made the app, or at the
+#: first event (:func:`ensure_learned`).
+_SERVED = False
+_SERVING: Any = None        # the lock the first events share while one of them learns
+
+
+def _learn_closing() -> None:
+    """:func:`learn_all` on this thread, then its database connections closed (a worker thread's own)."""
+    try:
+        learn_all()
+    finally:
+        from django.db import connections
+
+        connections.close_all()
+
+
+def learn_off_loop() -> None:
+    """:func:`learn_all`, never on an event loop's thread: a page function may read the database, which Django refuses
+    there (uvicorn makes the app inside its running loop). Waits for it; the app is served only then."""
+    import asyncio
+
+    global _SERVED
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:                           # no loop here (granian, gunicorn --preload): this thread will do
+        learn_all()
+    else:
+        import concurrent.futures
+        import contextvars
+
+        context = contextvars.copy_context()
+        with concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="lex-ui-learn") as pool:
+            pool.submit(context.run, _learn_closing).result()
+    _SERVED = True
+
+
+async def ensure_learned() -> None:
+    """The first event of a process learns the app's own pages when the server did not (a project that replaced
+    ``app.api_transformer``): on Django's thread for synchronous work, off the event loop; once."""
+    global _SERVED, _SERVING
+    if _SERVED:
+        return
+    import asyncio
+
+    from lex.lex_app.reflex.django_orm import run_orm
+
+    if _SERVING is None:
+        _SERVING = asyncio.Lock()
+    async with _SERVING:
+        if not _SERVED:
+            await run_orm(learn_all)
+            _SERVED = True
+
+
+async def learn_again() -> None:
+    """A tab's reconnect: anything added since, learned off the event loop (:func:`learn_all`, each part once)."""
+    from lex.lex_app.reflex.django_orm import run_orm
+
+    await run_orm(learn_all)
 
 
 def will_compile() -> bool:

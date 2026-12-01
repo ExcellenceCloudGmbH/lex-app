@@ -1526,6 +1526,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     follow_up.append(jobparts.OutcomeView.load(key))   # a page showing ui.outcome(job) reads it
                     follow = _on_end_handler(type(workcopy.raw(self)), on_end)
                     if follow is not None:
+                        from lex.lex_app.reflex.ui import leave
+
+                        leave.seen(follow)                # the follow-up of a run that was allowed: never refused
                         follow_up.append(follow(ending.as_dict()))
                 if started and queued:                    # a queue's rows as the run left them (stopped, failed)
                     from lex.lex_app.reflex.ui.pages import queueparts

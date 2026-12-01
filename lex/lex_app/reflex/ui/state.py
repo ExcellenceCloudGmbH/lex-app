@@ -437,7 +437,7 @@ class State(rx.State, metaclass=_StateMeta):
         if again:
             from lex.lex_app.reflex.ui.pages import declare
 
-            declare.learn_all()                     # anything not learned at the start yet (each part once per process)
+            await declare.learn_again()             # anything not learned at the start yet (each part once per process)
             started = await self._ui_start(page, again=True)
             moved = await steps.follow(self, page, location, moved=True)
             return [*(started or []), *moved] if moved else started

@@ -526,6 +526,9 @@ class LexSessionMiddleware(_Middleware):  # type: ignore[misc,valid-type]
     """
 
     async def preprocess(self, app: Any, state: Any, event: Any) -> Any:
+        from lex.lex_app.reflex.ui.pages import declare
+
+        await declare.ensure_learned()       # the app's pages, if the server did not learn them as it made the app
         digest = binding_digest(state)
         try:
             known = await standing(digest) if digest else None

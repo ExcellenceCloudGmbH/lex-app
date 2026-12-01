@@ -411,6 +411,10 @@ class ReviewView(RowsNotStored, rx.State):
             self._rows_dropped = False
             if wanted.summary_writes:                 # what the summary wrote to its own state, now the review shows
                 workcopy.merge(await self.get_state(state_cls), draft)
+        if then:                                      # handed on by a review that was allowed to open: never refused
+            from lex.lex_app.reflex.ui import leave
+
+            leave.seen(*(getattr(one, "handler", one) for one in then))
         for event in results.to_events(then):         # the raw events it handed on, only now the review is open
             yield event
 

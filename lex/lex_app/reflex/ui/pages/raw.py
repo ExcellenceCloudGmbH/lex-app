@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import weakref
 from typing import Any, Iterator
 
 from lex.lex_app.reflex.ui.pages.parts import Build, called
@@ -53,8 +54,9 @@ def page_body(page_fn: Any, route: str) -> Any:
 
 
 #: id -> a ``ui.embed`` holding a table that was made outside any page lex-app builds (module level, a plain Reflex
-#: page): it knows no page's ``requires=``, so a ``@ui.page`` refuses to show it (:func:`refuse_loose`).
-_LOOSE: dict[int, Any] = {}
+#: page): it knows no page's ``requires=``, so a ``@ui.page`` refuses to show it (:func:`refuse_loose`). Held weakly:
+#: an entry lives only as long as its component (a module's own embed, or a plain page's while it is built).
+_LOOSE: "weakref.WeakValueDictionary[int, Any]" = weakref.WeakValueDictionary()
 
 
 def loose(component: Any) -> None:
