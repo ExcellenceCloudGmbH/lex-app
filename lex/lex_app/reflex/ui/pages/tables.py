@@ -58,6 +58,35 @@ class Column:
     visible: Any = None
     #: ``tag="records"``: the row's field drawn as a small tag beside the cell's text, while it holds text.
     tag: str | None = None
+    #: ``related="code"`` or a function of the related record: what a model table's foreign key column shows.
+    related: Any = None
+
+
+def _related_labels(ctx: Build, model: Any, known: dict, cols: list[Column]) -> dict:
+    """The model table's columns with ``related=``: ``{the row field shown: (the related model, its key, the field
+    or the function)}`` (:func:`lex.lex_app.reflex.data.table_state`'s ``related=``), each checked against the model."""
+    from lex.lex_app.reflex import data
+
+    out: dict = {}
+    for c in cols:
+        if c.related is None:
+            continue
+        field = known[c.key]
+        if not (getattr(field, "many_to_one", False) or getattr(field, "one_to_one", False)):
+            raise ctx.fail(f"column `{c.key}` has `related=`, and {model.__name__}.{c.key} is no foreign key.",
+                           "`related=` says what a foreign key's column shows of the related record; leave it out "
+                           "here.")
+        target = field.related_model
+        if isinstance(c.related, str):
+            fields = {one.name: one for one in target._meta.concrete_fields}
+            if c.related not in fields:
+                raise ctx.fail(f"column `{c.key}` has `related={c.related!r}`, which {target.__name__} does not have.",
+                               f"Its fields are: {', '.join(sorted(fields))}; or give a function of the record.")
+            if fields[c.related].is_relation:
+                raise ctx.fail(f"column `{c.key}` has `related={c.related!r}`, a foreign key of {target.__name__}.",
+                               "Name a field that holds the words, or give a function of the record.")
+        out[data.shown_field(field)] = (data.model_id(target), target._meta.pk.name, c.related)
+    return out
 
 
 def _header(c: Column) -> Any:
@@ -72,7 +101,8 @@ def _plain_label(c: Column) -> str:
 
 def column(key: str, *, label: Any = None, kind: str | None = None, currency: str | None = None,
            tones: dict | None = None, open: str | None = None, show: Callable[[Any], Any] | None = None,
-           digits: int | None = None, hidden: bool = False, visible: Any = None, tag: str | None = None) -> Column:
+           digits: int | None = None, hidden: bool = False, visible: Any = None, tag: str | None = None,
+           related: Any = None) -> Column:
     """A table column that needs more than its name.
 
     ``kind`` says what the values are, and each kind is drawn the same way on every page: text,
@@ -108,6 +138,15 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
     state value holds -- a "Show details" switch adding two columns -- whatever the person chose in the menu. Both
     decide what is shown, never what is read: the column's values still reach the browser with each row, and an
     export holds every column.
+
+    ``related=`` goes with a model table's foreign key: what the column shows of the related record, instead of
+    its name (``str(record)``, what lex-app's grid shows). ``related="code"`` shows that field of the related record;
+    a function of the record, ``related=lambda customer: f"{customer['code']} {customer['name']}"``, gets it as
+    lex-app's API sends it (a dict of its fields) and returns the words. The related records of each page are read
+    through lex-app's API as the person, in one request per column: a related record the person may not read keeps
+    its name, as does one whose field the person may not see or that the function fails on (logged). The column
+    still sorts by the key and the table's search still searches the model's own text columns: neither follows the
+    words shown. A ``@ui.rows`` table's rows say their own words instead.
 
     The first column of a table names the row: it stays in place while the table scrolls
     sideways, with nothing to write; it is always shown.
@@ -161,8 +200,15 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
             given = "show=" if show is not None else "open=" if open is not None else f"kind={kind!r}"
             raise ValueError(f"{where}, tag=) goes beside a text, name or code column's text, and {given} draws the "
                              f"cell otherwise. Give the tag its own column (kind=\"tag\"), or leave {given} out.")
+    if related is not None:
+        if kind is not None or show is not None:
+            raise ValueError(f"{where}, related=) shows a field of the related record as text: give related= alone, "
+                             f"not with kind= or show=.")
+        if not (callable(related) or isinstance(related, str) and _FIELD.fullmatch(related)):
+            raise TypeError(f"{where}, related=) takes the related record's field, related=\"code\", or a function of "
+                            f"the record, related=lambda customer: customer[\"code\"]; got {related!r}")
     return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show, digits=digits,
-                  hidden=hidden, visible=visible, tag=tag)
+                  hidden=hidden, visible=visible, tag=tag, related=related)
 
 
 class _Recorder:
@@ -463,7 +509,9 @@ class Table(Part):
             on_page_size_change=state.set_page_size, total=state.total_rows))
         return props
 
-    def _row_actions(self, ctx: Build) -> Any:
+    def _row_actions(self, ctx: Build, *, links: str = "row") -> Any:
+        """The rows' actions, drawn per row. ``links="card"``: a link among them is drawn as a link (a card's), not
+        as the small ghost button a table's row has."""
         if self.row_actions is None:
             return None
 
@@ -483,6 +531,8 @@ class Table(Part):
                 dangerous = isinstance(item, vocab.Button) and item.tone == "danger"
                 if dangerous or len(inline) == ROW_INLINE:
                     menu.append(item.menu_entry(here))
+                elif isinstance(item, vocab.Link) and links != "row":
+                    inline.append(item.build(dataclasses.replace(here, place=links)))
                 else:
                     inline.append(item.build(here))
             return [*inline, *menu]
@@ -540,6 +590,7 @@ class Table(Part):
                            f"Read every row in a `@ui.rows` handler and table that: `@ui.rows def "
                            f"{model._meta.model_name}s(self): return self.api.all({model.__name__}, filters={{...}})`, "
                            f"then `ui.table(State.{model._meta.model_name}s, columns=[...], {what}...)`.")
+        related = _related_labels(ctx, model, known, cols)
         linked = [c.key for c in cols if c.open is not None]
         if linked:
             raise ctx.fail(f"column `{linked[0]}` has `open=`, which only a `@ui.rows` table's rows can carry.",
@@ -609,7 +660,8 @@ class Table(Part):
                                  row_fields=tuple(sorted(used)),
                                  choice_fields=tuple(name for name in self.filters if name not in dated),
                                  scope_fields=tuple(dict(self.where or {})), ordering=self.ordering,
-                                 not_stored=True, date_lookups=dated, requires=tuple(ctx.requires or ()))
+                                 not_stored=True, date_lookups=dated, requires=tuple(ctx.requires or ()),
+                                 related=related)
         rows_table._CACHE_BY_TABLE[self] = state
         rows_table.shown_on(ctx.route, state)
         options = {}
@@ -653,6 +705,11 @@ class Table(Part):
             raise ctx.fail("`where=` narrows a model; this table's rows come from a `@ui.rows` handler.",
                            "Filter inside the handler.")
         cols = self._columns()
+        related = [c.key for c in cols if c.related is not None]
+        if related:
+            raise ctx.fail(f"column `{related[0]}` has `related=`, which only a model table's foreign key takes.",
+                           "A `@ui.rows` handler's rows say their own words: put the related record's label in the "
+                           "row (`\"customer\": order.customer.code`).")
         self._check(ctx, cols)
         specs = self._specs(ctx, cols, {})
         key = self.key or "id"

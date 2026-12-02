@@ -3757,3 +3757,40 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1889 | A cell button of a table keyed by another field is checked by that key | `key="code"`, buttons passing `row["code"]` and `row["id"]`, no `check=`: "zzz" → nothing opens, straight sends run nothing (4 refusals); "N-1" opens and saves for both (re-review R2-1) |
 
 **Scenario range:** 1.1874 – 1.1889. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).
+
+### 1ir. Batch L: a state's value in date and percent fields, another state in a search, money in a review, a search's values in a test, a foreign key's label ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1950 | A state's value in date, percent and number fields renders and round-trips | `ui.fields` (date, percent, number `value=State.x`) and `ui.repeat(value=State.rows)` compiled through Reflex's page plugins and memo modules: no component reads a state before declaring it; sent back → a date and numbers, the rows by row |
+| 1.1951 | A searched choice's rows handler reads another state | `self.state(IrDesk).favourites` in the background search: matches with the favourite first, no failure at the field, the other state unchanged |
+| 1.1952 | A review's money and numbers are formatted as everywhere else | facts carry `value`/`shape`/`currency`: money EUR, money home (""), percent, whole, number, date, bool, text in a money fact as text; a money `ui.stat` too; the dialog draws `rfds-money`/`rfds-number`/`rfds-percent` |
+| 1.1953 | Harness.search sends the form's values as the browser does | `values={"region": "south"}` → Cedar, handler got {region: south}; after `fill` (north) → Birch, Alder, no note; a text box or a later box in values= → ValueError; values= for a handler without `values` → ValueError |
+| 1.1954 | A foreign key column shows a field or a function of the related record | `related="code"` → ACM, BET (key kept, sorted by key); a function → "ACM: Acme Ltd"; none → str(record); not a foreign key, no such field, a rows table, with kind= → refused |
+
+**Scenario range:** 1.1950 – 1.1954. **Test file:** `lex/test_project/tests/init/test_1ir_ui_batch_l.py`. **Type:** U (1.1950), I (1.1951-1.1953), E (1.1954). **Status:** ✅ Complete (2026-12-02). Batch: [1ir](batches.md).
+
+### 1is. Batch L, the bare look: the frame's name, page margins, a fact's label, a card's labels, a locked step's line, a card's link, the light frame ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1955 | The frame's product name is drawn in the chrome's colour | `.rfds-header-product` in `.lex-header-home`; `html .rfds-header .lex-header-home` rules; the name inherits the chrome's colour |
+| 1.1956 | A record and a list page stand in RFDS's page margins | both start with `rfds-page-content` |
+| 1.1957 | A fact's label keeps its words and its help on one line | `data-lex-fact` ×2, `minmax(0, max-content)` (not 40%), label text nowrap; the record header takes the page header's width |
+| 1.1958 | A card's labels never break inside a word; its status shows once | dl `minmax(min-content, max-content) minmax(0, 1fr)`, dt no breaking, dd wraps; no "State" fact |
+| 1.1959 | One quiet line says why the next locked step waits | one `data-lex-step-locked="next"`, both reasons in it, each counted while the open step is before it; the stepper's 'locked' marks |
+| 1.1960 | A card's link reads as a link; a row's stays a small button | `rfds-link` among the card's actions; none in a table row's |
+| 1.1961 | The frame opens light whatever the browser prefers, and says so | `default_color_mode` light; look.md says the preference is not consulted |
+
+**Scenario range:** 1.1955 – 1.1961. **Test file:** `lex/test_project/tests/init/test_1is_ui_batch_l_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-02). Batch: [1is](batches.md).
+
+### 1it. Batch L, review round 1: a state's value in every field of every form, a foreign key's label the person may not read or see ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1962 | Every field kind in every form declares the states it reads | text, number, money, percent, date, datetime, year, bool, choice, choices with `value=State.x` in a form, a wizard step, `ui.fields` (section, page step), `ui.repeat(value=)`, `ui.field_rows`, a dialog: no component reads a state undeclared or before its declaration at render; a component reading the state only through a bound setter declares it |
+| 1.1963 | A field the person may not see, or a failing function, keeps the name | `related="code"`: OPN; the vendor read without its code → its name; a function raising on OPN → its name, a warning naming ValueError (not the text), the read goes on |
+| 1.1964 | An unreadable related record keeps its name | the vendor the person may not read → its name, never HIDDEN; the readable one → OPN |
+| 1.1965 | Sort and search stay the key's and the model's own text, and the docs say so | search_field `note`; "OPN" finds 0, "order 2" finds 1; sorted by the key; tables.md's sentence |
+
+**Scenario range:** 1.1962 – 1.1965. **Test file:** `lex/test_project/tests/init/test_1it_ui_batch_l_review.py`. **Type:** U (1.1962), E (1.1963-1.1965). **Status:** ✅ Complete (2026-12-02). Batch: [1it](batches.md).

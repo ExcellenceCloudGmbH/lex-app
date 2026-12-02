@@ -301,14 +301,23 @@ class Invocation:
             self.saved.setdefault(id(other), (other, workcopy.snapshot(other)))
             return other
         if state_cls not in self.drafts:
-            if self.kind == "rows":               # a table's event already holds the user's lock
+            if self.kind == "rows":
                 from lex.lex_app.reflex.ui.rows import ReadOnly
 
-                other = self.on_loop(self.live.get_state(state_cls))
-                self.drafts[state_cls] = ReadOnly(state_cls, workcopy.snapshot(other))
+                self.drafts[state_cls] = ReadOnly(state_cls, self.on_loop(self._snapshot_of(state_cls)))
             else:
                 self.drafts[state_cls] = self.on_loop(self._draft_of(state_cls))
         return self.drafts[state_cls]
+
+    async def _snapshot_of(self, state_cls: Any) -> dict:
+        """A rows handler's read of another state of the user: a table's event already holds the user's lock; a
+        searched choice's search runs in the background (``State.ui_search_run``) and takes it for the read."""
+        from reflex.istate.proxy import StateProxy
+
+        if isinstance(self.live, StateProxy) and not self.live._is_mutable():
+            async with self.live:
+                return workcopy.snapshot(await self.live.get_state(state_cls))
+        return workcopy.snapshot(await self.live.get_state(state_cls))
 
     async def _draft_of(self, state_cls: Any) -> workcopy.Draft:
         async with self.live:

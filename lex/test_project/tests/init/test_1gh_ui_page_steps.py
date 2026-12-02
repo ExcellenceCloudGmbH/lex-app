@@ -120,7 +120,8 @@ class TestCluster01gh_PageSteps(SimpleTestCase):
                             ("'locked'", "a locked mark"), ("'complete'", "a done mark"),
                             ("why_review_waits", "the locked reason"), ("chosen_rx_state_", "the done value"),
                             ('"data-lex-step":"review"', "each body by its step's id"),
-                            ('"data-lex-step-locked":"review"', "the locked reason under the list"),
+                            # batch L (V5): one quiet line, the next locked step's reason, not one line per step
+                            ('"data-lex-step-locked":"next"', "the locked reason under the list"),
                             ('"data-rfds-sticky":"true"', "RFDS's sticky bar"),
                             ("next_words_rx_state_", "the bar's sentence from the state"),
                             ('rfdsI18n.t("Continue", "Continue"', "its button")):

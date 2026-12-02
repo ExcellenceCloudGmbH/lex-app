@@ -6430,3 +6430,64 @@ actions); a cell's button on a model table is refused at build. Scenario 1.1888 
 Re-review round 2, R2-1 (2026-12-02): the cell check fixed the row's key to `id`, so a table with `key="code"` was not
 checked. The cell's item now names the table's own key (`table.key or "id"`), and a cell button passing `row["id"]`
 (the same key in the browser, `rows_table._wire`) counts too. Scenario 1.1889 extends 1io.
+
+### Batch 1ir — Batch L: a state's value in date and percent fields, another state in a search, money in a review, a search's values in a test, a foreign key's label ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1950 – 1.1954 |
+| Type | U (1.1950), I (1.1951-1.1953), E (1.1954) |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`held_in_browser`: a field's and a repeat's client state), `lex/lex_app/reflex/ui/context.py` (`Invocation.state_of`, `_snapshot_of`), `lex/lex_app/reflex/ui/pages/jobparts.py` (`_shaped`, `_drawn_value`, the review's facts and figures), `lex/lex_app/reflex/ui/testing.py` (`Harness.search(values=)`, `fill`, `_held_fields`, `search(values=)`), `lex/lex_app/reflex/ui/pages/tables.py` (`ui.column(related=)`, `_related_labels`), `lex/lex_app/reflex/data.py` (`LexTableState.related_labels`, `related_labels`, `table_state(related=)`) |
+| Test file | `lex/test_project/tests/init/test_1ir_ui_batch_l.py` |
+| Test classes | `TestCluster01ir_BatchL` (1.1950-1.1953), `TestCluster01ir_RelatedLabel` (1.1954, E2E) |
+| Fixtures | `IrPlan` (a plan's start day, discount, factor and instalments as state values), `IrDesk`/`IrTool` (favourites on another state; a company searched by region), `IrReview` (a reviewed sale), `UiCustomer` gains `code`; `compiled()`/`undeclared()` compile a page as `reflex run` does and find a component reading a state it has not declared |
+| Tests landed | **5 pass / 0 fail**; each fix reverted to the base commit's file fails its scenario (mutation runs) |
+| Status | ✅ Complete |
+
+Batch L (2026-12-02; spec `docs/superpowers/specs/2026-12-02-lex-ui-batch-l-design.md`, roadmap decision 71): an
+example app written with lex.ui alone crashed in the browser on a date or percent field whose value came from the
+state ("ReferenceError: <state> is not defined": Reflex's client state merges only its start's own var data, and
+lex.ui's converted start had none), could not read another state in a searched choice's rows handler, showed a raw
+float in a review, could not test a search narrowed by the form, and could not choose a foreign key's label. Allocated
+"ir" from 1.1950 at the brief's request (family K in parallel).
+
+### Batch 1is — Batch L, the bare look ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1955 – 1.1961 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/_js/lex_rfds.css` (the header's product, the record header's width, a fact's label, a card's facts), `lex/lex_app/reflex/ui/pages/kinds.py` (record and list pages in `rfds.page`), `lex/lex_app/reflex/ui/pages/vocab.py` (`Fact._wrap`), `lex/lex_app/reflex/ui/pages/cards.py` (a card's link, its status once), `lex/lex_app/reflex/ui/pages/tables.py` (`_row_actions(links=)`), `lex/lex_app/reflex/ui/pages/parts.py` (the "card" place), `lex/lex_app/reflex/ui/pages/steps.py` (one quiet line), `docs_site/content/make-it-your-app/look.md` |
+| Test file | `lex/test_project/tests/init/test_1is_ui_batch_l_look.py` |
+| Test classes | `TestCluster01is_BatchLLook` (1.1955-1.1961) |
+| Fixtures | `IsDesk` (suppliers as cards, steps with locked reasons), `suppliers()` (a record with facts, help, a status and cards) |
+| Tests landed | **7 pass / 0 fail**; all seven fail with the base's files mounted over the fix |
+| Status | ✅ Complete |
+
+The bare look (V1-V7): the frame's name in the chrome's colour; record and list pages in RFDS's page margins; the
+record header as wide as the page header and a fact's label on one line with its "?"; a card's labels whole and its
+status once; one quiet line for the next locked step; a card's link as a link; the light frame under a dark
+preference documented as lex-app's rule. Existing needles updated for the intended changes: 1ic 1.1605 (the card's
+grid), 1gh 1.1271 (one quiet line), 1ft 1.1221 and 1gx 1.1350 (a fact or figure carries its shape). Before/after screenshots of a neutral
+demo (made-up data, CPU-only sandboxed Chrome) in the batch's report.
+
+### Batch 1it — Batch L, review round 1: a state's value in every field of every form, a foreign key's label the person may not read or see ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1962 – 1.1965 |
+| Type | U (1.1962), E (1.1963-1.1965) |
+| Files covered | `lex/lex_app/reflex/ui/pages/held.py` (`held_in_browser`), `lex/lex_app/reflex/ui/pages/forms.py`, `dialogs.py`, `kinds.py`, `lex/lex_app/reflex/shell.py` (every client state through `held_in_browser`), `lex/lex_app/reflex/data.py` (`related_labels`: a masked field, a failing function), `lex/lex_app/reflex/ui/pages/tables.py` (`ui.column` docs), `docs_site/content/show-your-data/tables.md` |
+| Test file | `lex/test_project/tests/init/test_1it_ui_batch_l_review.py` |
+| Test classes | `TestCluster01it_EveryFieldEveryForm` (1.1962), `TestCluster01it_RelatedLabelFallsBack` (1.1963-1.1965, E2E) |
+| Fixtures | `ItAll` (every kind of start value, a repeat's rows, field_rows' rows, a handler per form), `DIALOG`; `UiVendor` (one readable, one not, one read without its code), `UiVendorOrder` (an order with a note); 1ir's `compiled()`/`undeclared()` |
+| Tests landed | **4 pass / 0 fail**; each fails with its fix reverted or mutated (see the allocation note) |
+| Status | ✅ Complete |
+
+Review L (2026-12-02): L-1's compile flags in `ui.field_rows` and a dialog were reads in mount effects, which Reflex
+writes above the component's `useContext` lines and runs after the render -- each component declares the state,
+and the browser shows the rows with no error (neutral demo at 60dea513). The detector now tells a render-time read
+from an effect's; every client state goes through `held_in_browser` (a setter bound to a state value already carries
+its var data in Reflex: a component reading the state only that way declares it, pinned too). m-1 a masked field or a failing `related=` function keeps
+the record's name; m-2 an unreadable related record keeps its name, tested; m-3 sort and search keep to the key and
+the model's own text columns, documented. Letter "it", scenarios from 1.1962, as the brief asked.

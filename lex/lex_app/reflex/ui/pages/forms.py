@@ -19,6 +19,7 @@ import reflex as rx
 from lex.lex_app.reflex.ui import forms as rules
 from lex.lex_app.reflex.ui import rows, runs
 from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
+from lex.lex_app.reflex.ui.pages.held import held_in_browser
 from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, shown, slug, state_field, take
 
 #: Up to this many fixed options are a dropdown (several: boxes to tick); more, or options from the
@@ -271,7 +272,6 @@ class Field(Part):
         live (:class:`Live`): a change of the field is counted, and a field starting from a state value follows it.
         """
         import rfds
-        from rfds.components.inputs._shared import client_state
 
         from lex.lex_app.reflex.ui.state import State
 
@@ -313,7 +313,7 @@ class Field(Part):
         # The other inputs are RFDS's controlled ones. Their value is kept in the browser (a client
         # state) until the form is sent: nothing reaches the server while the user types.
         value_of = held
-        held = client_state("lexField", start)
+        held = held_in_browser("lexField", start)
         if resets is not None:
             resets.append(held.set_value(start))
         if value_of is not None and kind in _HELD_KINDS:
@@ -401,14 +401,13 @@ class Field(Part):
         With ``allow_new=True`` what the user typed may be kept: ``<key>__new`` says it is the user's own.
         """
         import rfds
-        from rfds.components.inputs._shared import client_state
 
         from lex.lex_app.reflex.ui.state import State
 
         ident = self.searched_id(handler)
         matches = State.ui_matches.get(ident, [])
-        chosen, words = client_state("lexField", ""), client_state("lexWords", "")
-        fresh = client_state("lexNew", False) if self.allow_new else None
+        chosen, words = held_in_browser("lexField", ""), held_in_browser("lexWords", "")
+        fresh = held_in_browser("lexNew", False) if self.allow_new else None
         if resets is not None:
             resets.extend([chosen.set_value(""), words.set_value("")])
             if fresh is not None:
@@ -454,7 +453,6 @@ class Field(Part):
         The browser names only the field's id and the visit; the server stages the files in the field's area.
         """
         import rfds
-        from rfds.components.inputs._shared import client_state
 
         from lex.lex_app.reflex.ui import uploads
         from lex.lex_app.reflex.ui.state import State
@@ -462,7 +460,7 @@ class Field(Part):
         ident = self.file_id(handler)
         field = uploads._FIELDS[ident]
         upload_id = f"lex-upload-{slug(ident)}"
-        progress = client_state("lexUpload", -1)
+        progress = held_in_browser("lexUpload", -1)
         if resets is not None:
             resets.append(progress.set_value(-1))
         sending = rx.upload_files_chunk(upload_id=upload_id,
@@ -806,14 +804,14 @@ class Repeat(Part):
         name. With ``value=`` the rows and their fields start from it.
         """
         import rfds
-        from rfds.components.inputs._shared import client_state, js_handler
+        from rfds.components.inputs._shared import js_handler
 
         from lex.lex_app.reflex.ui.state import State
 
         start = max(self.min, 1)
         first, count = self._seeded() if self.value is not None else (list(range(start)), start)
-        shown = client_state("lexRows", first)
-        after = client_state("lexNext", count)
+        shown = held_in_browser("lexRows", first)
+        after = held_in_browser("lexNext", count)
         again = [shown.set_value(first), after.set_value(count)]
         if resets is not None:
             resets.extend(again)
@@ -986,7 +984,6 @@ class FieldRows(Part):
         row's kind, starting from its value -- and the row's key beside it (``<key>.<n>.__key``); the others draw
         nothing, so they send nothing. Each slot is keyed by its row: rows the server changes show their own values."""
         import rfds
-        from rfds.components.inputs._shared import client_state
 
         from lex.lex_app.reflex.ui.state import State
 
@@ -1006,8 +1003,9 @@ class FieldRows(Part):
                 "name": name, "label": self._cell(f"String({row}.label ?? {row}.key ?? '')"),
                 "error": State.ui_invalid.get(f"{runs.key_of(handler)}|{name}", ""),
             }
-            date_held, box_held, choice_held = (client_state("lexRowDay", ""), client_state("lexRowBox", False),
-                                                client_state("lexRowChoice", ""))
+            date_held, box_held, choice_held = (held_in_browser("lexRowDay", ""),
+                                                held_in_browser("lexRowBox", False),
+                                                held_in_browser("lexRowChoice", ""))
 
             def changed(one: Any) -> Any:
                 return live.setter(one) if live is not None else one.set_value
@@ -1302,12 +1300,12 @@ class Live:
 
         Each live form waits on a timer of its own (keyed by its DOM id): Reflex's ``debounce`` keys its timer by the
         event's name, which every live form shares, so a change in one form would put off another's."""
-        from rfds.components.inputs._shared import client_state, js_fn
+        from rfds.components.inputs._shared import js_fn
 
         from lex.lex_app.reflex.ui.state import State
 
         form = rules.ident(self.handler)
-        settled = client_state("lexSettled", 0)
+        settled = held_in_browser("lexSettled", 0)
         slot = json.dumps(self.form_id)
         wait = js_fn(f"(() => {{ const timers = (window.lexLiveTimers ??= {{}}); clearTimeout(timers[{slot}]); "
                      f"timers[{slot}] = setTimeout(() => {{ delete timers[{slot}]; "
@@ -1387,7 +1385,6 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
     ``ui.dialog``'s, whose submit takes that many values before ``values`` -- its ``on_change=`` handlers take them
     too (the values held for the open dialog: the record it is for)."""
     from lex.lex_app.reflex.ui import table_actions
-    from rfds.components.inputs._shared import client_state
 
     changing = [one for one in fields if isinstance(one, Field) and one.on_change is not None]
     in_rows = [(repeat, one) for repeat in fields if isinstance(repeat, Repeat) for one in repeat.fields
@@ -1443,7 +1440,7 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
         rows.append((repeat.key, one.key, one.on_change))
     rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None,
                rows=rows)
-    return Live(form_id, handler, client_state("lexChanges", 0))
+    return Live(form_id, handler, held_in_browser("lexChanges", 0))
 
 
 @dataclasses.dataclass(eq=False)
@@ -1654,7 +1651,6 @@ class Form(kinds.Kind):
     def _tabs(self, ctx: Build, parts: list) -> list:
         """The result with ``tabs=True``: what every tab shares, then RFDS's tabs, one per section."""
         import rfds
-        from rfds.components.inputs._shared import client_state
         from rfds.components.navigation import TabSpec
 
         sections = [part for part in parts if isinstance(part, kinds.Section)]
@@ -1685,7 +1681,7 @@ class Form(kinds.Kind):
                 shown[ident] = by_state
             specs.append(TabSpec(value=ident, label_id=part.title, label_default=part.title,
                                  content=rx.el.div(part.body(at), id=ident), permission=needs))
-        current = client_state("lexTab", specs[0].value)
+        current = held_in_browser("lexTab", specs[0].value)
         tabs = kinds.hide_tabs(kinds._rfds(ctx, lambda: rfds.tabs(*specs, value=current.value, on_change=current.set,
                                                                   label=say("Result"))), shown)
         return [*kinds._stacked(ctx, parts[:first]), tabs]

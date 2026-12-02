@@ -17,8 +17,8 @@
 }
 /* lex-app's frame (ui.frame): the brand -- the project's mark and the product's name -- is one link home,
  * and the header's links (actions=) sit on the chrome band in its own colours, as RFDS's header controls do. */
-.rfds-header .lex-header-home,
-.rfds-header .lex-header-link {
+html .rfds-header .lex-header-home,
+html .rfds-header .lex-header-link {
   display: inline-flex;
   align-items: center;
   gap: var(--rfds-space-2);
@@ -26,12 +26,14 @@
   color: var(--rfds-color-chrome-fg);
   text-decoration: none;
 }
-.rfds-header .lex-header-link {
+html .rfds-header .lex-header-link {
   gap: var(--rfds-space-1);
   padding: var(--rfds-space-1) var(--rfds-space-2);
   border-radius: var(--rfds-radius-sm);
 }
-.rfds-header .lex-header-link:hover {
+/* The product's name in the chrome's colour: RFDS's neutral link is the text colour, dark on the dark band. */
+html .rfds-header .lex-header-home .rfds-header-product { color: inherit; }
+html .rfds-header .lex-header-link:hover {
   color: var(--rfds-color-chrome-fg);
   background-color: var(--rfds-color-chrome-hover);
 }
@@ -87,11 +89,14 @@ html .rfds-data-table [data-lex-group-more] { font-weight: var(--rfds-font-weigh
 /* A card of `ui.cards`: its title, then its status and switch on the right; its facts label and value in two
  * columns (RFDS's card facts); the cards as tall as the tallest in their row. */
 html [data-lex-card] > .rfds-card { block-size: 100%; display: grid; gap: var(--rfds-space-3); align-content: start; }
-html [data-lex-card] dl { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+html [data-lex-card] dl { display: grid; grid-template-columns: minmax(min-content, max-content) minmax(0, 1fr);
   gap: var(--rfds-space-1) var(--rfds-space-3); margin: 0; }
 html [data-lex-card] .rfds-dt-card-fact { display: contents; }
-html [data-lex-card] dt { color: var(--rfds-color-text-muted); }
-html [data-lex-card] dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+/* A label keeps its words whole (never broken inside a word): its column is at least its longest word, and a long value
+ * wraps in its own column instead. */
+html [data-lex-card] dt { color: var(--rfds-color-text-muted); overflow-wrap: normal; word-break: normal; }
+html [data-lex-card] dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; min-inline-size: 0;
+  overflow-wrap: anywhere; }
 html [data-lex-card] .rfds-card-title { margin: 0; font: var(--rfds-text-label-md); font-weight: var(--rfds-font-weight-semibold); }
 
 /* A record page (`ui.record`) in a narrow column (a dashboard's panel, a frame beside a sidebar): the "On this
@@ -121,7 +126,11 @@ html [data-lex-card-actions] > .rfds-button.rt-variant-ghost:first-child {
 
 /* A record page's header (`ui.record`: status, facts, notices) takes the header's width, so its facts stand side
  * by side with room for their values instead of a value broken over two lines. */
+html .rfds-page-header-context > .rfds-object-header,
 html .rfds-object-header > * { flex: 1 1 100%; min-inline-size: 0; }
+/* A fact's label on one line with its "?" (`ui.fact(help=)`), its column as wide as that (vocab.Fact): never
+ * "Latest" over "quarter" with the "?" on a line of its own, as RFDS's 40% label column draws it in a narrow tile. */
+html [data-lex-fact] .rfds-kv-label-text { white-space: nowrap; }
 
 /* ---- the design's measures on lex.ui's own parts (colours stay RFDS's tokens, light and dark) ---------------- */
 

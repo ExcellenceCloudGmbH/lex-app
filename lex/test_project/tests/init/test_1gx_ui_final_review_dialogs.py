@@ -289,6 +289,8 @@ class TestCluster01gx_FinalReviewDialogs(SimpleTestCase):
                                                                                        owner="anna")
 
         before, after, live = asyncio.run(scenario())
-        self.assertEqual(before[:2], ("plan-review", [{"label": "Plan", "value": "P-1"}]))
+        # batch L (L3): a fact carries the kind the browser formats it as ("text": shown as written)
+        self.assertEqual(before[:2], ("plan-review", [{"label": "Plan", "value": "P-1", "shape": "text",
+                                                       "currency": ""}]))
         self.assertTrue(before[2])
         self.assertEqual((after, live), (("", [], ""), False))

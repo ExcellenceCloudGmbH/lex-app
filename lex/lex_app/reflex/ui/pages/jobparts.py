@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 from typing import Any, ClassVar
 
 import reflex as rx
@@ -391,10 +392,65 @@ NOTE_FIELD = "lex_review_note"
 
 
 def _as_text(value: Any, kind: str) -> str:
-    """A reviewed fact's value as the dialog shows it: as it is, a number with thousands separators."""
-    if kind in ("number", "money") and isinstance(value, (int, float)) and not isinstance(value, bool):
-        return f"{value:,}"
+    """A reviewed value as text, for a kind the browser shows as it is."""
     return "" if value is None else str(value)
+
+
+def _shaped(value: Any, kind: str, currency: Any = None) -> dict[str, str]:
+    """A reviewed fact's or figure's value as the dialog draws it: ``{"value", "shape", "currency"}``, data the
+    browser formats as every other fact of its kind (:func:`_drawn_value`) -- money in its currency with its digits,
+    a number grouped, a share as a percent, a day as a date -- for the person's locale.
+
+    ``shape`` is the kind the browser formats (``"whole"``: a number without decimals), or ``"text"`` for a value
+    the kind does not describe (text in a money fact is shown as written). ``currency`` is the money's code, ``""``
+    for the home currency (a state value cannot be read in a summary: the home currency).
+    """
+    import decimal
+    import math
+
+    plain = {"value": _as_text(value, kind), "shape": "text", "currency": ""}
+    numeric = isinstance(value, (int, float, decimal.Decimal)) and not isinstance(value, bool)
+    if kind in ("number", "money", "percent") and numeric:
+        if isinstance(value, float) and not math.isfinite(value) or \
+                isinstance(value, decimal.Decimal) and not value.is_finite():
+            return {**plain, "value": ""}
+        shape = "whole" if kind == "number" and isinstance(value, int) else kind
+        code = str(currency) if kind == "money" and isinstance(currency, str) else ""
+        return {"value": str(value), "shape": shape, "currency": code}
+    if kind == "bool" and isinstance(value, bool):
+        return {"value": "true" if value else "false", "shape": "bool", "currency": ""}
+    if kind == "date" and isinstance(value, datetime.date):
+        day = value.date() if isinstance(value, datetime.datetime) else value
+        return {"value": day.isoformat(), "shape": "date", "currency": ""}
+    if kind == "datetime" and isinstance(value, datetime.datetime):
+        return {"value": value.isoformat(), "shape": "datetime", "currency": ""}
+    if kind == "choices" and isinstance(value, (list, tuple)):
+        return {**plain, "value": ", ".join(str(one) for one in value)}
+    return plain
+
+
+def _drawn_value(item: Any) -> Any:
+    """A reviewed value (:func:`_shaped`) drawn in the browser as :func:`vocab.shape` draws its kind on a page."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages.vocab import shape
+
+    value, currency = item["value"].to(str), item["currency"].to(str)
+
+    def part(drawn: Any) -> rx.Component:     # a date's text, a yes or no: the cases of one match are components
+        return drawn if isinstance(drawn, rx.Component) else rx.fragment(drawn)
+
+    return rx.match(
+        item["shape"].to(str),
+        ("money", rx.cond(currency != "", shape(value, "money", currency), shape(value, "money"))),
+        ("whole", rfds.number(value, digits=0)),
+        ("number", rfds.number(value, digits=2)),
+        ("percent", part(shape(value, "percent"))),
+        ("date", part(shape(value, "date"))),
+        ("datetime", part(shape(value, "datetime"))),
+        ("bool", part(shape(value == "true", "bool"))),
+        part(value),
+    )
 
 
 def _filled(sentence: Any, values: dict) -> str:
@@ -420,7 +476,7 @@ def _summary_items(job: str, parts: list) -> list[dict[str, str]]:
         elif isinstance(one, vocab.Messages) and isinstance(one.lines, tuple):
             items.extend({"kind": "message", "tone": line["tone"], "text": line["text"]} for line in one.lines)
         elif isinstance(one, vocab.Stat) and not isinstance(one.value, rx.Var):
-            items.append({"kind": "stat", "label": str(one.label), "value": _as_text(one.value, one.kind)})
+            items.append({"kind": "stat", "label": str(one.label), **_shaped(one.value, one.kind, one.currency)})
         else:
             raise TypeError(f"{job}'s summary returns parts that show values -- ui.fact, ui.text, ui.note, "
                             f"ui.message, ui.messages (a list), ui.stat -- worked out when it runs, not state "
@@ -553,7 +609,7 @@ class ReviewView(RowsNotStored, rx.State):
                                 f"ui.review(..., summary_writes=True).")
             parts = answer.facts if isinstance(answer, reviews.Summary) else tuple(answer or ())
             skipped = [dict(one) for one in answer.skipped] if isinstance(answer, reviews.Summary) else []
-            shown = [{"label": str(one.label), "value": _as_text(one.value, one.kind)} for one in parts
+            shown = [{"label": str(one.label), **_shaped(one.value, one.kind, one.currency)} for one in parts
                      if isinstance(one, Fact)]
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
             call = review_call(body, given_args, given_kwargs, sent_from, convert=not held)
@@ -753,7 +809,7 @@ def _summary_item(item: Any) -> rx.Component:
         item["kind"].to(str),
         ("note", rx.el.p(text, class_name="rfds-field-hint")),
         ("message", toned_message(text, item["tone"].to(str))),
-        ("stat", rfds.key_value(rfds.kv_item(item["label"].to(str), item["value"].to(str)))),
+        ("stat", rfds.key_value(rfds.kv_item(item["label"].to(str), _drawn_value(item)))),
         rx.text(text),
     )
 
@@ -802,7 +858,7 @@ def review_dialog(ctx: Build, button: Any) -> list:
                            "Name the method that returns the facts to review: `ui.review(\"...\", "
                            "summary=\"_plan_summary\")`, a method whose name starts with `_`.")
     ident = dialog_id(ctx, "review", *written[1:])
-    facts = rfds.key_value(rx.foreach(ReviewView.facts, lambda fact: rfds.kv_item(fact["label"], fact["value"])))
+    facts = rfds.key_value(rx.foreach(ReviewView.facts, lambda fact: rfds.kv_item(fact["label"], _drawn_value(fact))))
     boxes = rx.foreach(ReviewView.acknowledge, lambda line, index: rfds.checkbox(
         checked=ReviewView.ticked[index], on_change=lambda value: ReviewView.tick(index, value),
         name="lex_review_ack", label=line))

@@ -392,12 +392,26 @@ class Steps(Part):
             [StepSpec(id=f"step-{ident}", label_id=one.title, label_default=one.title)
              for ident, one in zip(ids, given)], current=index, statuses=statuses,
             on_step_click=State.ui_step_open, label=say(self.label) if self.label is not None else say("Steps")))
+        # One quiet line under the list: why the next locked step after the open one waits -- where the person goes
+        # next. The stepper marks every locked step "Locked"; a click on one says its own reason.
         reasons: list = []
-        for number, one in enumerate(given):
-            if one.locked is not None:
-                reasons.append(rx.cond(one.locked.to(str) != "", rx.el.p(
-                    say("{step}: {why}", step=one.title, why=one.locked.to(str)), class_name="rfds-field-hint",
-                    custom_attrs={"data-lex-step-locked": ids[number]})))
+        ahead: Any = None                           # the words of the first locked step after the open one, or ""
+        shows: Any = None
+        for number in reversed(range(len(given))):
+            one = given[number]
+            if one.locked is None:
+                continue
+            why = one.locked.to(str)
+            waits = rx.Var(_js_expr=f"((({index}) < {number}) && !!({why}))", _var_type=bool,
+                           _var_data=rx.vars.VarData.merge(index._get_all_var_data(), why._get_all_var_data()))
+            words = say("{step}: {why}", step=one.title, why=why)
+            ahead = words if ahead is None else rx.cond(waits, words, ahead)
+            shows = waits if shows is None else rx.Var(
+                _js_expr=f"(({waits}) || ({shows}))", _var_type=bool,
+                _var_data=rx.vars.VarData.merge(waits._get_all_var_data(), shows._get_all_var_data()))
+        if ahead is not None:
+            reasons.append(rx.cond(shows, rx.el.p(ahead, class_name="rfds-field-hint",
+                                                  custom_attrs={"data-lex-step-locked": "next"})))
         bodies: list = []
         for number, one in enumerate(given):
             at = dataclasses.replace(ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot
@@ -424,7 +438,8 @@ def steps(items: Any, *, query: str = "step", bar: Any = None, label: Any = None
     bar=ui.next_bar(PlanState.next_words, ui.button("Continue", PlanState.go_on)))``.
 
     The step list (RFDS's stepper) marks each step done (``done=`` a state value that is true), locked
-    (``locked=`` a state value holding the reason, ``""`` when open; the reason shows under the list) or open.
+    (``locked=`` a state value holding the reason, ``""`` when open) or open. One quiet line under the list says
+    why the next locked step after the open one waits; a click on a locked step says its own reason.
     Each is a field or a computed var -- ``done=`` of yes/no, ``locked=`` of text -- which the server reads as
     the browser shows it; a value worked out from others (``rx.cond``, ``State.rows > 0``, ``State.reasons["x"]``)
     is refused when the page is built: write a computed var (``@rx.var def why_review_waits(self) -> str``).

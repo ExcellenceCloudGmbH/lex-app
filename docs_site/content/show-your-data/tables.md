@@ -1162,7 +1162,16 @@ on this site. The demos here use `@ui.rows` tables over sample data.
 - **A foreign key shows the related record's name.** `"investor"` above is a foreign key: its
   column shows each investor's name, as lex-app's grid does, from the investor model's `__str__`.
   Sorting the column sorts by the key, as lex-app's grid sorts it. A row action still gets the id,
-  and `where=` and filters still work on the key.
+  and `where=` and filters still work on the key. To show something else of the related record,
+  give the column `related=`: a field of it, `ui.column("investor", related="code")`, or a function
+  of the record as lex-app's API sends it (a dict of its fields),
+  `related=lambda investor: f"{investor['code']} {investor['name']}"`. The page's related records
+  are read through lex-app's API as the user, one request per column; one the user may not read
+  keeps its name, and so does one whose field the user may not see, or whose function fails. The
+  column still sorts by the key, and `search=True` still searches the model's own text columns:
+  neither follows the words `related=` shows, so a search for a code shown there finds nothing.
+  `related=` is for a model table's foreign key: a `@ui.rows` handler puts the words in its rows
+  itself, and its search and sort follow them.
 - **`search=True`** searches the first text column it shows that your model declares itself; a
   field lex-app adds to every model, such as `created_by`, only when it shows no other.
 - **`filters=`** takes fields with choices, yes/no fields, and date or date-and-time fields, which

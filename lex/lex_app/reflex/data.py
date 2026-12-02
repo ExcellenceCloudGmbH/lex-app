@@ -28,6 +28,7 @@ import dataclasses
 import datetime
 import decimal
 import hashlib
+import logging
 import os
 import re
 import types
@@ -710,6 +711,10 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
     #: The names a browser's filter or fixed filter may start with: the model's fields (:func:`api_fields`), set when
     #: the table's state is made from a model. Never one of the list API's own parameters (:func:`control_params`).
     api_fields: ClassVar[tuple[str, ...]] = ()
+    #: What a foreign key's column shows of the related record (``ui.column(related=)``): ``{the row field shown
+    #: (``<fk>__short_description``): (the related model's id, its key's field, a field name or a function of the
+    #: record)}``. ``{}``: the related record's name, as the API sends it.
+    related_labels: ClassVar[dict] = {}
 
     @rx.event
     async def set_dates(self, field: str, value: Mapping[str, Any]):
@@ -801,7 +806,49 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
         data = await api.list(type(self).resource, page=offset // max(limit, 1) + 1, per_page=limit,
                               ordering=ordering or type(self).default_ordering or None, params=params)
         rows_read(self)
-        return [{k: wire_value(v) for k, v in row.items()} for row in data["results"]], data["count"]
+        rows = [{k: wire_value(v) for k, v in row.items()} for row in data["results"]]
+        await related_labels(api, rows, getattr(type(self), "related_labels", {}) or {})
+        return rows, data["count"]
+
+
+_LOG = logging.getLogger(__name__)
+
+
+async def related_labels(api: "LexApi", rows: list[dict], labels: Mapping[str, Any]) -> None:
+    """Put in ``rows`` what each foreign key column shows of the related record (``ui.column(related=)``).
+
+    ``labels`` is :attr:`LexTableState.related_labels`. The related records of the page are read through lex-app's
+    API as the person, in one request per column (their keys, as any of several values). A record the person may not
+    read, or a column whose related model the API refuses, keeps the name the API sent beside the key; so does a
+    record whose field the person may not see (the API leaves it out) or holds no value, and a record the function
+    fails on -- logged, never failing the table's read.
+    """
+    for shown, (model, key, label) in labels.items():
+        field = shown.removesuffix(NAME_SUFFIX)
+        wanted = sorted({str(row[field]) for row in rows if row.get(field) not in (None, "")})
+        if not wanted:
+            continue
+        try:
+            found = await api.list(model, page=1, per_page=len(wanted), params=[(key, one) for one in wanted])
+        except LexApiError:
+            continue
+        records = {str(record.get(key)): record for record in found["results"]}
+        for row in rows:
+            record = records.get(str(row.get(field)))
+            if record is None:
+                continue
+            if callable(label):
+                try:
+                    value = label(dict(record))
+                except Exception as exc:  # noqa: BLE001 - this cell keeps the record's name; the read goes on
+                    _LOG.warning("ui.column(related=) of %s failed on a record (%s); the cell shows its name",
+                                 field, type(exc).__name__)
+                    continue
+            else:
+                value = record.get(label)
+            if value is None or value == "":
+                continue                            # a field the person may not see, or no value: the name stays
+            row[shown] = str(wire_value(value))
 
 
 class LexGridState(rx.State, mixin=True):
@@ -956,13 +1003,15 @@ def table_state(model: Any, *, columns: Sequence[Mapping[str, Any]], search_fiel
                 page_size: int = 25, filters: Mapping[str, Any] | None = None,
                 row_fields: Sequence[str] = (), choice_fields: Sequence[str] | None = None,
                 scope_fields: Sequence[str] | None = None, ordering: str = "", not_stored: bool = False,
-                date_lookups: Mapping[str, str] | None = None, requires: tuple = ()) -> type:
+                date_lookups: Mapping[str, str] | None = None, requires: tuple = (),
+                related: Mapping[str, Any] | None = None) -> type:
     """The :class:`LexTableState` for one table of ``model`` (one class per distinct table).
 
     The table opens at ``page_size`` rows, which is also among the sizes the
     user can pick. ``row_fields`` are kept in each row besides the columns'
     own fields -- a primary key that is not shown, for the row's link. ``requires`` is the
-    ``requires=`` of the ``@ui.page`` the table is on: every read checks it first.
+    ``requires=`` of the ``@ui.page`` the table is on: every read checks it first. ``related`` is what a foreign
+    key's column shows of the related record (:attr:`LexTableState.related_labels`).
     """
     sizes = tuple(sorted({25, 50, 100, int(page_size)}))
     classvars: dict[str, Any] = {
@@ -984,6 +1033,8 @@ def table_state(model: Any, *, columns: Sequence[Mapping[str, Any]], search_fiel
         classvars["date_lookups"] = dict(date_lookups)
     if requires:
         classvars["requires"] = tuple(requires)
+    if related:
+        classvars["related_labels"] = dict(related)
     return _state_for(LexTableState, model, classvars, defaults={"page_size": int(page_size)},
                       identity=_filters_identity(filters))
 

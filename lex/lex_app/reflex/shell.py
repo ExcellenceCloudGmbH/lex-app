@@ -482,7 +482,7 @@ def header_search() -> Any:
     (:meth:`State.ui_frame_search`). What is typed stays in the browser until then -- no event per key."""
     import reflex as rx
     import rfds
-    from rfds.components.inputs._shared import client_state
+    from lex.lex_app.reflex.ui.pages.held import held_in_browser
 
     from lex.lex_app.reflex.ui.pages import frame
     from lex.lex_app.reflex.ui.pages.parts import say
@@ -490,7 +490,7 @@ def header_search() -> Any:
 
     if frame.current().search is None:
         return None
-    typed = client_state("lexFrameQuery", "")
+    typed = held_in_browser("lexFrameQuery", "")
     box = rfds.search_input(value=typed.value, on_change=lambda text: typed.set_value(text), label=say("Search"),
                             id="lex-frame-search")
     form = rx.form(box, rx.el.input(type="hidden", name=SEARCH_FIELD, value=typed.value),
