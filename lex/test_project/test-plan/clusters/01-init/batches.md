@@ -6338,3 +6338,23 @@ Re-review I1 R1-1..R1-4 (2026-12-02): a check-less follow-up dialog may be opene
 values written in the page (pinned; a button with page values is refused at build, in either order); a dialog's live
 handler runs only for the open dialog of the tab's person, with the server's values; a dialog-guarded submit has no
 argument key in `ui_running`; 1.1848 binds the pending follow-up to its person.
+
+### Batch 1im — Family J: row handlers, a form's second button, forms in steps and sections, server rows, a search the address starts ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1849 – 1.1861 |
+| Type | I (U for the build refusals) |
+| Files covered | `lex/lex_app/reflex/ui/forms.py` (`Receives.live_row/aside/marks`, `register`, `receive`, `LiveForm.rows`, `live`, `live_event`, `_rows_changed`, `_row_numbers`, `server_rows`, `row_expect`, `_field_rows`, `check`, `_missing`, `_seen`, `_emptied`), `lex/lex_app/reflex/ui/pages/forms.py` (`live_of` row handlers, `form_values`, `aside`, `Form.buttons`, `Fields`/`fields`, `FieldRows`/`field_rows`), `lex/lex_app/reflex/ui/handlers.py` (`_in_place`, marks), `lex/lex_app/reflex/ui/uploads.py` (`_refusal`: a step's gate), `lex/lex_app/reflex/ui/pages/steps.py` (`gate_of`, a body holding `ui.fields`), `lex/lex_app/reflex/ui/pages/kinds.py` (`Section._content`, `Record._sections`, `_drawn`, `_entry`, `pairs`), `lex/lex_app/reflex/ui/pages/finds.py` (`query=`, `Following`, `opening`, `written_back`, `check_followed`), `lex/lex_app/reflex/ui/pages/parts.py` (`shown`), `lex/lex_app/reflex/ui/state.py` (`ui_open`, `ui_find`, `ui_form_live`), `lex/ui.py` |
+| Test file | `lex/test_project/tests/init/test_1im_ui_family_j.py` |
+| Test classes | `TestCluster01im_FamilyJ` (1.1849-1.1861) |
+| Fixtures | `ImRows` (order lines with row handlers and buttons=), `ImFiles`, `ImTool` (a three-step tool: ui.fields setup, field_rows decisions, a confirmed job; locks as computed vars), `ImDesk` (a record section's ui.fields), `ImSteps`/`ImElsewhere` (server rows of six kinds), `ImFind` |
+| Tests landed | **13 pass / 0 fail** (each declares an API absent at 41785ff6; the row check, the drop gate and the moved-key check removed in turn made 1.1850, 1.1854 and 1.1857 fail) |
+| Status | ✅ Complete |
+
+Family J (G41-G44, 2026-12-02; spec `docs/superpowers/specs/2026-12-02-lex-ui-family-j-design.md`, roadmap decision
+63): a `ui.repeat` row's field runs `def item_changed(self, row, values)` for each row that changed, worked out by
+the server's per-row digests; `ui.form(buttons=)` acts on what the form holds, checked as a submit, marking nothing
+else; `ui.fields` is a form in a section or a step, whose lock refuses its handlers and drops; `ui.field_rows` edits
+the server's rows, each its own kind, refused whole when a key moved; `ui.find(query=)` starts from the address and
+writes it back, `visible=FIND.searching` / `FIND.found_in(...)` follow it. Allocated "im" ("il" was taken).

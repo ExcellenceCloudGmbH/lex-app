@@ -3690,3 +3690,23 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1848 | A follow-up left for one person never opens for another | the handler's run another person's than the tab's (`handlers.context.user_id_of` → "someone-else"): nothing opens; the tab's own person: OWNED opens |
 
 **Scenario range:** 1.1844 – 1.1848. **Test file:** `lex/test_project/tests/init/test_1il_ui_family_i1_fix_round_2.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1il](batches.md).
+
+### 1im. Family J: row handlers, a form's second button, forms in steps and sections, server rows, a search the address starts ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1849 | A row field's handler runs for the rows that changed | order lines: Paper → `item_changed(0)`; a customer change → nothing; rows 1 (empty) and 2 → `item_changed(1)`, `qty_changed(1)` with None; row 0 emptied → nothing; two rows at once → 0 then 1 |
+| 1.1850 | A row handler sent straight runs only for a row the values hold | row 5, "0; x", -1, True → nothing; row 0 → runs with qty None; on_change= taking only values, the submit, in a dialog → PageError |
+| 1.1851 | A form's button acts on what it holds without sending it | valid → `save_template` typed, nothing sent/done/refused; "two" and an empty customer marked at their fields (submit's key), handler not run; cleared by the next; Refuse → toast |
+| 1.1852 | The buttons are drawn, declared rightly, and leave the files | two `data-lex-form-button`s with `rfdsFormEntries`; job, (key, values), the submit, confirm=, a link, a wizard → PageError naming buttons=; Peek reads a.txt, the submit still takes it |
+| 1.1853 | ui.fields in a step is live and takes files | Set up: missing [fund] → []; `fund_changed` sets the note; jan.txt read on drop; submit takes North and goes to ?step=decide |
+| 1.1854 | A locked step's form refuses its handlers and its drops | Decide locked: drop refused at the field with the reason, nothing staged; submit, button, on_change → toasts, nothing ran; set up → drop 202 and read, draft and decision saved |
+| 1.1855 | ui.fields in a record section; refused where it cannot be | live form with "Save" and missing line; region_changed; name marked then saved; no submit, a reviewed job → TypeError; key twice, in ui.each, in a dialog body → PageError |
+| 1.1856 | Server rows edited in place and checked per row | 20 slots with `steps.N` and `steps.N.__key`; `{valuation: date, basis, note, copies: 3, final: True, year: 2026}` in order; empty date, "Other", "three" marked at their rows |
+| 1.1857 | Rows that moved or are malformed are never filed under another row | swapped or missing key → "These rows changed..." and nothing saved; a key with a space, kind file, a key twice, more rows than max= → 4 toasts; other state, a list, max=51, in a repeat → refused |
+| 1.1858 | A setup, decisions and a confirmation are one page | two forms, the `choices.0` slot, the question; Send before deciding → "Decide each statement first."; after → job runs for South |
+| 1.1859 | A search box starts from the address and writes it back | `/t1im/find?q=Ada` → ui_found Ada, table query Ada, handler asked; Grace → a script setting q; a visit without q → {}; 300 characters → 200 |
+| 1.1860 | Parts follow the search box | hint under `rx.cond` on the box's text; People mounted while searching, drawn once `total_rows` > 0 ("contents"); a box not shown, a table not searched, one built later, a tab → PageError; found_in("people") → TypeError |
+| 1.1861 | Server rows in a live form | missing [steps] while the required date is empty, then []; the live handler gets copies None and every other row as typed |
+
+**Scenario range:** 1.1849 – 1.1861. **Test file:** `lex/test_project/tests/init/test_1im_ui_family_j.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1im](batches.md).

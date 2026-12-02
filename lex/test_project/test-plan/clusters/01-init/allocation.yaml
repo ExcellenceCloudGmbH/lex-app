@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1848
+max_scenario: 1861
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3874,3 +3874,21 @@ letters:
       with values a browser picked, a dialog's live handler runs with a key the browser sent, after the dialog closed or
       for another person, a follow-up's value shows in ui_running, or a follow-up left for one person opens for another.
       1.1844-1.1847 failed at 2d3d3867 (run on a snapshot of it); 1.1848 passed there (the binding held) and fails with the person check removed from ui_dialog_next (a mutation).
+  im:
+    title: 'Family J: a repeat row''s field runs a handler, a form''s second button, ui.fields in a step or a record section, ui.field_rows, a search the address starts and parts that follow it'
+    scenarios: '1.1849-1.1861'
+    status: complete
+    tests:
+      pass: 13
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family J (G41-G44; 2026-12-02). Allocated "im": the family's brief named "il", which fix round 2 of
+      family I1 had taken by then (letters are never reused). These tests fail when a repeat row's handler runs for a
+      row that did not change, with a row a browser picked or out of the rows' order; a form's button marks the form
+      sent, done or refused, or runs with a value its field refuses; ui.fields is refused in a section or a step, its
+      step's lock lets its submit, its buttons, its live handlers or a file drop through; ui.field_rows files a value
+      under another row, reads a row by the browser's kind, or runs over a malformed list; ui.find ignores ?q= or
+      keeps it past a new visit; a part follows a box or a table the page does not hold. Each test declares an API
+      absent at 41785ff6 (1.1849 failed there: form() got an unexpected keyword argument 'buttons'); the row check,
+      the drop gate and the moved-key check were each removed in turn (mutations) and 1.1850, 1.1854 and 1.1857 failed.
