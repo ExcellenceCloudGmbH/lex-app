@@ -235,6 +235,10 @@ class KoChoose(ui.State):
     def drop(self, key):
         return None
 
+    @ui.action
+    def choose_cell(self, key, values):
+        return None
+
     @ui.rows
     def table_lines(self):
         return [dict(one) for one in self.lines]
@@ -242,6 +246,9 @@ class KoChoose(ui.State):
 
 CHOOSE = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
                    submit=KoChoose.choose, check=KoChoose.may_choose)
+#: A table's cell button opens a dialog of its own: CHOOSE's submit belongs to the keyed list (review K-2).
+CHOOSE_CELL = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
+                        submit=KoChoose.choose_cell, check=KoChoose.may_choose)
 CHOICES = "/t1io/choose"
 
 
@@ -266,6 +273,45 @@ class KoFind(ui.State):
 
 FINDING = "/t1io/find"
 NOBODY = "No one matches “{text}”."
+
+
+# -- review K: a value button's dialog without check=, a keyed handler placed elsewhere, a rebuilt page -------------
+
+class KoPlain(ui.State):
+    """Lines whose region is the button opening a dialog with no check= of the project's."""
+
+    lines: list[dict] = [{"id": "a", "region": "North"}, {"id": "b", "region": ""}]
+
+    @ui.action
+    def set_region(self, key, values):
+        SEEN.append(("set_region", key, values["region"]))
+
+    @ui.action
+    def remove(self, key):
+        SEEN.append(("remove", key))
+
+    @ui.action
+    def archive(self, key):
+        SEEN.append(("archive", key))
+
+    @ui.action
+    def relabel(self, key, values):
+        return None
+
+    @ui.action
+    def forgotten(self, key):
+        SEEN.append(("forgotten", key))
+
+
+PLAIN_DIALOG = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
+                         submit=KoPlain.set_region)
+RELABEL = ui.dialog("Relabel", fields=[ui.field("region")], submit=KoPlain.relabel)
+
+
+def keyed_lines(handler, route, key="id"):
+    return ui.record(title="Lines", sections=[ui.section("Lines", ui.each(
+        KoPlain.lines, lambda line: ui.button("Go", handler, line["id"]), key=key))]).build(
+        Build(page="t1io_lines", route=route))
 
 
 class TestCluster01io_FamilyK(SimpleTestCase):
@@ -484,9 +530,9 @@ class TestCluster01io_FamilyK(SimpleTestCase):
         self.assertIn('"{title}: {value}"', text, "named by what it opens and the value")
         self.assertEqual(text.count('"data-slot":"rfds-dialog"'), 1, "one dialog for every item")
         ident = _ident(text)
+        cell_button = ui.column("region", show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE_CELL))
         cell = _text(ui.record(title="T", sections=[ui.section("T", ui.table(KoChoose.table_lines, columns=[
-            "id", ui.column("region", show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE))]))]).build(
-            Build(page="t1io_cell", route="/t1io/cell")))
+            "id", cell_button]))]).build(Build(page="t1io_cell", route="/t1io/cell")))
         self.assertIn('"data-lex-value-button":"true"', cell, "a table's cell is the button that changes it")
         _ident(cell)
 
@@ -548,7 +594,7 @@ class TestCluster01io_FamilyK(SimpleTestCase):
         """
         Scenario 1.1882: a record page's section is replaced by the line; otherwise= is checked where it is written
         Given: a record page whose section follows the box with otherwise=
-        When: it is built; otherwise= is given a blank, a number and a sentence naming {who}
+        When: it is built; otherwise= is given a blank and a number
         Then: the line stands in the section's place, drawn while the box holds text (the section itself only once
               the table has a match); each wrong otherwise= is refused
         """
@@ -560,7 +606,7 @@ class TestCluster01io_FamilyK(SimpleTestCase):
             Build(page="t1io_rec", route="/t1io/rec")))
         self.assertIn('"data-lex-nothing-found":"Search all"', text)
         self.assertIn("Nobody called", text)
-        for wrong, error in ((" ", TypeError), (3, TypeError), ("No {who} matches.", ValueError)):
+        for wrong, error in ((" ", TypeError), (3, TypeError)):        # other braces: 1.1887 (review K, m-1)
             with self.subTest(wrong=wrong), self.assertRaises(error):
                 box.found_in(KoFind.people, otherwise=wrong)
 
@@ -594,3 +640,108 @@ class TestCluster01io_FamilyK(SimpleTestCase):
                       lambda: ui.column("name", tag="name"), lambda: ui.column("name", tag="the records")):
             with self.assertRaises(ValueError):
                 wrong()
+
+    # -- review K (fix round 1) -----------------------------------------------------------------------------------
+
+    def test_11_1884_a_value_buttons_dialog_opens_and_submits_only_for_an_item_the_list_holds(self):
+        """
+        Scenario 1.1884 (review K-1): a keyed item's button opening a dialog with no check= of the project's
+        Given: lines whose region is the button opening PLAIN_DIALOG (no check=), keyed by id
+        When: the dialog is opened for "zzz"; for "b" and sent; for "a", then "a" leaves the list and it is sent; the
+              submit is sent straight for "zzz"
+        Then: "zzz" opens nothing ("This item is no longer here."); "b" opens and its submit runs for "b"; the "a"
+              sent after it left runs nothing; the straight "zzz" runs nothing
+        """
+        text = _text(ui.record(title="Lines", sections=[ui.section("Lines", ui.each(
+            KoPlain.lines, lambda line: ui.button(line["region"], line["id"], opens=PLAIN_DIALOG), key="id"))]).build(
+            Build(page="t1io_plain", route="/t1io/plain")))
+        ident = _ident(text)
+
+        async def steps(h):
+            await (await h.send(State, "ui_dialog", dialog=ident, args=["zzz"])).wait_all()
+            unknown = (await h.fields(State))["ui_asking"]
+            await (await h.send(State, "ui_dialog", dialog=ident, args=["b"])).wait_all()
+            opened = (await h.fields(State))["ui_asking"]
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"region": "South"})).wait_all()
+            await (await h.send(State, "ui_dialog", dialog=ident, args=["a"])).wait_all()
+            await h.set_fields(KoPlain, lines=[{"id": "b", "region": "South"}])
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"region": "North"})).wait_all()
+            await (await h.send(KoPlain, "set_region", key="zzz", values={"region": "North"})).wait_all()
+            return unknown, opened, _toasts(h)
+
+        unknown, opened, toasts = _session(steps, "/t1io/plain")
+        self.assertEqual(unknown, "", "a key the list does not hold opens nothing")
+        self.assertEqual(opened, ident)
+        self.assertEqual(SEEN, [("set_region", "b", "South")])
+        self.assertEqual(toasts.count(GONE), 3, toasts)
+
+    def test_12_1885_a_keyed_lists_handler_used_anywhere_else_stops_the_build(self):
+        """
+        Scenario 1.1885 (review K-2): the keyed rule is decided when the pages are built, in either order
+        Given: remove on a keyed list's buttons; archive on a plain button first; a dialog's submit on a keyed button
+        When: another page places remove on a plain button; a keyed list then places archive; the dialog is opened from
+              a plain button of another page; the keyed page is built again (the same places)
+        Then: each second placement stops its page, naming the keyed list and both places; building the same page
+              again is no clash
+        """
+        keyed_lines(KoPlain.remove, "/t1io/keyed-a")
+        with self.assertRaisesRegex(PageError, r"keyed list `KoPlain\.lines` on /t1io/keyed-a.*also used on "
+                                               r"/t1io/plain-b"):
+            ui.record(title="B", sections=[ui.section("B", ui.button("Remove the old one", KoPlain.remove,
+                                                                      "old"))]).build(
+                Build(page="t1io_pb", route="/t1io/plain-b"))
+        ui.record(title="C", sections=[ui.section("C", ui.button("Archive", KoPlain.archive, "old"))]).build(
+            Build(page="t1io_pc", route="/t1io/plain-c"))
+        with self.assertRaisesRegex(PageError, r"keyed list `KoPlain\.lines` on /t1io/keyed-d.*also used on "
+                                               r"/t1io/plain-c"):
+            keyed_lines(KoPlain.archive, "/t1io/keyed-d")
+        ui.record(title="E", sections=[ui.section("E", ui.each(KoPlain.lines, lambda line: ui.button(
+            line["region"], line["id"], opens=RELABEL), key="id"))]).build(Build(page="t1io_ke", route="/t1io/keyed-e"))
+        with self.assertRaisesRegex(PageError, "KoPlain.relabel"):
+            ui.record(title="F", sections=[ui.section("F", ui.button("Relabel", "a", opens=RELABEL))]).build(
+                Build(page="t1io_pf", route="/t1io/plain-f"))
+        keyed_lines(KoPlain.remove, "/t1io/keyed-a")
+
+    def test_13_1886_a_page_built_again_forgets_its_keyed_lists(self):
+        """
+        Scenario 1.1886 (review n-1): a rebuilt page's keyed lists are forgotten with it
+        Given: forgotten on a keyed list's button of /t1io/again
+        When: "zzz" is sent; the page is built again with the list unkeyed (its last build forgotten first) and "zzz"
+              is sent again; a plain button of another page then places it
+        Then: the first is refused; after the rebuild "zzz" runs and the plain button builds
+        """
+        from lex.lex_app.reflex.ui.pages import declare
+
+        keyed_lines(KoPlain.forgotten, "/t1io/again")
+
+        async def steps(h):
+            await (await h.send(KoPlain, "forgotten", key="zzz")).wait_all()
+            declare.forget_built("/t1io/again")
+            keyed_lines(KoPlain.forgotten, "/t1io/again", key=None)
+            await (await h.send(KoPlain, "forgotten", key="zzz")).wait_all()
+            return _toasts(h)
+
+        toasts = _session(steps, "/t1io/again")
+        self.assertEqual(toasts, [GONE])
+        self.assertEqual(SEEN, [("forgotten", "zzz")])
+        ui.record(title="G", sections=[ui.section("G", ui.button("Go", KoPlain.forgotten, "x"))]).build(
+            Build(page="t1io_pg", route="/t1io/plain-g"))
+
+    def test_14_1887_otherwise_fills_text_only_and_shows_every_other_brace(self):
+        """
+        Scenario 1.1887 (review m-1): otherwise= fills {text} only; other braces and apostrophes stay as written
+        Given: a box and a table
+        When: otherwise= reads "No {0} or { text } for “{text}”, it's {who}."
+        Then: the page builds; the sentence as RFDS formats it with text "Ada" reads exactly that, with only {text}
+              filled
+        """
+        from rfds.i18n import icu
+
+        box = ui.find("Search braces")
+        following = box.found_in(KoFind.people, otherwise="No {0} or { text } for “{text}”, it's {who}.")
+        _text(ui.record(title="B", sections=[
+            ui.section("Search", box),
+            ui.section("People", ui.table(KoFind.people, columns=["name"], search=box), visible=following)]).build(
+            Build(page="t1io_braces", route="/t1io/braces")))
+        self.assertEqual(icu.format_message(following.otherwise, "en", {"text": "Ada"}),
+                         "No {0} or { text } for “Ada”, it's {who}.")

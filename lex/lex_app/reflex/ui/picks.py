@@ -85,49 +85,110 @@ async def checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple
     return tuple(bound.args[1:]), dict(bound.kwargs)
 
 
+
+
 # -- a keyed item's button: its first value is the item's key, checked the same way ----------------------------------
+#
+# A handler a keyed item's button runs (``ui.each(key=)``, ``ui.field_rows(beside=)``, the submit of the dialog such a
+# button opens) takes that list's keys only, everywhere: an event never says which button sent it. So, as a table's
+# held actions (``table_actions``) and a locked step's handlers (``steps.placed``), it sits nowhere else: the page
+# that places it elsewhere -- another page's button, a form's submit, a list of another state -- is refused when it
+# is built, in either order. A hand-on (``return State.remove(key)``) is checked as a press is.
 
-#: The handler (module and qualified name) -> the list a ``ui.button`` in a keyed ``ui.each`` (or a
-#: ``ui.field_rows(beside=)``) hands it the key of, as its first value. ``options`` is unused (``None``).
-_KEYED: dict[str, Held] = {}
+#: The handler (module and qualified name) -> where (a route, or ``part:<name>``) -> the list it takes keys from.
+_KEYED: dict[str, dict[str, Held]] = {}
+#: The handler -> where it is placed otherwise (a plain button, a form's submit, a dialog...).
+_PLAIN: dict[str, set[str]] = {}
 
 
-def hold_key(handler: Any, held: Held, where: str) -> None:
-    """A build places ``handler`` on a button of a keyed item, the item's key its first value: before the handler
-    runs, that key must be an item the state holds now. A handler takes its keys from one list only."""
-    name = ident(handler)
-    known = _KEYED.get(name)
-    if known is not None and known != held:
-        raise TypeError(f"{name} takes its first value from {known.state.rsplit('.', 1)[-1]}.{known.field}'s keys "
-                        f"already, and {where} would hand it the keys of another list: give each list its own handler "
-                        f"(both may call a method of the state).")
-    _KEYED[name] = held
+def _list_of(held: Held) -> str:
+    """``State.field``, as the project wrote the list."""
+    import reflex as rx
+
+    try:
+        name = rx.State.get_class_substate(held.state).__name__
+    except Exception:  # noqa: BLE001 - a state not in this app's tree: its full name
+        name = held.state
+    return f"{name}.{held.field}"
+
+
+def _clash(ctx: Any, handler: Any, keyed_on: str, held: Held, other: str) -> Exception:
+    return ctx.fail(f"`{getattr(handler.fn, '__ui_key__', ident(handler))}` runs from a button of the keyed list "
+                    f"`{_list_of(held)}` on {keyed_on} (its first value an item's key, checked against the items the "
+                    f"state holds), and is also used on {other}.",
+                    "A handler of a keyed list's buttons takes that list's keys only: give the other use a handler of "
+                    "its own (a method of a few lines calling the shared one). A handler that hands on to it passes "
+                    "a key the list holds.")
+
+
+def place_key(ctx: Any, handler: Any, held: Held) -> None:
+    """A page being built places ``handler`` on a keyed item's button, the item's key its first value. Refused when it
+    is placed anywhere else, or on another list's buttons, in either order."""
+    from lex.lex_app.reflex.ui import table_actions
+
+    name, route = ident(handler), table_actions.where(ctx)
+    plain = sorted(_PLAIN.get(name, ()))
+    if plain:
+        raise _clash(ctx, handler, route, held, plain[0])
+    for where, known in sorted(_KEYED.get(name, {}).items()):
+        if known != held:
+            raise _clash(ctx, handler, where, known, f"{route} as a button of another list, `{_list_of(held)}`")
+    _KEYED.setdefault(name, {})[route] = held
+
+
+def place_plain(ctx: Any, handler: Any) -> None:
+    """A page being built places ``handler`` otherwise (not as a keyed item's button). Refused when a keyed list's
+    buttons run it, in either order."""
+    from lex.lex_app.reflex.ui import table_actions
+
+    name, route = ident(handler), table_actions.where(ctx)
+    keyed_at = sorted(_KEYED.get(name, {}).items())
+    if keyed_at:
+        raise _clash(ctx, handler, keyed_at[0][0], keyed_at[0][1], route)
+    _PLAIN.setdefault(name, set()).add(route)
+
+
+def forget(route: str) -> None:
+    """The page at ``route`` is about to be built (again): the places its last build recorded go."""
+    route = str(route or "")
+    for registry in (_KEYED, _PLAIN):
+        for name in list(registry):
+            places = registry[name]
+            if isinstance(places, dict):
+                places.pop(route, None)
+            else:
+                places.discard(route)
+            if not places:
+                registry.pop(name)
 
 
 def keyed(fn: Any) -> bool:
-    return f"{fn.__module__}.{fn.__qualname__}" in _KEYED
+    return bool(_KEYED.get(f"{fn.__module__}.{fn.__qualname__}"))
+
+
+async def key_held(state: Any, held: Held, key: Any) -> bool:
+    """Whether ``key`` (as a browser sent it) is the key of an item ``held``'s list holds now, for this tab."""
+    import reflex as rx
+
+    from lex.lex_app.reflex.ui import workcopy
+
+    if not isinstance(key, (str, int)) or isinstance(key, bool):
+        return False
+    owner = rx.State.get_class_substate(held.state)
+    live = workcopy.raw(state)
+    items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
+    return str(key) in {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
 
 
 async def key_checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> None:
     """Raise ``ui.Refuse`` ("This item is no longer here.") unless the first value of this call of ``fn`` is the key
     of an item its list holds now. The values are left as they are: the handler gets what it was given."""
-    import reflex as rx
-
-    from lex.lex_app.reflex.ui import workcopy
-
-    held = _KEYED[f"{fn.__module__}.{fn.__qualname__}"]
+    held = next(iter(_KEYED[f"{fn.__module__}.{fn.__qualname__}"].values()))
     try:
         bound = inspect.signature(fn).bind_partial(None, *args, **kwargs)
     except TypeError:
         raise results.Refuse(results.message(*GONE)) from None
     names = list(bound.arguments)[1:]
     first = list(inspect.signature(fn).parameters)[1:2]
-    if not names or not first or names[0] != first[0]:
-        raise results.Refuse(results.message(*GONE))
-    key = bound.arguments[names[0]]
-    owner = rx.State.get_class_substate(held.state)
-    live = workcopy.raw(state)
-    items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
-    keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
-    if not isinstance(key, (str, int)) or isinstance(key, bool) or str(key) not in keys:
+    if not names or not first or names[0] != first[0] or not await key_held(state, held, bound.arguments[names[0]]):
         raise results.Refuse(results.message(*GONE))

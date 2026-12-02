@@ -326,13 +326,14 @@ def forget_built(where: str) -> None:
     to be built (again): what its last build recorded -- its steps, the places of the handlers it held, its dialogs,
     confirmations and live forms -- goes, so the new build records only what it holds now."""
     from lex.lex_app.reflex.ui import forms as rules
-    from lex.lex_app.reflex.ui import table_actions
+    from lex.lex_app.reflex.ui import picks, table_actions
     from lex.lex_app.reflex.ui.pages import dialogs, finds, steps
     from lex.lex_app.reflex.ui.pages import forms as page_forms
 
     steps.forget(where)
     finds.forget(where)                             # its query= boxes
     table_actions.forget(where)
+    picks.forget(where)                             # its keyed lists' handlers
     dialogs.forget(where)
     page_forms.forget(where)
     rules.forget_built(where)                       # its live forms

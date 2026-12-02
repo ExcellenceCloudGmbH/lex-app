@@ -862,6 +862,15 @@ class State(rx.State, metaclass=_StateMeta):
             return
         if declared.check is None and dialogs.keyed(declared) and not dialogs.pinned(dialog, args):
             return          # a follow-up's dialog a button opens: only with the values that button holds in the page
+        item = dialogs.item_list(dialog)
+        if item is not None:                    # a keyed item's button: only for an item the list holds now
+            from lex.lex_app.reflex.ui import picks, results
+
+            values = list(args or []) if isinstance(args, (list, tuple)) else []
+            if not values or not await picks.key_held(self, item, values[0]):
+                for event in results.to_events([results.Toast(results.message(*picks.GONE), "warning")]):
+                    yield event
+                return
         async for event in self._ui_opening(dialog, declared, list(args or [])):
             yield event
 

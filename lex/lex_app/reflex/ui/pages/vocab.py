@@ -893,9 +893,9 @@ class Button(Part):
             raise ctx.fail(f"the button `{self.label}` has `needs=\"{self.needs}\"` outside a table's toolbar.",
                            "A button that needs ticked rows goes in the table's actions: `ui.table(State.rows, "
                            "select=\"many\", actions=[ui.button(\"Send\", State.send, needs=\"many\")])`.")
-        steps.placed(ctx, self.handler)           # a locked step's handler sits nowhere else
+        # a locked step's handler, a keyed list's handler, sit nowhere else
+        steps.placed(ctx, self.handler, keyed=self.keyed(ctx) if self.runs_handler is not None else None)
         self.takes_values(ctx)
-        self.keyed(ctx)
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
 
@@ -927,22 +927,12 @@ class Button(Part):
             return self.handler(*self.args)     # the values written; a parameter left out receives its default
         return self.handler(*self.args) if self.args else self.handler
 
-    def keyed(self, ctx: Build) -> None:
-        """In a keyed item (``ui.each(key=)``, ``ui.field_rows(beside=)``), a button whose first value is the item's
-        key hands its handler that list's keys: the server checks the key against the items it holds now before the
-        handler runs (:func:`picks.hold_key`), learned by this build in every process."""
-        if not ctx.each or not self.args or self.opens is not None or self.runs_handler is None:
-            return
-        owner, field, key_name, item = ctx.each
-        if not isinstance(self.args[0], rx.Var) or str(self.args[0]) != str(item[key_name]):
-            return
-        from lex.lex_app.reflex.ui import picks
-
-        try:
-            picks.hold_key(self.handler, picks.Held(owner.get_full_name(), field, key_name, None),
-                           f"the button `{self.label}`")
-        except TypeError as wrong:
-            raise ctx.fail(str(wrong), "Give each list's buttons a handler of their own.") from None
+    def keyed(self, ctx: Build) -> Any:
+        """The list (``picks.Held``) whose item's key this button hands on first, in a keyed item (``ui.each(key=)``,
+        ``ui.field_rows(beside=)``), else ``None``. Its handler -- or, with ``opens=``, its dialog's submit -- then
+        takes that list's keys only, checked on the server against the items the state holds now, and sits nowhere
+        else (:func:`picks.place_key`), learned by this build in every process."""
+        return keyed_by(ctx, self.args)
 
     def takes_values(self, ctx: Build) -> None:
         """Refuse the build when the handler's parameters do not take the button's values.
@@ -1069,6 +1059,19 @@ class Button(Part):
                                                                              value=value), title),
                                      "data-lex-value-button": "true"}
         return rfds.button(label, intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
+
+
+def keyed_by(ctx: Build, args: tuple) -> Any:
+    """The list (``picks.Held``) a button's values hand on the key of: in a keyed item, when its first value is the
+    item's key (``item["id"]``); else ``None``."""
+    if not ctx.each or not args:
+        return None
+    owner, field, key_name, item = ctx.each
+    if not isinstance(args[0], rx.Var) or str(args[0]) != str(item[key_name]):
+        return None
+    from lex.lex_app.reflex.ui import picks
+
+    return picks.Held(owner.get_full_name(), field, key_name, None)
 
 
 def pressed(events: Any) -> Any:
@@ -1544,7 +1547,9 @@ def each(items: Any, render: Callable[[Any], Part], *, key: str | None = None, v
     ``key="id"`` names the field that tells the items apart, for a ``ui.pick`` on each item: ``items`` is then a
     list field of a state, which the server reads to check the key a pick sends. A ``ui.button`` whose first value
     is the item's key (``doc["id"]``) is checked the same way: its ``@ui.action`` or ``@ui.job`` runs only for a key
-    the state holds now ("This item is no longer here." otherwise), so such a handler takes that list's keys only.
+    the state holds now ("This item is no longer here." otherwise), so such a handler takes that list's keys only:
+    placed anywhere else too (another list's or page's button, a form's submit), the page stops when it is built.
+    A handler that hands on to it passes a key the list holds.
     """
     if not callable(render):
         raise TypeError("ui.each(items, render) takes a function that returns a `ui.*` component for one item; "

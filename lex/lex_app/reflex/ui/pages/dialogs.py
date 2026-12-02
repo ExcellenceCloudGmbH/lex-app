@@ -47,6 +47,9 @@ _BUTTONS: dict[str, dict[str, str]] = {}
 #: The id of a dialog without ``check=`` built for a button whose values are all written in the page -> those values:
 #: when the dialog is also a follow-up's, ``State.ui_dialog`` opens it only with exactly these (:func:`pinned`).
 _PINNED: dict[str, tuple] = {}
+#: The id of a dialog a keyed item's button opens (its first value the item's key) -> that list (``picks.Held``):
+#: ``State.ui_dialog`` opens it only for a key the list holds now, before its check runs.
+_ITEMS: dict[str, Any] = {}
 #: The name of the box group of a dialog with ``acknowledge=``: its form sends the ticked boxes' numbers under it.
 #: A field's key never starts with ``_``, so no field of the project's can take it.
 TICKS = "_ack"
@@ -172,8 +175,14 @@ def forget(where: str) -> None:
         _OPENED.pop(ident, None)
         _FOLLOW_ONLY.discard(ident)
         _PINNED.pop(ident, None)
+        _ITEMS.pop(ident, None)
     for held in _BUTTONS.values():
         held.pop(where, None)
+
+
+def item_list(ident: str) -> Any:
+    """The list (``picks.Held``) whose item a keyed item's button opens the dialog ``ident`` for, else ``None``."""
+    return _ITEMS.get(str(ident or ""))
 
 
 def registered(ident: str) -> Dialog | None:
@@ -358,10 +367,13 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     from lex.lex_app.reflex.ui.state import State
 
     declared: Dialog = button.opens
-    from lex.lex_app.reflex.ui.pages import steps
+    from lex.lex_app.reflex.ui.pages import steps, vocab
 
-    for one in (declared.submit, declared.check):  # a locked step's handlers sit nowhere else
-        steps.placed(ctx, one)
+    # A keyed item's button (its first value the item's key) opens the dialog for an item the list holds only: its
+    # opening is checked (``State.ui_dialog``, :data:`_ITEMS`) and its submit takes that list's keys only.
+    item = None if follow else vocab.keyed_by(ctx, tuple(button.args))
+    steps.placed(ctx, declared.submit, keyed=item)    # a locked step's, a keyed list's handlers sit nowhere else
+    steps.placed(ctx, declared.check)
     written = ("dialog", id(declared), str(button.label), tuple(str(one) for one in button.args))
     if written in ctx.asked:
         return ctx.asked[written]
@@ -418,6 +430,8 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
                                                 title=_title(declared)))
     ctx.overlays.append(shown)
     _OPENED[ident] = declared
+    if item is not None:
+        _ITEMS[ident] = item
     if follow:
         _FOLLOW_ONLY.add(ident)
     from lex.lex_app.reflex.ui import table_actions

@@ -183,21 +183,26 @@ def forget(route: str) -> None:
                 registry.pop(ident)
 
 
-def placed(ctx: Any, handler: Any) -> None:
+def placed(ctx: Any, handler: Any, keyed: Any = None) -> None:
     """A page being built holds ``handler`` (a button's, a form's, a dialog's) where ``ctx`` is.
 
     A handler a step that can lock (``locked=``) holds is gated by it everywhere: so it may sit only in the steps of
     that page. Placed anywhere else too -- another page, outside the steps (the bar) -- the page is refused, in
-    whichever order the two are built.
+    whichever order the two are built. ``keyed``: the list (``picks.Held``) whose item's key a keyed item's button
+    hands the handler first; such a handler sits nowhere else either (:func:`picks.place_key`).
     """
     from lex.lex_app.reflex.ui import handlers
 
     if handler is None or getattr(getattr(handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
         return
     if not ctx.table_held:                    # a handler a table holds is used nowhere else (table_actions)
-        from lex.lex_app.reflex.ui import table_actions
+        from lex.lex_app.reflex.ui import picks, table_actions
 
         table_actions.placed(ctx, handler)
+        if keyed is not None:                 # a keyed list's handler is used nowhere else (picks)
+            picks.place_key(ctx, handler, keyed)
+        else:
+            picks.place_plain(ctx, handler)
     ident = handlers.load_id(handler)
     where = ("step", *ctx.step) if ctx.step else ("page", ctx.route or f"part:{ctx.page}")
     places = _PLACED.setdefault(ident, set())

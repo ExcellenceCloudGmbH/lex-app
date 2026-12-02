@@ -58,7 +58,7 @@ class Find(Part):
         """``visible=FIND.found_in(State.rows)``: shown once the table over that ``@ui.rows`` handler, searched by this
         box on the page, has a match for its text. ``otherwise="No one matches “{text}”."``: while the box holds text
         and the table has read it and found nothing, that quiet line stands in the part's place (``{text}`` the box's
-        text)."""
+        text; any other brace, ``{0}`` or ``{ text }``, is shown as written)."""
         import re
 
         if getattr(getattr(rows, "fn", None), "__ui_kind__", "") != "rows":
@@ -68,11 +68,9 @@ class Find(Part):
             if not isinstance(otherwise, str) or not otherwise.strip():
                 raise TypeError(f"FIND.found_in(otherwise=) is the sentence shown when nothing was found, such as "
                                 f"otherwise=\"No one matches “{{text}}”.\"; got {otherwise!r}")
-            named = set(re.findall(r"\{\s*([A-Za-z_]\w*)", otherwise)) - {"text"}
-            if named:
-                raise ValueError(f"FIND.found_in(otherwise=) fills {{text}} only, with the box's text; "
-                                 f"{{{sorted(named)[0]}}} has no value. Write a literal brace as '{{'.")
-            otherwise = otherwise.strip()
+            # Only ``{text}`` is filled; every other brace (and an apostrophe, the quoting mark) is shown as written.
+            pieces = otherwise.strip().split("{text}")
+            otherwise = "{text}".join(re.sub(r"([{}])", r"'\1'", piece.replace("'", "''")) for piece in pieces)
         return Following(self, rows, otherwise)
 
     def _render(self, ctx: Build) -> rx.Component:

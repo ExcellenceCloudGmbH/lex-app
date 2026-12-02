@@ -1100,7 +1100,8 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     ``ui.pick`` there and a ``ui.button`` whose first value is ``row["key"]`` are checked against the rows the state
     holds now. ``"hidden": True`` on a row (set by the server, a filter a handler applies) keeps its line off the
     page and its input in the form: its value is still sent and checked by its kind, and a hidden row whose value
-    does not pass is named above the rows ("Rows the filter hides need attention: Note.").
+    does not pass is named above the rows ("Rows the filter hides need attention: Note."). A filter, never a secret:
+    a hidden row (label, value, options) still reaches the browser, where it can be shown and changed.
 
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
     with its own date, choice or note. For rows the person adds and removes, all of one shape, use
