@@ -119,6 +119,11 @@ and a search box without the new options are drawn and checked as before.
   locked (`steps.follow` judges the step) and another person still starts a visit. Round 1 kept the server's address
   copy in step with the box (`finds.carried`) instead; a click sent before the script ran still differed, so that
   copy is gone.
+- **The address and the box agree** (re-review R2-1). A step click's redirect carries the boxes' text the server holds
+  (`finds.with_texts`), so a click sent from a stale address never carries an old search; a same-visit opening (a
+  step move, a reconnect) adopts a page `query=` parameter the address holds that differs from the box
+  (`finds.adopted`), so a link to the same page with another `q` wins, in the same visit. An absent parameter keeps
+  the box's text (`ui.goto("?step=x")`).
 - **A row the server dropped is told** (m-1): a key sent for a slot past the state's rows refuses the whole field with
   the moved-rows sentence. **Malformed rows in a live form** (m-2) are logged and show no missing line; the submit
   refuses them with lex-app's sentence as before. **A row handler's bound** (m-3) stays `max=` runs per message (at

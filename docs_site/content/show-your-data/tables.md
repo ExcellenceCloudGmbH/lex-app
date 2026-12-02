@@ -434,7 +434,8 @@ is its own box. The way out: an `rfds.search_input` in a custom block whose hand
 `@ui.page("/directory", params=["q"])` - opens with "Harbour" in the box and its tables searched for it. Typing
 writes the text back to the address, so a reload or a copied link keeps the search. Typing is not a new visit: a
 step moved on the same page (`ui.steps`), or the connection coming back, keeps what the visit holds - the files
-staged in a form, its messages, the sections revealed.
+staged in a form, its messages, the sections revealed. A link to the same page with another `q` puts that text in
+the box and searches with it, in the same visit: the address and the box always agree.
 
 A part follows the box with `visible=`: `FIND.searching` shows it while the box holds text, and
 `FIND.found_in(State.rows)` once the table over that `@ui.rows` handler - searched by the box, built before the

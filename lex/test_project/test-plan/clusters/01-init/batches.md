@@ -6363,13 +6363,13 @@ writes it back, `visible=FIND.searching` / `FIND.found_in(...)` follow it. Alloc
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.1862 – 1.1872 |
+| Scenario range | 1.1862 – 1.1873 |
 | Type | I |
 | Files covered | `lex/lex_app/reflex/ui/forms.py` (`Receives.owner`, `register`, `owner_of`, `receive`, `_field_rows`, `live_event`), `lex/lex_app/reflex/ui/handlers.py` (the action and job checks read the owner), `lex/lex_app/reflex/ui/pages/forms.py` (`aside`, `live_of`: the owner; `aside` places nothing of its own), `lex/lex_app/reflex/ui/state.py` (`ui_find`, `ui_open`'s reconnect test), `lex/lex_app/reflex/ui/pages/finds.py` (`carried`, `forget`), `lex/lex_app/reflex/ui/pages/steps.py` (`_without`, `same_address`), `lex/lex_app/reflex/ui/pages/declare.py` (`forget_built`) |
 | Test file | `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py` |
-| Test classes | `TestCluster01in_FamilyJFixRound` (1.1862-1.1872) |
+| Test classes | `TestCluster01in_FamilyJFixRound` (1.1862-1.1873) |
 | Fixtures | `InClose`/`InTemplates` (a closing whose button and live handlers sit on a templates state), `InWork` (a steps page with a query= box and a form with a file), `InRows`, `InBroken`, `InLines`, `InButton` |
-| Tests landed | **11 pass / 0 fail** (1.1872 fails at 3081b188; each fix reverted in turn fails its scenario: the owner ignored → 1.1862, 1.1863; the address not carried → 1.1864, 1.1865; the reconnect compared as text → 1.1865; no `finds.forget` → 1.1866; no check past the rows → 1.1867; the live ValueError let through → 1.1868; the old marks test → 1.1870) |
+| Tests landed | **12 pass / 0 fail** (1.1872 fails at 3081b188; 1.1873 fails without `finds.adopted`; each fix reverted in turn fails its scenario: the owner ignored → 1.1862, 1.1863; the address not carried → 1.1864, 1.1865; the reconnect compared as text → 1.1865; no `finds.forget` → 1.1866; no check past the rows → 1.1867; the live ValueError let through → 1.1868; the old marks test → 1.1870) |
 | Status | ✅ Complete |
 
 Review J (2026-12-02): J-1 every handler receiving a form's values is checked against the submit's state
@@ -6384,3 +6384,9 @@ Re-review round 1, R1-1 (2026-12-02): a step clicked within a round trip of a se
 `q` to the address, was still a new visit. `steps.only_moved` and the reconnect test (`steps.same_address`) now set
 the page's own `query=` parameters aside (`finds.params_of`); every other parameter still counts, a locked step stays
 locked and a person change still resets. `finds.carried` is removed (one mechanism). Scenario 1.1872 extends 1in.
+
+Re-review round 2, R2-1 (2026-12-02): on a steps page a link to the same page with another `q` kept the old search
+while the address showed the new one. The address and the box now agree: a step click's redirect carries the
+server's search (`finds.with_texts`), and a same-visit `ui_open` (a step move, a reconnect) adopts a page `query=`
+parameter the address holds that differs from the box (`finds.adopted`); an absent one keeps the box's text. It is
+never a new visit. Scenario 1.1873 extends 1in; 1.1872 now asserts the redirect carries `q=Grace`.

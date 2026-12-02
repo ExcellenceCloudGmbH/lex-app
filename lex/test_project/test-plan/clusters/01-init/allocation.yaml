@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1872
+max_scenario: 1873
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3894,10 +3894,10 @@ letters:
       the drop gate and the moved-key check were each removed in turn (mutations) and 1.1850, 1.1854 and 1.1857 failed.
   in:
     title: 'Family J, fix round 1: a form''s checks read the submit''s state, typing in a search box keeps the visit, dropped and malformed rows'
-    scenarios: '1.1862-1.1872'
+    scenarios: '1.1862-1.1873'
     status: complete
     tests:
-      pass: 11
+      pass: 12
       skip: 0
       xfail: 0
     note: >-
@@ -3914,4 +3914,9 @@ letters:
       the batch, letter unchanged): a step clicked before the box's script wrote q to the address keeps the visit, a
       locked step stays locked and another parameter's change is a new visit; it fails at 3081b188 (the visit's
       address carried q, the click's did not) and passes once the step-move and reconnect tests set the page's query=
-      parameters aside (finds.carried removed: one mechanism).
+      parameters aside (finds.carried removed: one mechanism). 1.1873 (re-review R2-1, extending the batch): the address and the
+      box agree -- a link to the same steps page with another q puts it in the box and searches with it in the same
+      visit, an address without q keeps the box's text, a reconnect at another q is adopted, and q on a page without a
+      box is still any parameter (a new visit); a step click's redirect carries the server's search (1.1872 now
+      asserts q=Grace in it). It fails without the adoption on a step move (finds.adopted) and on a reconnect, and
+      1.1872 fails with the redirect built from the click's address (mutations).

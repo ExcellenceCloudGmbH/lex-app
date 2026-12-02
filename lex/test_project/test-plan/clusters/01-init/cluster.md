@@ -3726,6 +3726,8 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1870 | A form's button marks nothing under its own key | Keep runs; `ui_done`/`ui_sent` empty for the submit's and the button's keys |
 | 1.1871 | A form's button sits where any button may | a part failed at start (`leave._UNKNOWN`): Share (built in buttons=) runs; a handler no page shows → one toast, nothing ran; Keep in a locked step's `ui.fields` and in another form's buttons= → PageError in both orders |
 
-| 1.1872 | A step clicked before the search reaches the address keeps the visit | "Grace" typed, step two clicked from the address without q: same visit, all held; then the locked third step (q in the address) → toast, step two stays; `?…&fund=7` → a new visit (re-review R1-1) |
+| 1.1872 | A step clicked before the search reaches the address keeps the visit | "Grace" typed, step two clicked from the address without q: the redirect carries q=Grace, same visit, all held; then the locked third step (q in the address) → toast, step two stays; `?…&fund=7` → a new visit (re-review R1-1) |
 
-**Scenario range:** 1.1862 – 1.1872. **Test file:** `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-12-02). Batch: [1in](batches.md).
+| 1.1873 | A link to the same steps page with another search is followed by the box | opened at `?q=Ada` → box and table Ada; link `?q=Bob` → box and table Bob, same visit, revealed kept; `?step=two` → Bob kept; a steps page without a box at `?q=x&step=two` → a new visit; a box page without steps reconnecting at `?q=Cy` → same visit, box Cy (re-review R2-1) |
+
+**Scenario range:** 1.1862 – 1.1873. **Test file:** `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-12-02). Batch: [1in](batches.md).
