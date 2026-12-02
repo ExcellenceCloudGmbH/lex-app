@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1827
+max_scenario: 1843
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3839,3 +3839,23 @@ letters:
       jobs failed before the fix (runs.can_stop counted any generator method the body named). The same round:
       the docs CI's empty project named no_project (I-1), the remaining docs pages' "When not to use it" and way
       out (m-2), and 1ad's test methods renamed to their scenario numbers (m-3, see ad).
+  ik:
+    title: 'Family I1, fix round 1: follow-ups only from their handler, values on the server, live forms after a navigation'
+    scenarios: '1.1828-1.1843'
+    status: complete
+    tests:
+      pass: 16
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family I1, fix round 1 (review I1-1..I1-6, M1-M11; 2026-12-02). These tests fail when a browser's event
+      opens a dialog listed in overlays= or runs its submit (also in a backend that only learned the page as it
+      started), the dialog's values reach the browser, a dialog field named ack loses its value, the first change after
+      a navigation runs nothing, a text with line breaks is refused though the browser counted it as fitting, a live
+      handler receives more rows than max=, live forms share Reflex's debounce timer, repeat cells or a counter show
+      the raw state value, a follow-up dialog declared again is not found (or a look-alike opens instead), a live
+      handler in a dialog lacks the dialog's values, a review's job starts after a finding appeared, a big file field
+      widens the shared forms area, an empty state title leaves a dialog unnamed, a harness's failed start refuses the
+      next harness's handlers, or a follow-up's submit is also used plainly. All 16 failed at 84b4b2f7 (run on a snapshot of it); 1if's 1.1642 fails with dialogs.on_page searching every page (a mutation). The same round changes 1if's
+      1.1642 (ELSEWHERE now built in another page's overlays=, so it tests that the dialog must be on the tab's page)
+      and 1.1643/1.1644 (the box group is dialogs.TICKS, "_ack").

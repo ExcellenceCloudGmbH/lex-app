@@ -6298,3 +6298,23 @@ it" and "The way out to raw Reflex" on addresses, clicks, jobs, on-open, testing
 m-3: the renumbered 1ad tests' methods carry their scenario numbers (`test_1_1753_...`-`test_1_1808_...`,
 `test_01_1809_...`-`test_01_1820_...`); BUG-033 cites `test_1_1787`/`test_1_1788`.
 
+### Batch 1ik — Family I1, fix round 1: follow-ups only from their handler, values on the server, live forms after a navigation ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1828 – 1.1843 |
+| Type | I (U for the build checks) |
+| Files covered | `lex/lex_app/reflex/ui/state.py` (`ui_dialog`, `_ui_opening`, `ui_dialog_next`, `ui_dialog_submit`, `_ui_close_asking`, `ui_open`), `lex/lex_app/reflex/ui/pages/dialogs.py` (`follow_up`, `follow_only`, `keyed`, `on_page`, `name_of`, `_title`), `lex/lex_app/reflex/ui/review.py` (`plain_dialog`, `guard_follow_up`), `lex/lex_app/reflex/ui/handlers.py` (`_shown`), `lex/lex_app/reflex/ui/forms.py` (`clean`, `_emptied`, `live`, `live_on`, `forget_live`, `forget_built`, `live_event`), `lex/lex_app/reflex/ui/pages/forms.py` (`Live.watchers`, `live_of`, `Repeat._row_value`, `Field._counted`), `lex/lex_app/reflex/ui/uploads.py` (`forms_space`), `lex/lex_app/reflex/ui/pages/jobparts.py` (`ReviewView.confirm`, `recheck`, `_summarize`), `lex/lex_app/reflex/ui/testing.py` (`Harness` start verdicts) |
+| Test file | `lex/test_project/tests/init/test_1ik_ui_family_i1_fix_round.py` |
+| Test classes | `TestCluster01ik_FamilyI1FixRound` (1.1828-1.1843) |
+| Fixtures | `IkFollow`/`TELL`/`NOTE` (follow-ups with and without check=), `IkDesk`/`desk` (main() learned at the start), `IkAck` (fields named ack), `IkLive`, `IkDialogLive`, `IkDrawn`, `IkReview`, `IkFiles`, `IkPlain`, `IkAgain`/`FIRST`/`SECOND`, `IkShared`/`SHARED` |
+| Tests landed | **16 pass / 0 fail** (All 16 failed at 84b4b2f7 (run on a snapshot of it); 1if's 1.1642 fails with dialogs.on_page searching every page (a mutation).) |
+| Status | ✅ Complete |
+
+Review I1 (2026-12-02): I1-1 (Critical) a dialog in `overlays=` opens only as its handler's follow-up, and its submit
+always spends the one-time key (guarded at build, in every process); I1-2 the values stay server-side; I1-3 the box
+group is `_ack`; I1-4 a page's opening keeps its own live forms' baselines, a missing one is the empty form; I1-5 CRLF
+counts as one; I1-6 1if's 1.1642 now builds ELSEWHERE on another page; M1-M9 as the scenarios say; M10 was already
+fixed by the merge (session file, `lex/ui.py` line length); M11 a `Harness` puts back the process's start verdicts
+when it closes, so the init files pass in any order.
+

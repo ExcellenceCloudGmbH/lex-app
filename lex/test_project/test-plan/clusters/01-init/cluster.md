@@ -3655,3 +3655,26 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 
 **Scenario range:** 1.1827. **Test file:** `lex/test_project/tests/init/test_1ij_ui_b13_review_round_1.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ij](batches.md).
 
+### 1ik. Family I1, fix round 1: follow-ups only from their handler, values on the server, live forms after a navigation ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1828 | A follow-up dialog opens only from its handler | raw `ui_dialog` on TELL's/NOTE's overlay id with the browser's values: nothing opens, no check; NOTE's submit (dialog and straight): nothing; Note pressed → NOTE opens, submit receives ("secret-key-42", note) once; sent straight again: nothing |
+| 1.1829 | A backend that only learned the page refuses the browser too | main() with DESK_NOTE (no check) in overlays=, compiled elsewhere, learned at `declare.install`: raw `ui_dialog` on the compiled id and the submit sent straight run nothing; Add's follow-up opens that id, submit receives 7 |
+| 1.1830 | A follow-up's values never reach the browser | no update holds "secret-key-42"; `ui_asking_args` [] for NOTE and TELL |
+| 1.1831 | A dialog field named ack keeps its value | ACK (field `ack`, no acknowledge=) and MERGE (field `ack` + one box): both submits receive `ack` as entered; `dialogs.TICKS` starts with `_` |
+| 1.1832 | The first change after a navigation runs its handler | mount start before `ui_open`: missing [region, name] kept, Asia runs region_changed, line [name]; a visit without a start: Europe runs it (empty-form baseline) |
+| 1.1833 | Line breaks count as the browser counts them | `max_length=5`: "ab\r\ncd" reaches the handler as sent; "ab\r\ncde" → "At most 5 characters." |
+| 1.1834 | A live handler never receives more rows than max | `max=2`: four rows → `[]`; two rows → the two |
+| 1.1835 | Each live form waits on a timer of its own | two live forms: no `debounce` on `ui_form_live`; `lexLiveTimers[<form id>]`, one per form, different, 300 ms |
+| 1.1836 | Rows and counters show what the state holds | repeat cells: choice `String(value)`, date `.slice(0, 10)`, datetime `lexWallTime`; counter `String((note) ?? '').length` |
+| 1.1837 | Follow-ups matched by name; registries follow the build | a page function declaring its dialog anew: both builds pass, a third copy opens; SECOND (same title, other field) opens, not FIRST; a live form's page rebuilt without it: `Harness.fill` raises |
+| 1.1838 | A live handler in a dialog knows the dialog's record | PICK on row 5: `fund_changed(5, values)` sets classes [B5]; submit (5, values); `on_change=` taking only values behind a button passing one → PageError |
+| 1.1839 | A review's boxes are worked out again at Confirm | P-1: a finding appears before Confirm → job not run, review closed, "This review is no longer current. Open it again."; P-2 unchanged → runs once |
+| 1.1840 | A big file field has an area of its own | `max_files=500`: own area (5000 MB), shared forms area stays 200 MB, two files dropped land in the field's area; a small field uses the shared area |
+| 1.1841 | A dialog titled by an empty state value still has a name | `rx.cond(heading != "", heading, "Save the heading")` |
+| 1.1842 | One harness's failed start does not refuse the next one's handlers | a raw page failing at `learn_all_raw` inside a harness: `poke` refused there; runs in the next harness; `leave` start verdicts as before |
+| 1.1843 | A follow-up's submit is never shared with a plain use | SHARED (no check) in overlays= with its submit also on a button's ask= → PageError naming ui.open_dialog |
+
+**Scenario range:** 1.1828 – 1.1843. **Test file:** `lex/test_project/tests/init/test_1ik_ui_family_i1_fix_round.py`. **Type:** I (U for the build checks). **Status:** ✅ Complete (2026-12-02). Batch: [1ik](batches.md).
+
