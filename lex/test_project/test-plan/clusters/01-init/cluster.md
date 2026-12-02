@@ -3731,3 +3731,29 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1873 | A link to the same steps page with another search is followed by the box | opened at `?q=Ada` → box and table Ada; link `?q=Bob` → box and table Bob, same visit, revealed kept; `?step=two` → Bob kept; a steps page without a box at `?q=x&step=two` → a new visit; a box page without steps reconnecting at `?q=Cy` → same visit, box Cy (re-review R2-1) |
 
 **Scenario range:** 1.1862 – 1.1873. **Test file:** `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-12-02). Batch: [1in](batches.md).
+
+### 1ir. Batch L: a state's value in date and percent fields, another state in a search, money in a review, a search's values in a test, a foreign key's label ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1950 | A state's value in date, percent and number fields renders and round-trips | `ui.fields` (date, percent, number `value=State.x`) and `ui.repeat(value=State.rows)` compiled through Reflex's page plugins and memo modules: no component reads a state before declaring it; sent back → a date and numbers, the rows by row |
+| 1.1951 | A searched choice's rows handler reads another state | `self.state(IrDesk).favourites` in the background search: matches with the favourite first, no failure at the field, the other state unchanged |
+| 1.1952 | A review's money and numbers are formatted as everywhere else | facts carry `value`/`shape`/`currency`: money EUR, money home (""), percent, whole, number, date, bool, text in a money fact as text; a money `ui.stat` too; the dialog draws `rfds-money`/`rfds-number`/`rfds-percent` |
+| 1.1953 | Harness.search sends the form's values as the browser does | `values={"region": "south"}` → Cedar, handler got {region: south}; after `fill` (north) → Birch, Alder, no note; a text box or a later box in values= → ValueError; values= for a handler without `values` → ValueError |
+| 1.1954 | A foreign key column shows a field or a function of the related record | `related="code"` → ACM, BET (key kept, sorted by key); a function → "ACM: Acme Ltd"; none → str(record); not a foreign key, no such field, a rows table, with kind= → refused |
+
+**Scenario range:** 1.1950 – 1.1954. **Test file:** `lex/test_project/tests/init/test_1ir_ui_batch_l.py`. **Type:** U (1.1950), I (1.1951-1.1953), E (1.1954). **Status:** ✅ Complete (2026-12-02). Batch: [1ir](batches.md).
+
+### 1is. Batch L, the bare look: the frame's name, page margins, a fact's label, a card's labels, a locked step's line, a card's link, the light frame ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1955 | The frame's product name is drawn in the chrome's colour | `.rfds-header-product` in `.lex-header-home`; `html .rfds-header .lex-header-home` rules; the name inherits the chrome's colour |
+| 1.1956 | A record and a list page stand in RFDS's page margins | both start with `rfds-page-content` |
+| 1.1957 | A fact's label keeps its words and its help on one line | `data-lex-fact` ×2, `minmax(0, max-content)` (not 40%), label text nowrap; the record header takes the page header's width |
+| 1.1958 | A card's labels never break inside a word; its status shows once | dl `minmax(min-content, max-content) minmax(0, 1fr)`, dt no breaking, dd wraps; no "State" fact |
+| 1.1959 | One quiet line says why the next locked step waits | one `data-lex-step-locked="next"`, both reasons in it, each counted while the open step is before it; the stepper's 'locked' marks |
+| 1.1960 | A card's link reads as a link; a row's stays a small button | `rfds-link` among the card's actions; none in a table row's |
+| 1.1961 | The frame opens light whatever the browser prefers, and says so | `default_color_mode` light; look.md says the preference is not consulted |
+
+**Scenario range:** 1.1955 – 1.1961. **Test file:** `lex/test_project/tests/init/test_1is_ui_batch_l_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-02). Batch: [1is](batches.md).
