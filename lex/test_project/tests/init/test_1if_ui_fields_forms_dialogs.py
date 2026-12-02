@@ -37,7 +37,7 @@ from django.test import SimpleTestCase
 
 from lex import ui
 from lex.lex_app.reflex.ui import private, results, review, testing, workspace
-from lex.lex_app.reflex.ui.pages import jobparts
+from lex.lex_app.reflex.ui.pages import dialogs, jobparts
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
 from lex.lex_app.reflex.ui.state import State
 
@@ -455,7 +455,7 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
                a field in a button's ask=, a plain function
         When: each is declared and built
         Then: each is refused (TypeError or PageError) naming on_change=; a form without on_change= or missing= is
-              drawn without the live event, the live form sends State.ui_form_live debounced by 300 ms
+              drawn without the live event, the live form sends State.ui_form_live 300 ms after the last change
         """
         with self.assertRaisesRegex(TypeError, "on_change="):
             ui.field("year", on_change=IfLive.slow_changed)
@@ -475,7 +475,8 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
         self.assertNotIn("ui_form_live", plain)
         live = _live_page()
         self.assertIn("ui_form_live", live)
-        self.assertRegex(live.replace(" ", ""), r'"debounce"\s*:\s*300|\["debounce"\]:300')
+        self.assertIn("lexLiveTimers", live, "sent 300 ms after the last change, on the form's own timer")
+        self.assertIn(", 300)", live)
 
     # -- G23 ------------------------------------------------------------------------------------------------------
 
@@ -634,13 +635,15 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
     def test_13_1642_a_follow_up_never_takes_values_from_the_browser(self):
         """
         Scenario 1.1642: ui_dialog_next opens only what a handler of this tab left; a dialog not on the page opens nothing
-        Given: the orders page
+        Given: the orders page; ELSEWHERE built in the overlays= of another page (it is registered, on that page only)
         When: State.ui_dialog_next is sent straight; add_elsewhere opens a dialog the page does not hold; add_nine opens
               NOTIFY for an order its check refuses; a load returns ui.open_dialog; open_dialog gets something else
         Then: the straight event opens nothing and runs no check; the dialog elsewhere opens nothing, says lex-app's
               standard sentence and logs an error naming it; the refused check is a toast and nothing opens; the load's
               and the wrong argument's are TypeErrors
         """
+        ui.record(title="Elsewhere", sections=[ui.section("E", ui.text("Another page"))],
+                  overlays=[ELSEWHERE]).build(Build(page="t1if_elsewhere", route="/t1if/elsewhere"))
         _orders_page()
 
         async def steps(h):
@@ -681,15 +684,16 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
         async def steps(h):
             await (await h.send(State, "ui_dialog", dialog=ident, args=[1]))
             opened = await h.fields(State)
-            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"ack": ["0"]})).wait_all()
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={dialogs.TICKS: ["0"]})).wait_all()
             one = (await h.fields(IfDialogs))["merged"], await h.fields(State)
-            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"ack": ["0", "1"]})).wait_all()
+            await (await h.send(State, "ui_dialog_submit", dialog=ident,
+                                values={dialogs.TICKS: ["0", "1"]})).wait_all()
             return opened, one, (await h.fields(IfDialogs))["merged"]
 
         opened, (merged_one, state_one), merged = _session(steps, route=ORDERS_ROUTE)
         self.assertEqual(opened["ui_asking_ticks"], FINDINGS[1])
         self.assertEqual(merged_one, [])
-        self.assertEqual(state_one["ui_invalid"].get("IfDialogs.merge|ack"), "Tick each box to continue.")
+        self.assertEqual(state_one["ui_invalid"].get(f"IfDialogs.merge|{dialogs.TICKS}"), "Tick each box to continue.")
         self.assertEqual(merged, [1])
 
     def test_15_1644_a_changed_list_or_a_wrong_declaration_runs_nothing(self):
@@ -708,7 +712,8 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
         async def steps(h):
             await (await h.send(State, "ui_dialog", dialog=ident, args=[1]))
             FINDINGS[1] = [*FINDINGS[1], "A third appeared."]
-            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"ack": ["0", "1"]})).wait_all()
+            await (await h.send(State, "ui_dialog_submit", dialog=ident,
+                                values={dialogs.TICKS: ["0", "1"]})).wait_all()
             stale = (await h.fields(State))["ui_asking"]
             with self.assertLogs("lex.lex_app.reflex.ui", level="ERROR"):
                 await (await h.send(State, "ui_dialog", dialog=ident, args=[2]))

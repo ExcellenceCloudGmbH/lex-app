@@ -487,21 +487,22 @@ class _ByTab:
         self._target().extend(items)
 
 
-def _start_verdicts() -> tuple:
-    """What the process holds about pages and parts that could not be built as lex-app learned the app (``leave``):
-    the routes and parts that failed, the raw pages a tab could not learn, and the handlers they had guarded."""
+def _start_verdicts() -> set:
+    """The pages and parts the process could not build while it learned the app as it started (``leave._UNKNOWN``):
+    while it holds any, every lex.ui handler no build has shown is refused in the process."""
     from lex.lex_app.reflex.ui import leave
 
-    return set(leave._UNKNOWN), set(leave._UNLEARNABLE), set(leave._UNKNOWN_USES)
+    return set(leave._UNKNOWN)
 
 
-def _restore_start_verdicts(kept: tuple) -> None:
-    """Put the start verdicts back as they were when the harness opened (:func:`_start_verdicts`)."""
+def _restore_start_verdicts(kept: set) -> None:
+    """Put the start verdicts back as they were when the harness opened (:func:`_start_verdicts`). What a page that
+    failed taught the process otherwise -- the handlers it had guarded, a raw page never retried -- stays, as in a
+    process that keeps running."""
     from lex.lex_app.reflex.ui import leave
 
-    for registry, before in zip((leave._UNKNOWN, leave._UNLEARNABLE, leave._UNKNOWN_USES), kept):
-        registry.clear()
-        registry.update(before)
+    leave._UNKNOWN.clear()
+    leave._UNKNOWN.update(kept)
 
 
 class Harness:
