@@ -6358,3 +6358,24 @@ the server's per-row digests; `ui.form(buttons=)` acts on what the form holds, c
 else; `ui.fields` is a form in a section or a step, whose lock refuses its handlers and drops; `ui.field_rows` edits
 the server's rows, each its own kind, refused whole when a key moved; `ui.find(query=)` starts from the address and
 writes it back, `visible=FIND.searching` / `FIND.found_in(...)` follow it. Allocated "im" ("il" was taken).
+
+### Batch 1in — Family J, fix round 1: a form's checks read the submit's state, typing keeps the visit, dropped and malformed rows ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1862 – 1.1871 |
+| Type | I |
+| Files covered | `lex/lex_app/reflex/ui/forms.py` (`Receives.owner`, `register`, `owner_of`, `receive`, `_field_rows`, `live_event`), `lex/lex_app/reflex/ui/handlers.py` (the action and job checks read the owner), `lex/lex_app/reflex/ui/pages/forms.py` (`aside`, `live_of`: the owner; `aside` places nothing of its own), `lex/lex_app/reflex/ui/state.py` (`ui_find`, `ui_open`'s reconnect test), `lex/lex_app/reflex/ui/pages/finds.py` (`carried`, `forget`), `lex/lex_app/reflex/ui/pages/steps.py` (`_without`, `same_address`), `lex/lex_app/reflex/ui/pages/declare.py` (`forget_built`) |
+| Test file | `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py` |
+| Test classes | `TestCluster01in_FamilyJFixRound` (1.1862-1.1871) |
+| Fixtures | `InClose`/`InTemplates` (a closing whose button and live handlers sit on a templates state), `InWork` (a steps page with a query= box and a form with a file), `InRows`, `InBroken`, `InLines`, `InButton` |
+| Tests landed | **10 pass / 0 fail** (each fix reverted in turn fails its scenario: the owner ignored → 1.1862, 1.1863; the address not carried → 1.1864, 1.1865; the reconnect compared as text → 1.1865; no `finds.forget` → 1.1866; no check past the rows → 1.1867; the live ValueError let through → 1.1868; the old marks test → 1.1870) |
+| Status | ✅ Complete |
+
+Review J (2026-12-02): J-1 every handler receiving a form's values is checked against the submit's state
+(`Receives.owner`), chosen over refusing such buttons at build; J-2 `ui_find` keeps the visit's address in step with
+what the box writes and the reconnect test decodes addresses; m-1 a key past the state's rows refuses the field; m-2
+malformed live rows are logged, no missing line; m-3 the bound (max= runs per message) is kept and documented; m-4
+the button's marks are pinned (1.1870), and `aside()`'s redundant `steps.placed` is dropped with where a button may
+sit pinned (1.1871); n-1 a rebuilt page forgets its query= boxes; n-2 1.1860's docstring;
+n-3 forms.md's walk-through.

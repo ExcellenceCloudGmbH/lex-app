@@ -3710,3 +3710,20 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1861 | Server rows in a live form | missing [steps] while the required date is empty, then []; the live handler gets copies None and every other row as typed |
 
 **Scenario range:** 1.1849 – 1.1861. **Test file:** `lex/test_project/tests/init/test_1im_ui_family_j.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1im](batches.md).
+
+### 1in. Family J, fix round 1: a form's checks read the submit's state, typing keeps the visit, dropped and malformed rows ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1862 | A button on another state is checked as the submit | `InTemplates.save_template` beside `InClose.close`: empty required row, "zz", a basis only InTemplates offers → marked at `InClose.close|rows.0/rows.1/basis`, nothing saved; valid → the submit's rows typed |
+| 1.1863 | Live handlers on another state read the submit's rows and options | `basis_changed`: "Liquidation" → None, "Fair value" → kept, the submit's rows typed; `line_changed(0)`: None, then "Fair value" |
+| 1.1864 | Typing in a query= box, then moving a step, keeps the visit | "Grace H*" typed; step two clicked: the redirect keeps q, `ui_visit` unchanged, file, field message, revealed section and box text held |
+| 1.1865 | Typing, then a reconnect, keeps the visit | "Ada*" typed, browser `?q=Ada*` vs server `%2A`; hydrate + ui_open on a new socket: same visit, all held |
+| 1.1866 | A page rebuilt without query= forgets its box parameter | `forget_built` + rebuild without query=: `?q=Ada` → box empty; typing writes no replaceState |
+| 1.1867 | Rows the server dropped refuse the field | last row gone → "These rows changed..."; a key under slot "x" → same; nothing saved until sent as drawn |
+| 1.1868 | Malformed rows in a live form are refused by outcome | key "a b": no raise, `ui_missing` [], log names the form; submit → nothing ran, one toast |
+| 1.1869 | A row handler runs at most once per changed row, up to max= | three rows → runs 0, 1, 2; four rows (max=3) → nothing |
+| 1.1870 | A form's button marks nothing under its own key | Keep runs; `ui_done`/`ui_sent` empty for the submit's and the button's keys |
+| 1.1871 | A form's button sits where any button may | a part failed at start (`leave._UNKNOWN`): Share (built in buttons=) runs; a handler no page shows → one toast, nothing ran; Keep in a locked step's `ui.fields` and in another form's buttons= → PageError in both orders |
+
+**Scenario range:** 1.1862 – 1.1871. **Test file:** `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-12-02). Batch: [1in](batches.md).
