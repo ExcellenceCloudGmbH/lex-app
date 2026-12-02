@@ -7,6 +7,7 @@ api:
   - "@ui.queue"
   - "ui.queue_table"
   - "ui.follow"
+  - "ui.job_progress"
 ---
 
 `@ui.job` marks a handler for work that takes longer than a click should: an export, a
@@ -437,6 +438,90 @@ the server counts.
 The way out: a `@ui.job` that loops over the rows itself and keeps their statuses in a field, shown by a
 `ui.table` over a `@ui.rows` handler that reads it.
 
+## Progress where the page places it
+
+A job's button, a form's submit and an export card show its progress. A job that another handler starts - a load
+that hands on (`return State.prepare`), a field's `on_change=`, a job that hands on to the next one - has no such
+place: `ui.job_progress(State.job)` puts its bar where the page wants it.
+
+```python exec
+import time
+
+from lex import ui
+
+
+class Morning(ui.State):
+    ready: str = ""
+
+    @ui.action
+    def start_day(self):
+        self.ready = ""
+        return Morning.prepare                       # the job goes on after this action
+
+    @ui.job
+    def prepare(self):
+        parts = ["prices", "positions", "limits", "reports"]
+        for done, part in enumerate(parts, start=1):
+            time.sleep(0.5)
+            yield ui.progress(done / len(parts), f"Reading {part} ({done} of {len(parts)})")
+        self.ready = "Everything is ready for today."
+```
+
+```python
+import time
+
+from lex import ui
+
+
+class Morning(ui.State):
+    ready: str = ""
+
+    @ui.action
+    def start_day(self):
+        self.ready = ""
+        return Morning.prepare                       # the job goes on after this action
+
+    @ui.job
+    def prepare(self):
+        parts = ["prices", "positions", "limits", "reports"]
+        for done, part in enumerate(parts, start=1):
+            time.sleep(0.5)
+            yield ui.progress(done / len(parts), f"Reading {part} ({done} of {len(parts)})")
+        self.ready = "Everything is ready for today."
+```
+
+```python demo
+ui.section(
+    "Today",
+    ui.job_progress(Morning.prepare, label="Preparing the day"),
+    ui.text(Morning.ready),
+    ui.button("Start the day", Morning.start_day),
+)
+```
+
+In a page whose load hands on, the load returns the job the same way:
+
+```python
+@ui.load
+def open(self):
+    ...                                          # read what the page shows first
+    return Morning.prepare                       # then prepare the rest, in the background
+```
+
+Click **Start the day**: the action hands on to the job, and the bar follows it - the job's message, and **Stop**.
+
+- **The tab's own run.** The bar shows this tab's run of the job, as its button would: reload the page while the job
+  goes and the bar is there again; another tab of the same person does not show it (its page can, with
+  [`ui.follow`](#a-run-going-in-another-tab)). **Stop** asks only this tab's run to stop, at its next `yield`.
+- `label=` is what the bar says until the job says something, and the job **Stop** names; "Working" without it.
+- **Stop** is offered only for a job that can stop: one that yields, or calls `self.progress`.
+- The part is one per job. Inside `ui.each` or a table's rows it stops the page when it is built - there, show
+  each item's run with `ui.status("Running", visible=ui.running(State.job, item["id"]))`. It takes a `@ui.job`
+  only; a `@ui.queue` shows its rows in `ui.queue_table`.
+
+When not to use it: a job that has its own button or form already shows its progress there. The way out:
+`ui.running`, `ui.progress_of` and `ui.cancel` in components of your own ([In the page](#in-the-page)).
+
 ## A run going in another tab
 
 A person who starts a long export in one tab and opens the same page in another should see it running there too.
@@ -489,6 +574,7 @@ For what happened to each item of a run, one line each in a dialog, return
 | `ui.progress_of(Tally.walk)` | `{"fraction": ..., "message": ...}`, as last yielded |
 | `ui.cancel(Tally.walk)` | the event a Cancel button sends |
 | `ui.failed(Tally.walk)` | the message of its last failure, or empty |
+| `ui.job_progress(Tally.walk)` | its bar, message and Stop, as a part ([above](#progress-where-the-page-places-it)) |
 
 ## When not to use it
 

@@ -185,7 +185,11 @@ ui.column("signed_on", label="Signed", kind="date")
   "Running" info - and any other word is neutral, so `tones=` is needed only for your own words (here
   "investing" and "fundraising"), or to take a meaning back: `tones={"open": "neutral"}`.
 - **`show=`** draws a cell no kind describes: a function of the row that returns `ui.text`,
-  `ui.status` or `ui.link`.
+  `ui.status`, `ui.link` or `ui.button` - a value as the button that changes it,
+  `show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE)`
+  ([a button that is the item's value](/let-people-act/dialogs#a-button-that-is-the-item-s-value)).
+- **`tag=`** draws another field of the row as a small tag beside the cell's text - "3 records" beside a name
+  ([below](#a-tag-beside-a-cell-s-text)).
 
 The first column stays in place while the table scrolls sideways, on every table, with nothing to
 write: it names the row, so the reader never loses track of which row they are reading.
@@ -213,6 +217,42 @@ class Closing(ui.State):
 ```python demo
 ui.table(Closing.rows, columns=["fund", ui.column("done", label="Closing done", kind="progress")])
 ```
+
+### A tag beside a cell's text
+
+A row that stands for several records, or that carries a short mark, says so beside its name rather than in a
+column of its own. `ui.column("name", tag="records")` draws the row's `records` field as a small tag beside the
+name, while it holds text:
+
+```python exec
+class Holders(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": 1, "name": "Northbridge Partners", "records": "3 records", "city": "Leeds", "since": "new"},
+                {"id": 2, "name": "Birch Family Office", "records": "", "city": "Basel", "since": ""}]
+```
+
+```python
+class Holders(ui.State):
+    @ui.rows
+    def rows(self):
+        return [{"id": 1, "name": "Northbridge Partners", "records": "3 records", "city": "Leeds", "since": "new"},
+                {"id": 2, "name": "Birch Family Office", "records": "", "city": "Basel", "since": ""}]
+```
+
+```python demo
+ui.table(Holders.rows, columns=[ui.column("name", tag="records"), ui.column("city", tag="since")], search=True)
+```
+
+- It goes on a text, name or code column of a `@ui.rows` table - the first column too: the row's link stays the
+  link, with the tag beside it, also in the narrow card view.
+- The tag's field reaches the browser with the row; it is not a column of its own, and it is not searched, sorted
+  or exported (search for "records" above: nothing matches).
+- Refused where it is written: a column with `show=` or `open=`, another kind, the column's own field. On a model
+  table the page stops when it is built: its rows are the model's fields.
+
+When not to use it: a mark people filter or sort by is a column of its own (`kind="tag"`, `filters=`). The way
+out: `show=lambda row: ui.text(...)` on a column other than the first.
 
 ### Columns shown on demand
 
@@ -464,6 +504,35 @@ as the box cuts it) and kept for the visit; a new visit without `q` starts empty
 - They decide what is shown, never what is allowed. A part following a box the page does not show, or a table the
   box does not search on the page, is refused when the page is built. A tab of a tabbed record cannot follow the
   box: the page opens on a tab.
+
+**Saying that nothing was found.** A section that is simply not drawn can leave the person wondering whether the
+search ran. `otherwise=` puts a quiet line in its place once its table has read the search and found nothing:
+
+```python exec
+EVERYONE = ui.find("Search funds and investors", query="who")
+```
+
+```python demo
+ui.record(title="Everyone", sections=[
+    ui.section("Search", EVERYONE),
+    ui.section("Funds", ui.table(AllFunds.rows, columns=["name", "vintage"], search=EVERYONE),
+               visible=EVERYONE.found_in(AllFunds.rows, otherwise="No fund matches “{text}”.")),
+    ui.section("Investors", ui.table(AllInvestors.rows, columns=["name"], search=EVERYONE),
+               visible=EVERYONE.found_in(AllInvestors.rows, otherwise="No investor matches “{text}”.")),
+])
+```
+
+Type `har`: one section shows its rows, the other says "No investor matches “har”." (or the other way round).
+
+- The line shows while the box holds text and every table the part follows has read that text - not still
+  reading, without an error - and holds no row. `{text}` is the box's text, drawn as text; the sentence is the
+  page's own words, translated like any other.
+- On a record page the line takes the section's place, and the section's entry under "On this page" stays hidden.
+  On any other part (`ui.text(..., visible=FIND.found_in(...))`) the line stands where the part would be.
+- `otherwise=` goes with `found_in` only, and fills `{text}` only: another `{name}` stops the page where it is
+  written.
+- Not needed for a single table searched by its own box: it already says "No rows match", with a way to clear the
+  search. Its way out: `visible=State.x` on a `ui.note`, with `x` a state field your rows handler sets.
 
 When not to use it: a list of one kind of thing searched by its own box is a [list page](/show-your-data/list),
 whose search is in the address already. The way out: a state field your handler sets, read by `visible=State.x`.

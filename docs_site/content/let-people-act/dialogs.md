@@ -221,6 +221,92 @@ The title is a field (or a computed var) of a state, never words worked out in t
 shown as the server set it. While it is empty (nothing has filled it yet) the dialog is named by
 its submit's words, so it always has a name a screen reader can say.
 
+## A button that is the item's value
+
+A choice that is rarely changed reads best as its current value, shown as the button that changes it: "North",
+or "Choose a region" while there is none. The button's label is the item's own value; the dialog it opens is one
+for every item:
+
+```python exec
+class Lines(ui.State):
+    lines: list[dict] = [{"id": "1", "name": "Office rent", "region": "North"},
+                         {"id": "2", "name": "Travel", "region": ""}]
+    region: str = ""
+
+    @ui.rows
+    def rows(self):
+        return [dict(line) for line in self.lines]
+
+    @ui.action
+    def start(self, key):
+        line = next((one for one in self.lines if one["id"] == key), None)
+        if line is None:
+            raise ui.Refuse("This line is no longer here.")
+        self.region = line["region"]
+
+    @ui.action
+    def choose(self, key, values):
+        self.lines = [{**one, "region": values["region"]} if one["id"] == key else one for one in self.lines]
+
+
+CHOOSE = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South", "East"],
+                                                       required=True, value=Lines.region)],
+                   submit=Lines.choose, submit_label="Choose", check=Lines.start)
+```
+
+```python
+class Lines(ui.State):
+    lines: list[dict] = [{"id": "1", "name": "Office rent", "region": "North"},
+                         {"id": "2", "name": "Travel", "region": ""}]
+    region: str = ""
+
+    @ui.rows
+    def rows(self):
+        return [dict(line) for line in self.lines]
+
+    @ui.action
+    def start(self, key):
+        line = next((one for one in self.lines if one["id"] == key), None)
+        if line is None:
+            raise ui.Refuse("This line is no longer here.")
+        self.region = line["region"]
+
+    @ui.action
+    def choose(self, key, values):
+        self.lines = [{**one, "region": values["region"]} if one["id"] == key else one for one in self.lines]
+
+
+CHOOSE = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South", "East"],
+                                                       required=True, value=Lines.region)],
+                   submit=Lines.choose, submit_label="Choose", check=Lines.start)
+```
+
+```python demo
+ui.section("Lines", ui.table(Lines.rows, columns=["name", ui.column(
+    "region", show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE))]))
+```
+
+In `ui.each` the button is the same:
+
+```python
+ui.each(Lines.lines, lambda line: ui.button(line["region"], line["id"], opens=CHOOSE), key="id")
+```
+
+- The label is the item's value, drawn from the server's data. While it is empty the button says the dialog's title
+  ("Choose a region"), so it is never blank; a screen reader hears the title and the value ("Choose a region:
+  North").
+- It works in [`ui.each`](/let-people-act/forms#an-item-of-several-parts), in a table's `row_actions=`, in a
+  `ui.field_rows(beside=)`, and as a table's cell: `ui.column("region", show=lambda row: ui.button(...))`, a small
+  button in the cell.
+- The one dialog opens for the item pressed only: its `check=` runs on the server with that item's values before
+  it opens, and its submit runs once, with them.
+- A button whose words are the item's cannot ask with `confirm=` or `ask=`: that question is one dialog for every
+  item, which cannot carry one item's words, and the page stops when it is built, pointing here.
+
+When not to use it: a value changed often, or by people who should see every choice at once, is a
+[`ui.pick`](/let-people-act/forms#a-choice-on-each-item-of-a-list) with `options=`. The way out: a raw button in a
+`ui.custom_block` opening the dialog with [`ui.opens`](/make-it-your-app/your-own-reflex).
+
 ## Boxes the check works out
 
 `acknowledge=State.findings` asks for one box per sentence of a list the check works out as the

@@ -175,7 +175,8 @@ repetition and choice. Facts
 next to each other are shown as one list of labels and values.
 
 `ui.each(items, render)` repeats a part for every item of a list in the state: `render` is a function of one
-item that returns a `ui.*` part. `ui.switch(value, cases)` shows the case whose key equals the value - the keys
+item that returns a `ui.*` part, or a list of them drawn as the item's group
+([an item of several parts](/let-people-act/forms#an-item-of-several-parts)). `ui.switch(value, cases)` shows the case whose key equals the value - the keys
 are fixed values - and nothing when none does:
 
 ```python
@@ -238,7 +239,8 @@ ui.record(title=FundPage.name, load=FundPage.open, sections=[
 ```
 
 A section can also follow a search box, shown while it holds text or once its table has a match:
-[`visible=FIND.found_in(State.rows)`](/show-your-data/tables#a-search-the-address-starts-and-parts-that-follow-it).
+[`visible=FIND.found_in(State.rows)`](/show-your-data/tables#a-search-the-address-starts-and-parts-that-follow-it),
+and say in its place that nothing was found (`found_in(State.rows, otherwise="No fund matches “{text}”.")`).
 `visible=` decides what is shown, never what is allowed: a handler keeps its own `requires=`. To show different
 content inside one section, put a `ui.switch(...)` in it. With `tabs=True` a state value shows or hides a tab;
 the page opens on its first tab, so that one cannot depend on the state. The way out is a raw section in a

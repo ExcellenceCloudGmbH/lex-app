@@ -852,6 +852,112 @@ When not to use it: rows the person adds and removes, all of one shape, are a
 [table](/show-your-data/tables) with `row_actions=`. The way out: RFDS's inputs in a
 `ui.custom_block`, with an `@ui.custom` handler that checks what it receives.
 
+### Other cells beside a row, and rows a filter hides
+
+A row often needs more than its input: where it stands, a button that acts on it, what a check found in it with a
+way to accept each finding. `beside=` is a function of the row that returns those parts, drawn in the row's line
+beside its input. A row whose `"hidden"` is `True` is not shown - a filter the server applies - and is still saved:
+
+```python exec
+class ClosingSteps(ui.State):
+    steps: list[dict] = [
+        {"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31", "state": "open",
+         "findings": [{"id": "after", "text": "The date is after the quarter's end."}]},
+        {"key": "basis", "label": "Valuation basis", "kind": "choice", "options": ["Fair value", "Cost"],
+         "value": "Cost", "state": "done", "findings": []},
+        {"key": "note", "label": "Note to investors", "kind": "text", "state": "open", "findings": []},
+    ]
+    only_open: bool = False
+    said: str = ""
+
+    @ui.action
+    def remind(self, key):
+        self.said = f"A reminder about {key} was sent."
+
+    @ui.action
+    def accept(self, key, finding):
+        self.steps = [{**row, "findings": [one for one in row["findings"] if one["id"] != finding]}
+                      if row["key"] == key else row for row in self.steps]
+
+    @ui.action
+    def filter_open(self):
+        self.only_open = not self.only_open
+        self.steps = [{**row, "hidden": self.only_open and row["state"] != "open"} for row in self.steps]
+
+    @ui.action
+    def save_steps(self, values):
+        self.said = f"Saved: {', '.join(f'{key} = {value}' for key, value in values['steps'].items())}."
+```
+
+```python
+class ClosingSteps(ui.State):
+    steps: list[dict] = [
+        {"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31", "state": "open",
+         "findings": [{"id": "after", "text": "The date is after the quarter's end."}]},
+        {"key": "basis", "label": "Valuation basis", "kind": "choice", "options": ["Fair value", "Cost"],
+         "value": "Cost", "state": "done", "findings": []},
+        {"key": "note", "label": "Note to investors", "kind": "text", "state": "open", "findings": []},
+    ]
+    only_open: bool = False
+    said: str = ""
+
+    @ui.action
+    def remind(self, key):
+        self.said = f"A reminder about {key} was sent."
+
+    @ui.action
+    def accept(self, key, finding):
+        self.steps = [{**row, "findings": [one for one in row["findings"] if one["id"] != finding]}
+                      if row["key"] == key else row for row in self.steps]
+
+    @ui.action
+    def filter_open(self):
+        self.only_open = not self.only_open
+        self.steps = [{**row, "hidden": self.only_open and row["state"] != "open"} for row in self.steps]
+
+    @ui.action
+    def save_steps(self, values):
+        self.said = f"Saved: {', '.join(f'{key} = {value}' for key, value in values['steps'].items())}."
+```
+
+```python demo
+ui.form(
+    title="Close the quarter",
+    fields=[ui.field_rows("steps", ClosingSteps.steps, label="Steps", beside=lambda row: [
+        ui.status(row["state"], tones={"open": "info", "done": "success"}),
+        ui.button("Remind", ClosingSteps.remind, row["key"]),
+        ui.each(row["findings"], lambda finding: [
+            ui.text(finding["text"]),
+            ui.button("Accept", ClosingSteps.accept, row["key"], finding["id"]),
+        ]),
+    ])],
+    submit=ClosingSteps.save_steps,
+    actions=[ui.button("Only open steps", ClosingSteps.filter_open)],
+    result=[ui.text(ClosingSteps.said)],
+)
+```
+
+Change the basis, press **Only open steps** (the basis row goes), then **Save steps**: the basis you chose is
+saved with the others.
+
+- **`beside=`** returns one part or a list of them: a status or a tag, buttons, a `ui.menu`, a `ui.each` of the
+  row's findings with an action each. The parts are built once for every row, as `ui.each`'s are, so a button that
+  asks first (`confirm=`) has fixed words. Their handlers are their own: they never receive the form's values, and
+  pressing them does not send the form.
+- **Keyed by the row**: a `ui.pick` there, and a `ui.button` whose first value is `row["key"]`, run only for a row
+  the state holds now - otherwise "This item is no longer here." and nothing runs.
+- **`"hidden": True`** is the server's: the row's line is not shown, its input stays in the form, so its value is
+  sent and checked by its kind with the others. A hidden row whose value does not pass is marked at its row and
+  named above the rows - "Rows the filter hides need attention: Valuation basis." - so the person can show it and
+  fix it. `hidden` is `True` or `False`; anything else is a mistake in the code (the handler does not run).
+- What the server changes in a row's other cells - its state, its findings, `hidden` - keeps what the person
+  typed in its input; a new `value` from the server shows.
+
+When not to use it: cells that are only read, with an action per row, are a [table](/show-your-data/tables) with
+`row_actions=`; a filter the person decides alone, with nothing to save, is a table's `filters=`. The way out: the
+row's cells in a `ui.custom_block` beside a `ui.field_rows` without `beside=`, or RFDS's inputs with an
+`@ui.custom` handler.
+
 ## Choose or add new
 
 `allow_new=True` on a choice lets the user keep what they typed when it is not an option: RFDS's
@@ -1133,6 +1239,78 @@ ui.section("Documents",
   "This item is no longer here." or "That choice is not offered." and nothing runs. The page's build teaches the
   server which list a handler's keys come from, as the app starts, so the check holds in every process; one handler
   takes its keys from one list.
+
+### An item of several parts
+
+An item often needs more than one input: a tick, what was found in it - a line each, in its tone - a choice and a
+button. The function given to `ui.each` returns a list of parts, drawn in order as the item's group:
+
+```python exec
+class Review(ui.State):
+    documents: list[dict] = [
+        {"id": "1", "name": "Subscription agreement", "include": True, "owner": "legal",
+         "lines": [{"tone": "success", "text": "Signed by both parties."}]},
+        {"id": "2", "name": "Side letter", "include": False, "owner": "",
+         "lines": [{"tone": "warning", "text": "No date on page 2."}, {"tone": "info", "text": "3 pages."}]},
+    ]
+    opened: str = ""
+
+    @ui.action
+    def include(self, key, value):
+        self.documents = [{**one, "include": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def assign(self, key, value):
+        self.documents = [{**one, "owner": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def open_document(self, key):
+        self.opened = f"Document {key} would open here."
+```
+
+```python
+class Review(ui.State):
+    documents: list[dict] = [
+        {"id": "1", "name": "Subscription agreement", "include": True, "owner": "legal",
+         "lines": [{"tone": "success", "text": "Signed by both parties."}]},
+        {"id": "2", "name": "Side letter", "include": False, "owner": "",
+         "lines": [{"tone": "warning", "text": "No date on page 2."}, {"tone": "info", "text": "3 pages."}]},
+    ]
+    opened: str = ""
+
+    @ui.action
+    def include(self, key, value):
+        self.documents = [{**one, "include": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def assign(self, key, value):
+        self.documents = [{**one, "owner": value} if one["id"] == key else one for one in self.documents]
+
+    @ui.action
+    def open_document(self, key):
+        self.opened = f"Document {key} would open here."
+```
+
+```python demo
+ui.section("Documents", ui.text(Review.opened), ui.each(Review.documents, lambda doc: [
+    ui.pick(doc["name"], Review.include, value=doc["include"]),
+    ui.messages(doc["lines"]),
+    ui.pick("Owner", Review.assign, value=doc["owner"], options={"legal": "Legal", "operations": "Operations"}),
+    ui.button("Open", Review.open_document, doc["id"]),
+], key="id"))
+```
+
+- The group is the item's: with `key=` it is keyed by the item, so a list the server changes keeps each group with
+  its item. `ui.messages(doc["lines"])` draws the item's lines, each in its tone.
+- **A button whose first value is the item's key** (`doc["id"]`) is checked as a pick is: its `@ui.action` or
+  `@ui.job` runs only for a key the state holds now - also after a `confirm=` or an `ask=` - and otherwise the
+  person reads "This item is no longer here." Such a handler takes that list's keys only. A button's other values
+  are its handler's to check, as anywhere.
+- An empty list, a list inside the list, or a section in it stops the page when it is built.
+
+When not to use it: an item that is a row of figures is a [table](/show-your-data/tables) with `expand=` for its
+details; a decision that needs several values sent together is a [`ui.dialog`](/let-people-act/dialogs) the item's
+button opens. The way out: one `ui.custom_block` per item, its buttons on `@ui.action`s that check the key.
 
 For several values entered together and sent once, use a [form](#rows-the-user-adds); for a table's rows, `select=`
 or `row_actions=`. The way out: raw inputs in a [custom block](/make-it-your-app/your-own-reflex) whose
