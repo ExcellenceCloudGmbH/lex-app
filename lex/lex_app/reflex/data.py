@@ -28,6 +28,7 @@ import dataclasses
 import datetime
 import decimal
 import hashlib
+import logging
 import os
 import re
 import types
@@ -810,12 +811,17 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
         return rows, data["count"]
 
 
+_LOG = logging.getLogger(__name__)
+
+
 async def related_labels(api: "LexApi", rows: list[dict], labels: Mapping[str, Any]) -> None:
     """Put in ``rows`` what each foreign key column shows of the related record (``ui.column(related=)``).
 
     ``labels`` is :attr:`LexTableState.related_labels`. The related records of the page are read through lex-app's
     API as the person, in one request per column (their keys, as any of several values). A record the person may not
-    read, or a column whose related model the API refuses, keeps the name the API sent beside the key.
+    read, or a column whose related model the API refuses, keeps the name the API sent beside the key; so does a
+    record whose field the person may not see (the API leaves it out) or holds no value, and a record the function
+    fails on -- logged, never failing the table's read.
     """
     for shown, (model, key, label) in labels.items():
         field = shown.removesuffix(NAME_SUFFIX)
@@ -831,8 +837,18 @@ async def related_labels(api: "LexApi", rows: list[dict], labels: Mapping[str, A
             record = records.get(str(row.get(field)))
             if record is None:
                 continue
-            value = label(dict(record)) if callable(label) else record.get(label)
-            row[shown] = "" if value is None else str(wire_value(value))
+            if callable(label):
+                try:
+                    value = label(dict(record))
+                except Exception as exc:  # noqa: BLE001 - this cell keeps the record's name; the read goes on
+                    _LOG.warning("ui.column(related=) of %s failed on a record (%s); the cell shows its name",
+                                 field, type(exc).__name__)
+                    continue
+            else:
+                value = record.get(label)
+            if value is None or value == "":
+                continue                            # a field the person may not see, or no value: the name stays
+            row[shown] = str(wire_value(value))
 
 
 class LexGridState(rx.State, mixin=True):

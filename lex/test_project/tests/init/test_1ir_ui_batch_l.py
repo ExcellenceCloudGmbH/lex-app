@@ -10,7 +10,7 @@ compiled page reads a state it never declared), a search that fails with Immutab
 a test that cannot send the form's values, or a foreign key that only ever shows ``str(record)``.
 Cluster 1ir -- scenarios 1.1950-1.1954. Type: U (1.1950: a compile through Reflex's own page pipeline, its memoized
 components included), I (1.1951-1.1953: ui.testing's Harness), E (1.1954: lex-app's real list view).
-Covers: lex/lex_app/reflex/ui/pages/forms.py (held_in_browser: a field's and a repeat's client state),
+Covers: lex/lex_app/reflex/ui/pages/held.py (held_in_browser: every client state lex.ui draws), pages/forms.py,
 lex/lex_app/reflex/ui/context.py (Invocation.state_of / _snapshot_of in a background search),
 lex/lex_app/reflex/ui/pages/jobparts.py (_shaped, _drawn_value), lex/lex_app/reflex/ui/testing.py (Harness.search
 values=, fill, _held_fields), lex/lex_app/reflex/ui/pages/tables.py (ui.column related=, _related_labels),
@@ -66,21 +66,30 @@ _STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 _COMPONENT = re.compile(r"\n(?=(?:export )?(?:const \w+ = memo\(|function \w+\())")
 
 
+#: A component's mount effect, as Reflex writes it: its body runs after the component rendered, once every hook of
+#: the component's body -- a state's ``useContext`` among them -- has run.
+_EFFECT = re.compile(r"useEffect\(\(\) => \{.*?\n\s*\}, \[[^\]]*\]\);", re.DOTALL)
+
+
 def undeclared(files: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Each React component of ``files`` that reads a state it has not declared (``const <state> =
-    useContext(StateContexts.<state>)``) before that read: ``(the file, the state)``. In the browser such a read is
-    "ReferenceError: <state> is not defined" (or read before it was initialised)."""
+    """Each React component of ``files`` that reads a state it does not declare (``const <state> =
+    useContext(StateContexts.<state>)``): ``(the file, the state)``. In the browser such a read is "ReferenceError:
+    <state> is not defined". A read while the component renders must come after the declaration (before it, the
+    state is read before it was initialised); a read in a mount effect runs after the render, so the declaration
+    anywhere in the component holds for it."""
     found = []
     for path, code in files:
         for body in _COMPONENT.split(code):
             plain = _STRING.sub('""', body)            # an event's name ("reflex___state____state.x.save") is text
             declared = {m.group(1): m.start() for m in
                         re.finditer(r"const (reflex___state____state\w*) = useContext", plain)}
+            later = [(m.start(), m.end()) for m in _EFFECT.finditer(plain)]
             for used in _STATE.finditer(plain):
                 name = used.group(0)
                 if plain[max(0, used.start() - len("StateContexts.")):used.start()] == "StateContexts.":
                     continue
-                if name not in declared or used.start() < declared[name]:
+                after_render = any(start <= used.start() < end for start, end in later)
+                if name not in declared or (not after_render and used.start() < declared[name]):
                     found.append((path, name))
                     break
     return found

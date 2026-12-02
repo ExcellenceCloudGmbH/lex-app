@@ -182,9 +182,9 @@ class Section(Part):
         (RFDS never puts a control inside the disclosure's summary).
         """
         import rfds
-        from rfds.components.inputs._shared import client_state
+        from lex.lex_app.reflex.ui.pages.held import held_in_browser
 
-        opened = client_state("lexOpened", False) if self.collapsed else None
+        opened = held_in_browser("lexOpened", False) if self.collapsed else None
         content, parts = self._content(ctx, opened, headed=True)
         title: Any = say(self.title)
         if self.collapsed:

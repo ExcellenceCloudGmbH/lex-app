@@ -172,6 +172,52 @@ class UiCustomerReport(CalculationModel):
 UI_FK_MODELS = [UiCustomer, UiCustomerReport]
 
 
+# -- A foreign key's label the person may not read or see (cluster 1it) --------------------------------
+
+class UiVendor(LexModel):
+    """A vendor an order is placed with: a vendor whose code is "HIDDEN" may not be read at all, one whose code is
+    "MASKED" is read without its code (``ui.column(related="code")`` then keeps the vendor's name)."""
+
+    name = models.CharField(max_length=50)
+    code = models.CharField(max_length=10, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def permission_read(self, user_context):
+        if self.code == "HIDDEN":
+            return PermissionResult.deny("cluster 1it: not readable")
+        if self.code == "MASKED":
+            return PermissionResult.allow_all_except({"code"}, "cluster 1it: its code is not shown")
+        return PermissionResult.allow_all("cluster 1it")
+
+    def permission_list(self, user_context):
+        return True
+
+
+class UiVendorOrder(LexModel):
+    """An order with one vendor: its vendor is a foreign key."""
+
+    vendor = models.ForeignKey(UiVendor, on_delete=models.CASCADE, related_name="orders")
+    number = models.IntegerField()
+    note = models.CharField(max_length=50, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, user_context):
+        return PermissionResult.allow_all("cluster 1it")
+
+    def permission_list(self, user_context):
+        return True
+
+
+UI_VENDOR_MODELS = [UiVendor, UiVendorOrder]
+
+
 # -- A record a form writes through lex-app's API (cluster 1hw) ----------------------------------------
 
 

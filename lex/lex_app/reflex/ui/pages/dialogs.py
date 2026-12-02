@@ -329,14 +329,14 @@ def _ticks(handler: Any, resets: list) -> rx.Component:
     """The boxes of a dialog with ``acknowledge=``: one per sentence the server copied as it opened
     (``ui_asking_ticks``), a box group whose ticked numbers the submit counts on the server."""
     import rfds
-    from rfds.components.inputs._shared import client_state
+    from lex.lex_app.reflex.ui.pages.held import held_in_browser
 
     from lex.lex_app.reflex.ui.state import State
 
     lines = State.ui_asking_ticks
     options = rx.Var(_js_expr=f"(({lines}) || []).map((line, at) => ({{value: String(at), label: line}}))",
                      _var_type=list[dict[str, str]], _var_data=lines._get_all_var_data())
-    ticked = client_state("lexTicks", [])
+    ticked = held_in_browser("lexTicks", [])
     resets.append(ticked.set_value([]))
     return rx.cond(lines.length() > 0, rfds.checkbox_group(
         options=options, value=ticked.value, on_change=ticked.set_value, name=TICKS,

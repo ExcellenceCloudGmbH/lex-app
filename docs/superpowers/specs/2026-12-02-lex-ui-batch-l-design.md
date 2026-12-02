@@ -60,3 +60,28 @@ lex-app's grid applies; the cost is one request per foreign key column per page.
   light; inside lex-app a dashboard follows lex-app's switch). Documented in "The look" rather than changed.
 
 Screenshots (neutral demo, made-up data, CPU-only sandboxed Chrome): `~/.cache/lex-rigs/batchL/shots/`.
+
+## Review round 1 (review L; tests 1it, 1.1962-1.1965)
+
+- **L-1 (Important): `ui.field_rows` and a dialog's fields flagged by the compile check.** What the check flagged
+  there is a read of the state inside a component's mount effect (a row slot's start, a dialog's reset), which
+  Reflex writes above the component's `useContext` lines. Each of those components declares the state (checked: none
+  lacks the declaration at 60dea513), and an effect runs after the render, once the declaration has run: no
+  ReferenceError. Confirmed in a browser on the neutral demo at 60dea513 (`review-old-rows-dialog.png`: the slots show
+  their rows' values, the page with the dialog's button loads, the server logs no browser error). The check now
+  tells the two apart: a read while the component renders must come after the declaration; a read in a mount effect
+  needs the declaration anywhere in the component. A setter bound to a state value (`set_value(State.x)`) already
+  carries the value's var data in Reflex (checked: overriding it changed nothing), so a component whose only read is
+  such a setter declares the state too. As the one guard for the start, every client state lex.ui draws is made by
+  `pages/held.held_in_browser` (moved out of forms.py); `client_state` is called nowhere else in lex.ui or the
+  frame. 1.1962 compiles every field kind (text, number, money, percent, date, datetime, year, bool, choice, choices)
+  with `value=State.x` in every form lex.ui draws -- `ui.form`, a wizard's step, `ui.fields` in a section and in a
+  page's step, `ui.repeat(value=)`, `ui.field_rows`, a dialog -- and a component whose only read is a bound setter;
+  it fails with the start handed over as Reflex takes it (df90016d's forms.py).
+- **m-1:** a `related=` field the person may not see, or that holds no value, keeps the record's name (never a blank);
+  a `related=` function that raises keeps the name for that cell, logged with the exception's type only, and the
+  table's read goes on.
+- **m-2:** a related record the person may not read keeps its name: tested (1.1964).
+- **m-3:** sort and search do not follow the `related=` label: the column sorts by the key and `search=True` searches
+  the model's own text columns, as before. Chosen over searching the label because the label is worked out per page
+  after the read (a search over it would have to read every related record); `tables.md` and `ui.column` say so.

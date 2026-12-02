@@ -133,7 +133,9 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
     a function of the record, ``related=lambda customer: f"{customer['code']} {customer['name']}"``, gets it as
     lex-app's API sends it (a dict of its fields) and returns the words. The related records of each page are read
     through lex-app's API as the person, in one request per column: a related record the person may not read keeps
-    its name. The column still sorts by the key; a ``@ui.rows`` table's rows say their own words instead.
+    its name, as does one whose field the person may not see or that the function fails on (logged). The column
+    still sorts by the key and the table's search still searches the model's own text columns: neither follows the
+    words shown. A ``@ui.rows`` table's rows say their own words instead.
 
     The first column of a table names the row: it stays in place while the table scrolls
     sideways, with nothing to write; it is always shown.
