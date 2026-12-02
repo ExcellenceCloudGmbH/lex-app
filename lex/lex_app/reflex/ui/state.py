@@ -493,11 +493,14 @@ class State(rx.State, metaclass=_StateMeta):
         location = handlers._location(self)
         from lex.lex_app.reflex.ui.pages import steps
 
+        from lex.lex_app.reflex.ui.pages import finds
+
         if not changed and page == self._ui_page and steps.only_moved(page, self._ui_location, location):
             self._ui_location = location            # another step of the same page: not a new visit
             if swept:
                 await leave.after_job(self)
-            return await steps.follow(self, page, location, moved=True)
+            searched = finds.adopted(self, page, location)      # a link's other search: the box follows the address
+            return [*searched, *await steps.follow(self, page, location, moved=True)]
         connection = str(self.router.session.session_id or "")
         # Another person on the tab is never a reconnect of the last one's visit: theirs starts here.
         again = not changed and bool(connection) and connection != self._ui_connection and page == self._ui_page \
@@ -510,7 +513,7 @@ class State(rx.State, metaclass=_StateMeta):
             if swept:
                 await leave.after_job(self)
             started = await self._ui_start(page, again=True)
-            moved = await steps.follow(self, page, location, moved=True)
+            moved = [*finds.adopted(self, page, location), *await steps.follow(self, page, location, moved=True)]
             return [*(started or []), *moved] if moved else started
         self.ui_visit += 1
         if self._ui_busy:                           # a press refused for limit= was about that moment
@@ -549,8 +552,6 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_revealed = []
         if self.ui_found:                           # a ui.find box starts empty on a new visit
             self.ui_found = {}
-        from lex.lex_app.reflex.ui.pages import finds
-
         found = finds.opening(self, page, location)     # ... or from the address (ui.find(query=))
         if self.ui_paused:                          # a live part is live again on a new visit
             self.ui_paused = []

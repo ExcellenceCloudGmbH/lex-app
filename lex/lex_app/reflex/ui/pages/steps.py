@@ -150,6 +150,7 @@ async def open_step(state: Any, index: int) -> list:
     The step opens when the address arrives (``ui_open`` -> :func:`follow`), which checks the lock again: one way in.
     """
     from lex.lex_app.reflex.ui import handlers, results
+    from lex.lex_app.reflex.ui.pages import finds
 
     spec = of(state._ui_page)
     if spec is None or not 0 <= int(index) < len(spec.ids):
@@ -157,7 +158,8 @@ async def open_step(state: Any, index: int) -> list:
     reason = await why_locked(state, spec, int(index))
     if reason:
         return results.to_events([results.Toast(reason, "warning")])
-    return [rx.redirect(address(handlers._location(state), spec.query, spec.ids[int(index)], state._ui_page))]
+    here = finds.with_texts(state, state._ui_page, handlers._location(state))    # the search as the server holds it
+    return [rx.redirect(address(here, spec.query, spec.ids[int(index)], state._ui_page))]
 
 
 #: A handler's module-qualified id -> the (route, step index) of the page steps whose bodies hold it.

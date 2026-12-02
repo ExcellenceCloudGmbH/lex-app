@@ -9,7 +9,7 @@ that the server no longer holds refuses the field instead of dropping the person
 malformed rows in a live form are its mistake, logged, never an exception per keystroke. A regression runs a button
 with a value its form refused, starts a new visit after a search, saves rows without one the person filled in, raises
 out of ``ui_form_live``, or keeps a ``query=`` a rebuilt page no longer declares.
-Cluster 1in -- scenarios 1.1862-1.1872 (1.1872: re-review R1-1). Type: I.
+Cluster 1in -- scenarios 1.1862-1.1873 (1.1872: re-review R1-1; 1.1873: R2-1). Type: I.
 Covers: lex/lex_app/reflex/ui/forms.py (Receives.owner, owner_of, receive, _field_rows, live_event),
 lex/lex_app/reflex/ui/handlers.py (action and job checks read the owner; marks), lex/lex_app/reflex/ui/pages/forms.py
 (aside, live_of: the owner; aside's placement), lex/lex_app/reflex/ui/state.py (ui_find,
@@ -34,7 +34,7 @@ from django.test import SimpleTestCase
 
 from lex import ui
 from lex.lex_app.reflex.ui import private, results, review, testing, workspace
-from lex.lex_app.reflex.ui.pages import declare
+from lex.lex_app.reflex.ui.pages import declare, rows_table
 from lex.lex_app.reflex.ui.pages import steps as page_steps
 from lex.lex_app.reflex.ui.pages.parts import Build, PageError
 from lex.lex_app.reflex.ui.state import State
@@ -576,8 +576,9 @@ class TestCluster01in_FamilyJFixRound(SimpleTestCase):
               clicked before the box's script wrote q to the address (the click carries the address without q); the
               script then runs late (?step=two&q=Grace); the locked third step is clicked; then the address changes
               by another parameter than the step and the search
-        Then: the step move keeps the visit and all it holds; the locked step stays locked (its reason a toast, step two
-              open); the other parameter's change is a new visit
+        Then: the step's address carries the server's search (q=Grace); the step move keeps the visit and all it holds;
+              the locked step stays locked (its reason a toast, step two open); the other parameter's change is a new
+              visit
         """
         box = ui.find("Search people", query="q")
         page_steps._STEPS.pop(WORK3, None)
@@ -604,9 +605,81 @@ class TestCluster01in_FamilyJFixRound(SimpleTestCase):
 
         taken, visit, moved, held, (step, toasts), other = _session(steps, WORK3)
         self.assertEqual(taken, 202)
-        self.assertNotIn("q=", moved, "the click carried the address the script had not written yet")
+        self.assertIn("q=Grace", moved, "the step's address carries the search the server holds, not the click's")
         self.assertEqual(held, (visit, ["marker"], "Enter a value.", ["notes.txt"], "Grace"),
                          "a step clicked before the search reached the address started a new visit")
         self.assertEqual(step, "two")
         self.assertIn("Finish the first two steps.", toasts)
         self.assertEqual(other, visit + 1, "a change of another parameter is a new visit")
+
+    # -- Re-review R2-1 -------------------------------------------------------------------------------------------
+
+    def test_12_1873_a_link_to_the_same_steps_page_with_another_search_is_followed_by_the_box(self):
+        """
+        Scenario 1.1873: on a steps page the address and the box agree: a link's other search wins, in the same visit
+        Given: a tool page with a ui.find(query="q") box over a people table and steps; a steps page without a box
+        When: the tab opens the tool page at ?q=Ada and a section is revealed; a link to the same page with q=Bob is
+              followed; then ui.goto("?step=two") (no q in the address); then, on the page without a box, an address
+              with a q is opened; then the desk page (a box, no steps) is opened at ?q=Ada and reconnects at ?q=Cy
+        Then: the box holds Ada and its table searches Ada; after the link the box holds Bob, the table searches Bob and
+              the visit is the same (the section still revealed); the address without q keeps Bob; on the page
+              without a box, q is no search parameter: that address is a new visit; the desk's reconnect is the same
+              visit and its box holds Cy
+        """
+        box = ui.find("Search people", query="q")
+        WORK4 = "/t1in/work4"
+        people = ui.table(InWork.people, columns=["name"], search=box)
+        page_steps._STEPS.pop(WORK4, None)
+        ctx = Build(page="t1in_work4", route=WORK4)
+        ui.record(title="Work", sections=[
+            ui.section("Search", box, people),
+            ui.section("Steps", ui.steps([ui.step("One", body=[ui.text("1")]),
+                                          ui.step("Two", body=[ui.text("2")])]))]).build(ctx)
+        feed = box.feed(ctx)
+        table = rows_table._CACHE_BY_TABLE[people]
+        plain = "/t1in/plain-steps"
+        page_steps._STEPS.pop(plain, None)
+        ui.record(title="Plain", sections=[ui.section("Steps", ui.steps([
+            ui.step("One", body=[ui.text("1")]), ui.step("Two", body=[ui.text("2")])]))]).build(
+            Build(page="t1in_plain", route=plain))
+
+        async def searched(h):
+            return (await h.fields(State))["ui_visit"], dict((await h.fields(State))["ui_found"]).get(feed), \
+                (await h._state(table)).query, list((await h.fields(State))["ui_revealed"])
+
+        async def steps(h):
+            await (await h.send(table, "open")).wait_all()
+            opened = await searched(h)
+            await h.set_fields(State, ui_revealed=["marker"])
+            await h.navigate(f"{WORK4}?q=Bob")                                  # a link to the same page
+            await (await h.send(State, "ui_open", page=WORK4)).wait_all()
+            linked = await searched(h)
+            await h.navigate(f"{WORK4}?step=two")                               # ui.goto("?step=two")
+            await (await h.send(State, "ui_open", page=WORK4)).wait_all()
+            kept = await searched(h)
+            await h.navigate(plain)
+            await (await h.send(State, "ui_open", page=plain)).wait_all()
+            before = (await h.fields(State))["ui_visit"]
+            await h.navigate(f"{plain}?q=x&step=two")
+            await (await h.send(State, "ui_open", page=plain)).wait_all()
+            forged = (before, (await h.fields(State))["ui_visit"])
+            await h.navigate(f"{DESK}?q=Ada")
+            await (await h.send(State, "ui_open", page=DESK)).wait_all()
+            desk = (await h.fields(State))["ui_visit"]
+            await h.navigate(f"{DESK}?q=Cy")
+            await (await h.send(rx.State, "hydrate", _router_data={"sid": "socket-9"})).wait_all()
+            await (await h.send(State, "ui_open", page=DESK, _router_data={"sid": "socket-9"})).wait_all()
+            fields = await h.fields(State)
+            return opened, linked, kept, forged, (desk, fields["ui_visit"], dict(fields["ui_found"]).get(desk_feed))
+
+        desk_box = ui.find("Search the desk", query="q")
+        desk_ctx = Build(page="t1in_desk", route=DESK)
+        desk_page(desk_box).build(desk_ctx)
+        desk_feed = desk_box.feed(desk_ctx)
+        opened, linked, kept, (before, after), (desk, again, cy) = _session(steps, f"{WORK4}?q=Ada")
+        visit = opened[0]
+        self.assertEqual(opened[1:3], ("Ada", "Ada"))
+        self.assertEqual(linked, (visit, "Bob", "Bob", ["marker"]), "the box follows the link's search, same visit")
+        self.assertEqual(kept, (visit, "Bob", "Bob", ["marker"]), "an address without q keeps the box's text")
+        self.assertEqual(after, before + 1, "on a page without a box, q is any other parameter")
+        self.assertEqual((again, cy), (desk, "Cy"), "a reconnect at another search keeps the visit; the box follows")

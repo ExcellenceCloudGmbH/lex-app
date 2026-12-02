@@ -230,3 +230,50 @@ def params_of(route: str) -> tuple:
     """The address parameters the ``query=`` boxes of the page at ``route`` start from and write back, as its build
     registered them."""
     return tuple(sorted(set(_QUERIES.get(str(route or ""), {}).values())))
+
+
+def with_texts(state: Any, route: str, location: str) -> str:
+    """``location`` with the ``query=`` parameters of the page at ``route`` set to the boxes' text the server holds
+    (``State.ui_found``; in its place, once, added last when absent; gone when the box is empty), whatever the
+    browser's address held: a step move carries the search as it stands, never one the box's script has not written
+    yet."""
+    from urllib.parse import urlencode
+
+    asked = _QUERIES.get(str(route or ""))
+    if not asked:
+        return location
+    found = dict(state.ui_found)
+    texts = {name: str(found.get(feed) or "") for feed, name in asked.items()}
+    parts = urlsplit(str(location or ""))
+    kept: list = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        if key not in texts:
+            kept.append((key, value))
+        elif texts[key] and all(one != key for one, _ in kept):
+            kept.append((key, texts[key]))
+    kept.extend((name, text) for name, text in texts.items() if text and all(one != name for one, _ in kept))
+    return parts.path + (f"?{urlencode(kept)}" if kept else "")
+
+
+def adopted(state: Any, page: str, location: str) -> list:
+    """The same visit of ``page`` goes on at ``location`` (a step moved, a reconnect): a box's ``query=`` parameter
+    the address holds, and that differs from the box's text (cut as the box cuts it), is the box's text now -- a link
+    to the same page with another search -- and its tables search with it. An absent parameter keeps the box's text.
+    Returns their events. Call holding the tab's lock."""
+    asked = _QUERIES.get(str(page or ""))
+    if not asked:
+        return []
+    params = dict(parse_qsl(urlsplit(str(location or "")).query, keep_blank_values=True))
+    found = dict(state.ui_found)
+    events: list = []
+    for feed, name in asked.items():
+        if name not in params:
+            continue
+        text = " ".join(str(params[name]).split())[:MOST]
+        if text == str(found.get(feed) or ""):
+            continue
+        found[feed] = text
+        events.extend(one.set_query(text) for one in tables_of(feed))
+    if found != dict(state.ui_found):
+        state.ui_found = found
+    return events
