@@ -3731,3 +3731,20 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1873 | A link to the same steps page with another search is followed by the box | opened at `?q=Ada` → box and table Ada; link `?q=Bob` → box and table Bob, same visit, revealed kept; `?step=two` → Bob kept; a steps page without a box at `?q=x&step=two` → a new visit; a box page without steps reconnecting at `?q=Cy` → same visit, box Cy (re-review R2-1) |
 
 **Scenario range:** 1.1862 – 1.1873. **Test file:** `lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py`. **Type:** I. **Status:** ✅ Complete (2026-12-02). Batch: [1in](batches.md).
+
+### 1io. Family K: a job's bar where the page places it, items and rows of several parts, a button that is the item's value, a search that says it found nothing ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1874 | A job's bar follows the run another handler started | `ui.job_progress(KoBar.prepare, label=)` built with its key, label and `ui_cancel`; an action hands on to the job: the tab's run ("Part 1 of 4") is still there after a reload, absent in another tab; Stop ends it at its next yield (`prepared` stays False), nothing left running |
+| 1.1875 | A job's bar is one per job and only for a job | a job without a yield: no Stop, "Working"; an action, a queue, a blank label → TypeError; in `ui.each` → PageError "one per job" |
+| 1.1876 | An item's parts are one group checked against the items | one `data-lex-item` group keyed by id, the item's lines; Open, Note (ask=), Archive (a job, confirm=) run for "b"; "gone", a dropped "a" and a pick for "gone" → "This item is no longer here." (5), nothing ran |
+| 1.1877 | An item's group is a list of parts | an empty list, a list in the list, a section, a string → PageError; one handler keyed by two lists → PageError "another list" |
+| 1.1878 | A row's parts sit beside its input, checked against the rows | one `data-lex-row-beside` foreach, the rows grid, 20 slots, slots keyed by key/kind/value/options; Remind and Accept run for "valuation", "gone" → "This item is no longer here." (2) |
+| 1.1879 | A hidden row is still saved and checked, its problem named | hidden copies 3 saved with the date; "x" → slot marked and "Rows the filter hides need attention: Copies.", nothing saved; shown → slot only; the filter hides "copies"; hidden "yes" → one toast |
+| 1.1880 | A button that is the item's value opens its dialog for that item | `data-lex-value-button`, the title as fallback words and name, "{title}: {value}", one dialog; opened for "b": check ran for "b" only, North saved for "b"; a table cell's `show=` button; confirm= with the item's label → PageError naming opens= |
+| 1.1881 | A search that found nothing says so in the part's place | `data-lex-nothing-found` with the sentence and the box's text, reading the table's loading/error/loaded_at/query/total_rows; "Zed" searched → query Zed, 0 rows, read, no error |
+| 1.1882 | Nothing found on a record section; what otherwise= takes | the line in the section's place; " ", 3 → TypeError; "{who}" → ValueError |
+| 1.1883 | A cell holds a tag beside its text | tags on the identity cell (table and card) and the city; the tag field reaches the browser, not searched; a model table → PageError; a number, a show= column, its own field, "the records" → ValueError |
+
+**Scenario range:** 1.1874 – 1.1883. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).

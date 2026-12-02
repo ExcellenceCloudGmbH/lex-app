@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1873
+max_scenario: 1883
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3920,3 +3920,21 @@ letters:
       box is still any parameter (a new visit); a step click's redirect carries the server's search (1.1872 now
       asserts q=Grace in it). It fails without the adoption on a step move (finds.adopted) and on a reconnect, and
       1.1872 fails with the redirect built from the click's address (mutations).
+  io:
+    title: 'Family K: a job''s bar where the page places it, items and rows of several parts, a button that is the item''s value, a search that says it found nothing'
+    scenarios: '1.1874-1.1883'
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family K (G45-G49; 2026-12-02; spec 2026-12-02-lex-ui-family-k-design.md, roadmap decision 67). Allocated
+      "io", the next letter of this line after "in" (ba, bb and dp-dr are held by other branches' batches, see 1bc).
+      These tests fail when a job another handler starts has no bar, its bar is another tab's or gone after a reload,
+      or Stop lets it finish; an item's button runs for an item the state no longer holds; a row's parts are built per
+      slot or its buttons run for a row that is gone; a hidden row's value is dropped, or its problem is not named
+      where the person can see it; a button labelled with an item's value is blank, or its dialog opens for another
+      item; a search that found nothing leaves no word; a tag beside a cell's text is lost on the first column. Each
+      test declares an API absent at df90016d; the key checks in handlers.py, the hidden-row line and the identity
+      cell's tag were each removed in turn (mutations) and 1.1876, 1.1878, 1.1879 and 1.1883 failed.
