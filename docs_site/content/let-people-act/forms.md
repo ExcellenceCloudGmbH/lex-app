@@ -240,9 +240,11 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
 - **`max_mb=`** is the largest file, in megabytes of 1,000,000 bytes (10 by default; a
   [workspace's](/long-running-work/workspace) `max_mb` counts mebibytes), **`max_files=`** how many (1 by default, up to
   500). With one, a new drop replaces the file; with several, the handler gets a `list`. A drop of
-  a few hundred files is checked file by file as it arrives, like one; the area holding them is
-  sized for the field (`max_mb` times `max_files`, at least 200 MB), and a form with `workspace=`
-  is bounded by that workspace's `max_mb` (a drop that does not fit is refused in words).
+  a few hundred files is checked file by file as it arrives, like one. The forms' files share one
+  area of 200 MB per tab and person; a field that needs more (`max_mb` times `max_files`: 500
+  files of 10 MB is 5,000 MB) has an area of its own, sized for it, so it never widens the bound
+  of any other form's files. A form with `workspace=` is bounded by that workspace's `max_mb` (a
+  drop that does not fit is refused in words).
 - **`check=`** is a function `check(name, head)`: the file's name and its first 8 KB. It returns
   `None` to take the file. Anything else refuses it: a sentence, or a `ui.Refuse` returned or
   raised, shown in its words (an empty one in its title or "This cannot be done."). It runs on the
@@ -339,8 +341,10 @@ the message is at that row's share.
 `value=State.lines` fills the rows from a state value: a list of dicts keyed by the row's fields,
 which the page's load (or a dialog's check) filled -- a template, or rows saved earlier and read
 back to be edited. There are as many rows as it holds (at least `min=`, at most `max=`), each field
-starting from its row's value. They stay the person's: they edit, add and remove rows, and what is
-sent is checked on the server like any rows. A fixed list of dicts works the same way.
+starting from its row's value, shown as its kind shows it (a date and time in the app's zone, a
+choice whose options are numbers by its option). They stay the person's: they edit, add and remove
+rows, and what is sent is checked on the server like any rows. A fixed list of dicts works the same
+way.
 
 ```python exec
 TEMPLATES = {
@@ -557,12 +561,16 @@ stays, since it is not the one proposed.
 How it works:
 
 - **The browser sends the whole form, never a field's name**: once as the form appears, then
-  300 ms after the person's last change. The server works out which fields changed since the last
-  time this tab sent the form and runs their handlers, each once, in the order of the fields.
+  300 ms after the person's last change -- each live form on its own timer, so a change in one
+  never holds back another. The server works out which fields changed since the last time this
+  tab sent the form and runs their handlers, each once, in the order of the fields. A form opened
+  from another page runs its handlers from the first change (what the form held as it appeared
+  is kept for the new page; a form the server has no copy of is compared with the empty form).
 - **Every value is read by its field's rules**, as when the form is sent. A value that does not
   pass yet (a year of two digits, a date half typed) arrives empty -- `None`, `""`, `False`, `[]`
-  -- instead of stopping the handler, because the person is still typing. Nothing is marked: no
-  message at a field, no result, the form not sent.
+  -- instead of stopping the handler, because the person is still typing; rows past a
+  `ui.repeat`'s `max=` arrive as no rows. Nothing is marked: no message at a field, no result, the
+  form not sent.
 - **The handler is an `@ui.action` taking only `values`**, with its own `requires=`. Its
   `ui.Refuse` is a toast. The same handler's event sent straight from a browser gets values read
   the same way. A job, a handler taking other values, the form's own submit, a field of a
@@ -571,7 +579,10 @@ How it works:
   [wizard](/let-people-act/steps-and-confirmations#a-form-in-steps), those of the steps up to the
   open one) that hold nothing. It is a help, never a check: the submit still checks every field.
 - It works in a `ui.form` and in a [`ui.dialog`](/let-people-act/dialogs)'s fields (`missing=` is
-  a form's only).
+  a form's only). In a dialog the handler takes the values the dialog holds -- the record it is
+  for -- before `values`, as the dialog's submit does: `def fund_changed(self, pk, values)`; it
+  runs only while that dialog is open. Like a dialog's check, its event can be sent straight with
+  values a browser picks: it reads and fills fields, and the submit does the work.
 
 When to use something else: a check that only matters when the form is sent belongs in the submit
 handler; a field that narrows a choice searched on the server needs no handler (its `@ui.rows`
@@ -858,8 +869,11 @@ ui.form(
 )
 ```
 
-- The server counts the characters of the text trimmed at both ends, which is never more than
-  the browser counted: a text the field let through is never refused for its length.
+- The server counts the characters of the text trimmed at both ends, a line break as one -- as
+  the browser counts it, though a form sends each line break as two characters -- which is never
+  more than the browser counted: a text the field let through is never refused for its length.
+  The handler receives the text as it was sent.
+- A counter whose field starts from a state value that holds nothing starts at 0.
 - `max_length=` is a whole number from 1 to 100,000, on a text field only; anything else is
   refused where the field is written.
 - When to use something else: a limit that depends on other values (a longer note for a larger

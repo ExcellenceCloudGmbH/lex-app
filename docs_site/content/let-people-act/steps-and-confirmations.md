@@ -235,7 +235,10 @@ and nothing runs) or it is closed while the summary works. A summary itself writ
 A review's `acknowledge=[...]` boxes are the same each time. When the boxes depend on what the summary finds -
 one per late payment, one per investor without a contact - the summary returns them:
 `ui.summary(*facts, acknowledge=[...])`. They come after the review's own boxes, and the review's one-time key
-counts them all: Confirm starts the job only with every box ticked, checked on the server.
+counts them all: Confirm starts the job only with every box ticked, checked on the server. Confirm also runs the
+summary again: when the boxes it works out now are not the ones shown (a finding came or went), nothing runs and the
+review closes, saying it is no longer current -- a finding is never confirmed unseen. So the summary must be safe to
+repeat: it reads, and works out what to show.
 
 ```python exec
 from lex import ui

@@ -147,3 +147,36 @@ Each piece stays optional: a raw `rfds.dialog` opened by an `@ui.custom` handler
   through `ui.testing`; how it feels in a browser (the 300 ms, a counter's position) was not seen (rules: no browser).
 - A live form sends its values to the server as the person types; personal data in it reaches the server earlier than
   on submit (it always reached it on submit). The handler should not store what it does not need.
+
+## Fix round 1 (review I1; roadmap decision 60; tests 1ik)
+
+- **A follow-up dialog opens only from its handler (I1-1).** The ids a page builds for `overlays=` are follow-only:
+  `State.ui_dialog` refuses them, so a browser can neither open one nor pick its values. Its submit always spends the
+  one-time key its opening issued: a dialog without `check=` listed in `overlays=` is guarded when the page is built
+  (`review.guard_follow_up`) -- in every process, since the build runs as the app starts -- and a plain use of that
+  submit elsewhere (a button, a form) is refused at build. `_ui_dialog_next` holds the person's id: another person on
+  the tab takes nothing. Rejected: requiring `check=` on a follow-up (it would refuse the simplest dialog, a note).
+- **Values stay on the server (I1-2).** A `ui.dialog`'s values (a button's or a handler's) are held in the backend
+  var `_ui_dialog_args`; `ui_asking_args` stays for `confirm=`/`ask=`, whose browser code reads it.
+- **Matched by name (M5).** `name_of` digests the whole declaration (title, submit, check, words, field keys, boxes);
+  `on_page(name, page)` matches by that name and opens the dialog as the page built it, a follow-up's id first.
+  `_BY_NAME` is gone; the follow-only ids and the live forms are forgotten with the page's build (`forget_built`).
+- **The box group is `_ack` (I1-3)**, popped only for a dialog with `acknowledge=`; a field key never starts with `_`.
+  The bounds are the review's (`review.BOXES_MOST`, `BOX_CHARS`).
+- **A live form after a navigation (I1-4).** The form's mount may reach the server before the page's opener:
+  `ui_open` keeps the baselines and missing lines of the forms the opened page holds (`forms.live_on`), and a form
+  without a baseline is compared with the empty form, so a first change is never lost.
+- **Lengths as the browser counts (I1-5):** CRLF counts as one character; the text is kept as sent.
+- Minors: rows past `max=` reach a live handler as `[]` (M1); each live form waits on a timer keyed by its DOM id,
+  not Reflex's `debounce`, which is keyed by the shared event name (M2); repeat cells are converted per kind in the
+  browser (M3); a counter starts from `String(value ?? '')` (M4); a live handler in a dialog takes the dialog's values
+  before `values` and runs only while that dialog is open (M6); Confirm on a review whose summary worked out boxes
+  runs the summary again (`ReviewView.recheck`) and starts the job only when the boxes are the same (M7); a file field
+  needing more than 200 MB has an area of its own (`uploads.forms_space(mb, field)`), the shared area stays 200 MB
+  (M8); a state title nothing filled falls back to the submit's words (M9); the session file and `lex/ui.py`'s line
+  length were already fixed by the merge (M10).
+- **Suite order (M11).** The example project's raw pages, imported by one test, stay registered in the process; a
+  later harness that learns the app (a reconnect) failed to build them and marked the process's start as failed
+  (`leave._UNKNOWN`), which refuses every handler no build has shown, in every later test. A `ui.testing.Harness` is a
+  server: what its start decided now ends with it (the start verdicts are put back as they were when it opened).
+

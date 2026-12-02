@@ -218,7 +218,8 @@ ui.table(Renaming.rows, columns=["name"], row_actions=lambda row: [ui.button("Re
 ```
 
 The title is a field (or a computed var) of a state, never words worked out in the page: it is
-shown as the server set it.
+shown as the server set it. While it is empty (nothing has filled it yet) the dialog is named by
+its submit's words, so it always has a name a screen reader can say.
 
 ## Boxes the check works out
 
@@ -227,6 +228,7 @@ dialog opens -- one per finding, as many as there are. The server copies the lis
 opens; the submit runs only when every box of that copy is ticked, checked on the server. The
 check runs again when the dialog is sent: if the list changed meanwhile (a finding came or went),
 nothing runs and the dialog says it is no longer current, so a finding is never confirmed unseen.
+The boxes are lex.ui's own: a field of the dialog may have any key, `ack` too.
 
 ```python exec
 class Closing(ui.State):
@@ -363,8 +365,14 @@ message goes with that fund's key.
   it in `overlays=[TELL_INVESTORS]` (`ui.record`, `ui.list`, `ui.form`, `ui.calculation`). A
   dialog the page does not hold opens nothing: the person reads "This cannot be done." and the log
   names the dialog and the page.
-- **The values never cross the browser.** The handler's run keeps them in the tab's state, and the
-  dialog opens from there as the next event; nothing a browser sends can open it or change them.
+- **The values never cross the browser.** The handler's run keeps them in the tab's state, for the
+  person it ran for, and the dialog opens from there as the next event. A dialog listed in
+  `overlays=` opens only that way: a browser's event naming it opens nothing and runs no check.
+  Its submit runs only by spending the one-time key its opening issued -- also without `check=`
+  -- so the submit's event sent straight runs nothing, and the submit receives exactly the values
+  the handler gave. This holds in every process: the page's build registers it as the app starts.
+- Such a submit belongs to its dialog: a page that lists a dialog without `check=` in `overlays=`
+  is refused when its submit also runs from a button, a form or another dialog.
 - It is what an `@ui.action` or an `@ui.job` returns, at its end (a job: when it has finished). A
   `@ui.load` returning it is refused.
 - For a question before the work, give the button `confirm=` or `opens=`; for a dialog opened by
