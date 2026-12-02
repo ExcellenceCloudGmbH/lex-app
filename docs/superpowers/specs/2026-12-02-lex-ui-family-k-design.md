@@ -145,3 +145,12 @@ rows `ui.field_rows` does not draw; `rx.cond` on a state value the rows handler 
   server's, and what the person typed in a row a filter hid would be lost.
 - **A rebuilt page forgets its keyed lists** (n-1): `declare.forget_built` calls `picks.forget(route)`.
 - The tally the plan recorded (K-3) is replaced by this round's measured run.
+
+## Fix round 2 (re-review R1-1, 2026-12-02; test 1io 1.1888)
+
+- **A table cell's value button acts only on a row the table holds.** A `@ui.rows` table's cell (`ui.column(show=)`)
+  sets the build's item to the table's own state with an empty field: a button whose first value is `row["id"]` is
+  held as a keyed list's (`picks.place_key`), and `picks.key_held` asks the table's `row_key` -- the check
+  `table_actions.given` makes for a table's held actions, over the rows the table holds for this tab and person (no
+  second store). The dialog's opening (`State.ui_dialog`) and its submit (also sent straight) refuse any other key,
+  with or without `check=`. A cell's button on a model table is refused at build (its rows are lex-app's API's).

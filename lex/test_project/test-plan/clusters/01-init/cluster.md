@@ -3752,4 +3752,6 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1886 | A page built again forgets its keyed lists | "zzz" refused; `forget_built` + rebuild unkeyed → "zzz" runs; a plain button elsewhere builds (review n-1) |
 | 1.1887 | otherwise= fills {text} only | "No {0} or { text } for “{text}”, it's {who}." builds and formats (RFDS ICU) to "No {0} or { text } for “Ada”, it's {who}." (review m-1) |
 
-**Scenario range:** 1.1874 – 1.1887. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).
+| 1.1888 | A table cell's button acts only on a row the table holds | no `check=`: "zzz" → nothing opens; "a" opens, South saved for "a"; the submit sent straight for "zzz" → nothing ran, 2 refusals; a cell's button on a model table → PageError (re-review R1-1) |
+
+**Scenario range:** 1.1874 – 1.1888. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).

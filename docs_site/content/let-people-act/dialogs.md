@@ -299,7 +299,8 @@ ui.each(Lines.lines, lambda line: ui.button(line["region"], line["id"], opens=CH
   `ui.field_rows(beside=)`, and as a table's cell: `ui.column("region", show=lambda row: ui.button(...))`, a small
   button in the cell.
 - The one dialog opens for the item pressed only. When the button's first value is the item's key (`line["id"]` in
-  a keyed `ui.each`, `row["key"]` in `ui.field_rows(beside=)`), the server opens it only for a key the list holds now
+  a keyed `ui.each`, `row["key"]` in `ui.field_rows(beside=)`, `row["id"]` in a `@ui.rows` table's cell), the server
+  opens it only for a key the list - or the table, as it holds its rows for this person now - holds
   - with or without a `check=` - and its submit runs only for such a key ("This item is no longer here." otherwise),
   also when it is sent straight. Its `check=`, when it has one, then runs with that item's values, and its submit
   runs once, with them. The submit is then that list's handler: see

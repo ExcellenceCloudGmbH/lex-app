@@ -6395,13 +6395,13 @@ never a new visit. Scenario 1.1873 extends 1in; 1.1872 now asserts the redirect 
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.1874 – 1.1887 |
+| Scenario range | 1.1874 – 1.1888 |
 | Type | I (U for the build refusals) |
 | Files covered | `lex/lex_app/reflex/ui/pages/jobparts.py` (`JobProgress`, `job_progress`), `lex/lex_app/reflex/ui/pages/forms.py` (`job_progress(label=)`, `FieldRows.beside`/`_beside`, slots keyed by their input, hidden rows, `own_words`' hint), `lex/lex_app/reflex/ui/forms.py` (`server_rows`: hidden, `_field_rows`: hidden problems), `lex/lex_app/reflex/ui/pages/vocab.py` (`Each`, `item_parts`, `Button.keyed`, a value button's words and name, the cell place, `CONTENT`), `lex/lex_app/reflex/ui/picks.py` (`hold_key`, `keyed`, `key_checked`), `lex/lex_app/reflex/ui/handlers.py` (the key check of actions and jobs), `lex/lex_app/reflex/ui/pages/finds.py` (`found_in(otherwise=)`, `Following.placed`/`nothing_found`), `lex/lex_app/reflex/ui/pages/kinds.py` (`_drawn`, `_entry`), `lex/lex_app/reflex/ui/pages/tables.py` (`column(tag=)`, `show=` buttons, `tagged`), `lex/lex_app/reflex/ui/pages/table_parts.py` (`data_table`, `_builder.identity_cell`), `lex/ui.py` |
 | Test file | `lex/test_project/tests/init/test_1io_ui_family_k.py` |
-| Test classes | `TestCluster01io_FamilyK` (1.1874-1.1887) |
+| Test classes | `TestCluster01io_FamilyK` (1.1874-1.1888) |
 | Fixtures | `KoBar` (an action handing on to a stoppable job, a quiet job, a queue), `KoItems` (documents: a tick, lines, an owner choice, Open/Archive/Note), `KoRows` (closing steps with a state, findings, a hidden row, a filter), `KoChoose` + `CHOOSE` (lines whose region is the button, a checked dialog), `KoFind` (people searched, tagged rows) |
-| Tests landed | **14 pass / 0 fail** (each declares an API absent at df90016d; the key checks in `handlers.py`, the hidden-row line and the identity cell's tag removed in turn made 1.1876, 1.1878, 1.1879 and 1.1883 fail) |
+| Tests landed | **15 pass / 0 fail** (each declares an API absent at df90016d; the key checks in `handlers.py`, the hidden-row line and the identity cell's tag removed in turn made 1.1876, 1.1878, 1.1879 and 1.1883 fail) |
 | Status | ✅ Complete |
 
 Family K (G45-G49, 2026-12-02; spec `docs/superpowers/specs/2026-12-02-lex-ui-family-k-design.md`, roadmap decision
@@ -6420,3 +6420,9 @@ both places (`steps.placed(keyed=)`, `picks.place_key`/`place_plain`; hand-ons d
 `picks.forget` on rebuild (1.1886); m-1 `otherwise=` quotes every brace but `{text}` (1.1887); m-2 hidden rows
 documented as reaching the browser; K-3 the session's tally replaced by a measured run. Scenarios 1.1884-1.1887
 extend 1io; 1.1880's table cell now opens a dialog of its own (CHOOSE's submit belongs to the keyed list).
+
+Re-review round 1, R1-1 (2026-12-02): a `@ui.rows` table's cell button (`ui.column(show=)`, first value `row["id"]`)
+opened its dialog, and ran the submit, for a row the table never showed. The cell is now held like a keyed list whose
+list is the table's rows: its handler, or its dialog's opening and submit, run only for a row the table holds for
+this tab and person, checked by the table's own `row_key` (the check `table_actions.given` uses for a table's held
+actions); a cell's button on a model table is refused at build. Scenario 1.1888 extends 1io.

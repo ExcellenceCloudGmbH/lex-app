@@ -187,7 +187,10 @@ ui.column("signed_on", label="Signed", kind="date")
 - **`show=`** draws a cell no kind describes: a function of the row that returns `ui.text`,
   `ui.status`, `ui.link` or `ui.button` - a value as the button that changes it,
   `show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE)`
-  ([a button that is the item's value](/let-people-act/dialogs#a-button-that-is-the-item-s-value)).
+  ([a button that is the item's value](/let-people-act/dialogs#a-button-that-is-the-item-s-value)). Its first value
+  `row["id"]` is checked on the server against the rows the table holds for this person now - the dialog opens, and
+  its handler runs, for such a row only - so a `ui.button` in a cell goes on a `@ui.rows` table (a model table
+  refuses it when it is built), and its handler is that table's (it sits nowhere else).
 - **`tag=`** draws another field of the row as a small tag beside the cell's text - "3 records" beside a name
   ([below](#a-tag-beside-a-cell-s-text)).
 

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1887
+max_scenario: 1888
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3922,10 +3922,10 @@ letters:
       1.1872 fails with the redirect built from the click's address (mutations).
   io:
     title: 'Family K: a job''s bar where the page places it, items and rows of several parts, a button that is the item''s value, a search that says it found nothing'
-    scenarios: '1.1874-1.1887'
+    scenarios: '1.1874-1.1888'
     status: complete
     tests:
-      pass: 14
+      pass: 15
       skip: 0
       xfail: 0
     note: >-
@@ -3942,4 +3942,6 @@ letters:
       and submits only for an item the list holds (K-1); 1.1885 a keyed list's handler placed anywhere else stops the
       build in either order (K-2); 1.1886 a rebuilt page forgets its keyed lists (n-1); 1.1887 otherwise= fills {text}
       only (m-1). Removing the ui_dialog key check, the plain-placement clash, picks.forget and the brace quoting
-      each made its scenario fail (mutations).
+      each made its scenario fail (mutations). 1.1888 (re-review R1-1): a @ui.rows table's cell button opening a
+      dialog without check= opens it and runs its submit only for a row the table holds for this tab (rows_table
+      row_key, as table_actions' held actions); it fails with the cell's row check removed.
