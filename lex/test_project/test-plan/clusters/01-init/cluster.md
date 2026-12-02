@@ -3747,4 +3747,9 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1882 | Nothing found on a record section; what otherwise= takes | the line in the section's place; " ", 3 → TypeError; "{who}" → ValueError |
 | 1.1883 | A cell holds a tag beside its text | tags on the identity cell (table and card) and the city; the tag field reaches the browser, not searched; a model table → PageError; a number, a show= column, its own field, "the records" → ValueError |
 
-**Scenario range:** 1.1874 – 1.1883. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).
+| 1.1884 | A value button's dialog opens and submits only for an item the list holds | no `check=`: "zzz" → nothing opens, "This item is no longer here."; "b" opens, South saved for "b"; "a" sent after it left → nothing ran; the submit sent straight for "zzz" → nothing ran (review K-1) |
+| 1.1885 | A keyed list's handler used anywhere else stops the build | keyed then a plain button on another page, plain then keyed, a keyed `opens=` dialog then a plain button opening it → PageError naming the list and both places; the same page again → no clash (review K-2) |
+| 1.1886 | A page built again forgets its keyed lists | "zzz" refused; `forget_built` + rebuild unkeyed → "zzz" runs; a plain button elsewhere builds (review n-1) |
+| 1.1887 | otherwise= fills {text} only | "No {0} or { text } for “{text}”, it's {who}." builds and formats (RFDS ICU) to "No {0} or { text } for “Ada”, it's {who}." (review m-1) |
+
+**Scenario range:** 1.1874 – 1.1887. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).

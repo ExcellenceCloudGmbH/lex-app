@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1883
+max_scenario: 1887
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3922,10 +3922,10 @@ letters:
       1.1872 fails with the redirect built from the click's address (mutations).
   io:
     title: 'Family K: a job''s bar where the page places it, items and rows of several parts, a button that is the item''s value, a search that says it found nothing'
-    scenarios: '1.1874-1.1883'
+    scenarios: '1.1874-1.1887'
     status: complete
     tests:
-      pass: 10
+      pass: 14
       skip: 0
       xfail: 0
     note: >-
@@ -3937,4 +3937,9 @@ letters:
       where the person can see it; a button labelled with an item's value is blank, or its dialog opens for another
       item; a search that found nothing leaves no word; a tag beside a cell's text is lost on the first column. Each
       test declares an API absent at df90016d; the key checks in handlers.py, the hidden-row line and the identity
-      cell's tag were each removed in turn (mutations) and 1.1876, 1.1878, 1.1879 and 1.1883 failed.
+      cell's tag were each removed in turn (mutations) and 1.1876, 1.1878, 1.1879 and 1.1883 failed. Fix round 1
+      (review K, extending the batch, letter unchanged): 1.1884 a keyed value button's dialog without check= opens
+      and submits only for an item the list holds (K-1); 1.1885 a keyed list's handler placed anywhere else stops the
+      build in either order (K-2); 1.1886 a rebuilt page forgets its keyed lists (n-1); 1.1887 otherwise= fills {text}
+      only (m-1). Removing the ui_dialog key check, the plain-placement clash, picks.forget and the brace quoting
+      each made its scenario fail (mutations).

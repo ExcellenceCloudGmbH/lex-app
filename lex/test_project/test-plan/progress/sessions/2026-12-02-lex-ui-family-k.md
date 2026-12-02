@@ -2,7 +2,7 @@
 date: 2026-12-02
 clusters: [1]
 tests_added: 10
-suite_tally: "Cluster 1: 1777 pass / 0 fail / 14 skipped (alphabetical file order); 1io 10 pass; docs site 211 pass"
+suite_tally: "Cluster 1 at 00936801 was not measured by this session (see the fix-round session file); 1io 10 pass"
 ---
 
 lex.ui family K (G45-G49; roadmap decision 67), batch [1io](../../clusters/01-init/batches.md).
