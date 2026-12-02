@@ -383,12 +383,10 @@ class TestCluster01ik_FamilyI1FixRound(SimpleTestCase):
                        mock.patch.object(dashboards, "dashboard_models", lambda *a, **k: {})):
             target.start()
             self.addCleanup(target.stop)
-        before = [dict(one) if isinstance(one, dict) else set(one) for one in REGISTRIES]
         ui.dashboard(desk)()                        # the compile, in another process
         compiled = _ident_of(DESK_NOTE)
-        for registry, kept in zip(REGISTRIES, before):      # this process starts with nothing of it
+        for registry in REGISTRIES:                 # this backend starts with nothing a build registers (as 1hj)
             registry.clear()
-            registry.update(kept)
         app = SimpleNamespace(add_page=lambda page, **kwargs: None, register_lifespan_task=lambda task: None)
         structure = SimpleNamespace(main=ui.dashboard(desk), __name__="t1ik_structure")
         with mock.patch.object(dashboards, "load_structure", lambda *a, **k: structure), \
