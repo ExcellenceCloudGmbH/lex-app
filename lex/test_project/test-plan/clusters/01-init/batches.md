@@ -6320,3 +6320,21 @@ group is `_ack`; I1-4 a page's opening keeps its own live forms' baselines, a mi
 counts as one; I1-6 1if's 1.1642 now builds ELSEWHERE on another page; M1-M9 as the scenarios say; M10 was already
 fixed by the merge (session file, `lex/ui.py` line length); M11 a `Harness` puts back the process's start verdicts
 when it closes, so the init files pass in any order.
+
+### Batch 1il — Family I1, fix round 2: a follow-up's values are the server's through a button, a live handler and the page ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1844 – 1.1848 |
+| Type | I (U for the build refusals) |
+| Files covered | `lex/lex_app/reflex/ui/pages/dialogs.py` (`opened`, `follow_up`, `pinned`, `_BUTTONS`, `_PINNED`), `lex/lex_app/reflex/ui/state.py` (`ui_dialog`, `_ui_opening`, `_ui_dialog_for`, `ui_dialog_next`), `lex/lex_app/reflex/ui/forms.py` (`receive`: `live_dialog`, `dialog_values`, a guarded submit's argument key), `lex/lex_app/reflex/ui/pages/forms.py` (`live_of`) |
+| Test file | `lex/test_project/tests/init/test_1il_ui_family_i1_fix_round_2.py` |
+| Test classes | `TestCluster01il_FamilyI1FixRound2` (1.1844-1.1848) |
+| Fixtures | `IlDesk` with FIRST, SECOND, PINNED, CHECKED, SECRET, OWNED; `IlLive`/PICK; `_Elsewhere` (the run's person another than the tab's) |
+| Tests landed | **5 pass / 0 fail** (1.1844-1.1847 failed at 2d3d3867 (run on a snapshot of it); 1.1848 passed there (the binding held) and fails with the person check removed from ui_dialog_next (a mutation).) |
+| Status | ✅ Complete |
+
+Re-review I1 R1-1..R1-4 (2026-12-02): a check-less follow-up dialog may be opened by another page's button only with
+values written in the page (pinned; a button with page values is refused at build, in either order); a dialog's live
+handler runs only for the open dialog of the tab's person, with the server's values; a dialog-guarded submit has no
+argument key in `ui_running`; 1.1848 binds the pending follow-up to its person.

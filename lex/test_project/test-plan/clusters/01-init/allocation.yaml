@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1843
+max_scenario: 1848
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3860,3 +3860,17 @@ letters:
       next harness's handlers, or a follow-up's submit is also used plainly. All 16 failed at 84b4b2f7 (run on a snapshot of it); 1if's 1.1642 fails with dialogs.on_page searching every page (a mutation). The same round changes 1if's
       1.1642 (ELSEWHERE now built in another page's overlays=, so it tests that the dialog must be on the tab's page)
       and 1.1643/1.1644 (the box group is dialogs.TICKS, "_ack").
+  il:
+    title: 'Family I1, fix round 2: a follow-up''s values are the server''s through a button, a live handler and the page'
+    scenarios: '1.1844-1.1848'
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui family I1, fix round 2 (re-review R1-1..R1-4; 2026-12-02). These tests fail when a check-less follow-up
+      dialog builds behind a button whose values come from the page (in either build order), opens through a button
+      with values a browser picked, a dialog's live handler runs with a key the browser sent, after the dialog closed or
+      for another person, a follow-up's value shows in ui_running, or a follow-up left for one person opens for another.
+      1.1844-1.1847 failed at 2d3d3867 (run on a snapshot of it); 1.1848 passed there (the binding held) and fails with the person check removed from ui_dialog_next (a mutation).

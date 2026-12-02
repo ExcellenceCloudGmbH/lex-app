@@ -3679,3 +3679,14 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 
 **Scenario range:** 1.1828 – 1.1843. **Test file:** `lex/test_project/tests/init/test_1ik_ui_family_i1_fix_round.py`. **Type:** I (U for the build checks). **Status:** ✅ Complete (2026-12-02). Batch: [1ik](batches.md).
 
+### 1il. Family I1, fix round 2: a follow-up's values are the server's through a button, a live handler and the page ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1844 | A check-less follow-up behind a button with page values is refused | FIRST: overlays= page then a button passing `IlDesk.picked` → PageError; SECOND: the button page then the overlays= page → PageError; both name check= and ui.open_dialog |
+| 1.1845 | A button opens a follow-up only with its own values | PINNED (no check) in overlays= and behind `ui.button("Note", "k-3", opens=)`: `ui_dialog` with "k-999" opens nothing, with "k-3" opens it, submit receives "k-3"; CHECKED (check=) behind a state-value button builds |
+| 1.1846 | A dialog's live handler runs only for the open dialog, with its values | PICK open for 5: `fund_changed` sent straight with 999 runs with 5; with 777 after the close: nothing; open again, bob signs in on the tab: nothing |
+| 1.1847 | A follow-up's value never shows while its submit runs | SECRET opened with "secret-run-7" and sent: submit received it; `ui_running` was sent, no update holds the value |
+| 1.1848 | A follow-up left for one person never opens for another | the handler's run another person's than the tab's (`handlers.context.user_id_of` → "someone-else"): nothing opens; the tab's own person: OWNED opens |
+
+**Scenario range:** 1.1844 – 1.1848. **Test file:** `lex/test_project/tests/init/test_1il_ui_family_i1_fix_round_2.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1il](batches.md).
