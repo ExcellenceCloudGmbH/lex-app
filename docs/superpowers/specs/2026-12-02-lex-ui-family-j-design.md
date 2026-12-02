@@ -103,3 +103,21 @@ and a search box without the new options are drawn and checked as before.
 - No browser was started (rules): the slots of `ui.field_rows`, the button's values and the address written back are
   checked as built output and on the server through `ui.testing`.
 - A `found_in` part's table reads its rows while the part is hidden (it must, to know whether it has a match).
+
+## Fix round 1 (review J, 2026-12-02; tests 1in, 1.1862-1.1871)
+
+- **A form's checks read the submit's state** (J-1). A `buttons=` handler, a field's `on_change=` and a row's
+  `on_change=` may sit on another state than the submit; each is registered with the submit's state
+  (`Receives.owner`), and its values are read against that state's `ui.field_rows` rows and state options -- what the
+  form showed. Refusing such handlers at build was the alternative: simpler, but it forbids the obvious "templates on
+  a state of their own", and the live handlers have the same blind spot.
+- **Typing is not a new visit** (J-2). `State.ui_find` keeps the server's address of the visit in step with what the
+  box writes (`finds.carried`, as `URLSearchParams.set`/`delete` leave it), and the reconnect test compares addresses
+  decoded (`steps.same_address`), so a browser's `q=Ada*` and the server's `q=Ada%2A` are one address.
+- **A row the server dropped is told** (m-1): a key sent for a slot past the state's rows refuses the whole field with
+  the moved-rows sentence. **Malformed rows in a live form** (m-2) are logged and show no missing line; the submit
+  refuses them with lex-app's sentence as before. **A row handler's bound** (m-3) stays `max=` runs per message (at
+  most 50), documented. A rebuilt page forgets its `query=` boxes (n-1). `aside()` places nothing of its own (m-4):
+  `ui.button` already shows the handler, and a lockable step elsewhere holding it is refused by its registration or
+  by the submit's placement first.
+

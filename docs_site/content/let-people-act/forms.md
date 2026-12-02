@@ -734,6 +734,8 @@ that line's handler runs, with `row` 1, and the first line keeps what it holds.
 
 - **The server works out which row changed**, as it does for a field: the browser sends the whole
   form, never a row's name or number. A row left empty, or past `max=`, runs nothing.
+- **Keep a row's handler cheap**: one change of the form can run it once for each row that changed,
+  so up to `max=` times (at most 50). Work that takes long belongs to the submit.
 - **`row` is checked**: the same handler's event sent straight runs only with a whole number naming
   one of the rows the checked values hold.
 - A row's `on_change=` is refused in a [dialog](/let-people-act/dialogs): put it on a field of the
@@ -747,8 +749,10 @@ not sent: no result, the files stay in their fields, and a person who goes on se
 usual.
 
 - **Its values are checked as the submit's**: a value that does not pass is shown at its field and the
-  handler does not run. Write `two` as a quantity and press **Save as template**: the message is at
-  that line.
+  handler does not run. Choose an item in the first line, clear its quantity and press **Save as
+  template**: the message is at that quantity, and nothing is saved. The checks read the submit's
+  state - its rows and its options, the ones the form shows - even when the button's handler is on
+  another state (a `Templates` state of its own), and so do a field's `on_change=` handlers.
 - **It marks nothing else**: its refusal (`ui.Refuse`) is a toast, never the message above the submit
   button, and nothing counts as sent.
 - It takes an `@ui.action` taking only `values`, with no values of its own and no `confirm=`, `ask=`,
@@ -832,8 +836,9 @@ value." is at that row, and nothing is saved.
 - **The server decides what each row is**: when the form is sent it reads the rows the state holds
   then, and checks each value by that row's kind, `required` and options. The browser sends only the
   values, each beside its row's key; when the rows changed after the page drew them - another key at a
-  place - the whole field is refused ("These rows changed while you edited them. Check them and send
-  again."), so a value is never filed under another row.
+  place, or a row the page drew that the state no longer holds - the whole field is refused ("These
+  rows changed while you edited them. Check them and send again."), so a value is never filed under
+  another row, nor dropped without a word.
 - **`max=`** rows are drawn (20 without it, at most 50). More rows, a row of another kind, or a key
   that is missing, used twice or not 1-64 letters, digits, `_` or `-` is a mistake in the code: the
   handler does not run, the person reads lex-app's sentence and the log says which field.
