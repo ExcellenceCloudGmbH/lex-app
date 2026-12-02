@@ -308,6 +308,24 @@ PLAIN_DIALOG = ui.dialog("Choose a region", fields=[ui.field("region", options=[
 RELABEL = ui.dialog("Relabel", fields=[ui.field("region")], submit=KoPlain.relabel)
 
 
+class KoCells(ui.State):
+    """A table whose region cell is the button opening a dialog with no check= of the project's."""
+
+    lines: list[dict] = [{"id": "a", "region": "North"}, {"id": "b", "region": ""}]
+
+    @ui.rows
+    def table_lines(self):
+        return [dict(one) for one in self.lines]
+
+    @ui.action
+    def pick_region(self, key, values):
+        SEEN.append(("pick_region", key, values["region"]))
+
+
+CELL_DIALOG = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
+                        submit=KoCells.pick_region)
+
+
 def keyed_lines(handler, route, key="id"):
     return ui.record(title="Lines", sections=[ui.section("Lines", ui.each(
         KoPlain.lines, lambda line: ui.button("Go", handler, line["id"]), key=key))]).build(
@@ -745,3 +763,38 @@ class TestCluster01io_FamilyK(SimpleTestCase):
             Build(page="t1io_braces", route="/t1io/braces")))
         self.assertEqual(icu.format_message(following.otherwise, "en", {"text": "Ada"}),
                          "No {0} or { text } for “Ada”, it's {who}.")
+
+    def test_15_1888_a_table_cells_button_acts_only_on_a_row_the_table_holds(self):
+        """
+        Scenario 1.1888 (re-review R1-1): a @ui.rows table's cell button opening a dialog with no check=
+        Given: the table's region cell is the button opening CELL_DIALOG (no check=), its first value row["id"]
+        When: the dialog is opened for "zzz" (a row the table never showed); for "a" and sent; the submit is sent
+              straight for "zzz"; the cell's button is put on a model table
+        Then: "zzz" opens nothing; "a" opens and its submit runs for "a"; the straight "zzz" runs nothing; each refused
+              press is told; the model table is refused when it is built
+        """
+        cell = ui.column("region", show=lambda row: ui.button(row["region"], row["id"], opens=CELL_DIALOG))
+        text = _text(ui.record(title="Cells", sections=[ui.section("Cells", ui.table(KoCells.table_lines, columns=[
+            "id", cell]))]).build(Build(page="t1io_cells", route="/t1io/cells")))
+        ident = _ident(text)
+
+        async def steps(h):
+            await (await h.send(State, "ui_dialog", dialog=ident, args=["zzz"])).wait_all()
+            unknown = (await h.fields(State))["ui_asking"]
+            await (await h.send(State, "ui_dialog", dialog=ident, args=["a"])).wait_all()
+            opened = (await h.fields(State))["ui_asking"]
+            await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"region": "South"})).wait_all()
+            await (await h.send(KoCells, "pick_region", key="zzz", values={"region": "North"})).wait_all()
+            return unknown, opened, _toasts(h)
+
+        unknown, opened, toasts = _session(steps, "/t1io/cells")
+        self.assertEqual(unknown, "", "a row the table does not hold opens nothing")
+        self.assertEqual(opened, ident)
+        self.assertEqual(SEEN, [("pick_region", "a", "South")])
+        self.assertEqual(len(toasts), 2, toasts)
+        from django.contrib.auth.models import Group
+
+        with self.assertRaisesRegex(PageError, "@ui.rows"):
+            ui.record(title="M", sections=[ui.section("M", ui.table(Group, columns=["name", ui.column(
+                "id", show=lambda row: ui.button(row["name"], row["id"], opens=CELL_DIALOG))]))]).build(
+                Build(page="t1io_cellm", route="/t1io/cell-model"))

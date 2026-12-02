@@ -94,8 +94,10 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
     ``show`` draws a cell no kind describes: a function of the row returning ``ui.text``,
     ``ui.status``, ``ui.link`` or ``ui.button`` -- a value as the button that changes it,
     ``show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE)``, one dialog for every row, opened for
-    the row pressed. ``row["x"]`` there stands for the value in the browser, not the
-    value itself: a Python ``if`` on it cannot work; use ``visible=`` or ``ui.switch``.
+    the row pressed: a first value ``row["id"]`` is checked on the server against the rows the table holds for
+    this tab and person (the opening and the submit, with or without ``check=``), so a cell's button goes on a
+    ``@ui.rows`` table and its handler sits nowhere else. ``row["x"]`` there stands for the value in the browser,
+    not the value itself: a Python ``if`` on it cannot work; use ``visible=`` or ``ui.switch``.
 
     ``tag="records"`` draws the row's field ``records`` as a small tag beside the cell's text while it holds text
     ("3 records" beside a name), the first column's too; a text, name or code column of a ``@ui.rows`` table. The
@@ -359,7 +361,7 @@ class Table(Part):
                     options["ccy"] = c.currency
                 else:
                     options["ccy_field"] = c.currency
-            render = _renderer(ctx, c)
+            render = _renderer(ctx, c, self)
             if render is not None:
                 options["render"] = render
             if c.kind in _DRAWN or c.show is not None:
@@ -557,6 +559,14 @@ class Table(Part):
         # By the name the author wrote: a foreign key's spec shows the related record's name (`<fk>__short_description`).
         base = {c.key: dict(spec) for c, spec in zip(cols, data.lex_columns(model, [c.key for c in cols]))}
         self._check(ctx, cols, first_kind=base.get(cols[0].key, {}).get("kind") if cols else None)
+        from lex.lex_app.reflex.ui.pages import vocab
+
+        pressed = next((c for c in cols if c.show is not None and isinstance(_record(c.show)[0], vocab.Button)), None)
+        if pressed is not None:
+            raise ctx.fail(f"the column `{pressed.key}` draws a button in each cell, and the table's rows are "
+                           f"{model.__name__}'s, read through lex-app's API.",
+                           "A cell's button goes on a `@ui.rows` table, whose rows the server checks the pressed row "
+                           "against; on a model table, use `row_actions=`.")
         tagged = next((c for c in cols if c.tag is not None), None)
         if tagged is not None:
             raise ctx.fail(f"the column `{tagged.key}` has `tag=\"{tagged.tag}\"`, and the table's rows are "
@@ -699,6 +709,7 @@ class Table(Part):
         if self.finder is not None:
             self.finder.searches(ctx, state)    # the page's box searches this table, as the build says
         rows_table._CACHE_BY_TABLE[self] = state
+        self._shown_by = state                  # a cell's button: its row's key checked against these rows
         if not ctx.under_load:          # under a load the table appears again after it, and reads then
             rows_table.on_route(ctx.route, state)
         rows_table.shown_on(ctx.route, state)
@@ -931,16 +942,21 @@ def tagged(value: Any) -> rx.Component:
     return rx.cond(held, rx.el.span(rfds.tag(value.to(str)), custom_attrs={"data-lex-tag": "true"}), rx.fragment())
 
 
-def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
+def _renderer(ctx: Build, c: Column, table: Any = None) -> Callable[[Any], rx.Component] | None:
     """How lex-app draws a cell RFDS has no kind for: a toned status, tags, a link, or ``show=``."""
     import rfds
 
     field = c.key
     if c.show is not None:
         def drawn(row: Any) -> rx.Component:
-            # Drawn once per row: a button's dialog, drawn once beside the page, cannot use the row's words.
+            # Drawn once per row: a button's dialog, drawn once beside the page, cannot use the row's words. A button
+            # whose first value is the row's key (``row["id"]``) acts only on a row the table holds now, for this
+            # tab and person (``rows_table.row_key``, as a table's held actions): its handler, or the dialog it
+            # opens -- the opening and the submit -- refuse any other key (``picks``, a list with no field).
             at = ctx.at(f"columns[{field}]", "cell")
-            return c.show(row).build(dataclasses.replace(at, loop=(*at.loop, str(row))))
+            shown_by = getattr(table, "_shown_by", None)
+            each = (shown_by, "", "id", row) if shown_by is not None else ()
+            return c.show(row).build(dataclasses.replace(at, loop=(*at.loop, str(row)), each=each))
 
         return drawn
     if c.tag is not None:

@@ -93,7 +93,9 @@ async def checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple
 # button opens) takes that list's keys only, everywhere: an event never says which button sent it. So, as a table's
 # held actions (``table_actions``) and a locked step's handlers (``steps.placed``), it sits nowhere else: the page
 # that places it elsewhere -- another page's button, a form's submit, a list of another state -- is refused when it
-# is built, in either order. A hand-on (``return State.remove(key)``) is checked as a press is.
+# is built, in either order. A hand-on (``return State.remove(key)``) is checked as a press is. A ``@ui.rows`` table's
+# cell button (``ui.column(show=)``, first value ``row["id"]``) is held the same way, its list the table's rows
+# (``Held.field`` empty), checked by the table's own ``row_key`` -- as a table's held actions are.
 
 #: The handler (module and qualified name) -> where (a route, or ``part:<name>``) -> the list it takes keys from.
 _KEYED: dict[str, dict[str, Held]] = {}
@@ -109,6 +111,10 @@ def _list_of(held: Held) -> str:
         name = rx.State.get_class_substate(held.state).__name__
     except Exception:  # noqa: BLE001 - a state not in this app's tree: its full name
         name = held.state
+    if not held.field:                          # a table's cell buttons: the table's rows
+        owner = getattr(rx.State.get_class_substate(held.state), "owner", None) if name != held.state else None
+        handler = getattr(rx.State.get_class_substate(held.state), "handler_name", "") if owner is not None else ""
+        return f"{owner.__name__}.{handler} (a table's rows)" if owner is not None and handler else name
     return f"{name}.{held.field}"
 
 
@@ -175,9 +181,17 @@ async def key_held(state: Any, held: Held, key: Any) -> bool:
     if not isinstance(key, (str, int)) or isinstance(key, bool):
         return False
     owner = rx.State.get_class_substate(held.state)
+    if not held.field:                          # a table's cell: the rows the table holds now, for this tab and person
+        table = workcopy.raw(await state.get_state(owner))
+        try:
+            await table.row_key(key)            # as a table's held actions check a row (``table_actions.given``)
+        except results.Refuse:
+            return False
+        return True
     live = workcopy.raw(state)
     items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
-    return str(key) in {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
+    held_keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
+    return str(key) in held_keys
 
 
 async def key_checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> None:
