@@ -3619,8 +3619,9 @@ These tests fail when a page shows another record's file, runs a pick for an ite
 | 1.1699 | Shortcuts press a region's buttons and never the browser's keys | group, `aria-keyshortcuts`, modifier, field, list box and Enter-on-control guards, disabled skip; Tab, Escape, Space, Home, PageDown, ctrl+s, F5, two letters, a key twice, a link, no label: refused |
 | 1.1700 | A shortcut's button keeps its server rules | a region over the rule-guarded purge builds with its event; purge runs for the admin only |
 | 1.1701 | A page without the record leaves the file | report-7.pdf prepared on fund 7; /i2/funds and /i2/tools/3: still in the area; back on fund 7: offered |
+| 1.1702 | A record-bound export outside a page lex-app builds is refused | no route or address: `PageError` naming ui.raw_build and "leave `record=` out"; with an address: builds, its route learned |
 
-**Scenario range:** 1.1680 – 1.1701. **Test file:** `lex/test_project/tests/init/test_1ig_ui_family_i2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ig](batches.md).
+**Scenario range:** 1.1680 – 1.1702. **Test file:** `lex/test_project/tests/init/test_1ig_ui_family_i2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-01). Batch: [1ig](batches.md).
 
 ### 1ih. Final review fix B13: a filtered column with too many values drops its dropdown, not the table ✅
 
@@ -3668,7 +3669,7 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1834 | A live handler never receives more rows than max | `max=2`: four rows → `[]`; two rows → the two |
 | 1.1835 | Each live form waits on a timer of its own | two live forms: no `debounce` on `ui_form_live`; `lexLiveTimers[<form id>]`, one per form, different, 300 ms |
 | 1.1836 | Rows and counters show what the state holds | repeat cells: choice `String(value)`, date `.slice(0, 10)`, datetime `lexWallTime`; counter `String((note) ?? '').length` |
-| 1.1837 | Follow-ups matched by name; registries follow the build | a page function declaring its dialog anew: both builds pass, a third copy opens; SECOND (same title, other field) opens, not FIRST; a live form's page rebuilt without it: `Harness.fill` raises |
+| 1.1837 | Follow-ups matched by name; registries follow the build | a page function declaring its dialog anew: both builds pass, a third copy opens; SECOND (same title, fields and submit, another body) opens, not FIRST; a live form's page rebuilt without it: `Harness.fill` raises |
 | 1.1838 | A live handler in a dialog knows the dialog's record | PICK on row 5: `fund_changed(5, values)` sets classes [B5]; submit (5, values); `on_change=` taking only values behind a button passing one → PageError |
 | 1.1839 | A review's boxes are worked out again at Confirm | P-1: a finding appears before Confirm → job not run, review closed, "This review is no longer current. Open it again."; P-2 unchanged → runs once |
 | 1.1840 | A big file field has an area of its own | `max_files=500`: own area (5000 MB), shared forms area stays 200 MB, two files dropped land in the field's area; a small field uses the shared area |

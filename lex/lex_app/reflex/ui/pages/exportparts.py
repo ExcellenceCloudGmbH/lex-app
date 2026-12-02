@@ -29,7 +29,15 @@ class Export(Part):
         key = runs.key_of(self.prepare)
         at = ctx.at("export")
         if key in handlers._EXPORT_RECORD:          # the page that shows this record's card: learned as it is built
-            handlers._EXPORT_ROUTES.setdefault(key, set()).add(ctx.route or ctx.address or "")
+            where = ctx.route or ctx.address
+            if not where:
+                raise at.fail(
+                    f"`ui.export(..., record={handlers._EXPORT_RECORD[key]!r})` is built outside a page lex-app builds "
+                    "(a `ui.embed` in a page added with `app.add_page(fn)`), so lex-app cannot know the page that shows "
+                    "the record.",
+                    "Hand the page over with `app.add_page(ui.raw_build(fn, route=\"/funds/[key]\"), "
+                    "route=\"/funds/[key]\")` or write it as a `lex_page`; or leave `record=` out.")
+            handlers._EXPORT_ROUTES.setdefault(key, set()).add(where)
         named = handlers._EXPORT_STORED.get(key)
         if named is not None:
             owner, _ = handlers.job_handler(handlers._EXPORT_KEYS[key])

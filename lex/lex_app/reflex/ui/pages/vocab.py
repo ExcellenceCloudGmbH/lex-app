@@ -1712,10 +1712,17 @@ class Keys(Part):
             self.part.build(ctx),
             rx.el.div(*presses, hidden=True, custom_attrs={"data-lex-keys-buttons": "true"}),
             tab_index=0,
-            custom_attrs={"role": "group", "data-lex-keys": "true", "aria-label": say(self.label),
-                          "aria-keyshortcuts": names, "onKeyDown": _keys_handler()})
-        # RFDS's region: labelled, a stop of its mod+F6 cycle; the same in every process (the page and the words).
-        return hotkey_region(inner, id="lex-keys-" + digest(ctx.route or ctx.page, self.label), label=say(self.label))
+            custom_attrs={"data-lex-keys": "true", "aria-keyshortcuts": names, "onKeyDown": _keys_handler()})
+        # RFDS's region names the part once (a labelled landmark, a stop of its mod+F6 cycle); the inner element only
+        # takes the focus and says the keys. Its id: the page and the words, the same in every process, a second
+        # region of the same words on the page "-2" in build order.
+        base = "lex-keys-" + digest(ctx.route or ctx.page, self.label)
+        ident, count = base, 1
+        while ident in ctx.anchors:
+            count += 1
+            ident = f"{base}-{count}"
+        ctx.anchors.append(ident)
+        return hotkey_region(inner, id=ident, label=say(self.label))
 
 
 def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # noqa: A002 - the design's word
@@ -1734,9 +1741,10 @@ def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # 
     Ctrl, Alt, Meta or Shift are refused, as they are the browser's and the screen reader's. A key does nothing in a text
     field, a select, a list box or a menu, and Enter does nothing on a control Enter already operates (a button, a
     link). A letter or digit follows the person's single-key preference (RFDS's ``rfds.shortcuts``: "off" turns them
-    off); RFDS's reserved keys are refused. The region is RFDS's ``hotkey_region`` (labelled, a stop of its mod+F6
-    cycle) around a group that says its shortcuts (``aria-keyshortcuts``); its buttons are not shown -- say the keys
-    on the page (a ``ui.note``), as nothing else does. RFDS's own ``hotkeys`` are not used: they cancel every key they
+    off); RFDS's reserved keys are refused. The region is RFDS's ``hotkey_region``, which names the part once (a
+    labelled landmark, a stop of its mod+F6 cycle); inside it the element that takes the focus says its shortcuts
+    (``aria-keyshortcuts``). Two regions of the same words on a page get ids of their own. Its buttons are not shown
+    -- say the keys on the page (a ``ui.note``), as nothing else does. RFDS's own ``hotkeys`` are not used: they cancel every key they
     match, so Enter on a focused button inside the region would no longer press it. The way out: an ``on_key_down``
     of your own in a ``ui.custom_block``.
     """

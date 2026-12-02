@@ -401,7 +401,10 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertIn("data-lex-strong", marked)
         self.assertIn("data-lex-code", marked)
         self.assertIn("slice(2, -2)", marked)
-        self.assertIn("% 2 === 1", marked, "a piece is markup only where split() put a match (review M1)")
+        # a piece is markup only where split() put a match, for bold and for code alike (review M1)
+        self.assertRegex(marked, r"% 2 === 1 && \(\w+\)\.startsWith\('\*\*'\)")
+        self.assertRegex(marked, r"% 2 === 1 && \(\w+\)\.startsWith\('`'\)")
+        self.assertNotRegex(marked, r"[^1] && \(\w+\)\.startsWith\('\*\*'\)")
         self.assertNotIn("dangerouslySetInnerHTML", marked, "a line is never HTML")
         plain = str(ui.messages(I2Fund.lines).build(ctx))
         self.assertNotIn(".split(", plain)
@@ -478,6 +481,27 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         files, back = _session(steps, url="/i2/funds/7")
         self.assertEqual(files, [["report-7.pdf"], ["report-7.pdf"]])
         self.assertEqual(back["file"]["name"], "report-7.pdf")
+
+    # -- 1.1702 G24 -----------------------------------------------------------------------------------------------
+    def test_1_1702_a_record_bound_export_outside_a_page_lex_app_builds_is_refused(self) -> None:
+        """
+        Scenario 1.1702 (G24, re-review R1-2): `ui.embed(ui.export(..., record="key"))` in a page added with
+        `app.add_page(fn)`, which lex-app does not build, has no page to show the record on.
+        Given: the report card bound to `key`.
+        When:  it is built with no page's route or address (as a plain app.add_page page learns it), then in a
+               `ui.raw_build` page's build (an address).
+        Then:  the first is a PageError saying to hand the page over with ui.raw_build or a lex_page, or to leave
+               record= out; the second builds and its route is the page the card drops another record's file on.
+        """
+        from lex.lex_app.reflex.ui import handlers
+
+        with self.assertRaises(PageError) as refused:
+            ui.export("Report", prepare=I2Fund.make_report, record="key").build(Build(page="i2_plain"))
+        self.assertIn("ui.raw_build", str(refused.exception))
+        self.assertIn("leave `record=` out", str(refused.exception))
+        ui.export("Report", prepare=I2Fund.make_report, record="key").build(
+            Build(page="i2_raw", address="/i2/raw-funds/[key]"))
+        self.assertIn("/i2/raw-funds/[key]", handlers._EXPORT_ROUTES[REPORT_KEY])
 
     # -- 1.1683 G24 (harness) -------------------------------------------------------------------------------------
     def test_1_1683_a_tabs_parameters_come_from_its_address(self) -> None:
@@ -661,7 +685,9 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         When:  the browser sends decide("2", "drop"); decide("9", "drop") (no such item); decide("1", "burn") (no
                such option); include("1", "yes") (a tick's value is a bool); include("2", True).
         Then:  the first and the last run with the item's key as text; the others are refused in words and their
-               handler never runs; the built page sends each item's own key.
+               handler never runs; the built page sends each item's own key. A further value sent with a press never
+               reaches the body -- a picked handler takes exactly the key and the value, which 1.1690 holds at build;
+               this only shows the press does not get past it.
         """
         page = ui.record(title="Review", sections=[ui.section("Documents", ui.each(
             I2Review.documents, lambda doc: ui.pick(doc["name"], I2Review.decide, value=doc["decision"],
@@ -799,10 +825,12 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         """
         Scenario 1.1693 (G34): lex-app adds ui.State.ui_open(route) to the load events of every page the app holds.
         Given: a real Reflex app installed by lex-app, a raw page added with app.add_page (with an on_load of its
-               own), one that sends ui_open already, lex-app's own signing-out page, and lex-app's error page.
+               own), one that sends ui_open already, a ui.raw_build page, lex-app's own signing-out and not-found
+               pages, and lex-app's error page.
         When:  the server makes the app (its transformers run).
         Then:  the raw page's load events end with ui_open("/i2raw"), after its own; the page that sent it keeps one;
-               the signing-out page and the error page are left as lex-app made them (no on_leave beside a sign-out).
+               the raw_build page gets it; lex-app's own pages are left as lex-app made them (no on_leave beside a
+               sign-out).
         """
         from lex.lex_app.reflex import app as lex_app_module
         from lex.lex_app.reflex.ui.state import ERROR_ROUTE
@@ -810,9 +838,16 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         def raw_page():
             return rx.text("raw")
 
+        from lex.lex_app.reflex import shell
+
+        def tools_page():
+            return rx.text("tools")
+
         events = _real_app((raw_page, "/i2raw", I2Leave.left),
                            (raw_page, "/i2opened", State.ui_open("/i2opened")),
-                           (lex_app_module._signing_out, "/i2logout", None))
+                           (ui.raw_build(tools_page, route="/i2tools"), "/i2tools", None),
+                           (lex_app_module._signing_out, "/i2logout", None),
+                           (shell.not_found_page, "/i2missing", None))
 
         def names(found):
             return [getattr(getattr(getattr(one, "handler", one), "fn", None), "__name__", "") for one in found]
@@ -820,7 +855,9 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
         self.assertEqual(names(events["/i2raw"]), ["left", "ui_open"])
         self.assertEqual(_opener_of(events["/i2raw"]), "/i2raw")
         self.assertEqual(names(events["/i2opened"]), ["ui_open"])
+        self.assertEqual(names(events["/i2tools"]), ["ui_open"], "a ui.raw_build page is a project's page too (R1-1)")
         self.assertNotIn("ui_open", names(events["/i2logout"]))
+        self.assertNotIn("ui_open", names(events["/i2missing"]))
         self.assertNotIn("ui_open", names(events[ERROR_ROUTE]))
 
     # -- 1.1694 G34 -----------------------------------------------------------------------------------------------
@@ -1042,12 +1079,22 @@ class TestCluster01ig_FamilyI2(SimpleTestCase):
             Build(page="i2_keys", route="/i2/keys"))
         _, module = compile_page("/i2/keys", built)
         flat = module.replace(" ", "")
-        self.assertTrue('role:"group"' in flat or '"role":"group"' in flat)
         self.assertIn('"aria-keyshortcuts":"ArrowDownEnterN"', flat)
         for needed in ("e.ctrlKey", "e.altKey", "e.metaKey", "e.shiftKey", "input, textarea, select", "listbox",
                        "key === 'Enter'", "button.disabled", "data-lex-key", "open_current", "data-rfds-hotkey-region",
                        "=== 'off'", "shortcuts"):
             self.assertIn(needed, module, needed)
+        twice = ui.record(title="Inbox", sections=[ui.section("Two lists", *[ui.keys(
+            ui.text("x"), keys={"Enter": ui.button("Open", I2Keys.open_current)}, label="Documents") for _ in (1, 2)])]
+        ).build(Build(page="i2_keys_twice", route="/i2/keys-twice"))
+        ids = [str(getattr(node, "id", "")).strip('"') for node, _ in _walk(twice)
+               if _attrs(node).get("data-rfds-hotkey-region")]
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(len(set(ids)), 2, "two regions of one label get two ids (R1-3)")
+        self.assertEqual(ids[1], ids[0] + "-2")
+        labelled = [node for node, _ in _walk(twice) if "aria-label" in _attrs(node)
+                    and "Documents" in str(_attrs(node)["aria-label"])]
+        self.assertEqual(len(labelled), 2, "each region names its part once, never its inner element too")
         for wrong in ("Tab", "Escape", " ", "Home", "PageDown", "ctrl+s", "F5", "ab"):
             with self.subTest(key=wrong), self.assertRaises(ValueError):
                 ui.keys(ui.text("x"), keys={wrong: ui.button("Go", I2Keys.next)}, label="List")
