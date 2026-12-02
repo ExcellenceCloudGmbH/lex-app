@@ -9,12 +9,13 @@ that the server no longer holds refuses the field instead of dropping the person
 malformed rows in a live form are its mistake, logged, never an exception per keystroke. A regression runs a button
 with a value its form refused, starts a new visit after a search, saves rows without one the person filled in, raises
 out of ``ui_form_live``, or keeps a ``query=`` a rebuilt page no longer declares.
-Cluster 1in -- scenarios 1.1862-1.1871. Type: I.
+Cluster 1in -- scenarios 1.1862-1.1872 (1.1872: re-review R1-1). Type: I.
 Covers: lex/lex_app/reflex/ui/forms.py (Receives.owner, owner_of, receive, _field_rows, live_event),
 lex/lex_app/reflex/ui/handlers.py (action and job checks read the owner; marks), lex/lex_app/reflex/ui/pages/forms.py
-(aside, live_of: the owner; aside's placement), lex/lex_app/reflex/ui/state.py (ui_find keeps the visit's address,
-ui_open's reconnect test), lex/lex_app/reflex/ui/pages/finds.py (carried, forget), lex/lex_app/reflex/ui/pages/steps.py
-(same_address), lex/lex_app/reflex/ui/pages/declare.py (forget_built).
+(aside, live_of: the owner; aside's placement), lex/lex_app/reflex/ui/state.py (ui_find,
+ui_open's step-move and reconnect tests), lex/lex_app/reflex/ui/pages/finds.py (params_of, forget),
+lex/lex_app/reflex/ui/pages/steps.py (only_moved, same_address: the page's query= parameters set aside),
+lex/lex_app/reflex/ui/pages/declare.py (forget_built).
 Run: python -m lex pytest lex/test_project/tests/init/test_1in_ui_family_j_fix_round.py -v
 """
 
@@ -114,6 +115,10 @@ def close_form():
 class InWork(ui.State):
     """A tool page with a search box and steps."""
 
+    @rx.var
+    def why_review_waits(self) -> str:
+        return "Finish the first two steps."
+
     @ui.rows
     def people(self, search):
         return [one for one in ({"id": "1", "name": "Ada"}, {"id": "2", "name": "Grace"})
@@ -138,6 +143,19 @@ def work_page(box):
         ui.section("Search", box, ui.table(InWork.people, columns=["name"], search=box)),
         ui.section("Steps", ui.steps([ui.step("One", body=[_work_form()]),
                                       ui.step("Two", body=[ui.text("The second step.")])]))])
+
+
+WORK3 = "/t1in/work3"
+
+
+def work3_page(box):
+    """The tool page with a third step that stays locked."""
+    return ui.record(title="Work", sections=[
+        ui.section("Search", box, ui.table(InWork.people, columns=["name"], search=box)),
+        ui.section("Steps", ui.steps([ui.step("One", body=[_work_form()]),
+                                      ui.step("Two", body=[ui.text("The second step.")]),
+                                      ui.step("Review", body=[ui.text("The review.")],
+                                              locked=InWork.why_review_waits)]))])
 
 
 def desk_page(box):
@@ -546,3 +564,49 @@ class TestCluster01in_FamilyJFixRound(SimpleTestCase):
                 with self.assertRaises(PageError):
                     for make, name, route in builds:
                         make().build(Build(page=name, route=route))
+
+    # -- Re-review R1-1 -------------------------------------------------------------------------------------------
+
+    def test_11_1872_a_step_clicked_before_the_search_reaches_the_address_keeps_the_visit(self):
+        """
+        Scenario 1.1872: the page's query= parameters never tell one visit from another; everything else still does
+        Given: a tool page with a ui.find(query="q") box, a form with a file in its first step, a second step, and a
+               third step that stays locked
+        When: a file is staged, the form sent without a name, a section revealed; "Grace" is typed and the second step
+              clicked before the box's script wrote q to the address (the click carries the address without q); the
+              script then runs late (?step=two&q=Grace); the locked third step is clicked; then the address changes
+              by another parameter than the step and the search
+        Then: the step move keeps the visit and all it holds; the locked step stays locked (its reason a toast, step two
+              open); the other parameter's change is a new visit
+        """
+        box = ui.find("Search people", query="q")
+        page_steps._STEPS.pop(WORK3, None)
+        ctx = Build(page="t1in_work3", route=WORK3)
+        work3_page(box).build(ctx)
+        feed = box.feed(ctx)
+
+        async def steps(h):
+            taken, visit = await _held_by_the_visit(h, feed)
+            await (await h.send(State, "ui_find", feed=feed, text="Grace")).wait_all()
+            await (await h.send(State, "ui_step_open", step=1)).wait_all()      # sent from the address without q
+            moved = [one.payload.get("path") for one in h.events if str(one.name).endswith("_redirect")][-1]
+            await h.navigate(str(moved))
+            await (await h.send(State, "ui_open", page=WORK3)).wait_all()
+            held = _what_the_visit_holds(await h.fields(State), feed)
+            await h.navigate(f"{WORK3}?step=two&q=Grace")                       # the script ran late
+            await (await h.send(State, "ui_step_open", step=2)).wait_all()
+            await h.navigate(f"{WORK3}?step=review&q=Grace")                    # asked for by the address too
+            await (await h.send(State, "ui_open", page=WORK3)).wait_all()
+            locked = (dict((await h.fields(State))["ui_steps"]).get(WORK3), _toasts(h))
+            await h.navigate(f"{WORK3}?step=two&q=Grace&fund=7")
+            await (await h.send(State, "ui_open", page=WORK3)).wait_all()
+            return taken, visit, moved, held, locked, (await h.fields(State))["ui_visit"]
+
+        taken, visit, moved, held, (step, toasts), other = _session(steps, WORK3)
+        self.assertEqual(taken, 202)
+        self.assertNotIn("q=", moved, "the click carried the address the script had not written yet")
+        self.assertEqual(held, (visit, ["marker"], "Enter a value.", ["notes.txt"], "Grace"),
+                         "a step clicked before the search reached the address started a new visit")
+        self.assertEqual(step, "two")
+        self.assertIn("Finish the first two steps.", toasts)
+        self.assertEqual(other, visit + 1, "a change of another parameter is a new visit")

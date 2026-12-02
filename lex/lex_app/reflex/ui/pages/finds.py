@@ -212,8 +212,9 @@ def forget(route: str) -> None:
 
 
 def written_back(feed: str, text: str) -> list:
-    """The script that writes a ``query=`` box's text back to the tab's address (none for another box); the server's
-    copy of the address follows it (:func:`carried`)."""
+    """The script that writes a ``query=`` box's text back to the tab's address (none for another box). The visit's
+    address on the server never follows it: a step move and a reconnect set such a parameter aside
+    (``steps.only_moved``, ``steps.same_address``)."""
     name = _PARAM.get(str(feed))
     if not name:
         return []
@@ -224,21 +225,8 @@ def written_back(feed: str, text: str) -> list:
         "window.history.replaceState(window.history.state, '', u); })()")]
 
 
-def carried(location: str, feed: str, text: str) -> str:
-    """``location`` as :func:`written_back`'s script leaves the browser's address: the box's parameter set to ``text``
-    (in its place, once; added last when absent) or, for no text, gone."""
-    from urllib.parse import urlencode
 
-    name = _PARAM.get(str(feed))
-    if not name:
-        return location
-    parts = urlsplit(str(location or ""))
-    kept: list = []
-    for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        if key != name:
-            kept.append((key, value))
-        elif text and all(one != name for one, _ in kept):
-            kept.append((key, text))
-    if text and all(one != name for one, _ in kept):
-        kept.append((name, text))
-    return parts.path + (f"?{urlencode(kept)}" if kept else "")
+def params_of(route: str) -> tuple:
+    """The address parameters the ``query=`` boxes of the page at ``route`` start from and write back, as its build
+    registered them."""
+    return tuple(sorted(set(_QUERIES.get(str(route or ""), {}).values())))

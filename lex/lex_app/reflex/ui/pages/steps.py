@@ -65,23 +65,40 @@ def _asked(spec: Spec, location: str) -> str | None:
     return None if found is None else str(found)
 
 
-def _without(location: str, name: str | None) -> str:
-    """``location`` without its parameter ``name``, its query written one way (a browser's ``%2A`` and ``*`` alike)."""
+def _without(location: str, *names: str) -> str:
+    """``location`` without its parameters ``names``, its query written one way (a browser's ``%2A`` and ``*``
+    alike)."""
     parts = urlsplit(location)
-    rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key != name]
+    rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key not in names]
     return parts.path + (f"?{urlencode(rest)}" if rest else "")
 
 
-def same_address(one: str, other: str) -> bool:
-    """Whether two addresses are the same page with the same parameters, however each query was encoded: the server's
-    copy of a parameter a ``ui.find(query=)`` box wrote back, and the browser's."""
-    return _without(one, None) == _without(other, None)
+def _searches(route: str) -> tuple:
+    """The address parameters the page's ``ui.find(query=)`` boxes write as the person types: the page's own, never
+    a step and never what decides a page. Their text is the server's (``State.ui_found``) during a visit, so they
+    never tell one visit from another."""
+    from lex.lex_app.reflex.ui.pages import finds
+
+    return finds.params_of(route)
+
+
+def same_address(route: str, one: str, other: str) -> bool:
+    """Whether two addresses of the page ``route`` are the same visit's, however each query was encoded: equal but
+    for the search text its ``ui.find(query=)`` boxes write (a reconnect after typing, whenever the box's script
+    ran)."""
+    ignored = _searches(route)
+    return _without(one, *ignored) == _without(other, *ignored)
 
 
 def only_moved(route: str, before: str, now: str) -> bool:
-    """Whether the address went from ``before`` to ``now`` by its step alone (the same page, another step)."""
+    """Whether the address went from ``before`` to ``now`` by its step alone (the same page, another step), the
+    search text its ``ui.find(query=)`` boxes write aside: a step clicked before the box's script wrote the text to
+    the address is the same visit."""
     spec = of(route)
-    return spec is not None and before != now and _without(before, spec.query) == _without(now, spec.query)
+    if spec is None or before == now:
+        return False
+    ignored = (spec.query, *_searches(route))
+    return _without(before, *ignored) == _without(now, *ignored)
 
 
 def address(location: str, name: str, step: str, route: str = "/") -> str:
