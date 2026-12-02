@@ -372,7 +372,12 @@ message goes with that fund's key.
   -- so the submit's event sent straight runs nothing, and the submit receives exactly the values
   the handler gave. This holds in every process: the page's build registers it as the app starts.
 - Such a submit belongs to its dialog: a page that lists a dialog without `check=` in `overlays=`
-  is refused when its submit also runs from a button, a form or another dialog.
+  is refused when its submit also runs from a button, a form or another dialog. A button of another
+  page may still open that dialog (`opens=`) with values written in the page
+  (`ui.button("Note", "k-3", opens=NOTE)`): it opens only with exactly those. One passing values
+  from the page's state or a row, which a browser could pick, is refused when the page is built --
+  give the dialog a `check=` then: it runs on the server with those values and may refuse them.
+- While the submit runs, the page shows it running without its values.
 - It is what an `@ui.action` or an `@ui.job` returns, at its end (a job: when it has finished). A
   `@ui.load` returning it is refused.
 - For a question before the work, give the button `confirm=` or `opens=`; for a dialog opened by

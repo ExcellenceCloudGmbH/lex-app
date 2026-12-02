@@ -79,6 +79,9 @@ class Receives:
     #: arrives empty instead of stopping it -- the person is still filling the form in. It marks nothing: no field
     #: message, no "sent", no result, no wizard step, no file handed over, no dialog closed.
     live: bool = False
+    #: A live handler of a ``ui.dialog``'s field: the dialog's submit (its id). It runs only while that dialog is open
+    #: in the tab, for the person it was opened for, and its leading values are the ones the server holds for it.
+    live_dialog: str = ""
 
 
 #: Handler id (module and qualified name) -> what it receives. Filled when a page is built.
@@ -847,12 +850,10 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
         return []
     leading: list = []
     if found.dialog:                            # a dialog's: only while it is the open one, with the values it holds
-        from lex.lex_app.reflex.ui.pages import dialogs
-
-        opened = dialogs.registered(str(state.ui_asking or ""))
-        if opened is None or opened.submit is None or ident(opened.submit) != name:
+        held = dialog_values(state, name)
+        if held is None:
             return []
-        leading = list(state._ui_dialog_args)
+        leading = held
     events: list = []
     ran: set = set()
     for field, handler in found.on_change:
@@ -860,6 +861,20 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
             ran.add(ident(handler))
             events.append(handler(*leading, given))
     return events
+
+
+def dialog_values(state: Any, submit: str) -> list | None:
+    """The values the server holds for the open ``ui.dialog`` whose submit is ``submit`` (its id), when that dialog is
+    open in this tab for the person signed in now; ``None`` otherwise."""
+    from lex.lex_app.reflex.ui import context
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    opened = dialogs.registered(str(state.ui_asking or ""))
+    if opened is None or opened.submit is None or ident(opened.submit) != submit:
+        return None
+    if str(state._ui_dialog_for or "") != context.user_id_of(state):
+        return None
+    return list(state._ui_dialog_args)
 
 
 def forget_live(state: Any, keep: Any = ()) -> None:
@@ -907,7 +922,15 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     """
     bound = inspect.signature(fn).bind(None, *args, **kwargs)
     others = tuple(value for name, value in list(bound.arguments.items())[1:] if name != VALUES)
-    arg = runs.arg_key(others, {})
+    from lex.lex_app.reflex.ui import review
+
+    # The run's argument shows in the page (ui_running): a dialog's guarded submit holds values only the server has.
+    arg = "" if review.guarded(fn) == "dialog" else runs.arg_key(others, {})
+    if receives.live and receives.live_dialog:  # a dialog's live handler: the open dialog's own values, or nothing
+        held = dialog_values(state, receives.live_dialog)
+        if held is None or len(held) != len(others):
+            return others, "", False
+        others, arg = tuple(held), ""
     values, problems = check(receives, bound.arguments.get(VALUES), state)
     if receives.live:                   # a field's on_change: the person is still filling the form in
         return (*others, _emptied(receives, values, problems)), arg, True

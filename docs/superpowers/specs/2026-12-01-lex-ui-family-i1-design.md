@@ -180,3 +180,17 @@ Each piece stays optional: a raw `rfds.dialog` opened by an `@ui.custom` handler
   (`leave._UNKNOWN`), which refuses every handler no build has shown, in every later test. A `ui.testing.Harness` is a
   server: what its start decided now ends with it (the start verdicts are put back as they were when it opened).
 
+## Fix round 2 (re-review of 2d3d3867; roadmap decision 62; tests 1il)
+
+- **A button may open a follow-up only with the server's values (R1-1).** A dialog without `check=` that a page lists
+  in `overlays=` can also be opened by another page's `opens=` button. Its values must still be the server's: a
+  button whose values are all written in the page pins them (`dialogs._PINNED`; `State.ui_dialog` opens that dialog
+  only with exactly those, compared as they cross the browser), and a button passing values from the page (a state
+  value, an item's or a row's -- a browser could pick them) is refused when the second of the two pages is built,
+  whichever comes first. Rejected: refusing every `opens=` button for such a dialog (a fixed button is harmless) and
+  requiring `check=` for every follow-up (the simplest note dialog needs none).
+- **A dialog's live handler is bound to the open dialog (R1-2).** Its `Receives` names the dialog's submit
+  (`live_dialog`); `forms.receive` runs it only while the tab's open dialog is that one, opened for the person signed
+  in now (`_ui_dialog_for`), and replaces its leading values with `_ui_dialog_args`. Otherwise it runs nothing.
+- **No values in `ui_running` (R1-3):** a submit guarded by a dialog has no argument key.
+- **R1-4:** 1.1848 binds the pending follow-up to the person its handler ran for.

@@ -580,9 +580,10 @@ How it works:
   open one) that hold nothing. It is a help, never a check: the submit still checks every field.
 - It works in a `ui.form` and in a [`ui.dialog`](/let-people-act/dialogs)'s fields (`missing=` is
   a form's only). In a dialog the handler takes the values the dialog holds -- the record it is
-  for -- before `values`, as the dialog's submit does: `def fund_changed(self, pk, values)`; it
-  runs only while that dialog is open. Like a dialog's check, its event can be sent straight with
-  values a browser picks: it reads and fills fields, and the submit does the work.
+  for -- before `values`, as the dialog's submit does: `def fund_changed(self, pk, values)`. It
+  runs only while that dialog is open in the tab, for the person it was opened for, and always
+  with the values the server holds for it: its event sent straight with another key, or after the
+  dialog closed, runs nothing of the browser's choosing.
 
 When to use something else: a check that only matters when the form is sent belongs in the submit
 handler; a field that narrows a choice searched on the server needs no handler (its `@ui.rows`

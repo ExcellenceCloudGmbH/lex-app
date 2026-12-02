@@ -39,6 +39,14 @@ _BUILT_ON: dict[str, set[str]] = {}
 #: The ids built for ``ui.open_dialog`` (a page's ``overlays=[DIALOG]``): no button opens them, so
 #: ``State.ui_dialog`` refuses them -- only a handler's follow-up (``State.ui_dialog_next``) opens one.
 _FOLLOW_ONLY: set[str] = set()
+#: A dialog without ``check=``, by its name (:func:`name_of`) -> where a button opens it (a route, or ``part:<name>``)
+#: -> that button, named, when it passes values from the page (a state value, an item's or a row's), which a browser
+#: could pick; ``""`` when every value it passes is written in the page. A follow-up's values are the server's: such a
+#: dialog is refused as a follow-up when a button lets the browser pick them (:func:`_browser_picks`).
+_BUTTONS: dict[str, dict[str, str]] = {}
+#: The id of a dialog without ``check=`` built for a button whose values are all written in the page -> those values:
+#: when the dialog is also a follow-up's, ``State.ui_dialog`` opens it only with exactly these (:func:`pinned`).
+_PINNED: dict[str, tuple] = {}
 #: The name of the box group of a dialog with ``acknowledge=``: its form sends the ticked boxes' numbers under it.
 #: A field's key never starts with ``_``, so no field of the project's can take it.
 TICKS = "_ack"
@@ -80,6 +88,35 @@ def on_page(name: str, page: str) -> tuple[str, Dialog] | None:
         return None
     _, ident, declared = min(found, key=lambda one: one[:2])
     return ident, declared
+
+
+def pinned(ident: str, args: Any) -> bool:
+    """Whether ``args`` (what a browser sent) are exactly the values the button built under ``ident`` passes, as they
+    cross the browser (JSON): the only values a check-less follow-up dialog opened by a button may hold."""
+    import json
+
+    held = _PINNED.get(str(ident or ""))
+    if held is None or not isinstance(args, (list, tuple)):
+        return False
+    return json.loads(json.dumps(list(held), default=str)) == list(args)
+
+
+def _follows(declared: Dialog) -> bool:
+    """Whether a page builds ``declared`` (a dialog without ``check=``) for a handler's ``ui.open_dialog``: its submit
+    is guarded as a follow-up's."""
+    from lex.lex_app.reflex.ui import review
+
+    fn = getattr(declared.submit, "fn", declared.submit)
+    return review._GUARDED.get(rules.ident(getattr(fn, "__ui_fn__", fn))) == review.FOLLOW_UP
+
+
+def _browser_picks(ctx: Build, declared: Dialog, button: str, follows_on: str) -> Exception:
+    return ctx.fail(f"the dialog `{declared.title}` has no check= and a handler opens it with ui.open_dialog "
+                    f"({follows_on}), so its submit takes its values only from the server; {button} opens it with "
+                    f"values from the page (a state value, an item's or a row's), which a browser could pick.",
+                    "Give the dialog a check= -- it runs on the server with the button's values before the dialog "
+                    "opens, and may refuse them -- or give the button values written in the page, or open the dialog "
+                    "only with ui.open_dialog.")
 
 
 def follow_only(ident: str) -> bool:
@@ -130,9 +167,13 @@ def all_ticked(sent: Any, boxes: int) -> bool:
 
 def forget(where: str) -> None:
     """The page or part ``where`` is about to be built again: the dialogs its last build registered go."""
-    for ident in _BUILT_ON.pop(str(where or ""), ()):
+    where = str(where or "")
+    for ident in _BUILT_ON.pop(where, ()):
         _OPENED.pop(ident, None)
         _FOLLOW_ONLY.discard(ident)
+        _PINNED.pop(ident, None)
+    for held in _BUTTONS.values():
+        held.pop(where, None)
 
 
 def registered(ident: str) -> Dialog | None:
@@ -265,6 +306,9 @@ def follow_up(ctx: Build, declared: Dialog) -> None:
 
     at = ctx.at("overlays", "overlays")
     if declared.submit is not None and declared.check is None:
+        picked = sorted(one for one in _BUTTONS.get(name_of(declared), {}).values() if one)
+        if picked:                                  # a button already lets the browser pick its values
+            raise _browser_picks(at, declared, picked[0], f"page `{ctx.page}` lists it in overlays=")
         try:
             review.guard_follow_up(declared.submit, _plain_use(declared.title))
         except TypeError as wrong:
@@ -327,6 +371,16 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     is_open = State.ui_asking == ident
     if declared.check is not None and not follow:
         _check_takes(at, declared, button)
+    if declared.check is None and declared.submit is not None and not follow:
+        from lex.lex_app.reflex.ui import table_actions
+
+        picks = any(isinstance(one, rx.Var) for one in button.args)
+        named = f"the button `{button.label}` on page `{ctx.page}`"
+        if picks and _follows(declared):            # a page lists it in overlays= already
+            raise _browser_picks(at, declared, named, "a page lists it in overlays=")
+        _BUTTONS.setdefault(name_of(declared), {})[table_actions.where(ctx)] = named if picks else ""
+        if not picks:
+            _PINNED[ident] = tuple(button.args)
     body = _body(at, declared.body)
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))

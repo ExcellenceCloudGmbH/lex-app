@@ -1059,8 +1059,9 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
             raise at.fail(f"field `{one.key}` has `on_change=` {called(one.on_change)}, which does not take the form's "
                           "values.", "`on_change=` names an `@ui.action` taking only `values`: "
                                      "`def region_changed(self, values): ...`.") from wrong
-        _register(at, one.on_change, dataclasses.replace(receives, steps=(), dialog=False, live=True,
-                                                          where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
+        _register(at, one.on_change, dataclasses.replace(
+            receives, steps=(), dialog=False, live=True, live_dialog=rules.ident(handler) if dialog is not None else "",
+            where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
         pairs.append((one.key, one.on_change))
     rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None)
     return Live(form_id, handler, client_state("lexChanges", 0))

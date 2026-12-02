@@ -169,7 +169,8 @@ def open_dialog(dialog: Any, *values: Any) -> OpenDialog:
     first with ``values`` (a refusal is a toast, and nothing opens), it gets its one-time key, its submit receives
     ``values`` then what was entered, by spending that key (also without ``check=``: its event sent straight runs
     nothing). The values stay on the server -- they never cross the browser -- and a dialog listed in ``overlays=``
-    opens only this way: a browser's event naming it opens nothing. The page must
+    opens only this way: a browser's event naming it opens nothing (another page's ``opens=`` button may open the
+    same dialog only with values written in the page, unless the dialog has ``check=``). The page must
     hold the dialog: a button with ``opens=`` it, or ``overlays=[NOTIFY]`` on the page (``ui.record``, ``ui.list``,
     ``ui.form``, ``ui.calculation``); a dialog the page does not hold opens nothing, the person reads lex-app's
     standard sentence and the log says which. Use it for a question that only makes sense after the work (notify

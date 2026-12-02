@@ -309,6 +309,8 @@ class State(rx.State, metaclass=_StateMeta):
     #: The values held for the open ``ui.dialog`` (its button's, or those a handler gave ``ui.open_dialog``): its check
     #: and its submit receive them. Kept here, on the server: the browser never receives them.
     _ui_dialog_args: list = []
+    #: The person the open ``ui.dialog`` was opened for (its live handlers run only for them).
+    _ui_dialog_for: str = ""
     #: The dialog a handler opens as its follow-up (``ui.open_dialog``): ``[its name, its values, the person's id]``
     #: until ``ui_dialog_next`` takes them back, once, for that person. Kept here, so the values never cross the
     #: browser.
@@ -817,6 +819,8 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_asking, self.ui_asking_args = "", []
         if self._ui_dialog_args:
             self._ui_dialog_args = []
+        if self._ui_dialog_for:
+            self._ui_dialog_for = ""
         if self.ui_asking_ticks:
             self.ui_asking_ticks = []
 
@@ -850,6 +854,8 @@ class State(rx.State, metaclass=_StateMeta):
         declared = dialogs.registered(dialog)
         if declared is None or dialogs.follow_only(dialog):    # a follow-up opens only from its handler's run
             return
+        if declared.check is None and dialogs.keyed(declared) and not dialogs.pinned(dialog, args):
+            return          # a follow-up's dialog a button opens: only with the values that button holds in the page
         async for event in self._ui_opening(dialog, declared, list(args or [])):
             yield event
 
@@ -876,6 +882,7 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_drop_key()
         self.ui_asking, self.ui_asking_args = dialog, []        # the values stay here: the browser never needs them
         self._ui_dialog_args = values
+        self._ui_dialog_for = context.user_id_of(self)
         self.ui_asking_ticks = ticks
         self.ui_invalid, self.ui_refused = {}, {}
         if dialogs.keyed(declared):
