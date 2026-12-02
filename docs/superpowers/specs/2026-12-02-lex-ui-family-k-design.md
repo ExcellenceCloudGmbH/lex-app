@@ -154,3 +154,9 @@ rows `ui.field_rows` does not draw; `rx.cond` on a state value the rows handler 
   `table_actions.given` makes for a table's held actions, over the rows the table holds for this tab and person (no
   second store). The dialog's opening (`State.ui_dialog`) and its submit (also sent straight) refuse any other key,
   with or without `check=`. A cell's button on a model table is refused at build (its rows are lex-app's API's).
+
+## Fix round 3 (re-review R2-1, 2026-12-02; test 1io 1.1889)
+
+- **The cell check reads the table's own key.** The cell's item names `table.key or "id"` (it was `"id"` whatever
+  `key=` said); a button passing `row["id"]` counts too, since a rows table's wire form puts the key there as well.
+  `row_key` already compares the table's key. No other row identity in family K's code is fixed to `"id"`.

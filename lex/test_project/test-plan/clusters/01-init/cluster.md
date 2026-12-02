@@ -3754,4 +3754,6 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 
 | 1.1888 | A table cell's button acts only on a row the table holds | no `check=`: "zzz" → nothing opens; "a" opens, South saved for "a"; the submit sent straight for "zzz" → nothing ran, 2 refusals; a cell's button on a model table → PageError (re-review R1-1) |
 
-**Scenario range:** 1.1874 – 1.1888. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).
+| 1.1889 | A cell button of a table keyed by another field is checked by that key | `key="code"`, buttons passing `row["code"]` and `row["id"]`, no `check=`: "zzz" → nothing opens, straight sends run nothing (4 refusals); "N-1" opens and saves for both (re-review R2-1) |
+
+**Scenario range:** 1.1874 – 1.1889. **Test file:** `lex/test_project/tests/init/test_1io_ui_family_k.py`. **Type:** I (U for the build refusals). **Status:** ✅ Complete (2026-12-02). Batch: [1io](batches.md).
