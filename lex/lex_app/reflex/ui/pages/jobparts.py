@@ -416,6 +416,9 @@ class ReviewView(RowsNotStored, rx.State):
     _job: str = ""
     _args: list = []
     _opening: str = ""                      # the opening under way (its summary runs); "" once shown or cancelled
+    #: The boxes the summary worked out when the review opened (``ui.summary(acknowledge=)``): Confirm runs the summary
+    #: again and starts the job only while it works out the same ones -- a finding is never confirmed unseen.
+    _found: list = []
 
     @rx.var
     def ready(self) -> bool:
@@ -428,7 +431,7 @@ class ReviewView(RowsNotStored, rx.State):
         if self._key and not spent:
             _drop_key(session, self._key, self._job)
         self.asking, self.title, self.facts, self._key, self._job, self._args = "", "", [], "", "", []
-        self.items, self.skipped, self.note_error = [], [], ""
+        self.items, self.skipped, self.note_error, self._found = [], [], "", []
         self._opening = ""
         self.acknowledge, self.ticked, self.type_word, self.typed = [], [], "", ""
 
@@ -460,29 +463,9 @@ class ReviewView(RowsNotStored, rx.State):
             async with self:
                 self._close(session)                      # one review open at a time: an earlier key ends
                 self._opening = opening = uuid.uuid4().hex   # cleared by a cancel while the summary runs
-                draft = workcopy.Draft(state_cls, workcopy.snapshot(await self.get_state(state_cls)))
-            inv = context.Invocation(handler=f"{job}.review", kind="load", session=session,
-                                     loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
-            inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
-            given_args, given_kwargs = tuple(args), {}    # what the summary and the key's call see
-            sent_from = ""
-            held = table_actions.holds(body)
-            if held:                                  # a table's action: its rows in place of the table's token
-                async with self:                      # checked now against the rows the table holds
-                    given_args, given_kwargs = await table_actions.given(self, body, tuple(args), {})
-                sent_from = table_actions.sent_table(body, tuple(args), {})
-            named = wanted.summary                    # a method of the job's own state, or a plain function
-            fn = getattr(state_cls, named, None) if isinstance(named, str) else named
-            fn = getattr(fn, "fn", fn)                # a public method's name: Reflex made it an event handler
-            if not callable(fn):
-                raise TypeError(f"@ui.job {job}: ui.review(summary={named!r}) names no method of {state_cls.__name__}")
-            answer = None
-            # called as the job is: a page button's values in order, a table's (keys / key / group, view) by name
-            async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, given_args,
-                                                           given_kwargs)) as steps:
-                async for step in steps:
-                    if isinstance(step, handlers._Return):
-                        answer = step.value
+            ran = await self._summarize(job, args, session)
+            draft, answer = ran.draft, ran.answer
+            given_args, given_kwargs, sent_from, held = ran.given_args, ran.given_kwargs, ran.sent_from, ran.held
             if wanted.snapshot and not isinstance(answer, reviews.Summary):
                 raise TypeError(f"{job}'s summary returns ui.summary(*facts, value=...) with snapshot=True; "
                                 f"got {type(answer).__name__}")
@@ -530,6 +513,7 @@ class ReviewView(RowsNotStored, rx.State):
             self.acknowledge, self.ticked = list(boxes), [False] * len(boxes)
             self.type_word, self.typed = wanted.type_word or "", ""
             self._key, self._job, self._args = key, job, args
+            self._found = list(boxes[len(wanted.acknowledge):])
             self._rows_dropped = False
             if wanted.summary_writes:                 # what the summary wrote to its own state, now the review shows
                 workcopy.merge(await self.get_state(state_cls), draft)
@@ -539,6 +523,47 @@ class ReviewView(RowsNotStored, rx.State):
             leave.seen(*(getattr(one, "handler", one) for one in then))
         for event in results.to_events(then):         # the raw events it handed on, only now the review is open
             yield event
+
+    async def _summarize(self, job: str, args: list, session: Any) -> Any:
+        """Run the job's summary on the server, as the person, on a working copy of its state (what it changes is
+        never written back here): returns the working copy, the summary's answer, and the values the summary and the
+        key's call see. Called without holding the tab."""
+        import asyncio
+        import contextlib
+        from types import SimpleNamespace
+
+        from lex.lex_app.reflex.ui import context, handlers, table_actions, workcopy
+
+        state_cls, handler = handlers.job_handler(job)
+        options = handler.fn.__ui_options__
+        wanted = options.get("confirm")
+        body = handler.fn.__ui_fn__
+        async with self:
+            draft = workcopy.Draft(state_cls, workcopy.snapshot(await self.get_state(state_cls)))
+        inv = context.Invocation(handler=f"{job}.review", kind="load", session=session,
+                                 loop=asyncio.get_running_loop(), live=self, orm=options.get("requires") is not None)
+        inv.drafts[state_cls] = draft             # the summary reads; what it changes is never written back
+        given_args, given_kwargs = tuple(args), {}    # what the summary and the key's call see
+        sent_from = ""
+        held = table_actions.holds(body)
+        if held:                                  # a table's action: its rows in place of the table's token
+            async with self:                      # checked now against the rows the table holds
+                given_args, given_kwargs = await table_actions.given(self, body, tuple(args), {})
+            sent_from = table_actions.sent_table(body, tuple(args), {})
+        named = wanted.summary                    # a method of the job's own state, or a plain function
+        fn = getattr(state_cls, named, None) if isinstance(named, str) else named
+        fn = getattr(fn, "fn", fn)                # a public method's name: Reflex made it an event handler
+        if not callable(fn):
+            raise TypeError(f"@ui.job {job}: ui.review(summary={named!r}) names no method of {state_cls.__name__}")
+        answer = None
+        # called as the job is: a page button's values in order, a table's (keys / key / group, view) by name
+        async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, given_args,
+                                                       given_kwargs)) as steps:
+            async for step in steps:
+                if isinstance(step, handlers._Return):
+                    answer = step.value
+        return SimpleNamespace(draft=draft, answer=answer, given_args=given_args, given_kwargs=given_kwargs,
+                               sent_from=sent_from, held=held)
 
     @rx.event
     def tick(self, index: int, value: bool):
@@ -573,6 +598,22 @@ class ReviewView(RowsNotStored, rx.State):
                 self.note_error = results.message("lex.ui.field.required", "Enter a value.")
                 return None                       # the review stays open, saying what is missing
             self.note_error = ""
+        if self._found:                         # boxes the summary worked out: it runs again, and must agree
+            if not reviews.live(self._key, tab=tab, owner=owner):
+                self._close(session)
+                return results.to_events([results.Toast(results.message(*_STALE), "warning")])
+            if not self.ready:
+                return None                       # a box or the word is missing: the review stays open
+            return ReviewView.recheck(note)
+        return self._start(session, note)
+
+    def _start(self, session: Any, note: str) -> Any:
+        """Arm the review's key with what was ticked, typed and noted, and start the job with it; the review stays open
+        when a box or the word is missing, and closes, saying so, when its key is no longer current."""
+        from lex.lex_app.reflex.ui import handlers, results
+        from lex.lex_app.reflex.ui import review as reviews
+
+        tab, owner = session.tab, session.user.id
         if not reviews.arm(self._key, tab=tab, owner=owner, ticked=sum(1 for one in self.ticked if one),
                            typed=self.typed, note=note):
             if reviews.live(self._key, tab=tab, owner=owner):
@@ -583,6 +624,36 @@ class ReviewView(RowsNotStored, rx.State):
         key, args = self._key, list(self._args)
         self._close(session, spent=True)
         return handler(*args, ui_review=key)
+
+    @rx.event(background=True)
+    async def recheck(self, note: str = ""):
+        """Confirm of a review whose summary worked out boxes: the summary runs again, as the person, and the job
+        starts only while it works out the same boxes; a finding that came or went makes the review no longer
+        current (it closes, saying so: opened again, it shows what holds now)."""
+        from lex.lex_app.reflex.ui import context, handlers, results
+        from lex.lex_app.reflex.ui import review as reviews
+
+        async with self:
+            key, job, args, found = self._key, self._job, list(self._args), list(self._found)
+        if not key:
+            return
+        session = await context.resolve(self)
+        try:
+            answer = (await self._summarize(job, args, session)).answer
+            now = list(answer.acknowledge) if isinstance(answer, reviews.Summary) else []
+        except Exception:  # noqa: BLE001 - a summary that fails now confirms nothing
+            now = None
+        async with self:
+            if self._key != key:                  # cancelled, closed or opened again meanwhile
+                return
+            if now != found:
+                self._close(session)
+                events = results.to_events([results.Toast(results.message(*_STALE), "warning")])
+            else:
+                started = self._start(session, str(note or "")[:4000])
+                events = started if isinstance(started, list) else [started] if started is not None else []
+        for event in events:
+            yield event
 
     @rx.event
     async def cancel(self, open: bool = False):  # noqa: A002 - the name Radix gives the value

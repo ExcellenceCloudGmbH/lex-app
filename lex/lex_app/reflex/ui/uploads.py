@@ -82,13 +82,31 @@ def _forget_area(area: Any) -> None:
 workspace._ON_DROP.append(_forget_area)
 
 
-def forms_space(mb: float) -> workspace.Workspace:
-    """lex.ui's own workspace for forms, declared on first use, large enough for a field of ``mb`` MB."""
+#: The size of lex.ui's shared area for forms, in MB: a file field needing more has an area of its own.
+FORMS_MB = 200.0
+
+
+def forms_space(mb: float, field: str = "") -> workspace.Workspace:
+    """lex.ui's own workspace for a form's file field of ``mb`` MB (``max_mb`` times ``max_files``), declared on first
+    use. A field within :data:`FORMS_MB` shares the forms' area; a larger one (``field`` its id) has an area of its
+    own, sized for it -- one big field never widens the bound of every other form's files."""
+    if float(mb) > FORMS_MB and field:
+        from lex.lex_app.reflex.ui.pages.parts import digest
+
+        name = f"{FORMS}.{digest('forms-space', field)}"
+        found = workspace.declared().get(name)
+        if found is None or found.max_mb != float(mb):
+            found = workspace.workspace(name, idle_minutes=30, max_hours=8, max_mb=float(mb))
+        return found
     found = workspace.declared().get(FORMS)
-    wanted = max(200.0, float(mb), found.max_mb if found is not None else 0.0)
-    if found is None or found.max_mb < wanted:
-        found = workspace.workspace(FORMS, idle_minutes=30, max_hours=8, max_mb=wanted)
+    if found is None:
+        found = workspace.workspace(FORMS, idle_minutes=30, max_hours=8, max_mb=FORMS_MB)
     return found
+
+
+def _forms_area(name: str) -> bool:
+    """Whether the workspace ``name`` is lex.ui's own for forms (shared, or a big field's)."""
+    return name == FORMS or name.startswith(f"{FORMS}.")
 
 
 def declare(field: FileField, route: str | None = None) -> str:
@@ -442,7 +460,7 @@ def sent(state: Any, handler_key: str, run: str | None = None) -> None:
                 with workspace._LOCK:
                     _HELD[(area_id, ident)] = left
                 _show(state, ident, [one for one in left if one.key in area._files])
-        if area.ws.name == FORMS:
+        if _forms_area(area.ws.name):
             _remove(area, files)
 
 
@@ -478,7 +496,7 @@ def ended(state: Any, handler_key: str, run: str | None = None) -> None:
         with workspace._LOCK:
             files = _taken_back(area, handler_key, run)
             held = {one for (area_id, _), kept in _HELD.items() if area_id == area.ident for one in kept}
-        if area.ws.name == FORMS:               # handed over, no field holds it any more: nobody will use it again
+        if _forms_area(area.ws.name):           # handed over, no field holds it any more: nobody will use it again
             _remove(area, [one for one in files if one not in held and not _in_use(area, one)])
 
 

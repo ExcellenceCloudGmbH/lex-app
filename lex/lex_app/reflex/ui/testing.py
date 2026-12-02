@@ -487,6 +487,23 @@ class _ByTab:
         self._target().extend(items)
 
 
+def _start_verdicts() -> tuple:
+    """What the process holds about pages and parts that could not be built as lex-app learned the app (``leave``):
+    the routes and parts that failed, the raw pages a tab could not learn, and the handlers they had guarded."""
+    from lex.lex_app.reflex.ui import leave
+
+    return set(leave._UNKNOWN), set(leave._UNLEARNABLE), set(leave._UNKNOWN_USES)
+
+
+def _restore_start_verdicts(kept: tuple) -> None:
+    """Put the start verdicts back as they were when the harness opened (:func:`_start_verdicts`)."""
+    from lex.lex_app.reflex.ui import leave
+
+    for registry, before in zip((leave._UNKNOWN, leave._UNLEARNABLE, leave._UNKNOWN_USES), kept):
+        registry.clear()
+        registry.update(before)
+
+
 class Harness:
     """Reflex's own event processor, with a fake browser tab and a fake signed-in user.
 
@@ -497,9 +514,12 @@ class Harness:
     by default), every event carries it as Reflex's socket does (``self.tab_id`` and the router's client token are
     the same), and when the next Harness opens, everything the process kept for the last one's tabs -- runs, private
     values, workspace areas, review keys, followed runs, queue rows, kept table rows -- is forgotten, as when the
-    person leaves (until then a link a handler handed out, a download, still answers). One Harness is open at a
-    time: opening a second while one is open raises. :meth:`tab` opens another tab on the same server, of the same
-    person or another; :meth:`sign_in` signs another person in on a tab.
+    person leaves (until then a link a handler handed out, a download, still answers). What this server decided about
+    its own start -- a page or part that could not be built while it learned the app (a reconnect learns again),
+    which refuses every lex.ui handler no build has shown -- ends with it: the next Harness starts as the process was
+    before this one opened. One Harness is open at a time: opening a second while one is open raises. :meth:`tab`
+    opens another tab on the same server, of the same person or another; :meth:`sign_in` signs another person in on
+    a tab.
     """
 
     def __init__(self, *, user: str = "tester", grants: Any = (), params: dict | None = None,
@@ -646,6 +666,7 @@ class Harness:
             for token in list(_CLOSED):
                 tabs.forget_tab(token)
             _CLOSED.clear()
+            self._started = _start_verdicts()       # put back when it closes: this server's start is its own
             state._FRAME_DECIDED.clear()
             state._FRAME_DECIDING.clear()
             forms._SEARCHED.clear()
@@ -694,6 +715,8 @@ class Harness:
                 results.RECORDER = recorder
                 handlers.OUTCOMES = outcomes
             pools.shutdown()
+            if hasattr(self, "_started"):
+                _restore_start_verdicts(self._started)
             # Forgotten when the next Harness opens, not now: a link the run handed out (a download) still answers
             # for the test that holds it, as it would while the person's tab is open.
             _CLOSED.extend(one.token for one in self._tabs)

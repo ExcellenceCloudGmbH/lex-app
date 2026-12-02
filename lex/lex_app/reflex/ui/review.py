@@ -290,6 +290,9 @@ def cancel(key: str, *, tab: str | None = None, owner: str | None = None) -> Non
 _GUARDED: dict[str, tuple] = {}
 #: Handler id -> where it is used plainly (a button, a form's submit, ask=, a toast's action): it is not guarded.
 _PLAIN: dict[str, str] = {}
+#: Handler id -> every plain use noted (``_PLAIN`` keeps the first, for its message): a follow-up's submit may have
+#: none but its own dialog's (:func:`guard_follow_up`).
+_USES: dict[str, set[str]] = {}
 
 
 def _ident(handler: Any) -> tuple[str, str]:
@@ -339,9 +342,38 @@ def plain(handler: Any, where: str) -> None:
                         f"same {same}, or give {where} a handler of its own (both may call a method of the state, "
                         f"self._{name.split('.')[-1]}(...)).")
     _PLAIN.setdefault(ident, where)
+    _USES.setdefault(ident, set()).add(where)
     from lex.lex_app.reflex.ui import leave
 
     leave.seen(handler)
+
+
+#: What guards the submit of a dialog without ``check=`` that a page lists in ``overlays=`` for ``ui.open_dialog``.
+FOLLOW_UP = ("dialog", "")
+
+
+def plain_dialog(handler: Any, where: str) -> None:
+    """The submit of a ``ui.dialog`` without ``check=``, declared: used plainly, unless a page already made it a
+    follow-up's (:func:`guard_follow_up`) -- then it stays guarded (a page function declaring its dialog anew)."""
+    if _GUARDED.get(_ident(handler)[0]) != FOLLOW_UP:
+        plain(handler, where)
+
+
+def guard_follow_up(handler: Any, own: str) -> None:
+    """A dialog without ``check=`` is built for ``ui.open_dialog`` (a page's ``overlays=``): its submit receives the
+    values the handler gave, which only the server holds, so it runs only from that dialog, spending the one-time key
+    its opening issued. ``own`` is the use its declaration noted (:func:`plain_dialog`); any other plain use of the
+    submit (a button, a form) is refused when the page is built."""
+    ident, name = _ident(handler)
+    others = sorted(_USES.get(ident, set()) - {own})
+    if others:
+        raise TypeError(f"{name} is the submit of a dialog a handler opens with ui.open_dialog, and it also runs from "
+                        f"{others[0]}: a follow-up's submit runs only from its dialog, with the values the "
+                        f"handler gave. Give the other use a handler of its own (both may call a method of the state, "
+                        f"self._{name.split('.')[-1]}(...)).")
+    _PLAIN.pop(ident, None)
+    _USES.pop(ident, None)
+    guard(handler, FOLLOW_UP[0])
 
 
 def guarded(fn: Any) -> str:

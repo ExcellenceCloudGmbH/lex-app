@@ -485,7 +485,9 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
         return empty, (_say("choose", "Choose one.") if kind == "choice" else _say("required", "Enter a value."))
     if kind == "text":
         text = str(raw).strip()
-        if expect.most and len(text) > expect.most:     # code points: never more than the browser counted
+        # Counted as the browser counts: a line break is one character there, and a form's payload sends it as CRLF
+        # (FormData). Code points: never more than the browser counted. The text itself is kept as it was sent.
+        if expect.most and len(text.replace("\r\n", "\n")) > expect.most:
             return "", _say("too_long", "At most {count} characters.", count=expect.most)
         return text, ""
     if kind == "choice":
@@ -686,11 +688,14 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
 def _emptied(receives: Receives, values: dict, problems: dict) -> dict:
     """``values`` as a live handler receives them: a field with a problem arrives empty, so whatever it gets was read
     by the field's own rules, or is nothing. A row of ``ui.repeat`` already holds ``None`` for a value that did not
-    pass."""
+    pass; rows past ``max=`` (which no browser sends) make the rows arrive empty."""
     wrong = {name.split(".", 1)[0] for name in problems}
     out = dict(values)
     for expect in receives.fields:
-        if expect.key in wrong and expect.kind != "repeat":
+        if expect.kind == "repeat":
+            if len(out.get(expect.key) or ()) > max(expect.high, 1):
+                out[expect.key] = []
+        elif expect.key in wrong:
             out[expect.key] = _empty(expect)
     return out
 
@@ -700,27 +705,55 @@ def _emptied(receives: Receives, values: dict, problems: dict) -> dict:
 @dataclasses.dataclass(frozen=True)
 class LiveForm:
     """A live form as its page was built: the handler that receives it, the ``on_change=`` handler of each field that
-    has one (in the order of the fields), and whether it says what is still missing."""
+    has one (in the order of the fields), whether it says what is still missing, and whether it is a ``ui.dialog``'s
+    (its handlers then receive the values held for the open dialog first, as its submit does)."""
 
     receiver: Any
     on_change: tuple = ()               # ((the field's key, its handler), ...)
     missing: bool = False
+    dialog: bool = False
 
 
 #: Receiving handler id (:func:`ident`) -> its live form. Filled when a page is built, in every process; the browser
 #: names only the id, and an id that is not here is ignored.
 _LIVE: dict[str, LiveForm] = {}
+#: Where a live form was built (a route, or ``part:<name>``) -> the ids of its live forms: a page built again forgets
+#: what its last build held, and a page's opening keeps the baselines of its own forms (:func:`live_on`).
+_LIVE_ON: dict[str, set[str]] = {}
 #: The most live forms a tab keeps a baseline for (``_ui_live_seen``): far more than one page shows.
 LIVE_FORMS_KEPT = 20
 
 
-def live(handler: Any, *, on_change: Any = (), missing: bool = False) -> None:
-    """Record that the form ``handler`` receives is live: ``on_change`` its fields' handlers, ``missing`` its line."""
+def live(handler: Any, *, on_change: Any = (), missing: bool = False, where: str = "", dialog: bool = False) -> None:
+    """Record that the form ``handler`` receives is live: ``on_change`` its fields' handlers, ``missing`` its line,
+    ``where`` the page (or ``part:<name>``) that built it, ``dialog`` whether it is a ``ui.dialog``'s."""
     from lex.lex_app.reflex.ui import leave
 
     pairs = tuple(on_change)
     leave.seen(*(one for _, one in pairs))      # shown by the page that declares them: never refused as unknown
-    _LIVE[ident(handler)] = LiveForm(handler, pairs, bool(missing))
+    name = ident(handler)
+    _LIVE[name] = LiveForm(handler, pairs, bool(missing), bool(dialog))
+    _LIVE_ON.setdefault(str(where or ""), set()).add(name)
+
+
+def forget_built(where: str) -> None:
+    """The page or part ``where`` is about to be built again: the live forms only its last build held go."""
+    for name in _LIVE_ON.pop(str(where or ""), ()):
+        if not any(name in held for held in _LIVE_ON.values()):
+            _LIVE.pop(name, None)
+
+
+def live_on(page: str) -> set[str]:
+    """The ids of the live forms the page at the route ``page`` holds; on a page lex.ui did not build (a raw page),
+    those of the parts built without a route (``ui.embed``), as a dialog's or a file field's are found."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    found = set(_LIVE_ON.get(str(page or ""), ()))
+    if page not in vocab._SLOTS:
+        for where, held in _LIVE_ON.items():
+            if where.startswith("part:") or where == "":
+                found |= held
+    return found
 
 
 def _plain(value: Any) -> Any:
@@ -735,7 +768,8 @@ def _plain(value: Any) -> Any:
 
 def _seen(receives: Receives, given: dict, state: Any) -> dict[str, str]:
     """A digest of each field's value as the browser holds it now, by key: a file field's is the files the server
-    holds for it (never what the browser names), a ``ui.repeat``'s its rows."""
+    holds for it (never what the browser names), a ``ui.repeat``'s its rows. ``state`` ``None``: the empty form's
+    (no file held)."""
     import hashlib
     import json
 
@@ -744,7 +778,7 @@ def _seen(receives: Receives, given: dict, state: Any) -> dict[str, str]:
         if expect.kind == "file":
             from lex.lex_app.reflex.ui import uploads
 
-            part: Any = [one.key for one in uploads.taken(state, expect.files)]
+            part: Any = [one.key for one in uploads.taken(state, expect.files)] if state is not None else []
         elif expect.kind == "repeat":
             prefix = f"{expect.key}."
             part = sorted([str(name), _plain(value)] for name, value in given.items() if str(name).startswith(prefix))
@@ -801,29 +835,46 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
             state.ui_missing = {**shown, key: missing}
     seen = _seen(receives, given, state)
     kept = dict(state._ui_live_seen)
-    before = None if start else kept.get(name)
+    # No baseline (the page's opening set none, a start that never came, a form the tab forgot): what changed is told
+    # against the empty form, so a change is never lost.
+    before = None if start else kept.get(name) or _seen(receives, {}, None)
     kept.pop(name, None)
     kept[name] = seen
     while len(kept) > LIVE_FORMS_KEPT:
         kept.pop(next(iter(kept)))
     state._ui_live_seen = kept
-    if before is None:                          # the start, or no baseline (a lost start): nothing ran before it
+    if before is None:                          # the start: the baseline, nothing ran before it
         return []
+    leading: list = []
+    if found.dialog:                            # a dialog's: only while it is the open one, with the values it holds
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        opened = dialogs.registered(str(state.ui_asking or ""))
+        if opened is None or opened.submit is None or ident(opened.submit) != name:
+            return []
+        leading = list(state._ui_dialog_args)
     events: list = []
     ran: set = set()
     for field, handler in found.on_change:
         if seen.get(field) != before.get(field) and ident(handler) not in ran:
             ran.add(ident(handler))
-            events.append(handler(given))
+            events.append(handler(*leading, given))
     return events
 
 
-def forget_live(state: Any) -> None:
-    """A new visit: the live forms' baselines and missing lines of the last one go. Call holding the tab's lock."""
-    if state._ui_live_seen:
-        state._ui_live_seen = {}
-    if state.ui_missing:
-        state.ui_missing = {}
+def forget_live(state: Any, keep: Any = ()) -> None:
+    """A new visit: the live forms' baselines and missing lines of the last one go -- except those of ``keep`` (the
+    ids of the live forms the opened page holds: a form's start, sent as it mounted, may reach the server before the
+    page's opener does). A form of the page without a baseline is told against the empty form. Call holding the tab's
+    lock."""
+    keep = set(keep or ())
+    seen = {name: one for name, one in dict(state._ui_live_seen).items() if name in keep}
+    if seen != dict(state._ui_live_seen):
+        state._ui_live_seen = seen
+    lines = {runs.key_of(_LIVE[name].receiver) for name in keep if name in _LIVE}
+    missing = {key: one for key, one in dict(state.ui_missing).items() if key in lines}
+    if missing != dict(state.ui_missing):
+        state.ui_missing = missing
 
 
 def files_in(receives: Receives, values: dict) -> list:
@@ -877,7 +928,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     state.ui_done = {**dict(state.ui_done), key: False}         # the last result leaves: it was for other input
     state.ui_refused = {name: one for name, one in dict(state.ui_refused).items() if name != key}
     if go and kind == "job" and state.ui_asking:                # the dialog that asked closes
-        state.ui_asking, state.ui_asking_args = "", []
+        state._ui_close_asking()
     if go:
         sent = files_in(receives, values)
         if sent:                                    # a success empties their fields (``done``)
@@ -907,7 +958,7 @@ def done(state: Any, key: str, *, close: bool = False, run: str | None = None) -
     state.ui_done = {**dict(state.ui_done), key: True}
     state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
     if close and state.ui_asking:
-        state.ui_asking, state.ui_asking_args = "", []
+        state._ui_close_asking()
     from lex.lex_app.reflex.ui import uploads
 
     uploads.sent(state, key, run=run)               # the files the form sent leave their fields

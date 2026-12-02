@@ -211,7 +211,7 @@ class Field(Part):
             found = uploads.FileField(
                 ident=self.file_id(handler), invalid=f"{runs.key_of(handler)}|{self.key}", accept=tuple(self.accept),
                 max_bytes=int(mb * 1_000_000), max_files=int(self.max_files), check=self.file_check,
-                space=space or uploads.forms_space(mb * int(self.max_files)).name,
+                space=space or uploads.forms_space(mb * int(self.max_files), self.file_id(handler)).name,
                 requires=handler.fn.__ui_options__.get("requires"))
             if uploads.declare(found, ctx.route):
                 raise ctx.fail(f"file field `{self.key}` of `{runs.key_of(handler)}` takes other files elsewhere.",
@@ -378,7 +378,11 @@ class Field(Part):
         count_id = f"lex-count-{slug(f'{runs.key_of(handler)}-{self.key}')}"
         counting = js_handler(f"((e) => rfdsCountChars(e.target, {js_str(count_id)}, {most}))",
                               form_js_var("rfdsCountChars", "rfdsCountChars"))
-        initial = rx.Var.create(start).to(str).length()
+        if isinstance(start, rx.Var):           # a state value may hold None: counted as no characters
+            initial = rx.Var(_js_expr=f"String(({start}) ?? '').length", _var_type=int,
+                             _var_data=start._get_all_var_data())
+        else:
+            initial = len(str(start or ""))
         return rx.fragment(
             rfds.text_input(default_value=start, max_length=most, custom_attrs={"onInput": counting}, **common),
             rx.el.p(initial, f" / {most}", id=count_id, class_name="rfds-field-count",
@@ -620,7 +624,7 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
 
     ``max_length=280`` on a text field (one line or ``lines=``): the browser stops at 280 characters and
     counts them under the field as they are typed; the server refuses a longer value at the field ("At
-    most 280 characters."), counting the trimmed text.
+    most 280 characters."), counting the trimmed text as the browser does (a line break is one).
 
     ``on_change=State.region_changed`` runs that ``@ui.action`` when this field's value changes, 300 ms
     after the person's last change: ``def region_changed(self, values)``. The browser sends the whole
@@ -629,7 +633,9 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     message at a field, no result, the form not sent). The handler may set state values: options taken
     from a state field follow at once, and in such a form a field whose ``value=`` is a state value
     shows it again whenever a handler changes it. On a file field it runs once the server took a drop,
-    with the staged files in ``values``. A refusal is a toast. Use it for a choice that loads what
+    with the staged files in ``values``. In a ``ui.dialog`` it takes the values the dialog holds before
+    ``values``, as the dialog's submit does (``def fund_changed(self, pk, values)``), and runs while that
+    dialog is open. A refusal is a toast. Use it for a choice that loads what
     another field offers, a value proposed from another, a file read as it arrives; for a check that
     only matters when the form is sent, check in the submit. The way out: RFDS's inputs in a
     ``ui.custom_block`` with an ``@ui.custom`` handler of your own.
@@ -770,11 +776,19 @@ class Repeat(Part):
             return row.get(one.key, one.value)
         cell = f"((({self.value}) || [])[{number}] || {{}})[{json.dumps(one.key)}]"
         data = self.value._get_all_var_data()
+        # Each kind as its input takes it -- the conversion Field._start makes of a field's own value: a box a
+        # boolean, several choices a list of texts, a date and time the app's wall time, a day its ISO date, any other
+        # (a number, a choice whose option is a number) its text.
         if one.is_a == "bool":
             return rx.Var(_js_expr=f"Boolean({cell})", _var_type=bool, _var_data=data)
         if one.is_a == "choices":
             return rx.Var(_js_expr=f"(({cell}) || []).map((one) => String(one))", _var_type=list[str], _var_data=data)
-        return rx.Var(_js_expr=f"(({cell}) ?? '')", _var_type=str, _var_data=data)
+        if one.is_a == "datetime":
+            return wall_time(rx.Var(_js_expr=cell, _var_type=str, _var_data=data))
+        if one.is_a == "date":
+            return rx.Var(_js_expr=f"String(({cell}) ?? '').slice(0, 10)", _var_type=str, _var_data=data)
+        return rx.Var(_js_expr=f"((value) => value == null ? '' : String(value))({cell})", _var_type=str,
+                      _var_data=data)
 
     def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None,
                 live: "Live | None" = None) -> rx.Component:
@@ -990,22 +1004,36 @@ class Live:
                       _var_data=rx.vars.VarData(imports={_form_js(): [ImportVar(tag="rfdsFormEntries")]}))
 
     def watchers(self) -> list:
-        """What sends the form to the server: once as it mounts (the baseline), then 300 ms after the last change."""
+        """What sends the form to the server: once as it mounts (the baseline), then 300 ms after the last change.
+
+        Each live form waits on a timer of its own (keyed by its DOM id): Reflex's ``debounce`` keys its timer by the
+        event's name, which every live form shares, so a change in one form would put off another's."""
+        from rfds.components.inputs._shared import client_state, js_fn
+
         from lex.lex_app.reflex.ui.state import State
 
         form = rules.ident(self.handler)
-        sent = State.ui_form_live(form, self.values(), False).debounce(LIVE_DEBOUNCE_MS)
-        count = self.changes.value
-        changed = rx.cond(count.to(int) > 0, rx.el.span(key=count.to(str), on_mount=sent, hidden=True))
+        settled = client_state("lexSettled", 0)
+        slot = json.dumps(self.form_id)
+        wait = js_fn(f"(() => {{ const timers = (window.lexLiveTimers ??= {{}}); clearTimeout(timers[{slot}]); "
+                     f"timers[{slot}] = setTimeout(() => {{ delete timers[{slot}]; "
+                     f"({settled.set})((n) => (Number(n) || 0) + 1); }}, {LIVE_DEBOUNCE_MS}); }})", settled.set)
+        count, done = self.changes.value, settled.value
+        changed = rx.cond(count.to(int) > 0, rx.el.span(key=count.to(str), on_mount=wait, hidden=True))
+        sent = rx.cond(done.to(int) > 0, rx.el.span(key=done.to(str), hidden=True,
+                                                    on_mount=State.ui_form_live(form, self.values(), False)))
         return [rx.el.span(on_mount=State.ui_form_live(form, self.values(), True), hidden=True,
-                           custom_attrs={"data-lex-live": form}), changed]
+                           custom_attrs={"data-lex-live": form}), changed, sent]
 
 
 def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fields: list,
-            missing: bool = False) -> "Live | None":
+            missing: bool = False, dialog: int | None = None) -> "Live | None":
     """The form ``handler`` receives (``receives``, as registered) as a live form, when it is one: its ``on_change=``
     handlers checked and registered (with the form's fields, read in live mode) and the form recorded for
-    ``State.ui_form_live``; ``None`` for a form that is not live, which is drawn as before."""
+    ``State.ui_form_live``; ``None`` for a form that is not live, which is drawn as before. ``dialog``: the form is a
+    ``ui.dialog``'s, whose submit takes that many values before ``values`` -- its ``on_change=`` handlers take them
+    too (the values held for the open dialog: the record it is for)."""
+    from lex.lex_app.reflex.ui import table_actions
     from rfds.components.inputs._shared import client_state
 
     changing = [one for one in fields if isinstance(one, Field) and one.on_change is not None]
@@ -1018,16 +1046,23 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
             raise at.fail(f"field `{one.key}` has `on_change=` its form's own submit.",
                           "The submit runs when the form is sent; `on_change=` names another `@ui.action`, run while "
                           "the form is filled in: `def region_changed(self, values): ...`.")
+        before = int(dialog or 0)
         try:
-            _receiver(at, one.on_change)
+            _receiver(at, one.on_change, also=before)
         except Exception as wrong:
+            if before:
+                raise at.fail(f"field `{one.key}` of a dialog has `on_change=` {called(one.on_change)}, which does not "
+                              f"take the dialog's {before} value{'' if before == 1 else 's'} and then `values`.",
+                              "In a dialog, `on_change=` takes the values the dialog holds (the record it is for) "
+                              "before `values`, as its submit does: `def fund_changed(self, key, values): ...`.") \
+                    from wrong
             raise at.fail(f"field `{one.key}` has `on_change=` {called(one.on_change)}, which does not take the form's "
                           "values.", "`on_change=` names an `@ui.action` taking only `values`: "
                                      "`def region_changed(self, values): ...`.") from wrong
         _register(at, one.on_change, dataclasses.replace(receives, steps=(), dialog=False, live=True,
                                                           where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
         pairs.append((one.key, one.on_change))
-    rules.live(handler, on_change=pairs, missing=missing)
+    rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None)
     return Live(form_id, handler, client_state("lexChanges", 0))
 
 

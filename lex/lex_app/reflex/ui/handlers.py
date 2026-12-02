@@ -758,7 +758,8 @@ async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
             from lex.lex_app.reflex.ui.pages import dialogs
             from lex.lex_app.reflex.ui.state import State
 
-            state._ui_dialog_next = [dialogs.name_of(item.dialog), list(item.values)]
+            state._ui_dialog_next = [dialogs.name_of(item.dialog), str(item.dialog.title), list(item.values),
+                                     context.user_id_of(state)]
             rest.append(State.ui_dialog_next())
         else:
             rest.append(item)

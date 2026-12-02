@@ -306,8 +306,12 @@ class State(rx.State, metaclass=_StateMeta):
     #: The open ``ui.dialog``'s boxes (``acknowledge=`` a state value): the list its check worked out, copied by the
     #: server as the dialog opened. The browser draws them; the submit counts the ticks against this copy.
     ui_asking_ticks: list[str] = []
-    #: The dialog a handler opens as its follow-up (``ui.open_dialog``): ``[its name, its values]`` until
-    #: ``ui_dialog_next`` takes them back, once. Kept here, so the values never cross the browser.
+    #: The values held for the open ``ui.dialog`` (its button's, or those a handler gave ``ui.open_dialog``): its check
+    #: and its submit receive them. Kept here, on the server: the browser never receives them.
+    _ui_dialog_args: list = []
+    #: The dialog a handler opens as its follow-up (``ui.open_dialog``): ``[its name, its values, the person's id]``
+    #: until ``ui_dialog_next`` takes them back, once, for that person. Kept here, so the values never cross the
+    #: browser.
     _ui_dialog_next: list = []
     #: Receiving handler key -> the keys of the required fields its live form (``ui.form(missing=True)``) shows that
     #: hold nothing, as the server worked them out (``ui_form_live``).
@@ -509,7 +513,7 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_failed = {key: one for key, one in dict(self.ui_failed).items() if key not in self._ui_busy}
             self._ui_busy = []
         forms.forget_offers(self, visit=True)       # the matches shown leave; another user's offers too
-        forms.forget_live(self)                     # the live forms of the last visit: their baselines and lines
+        forms.forget_live(self, keep=forms.live_on(page))   # the last visit's live forms; this page's are its own
         self._ui_dialog_next = []
         from lex.lex_app.reflex.ui import uploads
 
@@ -530,7 +534,7 @@ class State(rx.State, metaclass=_StateMeta):
         refused = {key: one for key, one in dict(self.ui_refused).items() if key in kept}
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
         self._ui_drop_key()
-        self.ui_asking, self.ui_asking_args = "", []
+        self._ui_close_asking()
         from lex.lex_app.reflex.ui.pages.jobparts import ReviewView
 
         reviewing = await self.get_state(ReviewView)    # a review open (or opening) belonged to the last visit
@@ -784,25 +788,37 @@ class State(rx.State, metaclass=_StateMeta):
         if held is not None:
             await self._ui_issue_key(held[0])
 
-    async def _ui_issue_key(self, handler: Any) -> None:
-        """The open dialog's one-time key, for its guarded ``handler`` with the values held for it."""
+    async def _ui_issue_key(self, handler: Any, values: list | None = None) -> None:
+        """The open dialog's one-time key, for its guarded ``handler`` with the values held for it (``values``; the
+        button's, ``ui_asking_args``, when not given)."""
         from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
+        held = self.ui_asking_args if values is None else values
         self._ui_asking_key = review.issue(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
-                                           call=_guarded_call(handler, self.ui_asking_args))
+                                           call=_guarded_call(handler, held))
 
-    async def _ui_arm_run(self, handler: Any) -> bool:
+    async def _ui_arm_run(self, handler: Any, values: list | None = None) -> bool:
         """The open dialog was sent and the server's checks passed: arm a key the guarded ``handler`` spends as it
-        starts. ``False`` when the dialog's own key is no longer current (cancelled, another opened, too old)."""
+        starts, for the values held for the dialog (``values``; ``ui_asking_args`` when not given). ``False`` when
+        the dialog's own key is no longer current (cancelled, another opened, too old)."""
         from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
         if not review.live(self._ui_asking_key, tab=session.tab, owner=session.user.id):
             return False
+        held = self.ui_asking_args if values is None else values
         review.arm_for(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
-                       call=_guarded_call(handler, self.ui_asking_args))
+                       call=_guarded_call(handler, held))
         return True
+
+    def _ui_close_asking(self) -> None:
+        """No dialog is open: what was held for the last one -- its values, its boxes -- goes."""
+        self.ui_asking, self.ui_asking_args = "", []
+        if self._ui_dialog_args:
+            self._ui_dialog_args = []
+        if self.ui_asking_ticks:
+            self.ui_asking_ticks = []
 
     def _ui_drop_key(self) -> None:
         from lex.lex_app.reflex.ui import review
@@ -816,7 +832,7 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import results
 
         self._ui_drop_key()
-        self.ui_asking, self.ui_asking_args = "", []
+        self._ui_close_asking()
         return results.to_events([results.Toast(results.message(*DIALOG_STALE), "warning")])
 
     @rx.event
@@ -832,7 +848,7 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui.pages import dialogs
 
         declared = dialogs.registered(dialog)
-        if declared is None:
+        if declared is None or dialogs.follow_only(dialog):    # a follow-up opens only from its handler's run
             return
         async for event in self._ui_opening(dialog, declared, list(args or [])):
             yield event
@@ -858,11 +874,12 @@ class State(rx.State, metaclass=_StateMeta):
                     yield event
                 return
         self._ui_drop_key()
-        self.ui_asking, self.ui_asking_args = dialog, values
+        self.ui_asking, self.ui_asking_args = dialog, []        # the values stay here: the browser never needs them
+        self._ui_dialog_args = values
         self.ui_asking_ticks = ticks
         self.ui_invalid, self.ui_refused = {}, {}
-        if declared.check is not None and declared.submit is not None:
-            await self._ui_issue_key(declared.submit)
+        if dialogs.keyed(declared):
+            await self._ui_issue_key(declared.submit, values)
 
     @rx.event
     async def ui_dialog_next(self):
@@ -870,9 +887,9 @@ class State(rx.State, metaclass=_StateMeta):
         would open it -- its check first, its key -- on the page this tab shows.
 
         Nothing comes from the browser: the dialog and its values were kept in this tab's state by the handler's run
-        and are taken back here once; sent straight, this event opens nothing. A dialog the page does not hold (no
-        button opens it, it is not in the page's ``overlays=``) opens nothing: the person reads lex-app's standard
-        sentence and the log names the dialog.
+        and are taken back here once, for the person it ran for; sent straight, this event opens nothing. A dialog
+        the page does not hold (no button opens it, it is not in the page's ``overlays=``) opens nothing: the person
+        reads lex-app's standard sentence and the log names the dialog.
         """
         import logging
 
@@ -880,19 +897,19 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui.pages import dialogs
 
         pending, self._ui_dialog_next = list(self._ui_dialog_next), []
-        if len(pending) != 2:
-            return
-        name, values = pending
-        declared = dialogs.named(str(name))
-        ident = dialogs.on_page(declared, str(self._ui_page or "")) if declared is not None else None
-        if ident is None:
+        if len(pending) != 4 or str(pending[3]) != context.user_id_of(self):
+            return                                  # nothing left, or left for another person of the tab
+        name, title, values = str(pending[0]), pending[1], pending[2]
+        found = dialogs.on_page(name, str(self._ui_page or ""))
+        if found is None:
             logging.getLogger(__name__).error(
                 "lex.ui: a handler opened the dialog %r with ui.open_dialog, and the page %r does not hold it. "
-                "Give the page a button that opens it, or list it in the page's overlays=[...].",
-                getattr(declared, "title", name), self._ui_page)
+                "Give the page a button that opens it, or list it in the page's overlays=[...].", title,
+                self._ui_page)
             for event in results.to_events([results.Toast(handlers.refused_words(), "warning")]):
                 yield event
             return
+        ident, declared = found
         async for event in self._ui_opening(ident, declared, list(values or [])):
             yield event
 
@@ -924,33 +941,32 @@ class State(rx.State, metaclass=_StateMeta):
         declared = dialogs.registered(dialog)
         if declared is None or declared.submit is None or self.ui_asking != dialog:
             return
-        args = list(self.ui_asking_args)
+        args = list(self._ui_dialog_args)
         given = dict(values or {}) if isinstance(values, dict) else {}
-        if declared.acknowledge is not None:
+        if declared.acknowledge is not None:     # lex.ui's own box group: a name no field of the project's can take
             name = f"{runs.key_of(declared.submit)}|{dialogs.TICKS}"
             kept = {one: text for one, text in dict(self.ui_invalid).items() if one != name}
             if not dialogs.all_ticked(given.pop(dialogs.TICKS, None), len(self.ui_asking_ticks)):
                 self.ui_invalid = {**kept, name: forms._say("ticks", "Tick each box to continue.")}
                 return
             self.ui_invalid = kept
-        given.pop(dialogs.TICKS, None)
         if declared.check is not None:
             events, passed = await handlers.run_check(self, declared.check, args)   # what held may not hold now
             for event in events:
                 yield event
             if not passed:
                 self._ui_drop_key()
-                self.ui_asking, self.ui_asking_args = "", []
+                self._ui_close_asking()
                 return
             if declared.acknowledge is not None and await dialogs.ticks_of(self, declared) != list(
                     self.ui_asking_ticks):        # a finding came or went: what was ticked is not what holds now
                 for event in self._ui_no_longer_current():
                     yield event
                 return
-            if not await self._ui_arm_run(declared.submit):
-                for event in self._ui_no_longer_current():
-                    yield event
-                return
+        if dialogs.keyed(declared) and not await self._ui_arm_run(declared.submit, args):
+            for event in self._ui_no_longer_current():
+                yield event
+            return
         yield declared.submit(*args, given)
 
     @rx.event
@@ -1007,7 +1023,7 @@ class State(rx.State, metaclass=_StateMeta):
         """The open dialog was answered or dismissed."""
         if not open:
             self._ui_drop_key()
-            self.ui_asking, self.ui_asking_args = "", []
+            self._ui_close_asking()
 
 
     @rx.event

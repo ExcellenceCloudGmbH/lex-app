@@ -323,8 +323,9 @@ def _build(kind: Any, ctx: Build) -> Any:
 
 def forget_built(where: str) -> None:
     """The page at the route ``where``, or the part ``part:<name>`` (the project's ``main()`` dashboard), is about
-    to be built (again): what its last build recorded -- its steps, the places of the handlers it held, its dialogs and
-    confirmations -- goes, so the new build records only what it holds now."""
+    to be built (again): what its last build recorded -- its steps, the places of the handlers it held, its dialogs,
+    confirmations and live forms -- goes, so the new build records only what it holds now."""
+    from lex.lex_app.reflex.ui import forms as rules
     from lex.lex_app.reflex.ui import table_actions
     from lex.lex_app.reflex.ui.pages import dialogs, steps
     from lex.lex_app.reflex.ui.pages import forms as page_forms
@@ -333,6 +334,7 @@ def forget_built(where: str) -> None:
     table_actions.forget(where)
     dialogs.forget(where)
     page_forms.forget(where)
+    rules.forget_built(where)                       # its live forms
 
 
 def _built(declared: Declared, route: str) -> Build:

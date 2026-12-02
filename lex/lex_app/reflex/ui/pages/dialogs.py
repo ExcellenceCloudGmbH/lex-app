@@ -14,6 +14,7 @@ import reflex as rx
 
 from lex.lex_app.reflex.ui import forms as rules
 from lex.lex_app.reflex.ui import runs
+from lex.lex_app.reflex.ui.review import BOX_CHARS, BOXES_MOST
 from lex.lex_app.reflex.ui.pages.parts import Build, Part, called, dialog_id, say, take
 
 
@@ -35,43 +36,67 @@ class Dialog:
 _OPENED: dict[str, Dialog] = {}
 #: Where a dialog was built (a route, or ``part:<name>``) -> its ids: a page or part built again forgets them first.
 _BUILT_ON: dict[str, set[str]] = {}
-#: A declared dialog's name (:func:`name_of`) -> the dialog: what ``ui.open_dialog`` keeps in the tab's state.
-_BY_NAME: dict[str, Dialog] = {}
+#: The ids built for ``ui.open_dialog`` (a page's ``overlays=[DIALOG]``): no button opens them, so
+#: ``State.ui_dialog`` refuses them -- only a handler's follow-up (``State.ui_dialog_next``) opens one.
+_FOLLOW_ONLY: set[str] = set()
 #: The name of the box group of a dialog with ``acknowledge=``: its form sends the ticked boxes' numbers under it.
-TICKS = "ack"
-#: The most boxes a dialog's ``acknowledge=`` may hold, and the longest sentence of one: more keeps it closed.
-TICKS_MOST = 50
-TICK_CHARS = 500
+#: A field's key never starts with ``_``, so no field of the project's can take it.
+TICKS = "_ack"
+#: The most boxes a dialog's ``acknowledge=`` may hold, and the longest sentence of one: more keeps it closed. The
+#: same bounds as a review's boxes (:data:`review.BOXES_MOST`, :data:`review.BOX_CHARS`).
+TICKS_MOST = BOXES_MOST
+TICK_CHARS = BOX_CHARS
 
 
 def name_of(declared: Dialog) -> str:
-    """A declared dialog's name, the same in every process: a digest of its title, submit and check as written."""
+    """A declared dialog's name, the same in every process: a digest of what it is as written -- its title, body,
+    submit, check, submit words, fields and boxes. Two dialogs that differ in any of these have different names."""
     from lex.lex_app.reflex.ui.pages.parts import digest
 
-    return digest("dialog", declared.title, _named(declared.submit), _named(declared.check))
+    keys = tuple(str(getattr(one, "key", type(one).__name__)) for one in declared.fields)
+    ticks = ".".join(str(one) for one in declared.ack_field or ()) if declared.ack_field else ""
+    return digest("dialog", declared.title, declared.body, _named(declared.submit), _named(declared.check),
+                  "" if declared.submit_label is None else str(declared.submit_label), keys, ticks)
 
 
-def named(name: str) -> Dialog | None:
-    """The declared dialog called ``name`` (:func:`name_of`); ``None`` for a name no dialog has."""
-    return _BY_NAME.get(str(name or ""))
-
-
-def on_page(declared: Dialog | None, page: str) -> str | None:
-    """The id under which the page ``page`` (a route) built ``declared`` -- for a button's ``opens=`` or its
-    ``overlays=`` -- so a handler's ``ui.open_dialog`` opens it there; ``None`` when that page does not hold it. A part
-    built without a route (``ui.embed`` in a raw page) counts on a page lex.ui did not build."""
+def on_page(name: str, page: str) -> tuple[str, Dialog] | None:
+    """(the id, the dialog as built) under which the page ``page`` (a route) built the dialog called ``name``
+    (:func:`name_of`) -- in its ``overlays=``, else for a button's ``opens=`` -- so a handler's ``ui.open_dialog``
+    opens it there; ``None`` when that page does not hold it. A part built without a route (``ui.embed`` in a raw
+    page) counts on a page lex.ui did not build. Matched by name, never by identity: a dialog declared again (a page
+    function declaring it, a module reloaded) is the same dialog."""
     from lex.lex_app.reflex.ui.pages import vocab
 
-    if declared is None:
-        return None
     places = [str(page or "")] if page else []
     if page not in vocab._SLOTS:
         places.extend(sorted(one for one in _BUILT_ON if one.startswith("part:")))
+    found = []
     for where in places:
         for ident in sorted(_BUILT_ON.get(where, ())):
-            if _OPENED.get(ident) is declared:
-                return ident
-    return None
+            declared = _OPENED.get(ident)
+            if declared is not None and name_of(declared) == str(name or ""):
+                found.append((ident not in _FOLLOW_ONLY, ident, declared))
+    if not found:
+        return None
+    _, ident, declared = min(found, key=lambda one: one[:2])
+    return ident, declared
+
+
+def follow_only(ident: str) -> bool:
+    """Whether ``ident`` is a dialog built only for a handler's ``ui.open_dialog`` (``overlays=``): never opened by a
+    browser's event naming it."""
+    return str(ident or "") in _FOLLOW_ONLY
+
+
+def keyed(declared: Dialog) -> bool:
+    """Whether the dialog's submit runs only by spending the one-time key its opening issued: a dialog with
+    ``check=``, or one a handler opens as its follow-up (its values are the server's)."""
+    from lex.lex_app.reflex.ui import review
+
+    if declared.submit is None:
+        return False
+    fn = getattr(declared.submit, "fn", declared.submit)
+    return declared.check is not None or bool(review.guarded(getattr(fn, "__ui_fn__", fn)))
 
 
 async def ticks_of(state: Any, declared: Dialog) -> list[str] | None:
@@ -107,6 +132,7 @@ def forget(where: str) -> None:
     """The page or part ``where`` is about to be built again: the dialogs its last build registered go."""
     for ident in _BUILT_ON.pop(str(where or ""), ()):
         _OPENED.pop(ident, None)
+        _FOLLOW_ONLY.discard(ident)
 
 
 def registered(ident: str) -> Dialog | None:
@@ -201,11 +227,9 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
                              "-- its review asks before it runs -- or give the dialog an @ui.action of its own.")
     if submit is not None and check is not None:     # its submit runs only from this dialog, after the check again
         review.guard(submit, "dialog", check)
-    elif submit is not None:
-        review.plain(submit, f"the dialog `{title}` (without check=)")
-    declared = Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field)
-    _BY_NAME[name_of(declared)] = declared
-    return declared
+    elif submit is not None:                        # a page listing it in overlays= guards it (guard_follow_up)
+        review.plain_dialog(submit, _plain_use(title))
+    return Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field)
 
 
 def _body(ctx: Build, parts: tuple) -> list:
@@ -228,10 +252,25 @@ class _FollowUp:
     args: tuple = ()
 
 
+def _plain_use(title: Any) -> str:
+    return f"the dialog `{title}` (without check=)"
+
+
 def follow_up(ctx: Build, declared: Dialog) -> None:
     """Build ``declared`` beside the page ``ctx`` builds, for a handler that opens it with ``ui.open_dialog``: drawn
-    and registered as a button's ``opens=`` dialog is, with the values the handler gives (unknown at build)."""
-    opened(ctx.at("overlays", "overlays"), _FollowUp(declared), follow=True)
+    and registered as a button's ``opens=`` dialog is, with the values the handler gives (unknown at build), under an
+    id no browser event opens (:func:`follow_only`). Its submit runs only by the key its opening issues: one without
+    ``check=`` is guarded here, as the page is built -- in every process, as the app starts."""
+    from lex.lex_app.reflex.ui import review
+
+    at = ctx.at("overlays", "overlays")
+    if declared.submit is not None and declared.check is None:
+        try:
+            review.guard_follow_up(declared.submit, _plain_use(declared.title))
+        except TypeError as wrong:
+            first, _, rest = str(wrong).partition(": ")
+            raise at.fail(first + ".", rest) from None
+    opened(at, _FollowUp(declared), follow=True)
 
 
 def _before_values(handler: Any) -> int:
@@ -298,7 +337,8 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         receives = rules.Receives(fields=tuple(one.expect(at, handler) for one in asked),
                                   where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True)
         forms._register(at, handler, receives)
-        live = forms.live_of(at, handler, receives, ident, asked)
+        live = forms.live_of(at, handler, receives, ident, asked,
+                             dialog=_before_values(declared.submit) if follow else len(button.args))
         with form_scope(ident):
             controls = forms._controls(at, handler, asked, resets, live=live)
         if declared.acknowledge is not None:
@@ -321,14 +361,30 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
         content = rfds.stack(*body, form_actions(close))
     shown = kinds._rfds(at, lambda: rfds.dialog(content, open=is_open, on_open_change=State.ui_ask_close,
-                                                title=say(declared.title)))
+                                                title=_title(declared)))
     ctx.overlays.append(shown)
     _OPENED[ident] = declared
+    if follow:
+        _FOLLOW_ONLY.add(ident)
     from lex.lex_app.reflex.ui import table_actions
 
     _BUILT_ON.setdefault(table_actions.where(ctx), set()).add(ident)
     ctx.asked[written] = [*resets, State.ui_dialog(ident, list(button.args))]
     return ctx.asked[written]
+
+
+def _title(declared: Dialog) -> Any:
+    """The dialog's title as drawn: a state value is shown as it is -- and while it is empty (nothing filled it yet),
+    the dialog is named by its submit's words, so it always has an accessible name."""
+    if not isinstance(declared.title, rx.Var):
+        return say(declared.title)
+    if declared.submit_label is not None:
+        fallback = say(declared.submit_label)
+    elif declared.submit is not None:
+        fallback = say(declared.submit.fn.__name__.replace("_", " ").capitalize())
+    else:
+        fallback = say("Details")
+    return rx.cond(declared.title.to(str) != "", declared.title, fallback)
 
 
 def _check_takes(ctx: Build, declared: Dialog, button: Any) -> None:
