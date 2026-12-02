@@ -322,6 +322,28 @@ class KoCells(ui.State):
         SEEN.append(("pick_region", key, values["region"]))
 
 
+class KoCodes(ui.State):
+    """A table keyed by another field than id, its region cell the button opening a dialog with no check=."""
+
+    @ui.rows
+    def code_lines(self):
+        return [{"code": "N-1", "region": "North", "again": ""}, {"code": "S-2", "region": "", "again": ""}]
+
+    @ui.action
+    def pick_by_code(self, code, values):
+        SEEN.append(("pick_by_code", code, values["region"]))
+
+    @ui.action
+    def pick_by_id(self, code, values):
+        SEEN.append(("pick_by_id", code, values["region"]))
+
+
+BY_CODE = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
+                    submit=KoCodes.pick_by_code)
+BY_ID = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
+                  submit=KoCodes.pick_by_id)
+
+
 CELL_DIALOG = ui.dialog("Choose a region", fields=[ui.field("region", options=["North", "South"], required=True)],
                         submit=KoCells.pick_region)
 
@@ -798,3 +820,37 @@ class TestCluster01io_FamilyK(SimpleTestCase):
             ui.record(title="M", sections=[ui.section("M", ui.table(Group, columns=["name", ui.column(
                 "id", show=lambda row: ui.button(row["name"], row["id"], opens=CELL_DIALOG))]))]).build(
                 Build(page="t1io_cellm", route="/t1io/cell-model"))
+
+    def test_16_1889_a_cell_button_of_a_table_keyed_by_another_field_is_checked_by_that_key(self):
+        """
+        Scenario 1.1889 (re-review R2-1): the cell check reads the table's own key
+        Given: a table with key="code"; one cell's button passes row["code"], another row["id"] (the same key in the
+               browser), each opening a dialog with no check=
+        When: each dialog is opened for "zzz", then for "N-1" and sent; each submit is sent straight for "zzz"
+        Then: "zzz" opens nothing and runs nothing; "N-1" opens and its submit runs for "N-1", for both buttons
+        """
+        by_code = ui.column("region", show=lambda row: ui.button(row["region"], row["code"], opens=BY_CODE))
+        by_id = ui.column("again", label="Region again", show=lambda row: ui.button(row["region"], row["id"],
+                                                                                  opens=BY_ID))
+        text = _text(ui.record(title="Codes", sections=[ui.section("Codes", ui.table(
+            KoCodes.code_lines, key="code", columns=["code", by_code, by_id]))]).build(
+            Build(page="t1io_codes", route="/t1io/codes")))
+        idents = list(dict.fromkeys(re.findall(r'ui_dialog", \(\{ \["dialog"\] : "([^"]+)"', text)))
+        self.assertEqual(len(idents), 2, idents)
+
+        async def steps(h):
+            asking = []
+            for ident in idents:
+                await (await h.send(State, "ui_dialog", dialog=ident, args=["zzz"])).wait_all()
+                asking.append((await h.fields(State))["ui_asking"])
+                await (await h.send(State, "ui_dialog", dialog=ident, args=["N-1"])).wait_all()
+                asking.append((await h.fields(State))["ui_asking"])
+                await (await h.send(State, "ui_dialog_submit", dialog=ident, values={"region": "South"})).wait_all()
+            for handler in ("pick_by_code", "pick_by_id"):
+                await (await h.send(KoCodes, handler, code="zzz", values={"region": "North"})).wait_all()
+            return asking, _toasts(h)
+
+        asking, toasts = _session(steps, "/t1io/codes")
+        self.assertEqual(asking, ["", idents[0], "", idents[1]], "only a row the table holds opens")
+        self.assertEqual(sorted(SEEN), [("pick_by_code", "N-1", "South"), ("pick_by_id", "N-1", "South")])
+        self.assertEqual(len(toasts), 4, toasts)

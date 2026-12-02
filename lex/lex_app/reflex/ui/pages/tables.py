@@ -955,7 +955,7 @@ def _renderer(ctx: Build, c: Column, table: Any = None) -> Callable[[Any], rx.Co
             # opens -- the opening and the submit -- refuse any other key (``picks``, a list with no field).
             at = ctx.at(f"columns[{field}]", "cell")
             shown_by = getattr(table, "_shown_by", None)
-            each = (shown_by, "", "id", row) if shown_by is not None else ()
+            each = (shown_by, "", table.key or "id", row) if shown_by is not None else ()    # the table's own key
             return c.show(row).build(dataclasses.replace(at, loop=(*at.loop, str(row)), each=each))
 
         return drawn

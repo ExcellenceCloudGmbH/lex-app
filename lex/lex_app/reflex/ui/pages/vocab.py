@@ -1067,7 +1067,10 @@ def keyed_by(ctx: Build, args: tuple) -> Any:
     if not ctx.each or not args:
         return None
     owner, field, key_name, item = ctx.each
-    if not isinstance(args[0], rx.Var) or str(args[0]) != str(item[key_name]):
+    # A table's cell (no field): the row's key is its own key field, and also "id", which holds that same key in the
+    # browser (``rows_table._wire``) -- either names the row.
+    names = {str(item[key_name])} | ({str(item["id"])} if not field else set())
+    if not isinstance(args[0], rx.Var) or str(args[0]) not in names:
         return None
     from lex.lex_app.reflex.ui import picks
 
