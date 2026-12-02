@@ -895,6 +895,7 @@ class Button(Part):
                            "select=\"many\", actions=[ui.button(\"Send\", State.send, needs=\"many\")])`.")
         steps.placed(ctx, self.handler)           # a locked step's handler sits nowhere else
         self.takes_values(ctx)
+        self.keyed(ctx)
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
 
@@ -925,6 +926,23 @@ class Button(Part):
         if isinstance(self.handler, EventHandler):
             return self.handler(*self.args)     # the values written; a parameter left out receives its default
         return self.handler(*self.args) if self.args else self.handler
+
+    def keyed(self, ctx: Build) -> None:
+        """In a keyed item (``ui.each(key=)``, ``ui.field_rows(beside=)``), a button whose first value is the item's
+        key hands its handler that list's keys: the server checks the key against the items it holds now before the
+        handler runs (:func:`picks.hold_key`), learned by this build in every process."""
+        if not ctx.each or not self.args or self.opens is not None or self.runs_handler is None:
+            return
+        owner, field, key_name, item = ctx.each
+        if not isinstance(self.args[0], rx.Var) or str(self.args[0]) != str(item[key_name]):
+            return
+        from lex.lex_app.reflex.ui import picks
+
+        try:
+            picks.hold_key(self.handler, picks.Held(owner.get_full_name(), field, key_name, None),
+                           f"the button `{self.label}`")
+        except TypeError as wrong:
+            raise ctx.fail(str(wrong), "Give each list's buttons a handler of their own.") from None
 
     def takes_values(self, ctx: Build) -> None:
         """Refuse the build when the handler's parameters do not take the button's values.
@@ -1026,6 +1044,8 @@ class Button(Part):
         if ctx.place == "row":          # RFDS's action in a table's row: a small ghost button (a danger one is a menu entry)
             intent = "danger" if self.tone == "danger" else "tertiary"
             extra["size"] = "sm"
+        elif ctx.place == "cell":       # a table's cell (``ui.column(show=)``): a small button, the cell's own value
+            extra["size"] = "sm"
         if self.opens is None and self.runs_handler is not None:
             from lex.lex_app.reflex.ui import runs
 
@@ -1037,7 +1057,18 @@ class Button(Part):
 
             extra["loading"] = runs.running(self.opens.submit, *self.args[:1])
         extra.update(self._why_not(ctx))
-        return rfds.button(say(self.label), intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
+        label = say(self.label)
+        if self.opens is not None and isinstance(self.label, rx.Var):
+            # A value as the button that changes it: never blank (the dialog's title while it is empty), and named
+            # by what it opens and the value ("Choose a region: North").
+            from lex.lex_app.reflex.ui.pages import dialogs
+
+            value, title = self.label.to(str), dialogs._title(self.opens)
+            label = rx.cond(value != "", value, title)
+            extra["custom_attrs"] = {"aria-label": rx.cond(value != "", say("{title}: {value}", title=title,
+                                                                             value=value), title),
+                                     "data-lex-value-button": "true"}
+        return rfds.button(label, intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
 
 
 def pressed(events: Any) -> Any:
@@ -1455,26 +1486,65 @@ class Each(Part):
             held = (found[0], found[1], self.key)
 
         def one(item: Any) -> rx.Component:
-            part = self.render(item)
-            if not isinstance(part, Part):
-                raise ctx.fail("the function given to `ui.each` did not return a lex component.",
-                               "Return one of the `ui.*` components, or `ui.custom_block(...)`.")
-            _fits(ctx, part, "ui.each")
-            return part.build(dataclasses.replace(ctx, loop=(*ctx.loop, str(item)),
-                                                  each=(*held, item) if held else ()))
+            return item_parts(ctx, self.render(item), item, held, "ui.each")
 
-        return rx.foreach(self.items, one)
+        items = self.items
+        if isinstance(items, rx.Var) and items._var_type is Any:      # an item's field (``row["findings"]``)
+            items = items.to(list[dict[str, Any]])
+        return rx.foreach(items, one)
+
+
+def item_parts(ctx: Build, given: Any, item: Any, held: tuple, where: str, *, across: bool = False) -> rx.Component:
+    """What a function of one item returned (``ui.each``, ``ui.field_rows(beside=)``), built as that item's: one part,
+    or a list of parts drawn as the item's group (RFDS's stack, keyed by the item's key when it has one; ``across``:
+    side by side, RFDS's cluster). ``held``: (the items' state, their field, the key's field), for a ``ui.pick`` and a
+    keyed button there."""
+    import rfds
+
+    group = isinstance(given, (list, tuple))
+    parts = list(given) if group else [given]
+    if group and not parts:
+        raise ctx.fail(f"the function given to `{where}` returned an empty list.",
+                       "Return the item's parts -- one `ui.*` component, or a list of them -- or leave the item "
+                       "out of the items.")
+    for part in parts:
+        if isinstance(part, (list, tuple)):
+            raise ctx.fail(f"the function given to `{where}` returned a list inside its list.",
+                           "Return one flat list of the item's parts: `lambda item: [ui.text(...), ui.button(...)]`.")
+        if not isinstance(part, Part):
+            raise ctx.fail(f"the function given to `{where}` did not return a lex component (it returned "
+                           f"{called(part)}).",
+                           "Return one of the `ui.*` components, a list of them, or `ui.custom_block(...)`.")
+        _fits(ctx, part, where)
+    # An unkeyed list inside a keyed item (a row's findings) keeps that item: its buttons hand on the item's key.
+    here = dataclasses.replace(ctx, loop=(*ctx.loop, str(item)), each=(*held, item) if held else ctx.each)
+    if not group:
+        return parts[0].build(here)
+    props: dict[str, Any] = {"custom_attrs": {"data-lex-item": "true"}}
+    if held:
+        props["key"] = item[held[2]].to(str)
+    built = [part.build(here) for part in parts]
+    return rfds.cluster(*built, gap="2", **props) if across else rfds.stack(*built, gap="2", **props)
 
 
 def each(items: Any, render: Callable[[Any], Part], *, key: str | None = None, visible: Any = None) -> Each:
-    """Repeats ``render`` for every item: a function of one item that returns a ``ui.*`` component.
+    """Repeats ``render`` for every item: a function of one item that returns a ``ui.*`` component, or a list of
+    them -- the item's parts, drawn in order as one group (a tick, its lines each in its tone, a choice, a button)::
+
+        ui.each(Review.documents, lambda doc: [
+            ui.pick("Include", Review.include, value=doc["included"]),
+            ui.messages(doc["lines"]),
+            ui.button("Open", Review.open_document, doc["id"]),
+        ], key="id")
 
     A button there with ``confirm=`` or ``ask=`` has one dialog for every item, drawn beside the page: give it
     fixed words and the item's values after the handler (``ui.button("Remove", State.remove, item["id"],
     confirm="Remove this item?")``); a dialog that would show an item's words stops the page when it is built.
 
     ``key="id"`` names the field that tells the items apart, for a ``ui.pick`` on each item: ``items`` is then a
-    list field of a state, which the server reads to check the key a pick sends.
+    list field of a state, which the server reads to check the key a pick sends. A ``ui.button`` whose first value
+    is the item's key (``doc["id"]``) is checked the same way: its ``@ui.action`` or ``@ui.job`` runs only for a key
+    the state holds now ("This item is no longer here." otherwise), so such a handler takes that list's keys only.
     """
     if not callable(render):
         raise TypeError("ui.each(items, render) takes a function that returns a `ui.*` component for one item; "
@@ -1643,7 +1713,7 @@ def preview(file: Any, *, visible: Any = None) -> Preview:
     return Preview(file, visible)
 
 
-from lex.lex_app.reflex.ui.pages.jobparts import Outcome  # noqa: E402 - a job's outcome sits where its text would
+from lex.lex_app.reflex.ui.pages.jobparts import JobProgress, Outcome  # noqa: E402 - a job's parts sit where text would
 
 from lex.lex_app.reflex.ui.pages.steps import Steps  # noqa: E402 - a page's steps sit where a section's content would
 
@@ -1773,7 +1843,7 @@ def keys(part: Any, *, keys: dict, label: str, visible: Any = None) -> Keys:  # 
 
 
 CONTENT = (Text, Fact, Status, Message, Messages, Note, Help, Stat, Stats, Link, Button, CustomBlock, Each, Switch,
-           Outcome, LinesOf, Menu, Reveal, Preview, Steps, QueueTable, Export, Pick, Find, Keys)
+           Outcome, JobProgress, LinesOf, Menu, Reveal, Preview, Steps, QueueTable, Export, Pick, Find, Keys)
 
 
 def build_all(ctx: Build, parts: list) -> list:

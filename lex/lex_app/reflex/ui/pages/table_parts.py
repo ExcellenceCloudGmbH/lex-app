@@ -532,7 +532,9 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     served = table.expand is not None and rows_mod.is_rows(table.expand)
     if table.expand is not None:
         props["expandable"] = _details(ctx, table, state) if served else _parts(ctx, table)
-    if not (table.select_if or table.group_by or served):     # (group cells, labels and ticks need group_by=)
+    first = next(iter(table._columns()), None)
+    first_tag = first.tag if first is not None else None    # a tag beside the row's name (its link)
+    if not (table.select_if or table.group_by or served or first_tag):  # (group cells, labels, ticks: group_by=)
         with _SWAP:             # never while another thread's build has its builder swapped in
             return rfds.data_table(state=state, **props)
     # One builder swapped in at a time, put back whatever happens -- and RFDS's own read under the same lock: read
@@ -540,14 +542,14 @@ def data_table(ctx: Build, table: Any, state: Any, **props: Any) -> rx.Component
     with _SWAP:
         base = getattr(module, "_Builder", None)
         missing = [name for name in ("select_all", "select_cell", "disclosure_cell", "row", "body_cells", "row_id",
-                                     "identity_text")
+                                     "identity_text", *(("identity_cell",) if first_tag else ()))
                    if base is None or not callable(getattr(base, name, None))]
         code = getattr(getattr(module, "data_table", None), "__code__", None)
         if base is None or code is None or "_Builder" not in code.co_names:
             missing.insert(0, "a `_Builder` that `data_table` uses")
         if missing:
             raise _unread(missing[0])
-        module._Builder = _builder(base, ctx, table, state, served)
+        module._Builder = _builder(base, ctx, table, state, served, first_tag)
         try:
             return module.data_table(state=state, **props)
         finally:
@@ -622,8 +624,9 @@ def _details(ctx: Build, table: Any, state: Any) -> Callable[[Any], rx.Component
     return draw
 
 
-def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> type:
-    """RFDS's table builder with lex.ui's group rows, greyed ticks (``select_if=``) and details from the server."""
+def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool, first_tag: str | None = None) -> type:
+    """RFDS's table builder with lex.ui's group rows, greyed ticks (``select_if=``), details from the server and a
+    tag beside the first column's text (``ui.column(tag=)``)."""
     import rfds
     from rfds._vendor.wrappers.tristate_checkbox import TriStateCheckbox
     from rfds.components.layout._util import concat
@@ -709,6 +712,20 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool) -> ty
                   class_name="rfds-data-table-row rfds-group-more-row")
 
     class Builder(base):  # type: ignore[misc,valid-type]
+        def identity_cell(self, spec: Any, row: Any, attrs: Any) -> rx.Component:
+            """The row's name -- its link -- and, with ``tag=``, its tag beside it (in the narrow cards too, whose
+            title is this cell's content)."""
+            cell = super().identity_cell(spec, row, attrs)
+            if not first_tag:
+                return cell
+            from lex.lex_app.reflex.ui.pages.tables import tagged
+
+            children = getattr(cell, "children", None)
+            if not isinstance(children, list) or len(children) != 1:
+                raise _unread("identity cell holding its name")
+            children[0] = rfds.cluster(children[0], tagged(row[first_tag]), gap="2")
+            return cell
+
         def select_all(self) -> rx.Component:
             """The header tick over the page's rows that may be ticked (the server's ``page_tickable``): group rows,
             "Show more" rows and greyed rows are neither sent nor counted, so it shows fully ticked when they are."""

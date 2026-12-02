@@ -56,6 +56,8 @@ class Column:
     hidden: bool = False
     #: ``visible=State.flag``: shown only while the state value holds.
     visible: Any = None
+    #: ``tag="records"``: the row's field drawn as a small tag beside the cell's text, while it holds text.
+    tag: str | None = None
 
 
 def _header(c: Column) -> Any:
@@ -70,7 +72,7 @@ def _plain_label(c: Column) -> str:
 
 def column(key: str, *, label: Any = None, kind: str | None = None, currency: str | None = None,
            tones: dict | None = None, open: str | None = None, show: Callable[[Any], Any] | None = None,
-           digits: int | None = None, hidden: bool = False, visible: Any = None) -> Column:
+           digits: int | None = None, hidden: bool = False, visible: Any = None, tag: str | None = None) -> Column:
     """A table column that needs more than its name.
 
     ``kind`` says what the values are, and each kind is drawn the same way on every page: text,
@@ -90,8 +92,14 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
     the header follows the state.
 
     ``show`` draws a cell no kind describes: a function of the row returning ``ui.text``,
-    ``ui.status`` or ``ui.link``. ``row["x"]`` there stands for the value in the browser, not the
+    ``ui.status``, ``ui.link`` or ``ui.button`` -- a value as the button that changes it,
+    ``show=lambda row: ui.button(row["region"], row["id"], opens=CHOOSE)``, one dialog for every row, opened for
+    the row pressed. ``row["x"]`` there stands for the value in the browser, not the
     value itself: a Python ``if`` on it cannot work; use ``visible=`` or ``ui.switch``.
+
+    ``tag="records"`` draws the row's field ``records`` as a small tag beside the cell's text while it holds text
+    ("3 records" beside a name), the first column's too; a text, name or code column of a ``@ui.rows`` table. The
+    field reaches the browser with the row; it is not a column, searched, sorted or exported.
 
     ``hidden=True`` starts the column hidden: the person shows it in the table's "Columns" menu
     (``ui.table(choose_columns=True)``, which it needs). ``visible=State.show_details`` shows it only while that
@@ -143,8 +151,16 @@ def column(key: str, *, label: Any = None, kind: str | None = None, currency: st
         raise TypeError(f"{where}, visible=) takes a state value that is true while the column shows, such as "
                         f"visible=ReportState.show_details; got {visible!r}. A column the person may show is "
                         f"hidden=True with choose_columns=True on the table.")
+    if tag is not None:
+        if not (isinstance(tag, str) and _FIELD.fullmatch(tag)) or tag == key:
+            raise ValueError(f"{where}, tag=) names the row's field whose text is drawn as a tag beside the cell's "
+                             f"(tag=\"records\"), another field than the column's own; got {tag!r}")
+        if kind not in (None, "text", "name", "code") or show is not None or open is not None:
+            given = "show=" if show is not None else "open=" if open is not None else f"kind={kind!r}"
+            raise ValueError(f"{where}, tag=) goes beside a text, name or code column's text, and {given} draws the "
+                             f"cell otherwise. Give the tag its own column (kind=\"tag\"), or leave {given} out.")
     return Column(key, label, kind, currency, tuple(dict(tones or {}).items()), open, show, digits=digits,
-                  hidden=hidden, visible=visible)
+                  hidden=hidden, visible=visible, tag=tag)
 
 
 class _Recorder:
@@ -293,9 +309,12 @@ class Table(Part):
         for c in cols:
             if c.show is not None:
                 part, _ = _record(c.show)
-                if not isinstance(part, (vocab.Text, vocab.Status, vocab.Link)):
+                if not isinstance(part, (vocab.Text, vocab.Status, vocab.Link, vocab.Button)):
                     raise ctx.fail(f"`show=` of column `{c.key}` returned {called(part)}.",
-                                   "Return one of `ui.text(...)`, `ui.status(...)`, `ui.link(...)`.")
+                                   "Return one of `ui.text(...)`, `ui.status(...)`, `ui.link(...)`. A value as the "
+                                   "button that changes it is `ui.button(row[\"region\"], row[\"id\"], opens=CHOOSE)`.")
+                if isinstance(part, vocab.Button):
+                    table_parts.view_only_when_held(ctx, part, "a cell's button")
         if self.row_actions is not None:
             items, _ = _record(self.row_actions)
             items = items if isinstance(items, (list, tuple)) else [items]
@@ -538,6 +557,12 @@ class Table(Part):
         # By the name the author wrote: a foreign key's spec shows the related record's name (`<fk>__short_description`).
         base = {c.key: dict(spec) for c, spec in zip(cols, data.lex_columns(model, [c.key for c in cols]))}
         self._check(ctx, cols, first_kind=base.get(cols[0].key, {}).get("kind") if cols else None)
+        tagged = next((c for c in cols if c.tag is not None), None)
+        if tagged is not None:
+            raise ctx.fail(f"the column `{tagged.key}` has `tag=\"{tagged.tag}\"`, and the table's rows are "
+                           f"{model.__name__}'s fields, read through lex-app's API.",
+                           "Draw the tag from a `@ui.rows` handler, whose rows carry the field: "
+                           f"`ui.table(State.rows, columns=[ui.column(\"{tagged.key}\", tag=\"{tagged.tag}\")])`.")
         specs = self._specs(ctx, cols, base)
         key = model._meta.pk.name
         props: dict[str, Any] = {"row_key": key, "row_fields": (key,)}     # the key stays in each row, shown or not
@@ -636,6 +661,8 @@ class Table(Part):
                 fields.add(c.currency)
             if c.show is not None:
                 fields |= _record(c.show)[1]
+            if c.tag is not None:               # sent with the row, beside its column's text
+                fields.add(c.tag)
         if self.row_actions is not None:
             fields |= _record(self.row_actions)[1]
         fields |= set(open_fields)
@@ -896,13 +923,30 @@ def _share_bar(share: Any, label: Any) -> rx.Component:
     return rx.cond(given, rfds.progress_bar(percent, label=label), rfds.empty_value())
 
 
+def tagged(value: Any) -> rx.Component:
+    """A cell's tag (``ui.column(tag=)``): RFDS's small tag while the row's field holds text, else nothing."""
+    import rfds
+
+    held = rx.Var(_js_expr=f"((({value}) ?? '') !== '')", _var_type=bool, _var_data=value._get_all_var_data())
+    return rx.cond(held, rx.el.span(rfds.tag(value.to(str)), custom_attrs={"data-lex-tag": "true"}), rx.fragment())
+
+
 def _renderer(ctx: Build, c: Column) -> Callable[[Any], rx.Component] | None:
     """How lex-app draws a cell RFDS has no kind for: a toned status, tags, a link, or ``show=``."""
     import rfds
 
     field = c.key
     if c.show is not None:
-        return lambda row: c.show(row).build(ctx.at(f"columns[{field}]"))
+        def drawn(row: Any) -> rx.Component:
+            # Drawn once per row: a button's dialog, drawn once beside the page, cannot use the row's words.
+            at = ctx.at(f"columns[{field}]", "cell")
+            return c.show(row).build(dataclasses.replace(at, loop=(*at.loop, str(row))))
+
+        return drawn
+    if c.tag is not None:
+        tag = c.tag
+        return lambda row: rfds.cluster(rx.el.span(row[field].to(str), class_name="rfds-cell-text"),
+                                        tagged(row[tag]), gap="2")
     if c.open is not None:
         target = c.open
         return lambda row: rx.cond(row[target].to(str) != "", rfds.link(row[field].to(str), href=row[target].to(str)),

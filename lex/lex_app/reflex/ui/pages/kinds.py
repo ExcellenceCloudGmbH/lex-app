@@ -435,20 +435,22 @@ def hide_tabs(component: Any, shown: dict) -> Any:
 
 def _drawn(shown: Any, child: Any) -> Any:
     """A section while ``shown`` holds: a state value, or (mounted, shown) for one following a ``ui.find`` box --
-    mounted while the box holds text, so its table searches, and drawn once the table has a match."""
+    mounted while the box holds text, so its table searches, and drawn once the table has a match; with
+    ``found_in(otherwise=)`` its "nothing found" line in the section's place once the table found nothing."""
     if not isinstance(shown, tuple):
         return rx.cond(shown, child)
-    mounted, drawn = shown
+    mounted, drawn, line = (*shown, None)[:3]
     if drawn is None:
         return rx.cond(mounted, child)
-    return rx.cond(mounted, rx.el.div(child, style={"display": rx.cond(drawn, "contents", "none")}))
+    placed = rx.el.div(child, style={"display": rx.cond(drawn, "contents", "none")})
+    return rx.cond(mounted, placed if line is None else rx.fragment(placed, line))
 
 
 def _entry(shown: Any) -> Any:
     """When a section's "On this page" entry shows: while the section is drawn."""
     if not isinstance(shown, tuple):
         return shown
-    mounted, drawn = shown
+    mounted, drawn = shown[:2]
     return mounted if drawn is None else mounted & drawn
 
 
@@ -799,7 +801,7 @@ class Record(Kind):
                               "`visible=OrderState.open` to show it only while the record is open.")
             content = part.body(at)
             if hasattr(part.visible, "__lex_visible__"):    # follows a ui.find box: its tables are built by now
-                self._shown_sections[ident] = part.visible.condition(at)
+                self._shown_sections[ident] = part.visible.placed(at)
             if part.actions:                        # in the section's heading; a tab is the heading: at its top
                 place = at.at("actions")
                 buttons = take(place, list(part.actions), (vocab.Button, vocab.Link, vocab.Menu, vocab.Reveal),

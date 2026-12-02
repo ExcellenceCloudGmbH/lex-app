@@ -246,6 +246,75 @@ def outcome(job: Any, *, visible: Any = None) -> Outcome:
     return Outcome(key, visible)
 
 
+@dataclasses.dataclass(eq=False)
+class JobProgress(Part):
+    ui_name: ClassVar[str] = "job_progress"
+
+    handler: Any
+    label: Any = None
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        from lex.lex_app.reflex.ui import runs
+        from lex.lex_app.reflex.ui.pages.forms import job_progress as bar
+
+        if ctx.loop:
+            name = getattr(getattr(self.handler.fn, "__ui_fn__", self.handler.fn), "__name__", "the job")
+            raise ctx.fail(f"`ui.job_progress({name})` is drawn for every item (`ui.each`, a table's rows or their "
+                           "details), and a job's bar is one per job, never one per item.",
+                           "Put the bar once beside the items (`ui.section(\"Items\", ui.job_progress(State.job), "
+                           "ui.each(...))`); per item, show whether it runs: `ui.status(\"Running\", "
+                           "visible=ui.running(State.job, item[\"id\"]))`.")
+        return rx.box(bar(self.handler, label=self.label), width="100%",
+                      custom_attrs={"data-lex-job-progress": runs.key_of(self.handler)})
+
+
+def job_progress(job: Any, *, label: Any = None, visible: Any = None) -> JobProgress:
+    """A job's progress where the page places it: RFDS's bar with the job's latest message, and Stop when the job
+    can stop, while this tab's run of ``job`` goes; nothing otherwise.
+
+    For a job that another handler starts -- a load handing on (``return State.prepare``), a field's
+    ``on_change=``, a job handing on to a follower -- which has no button, form or card of its own to show it::
+
+        class Desk(ui.State):
+            @ui.load
+            def open(self):
+                ...                                 # read what the page shows
+                return Desk.prepare                 # then prepare the rest, in the background
+
+            @ui.job
+            def prepare(self):
+                for done, part in enumerate(PARTS, start=1):
+                    build(part)
+                    yield ui.progress(done / len(PARTS), f"{done} of {len(PARTS)} parts")
+
+        ui.section("Today", ui.job_progress(Desk.prepare, label="Preparing"), ...)
+
+    ``label`` is what the bar says until the job says something (``yield ui.progress(...)``), "Working" without it,
+    and the job Stop names. The bar is the one a form's submit shows: it follows the tab's run (stored with the
+    tab's state, so a reload of the tab draws it again while the run goes); Stop asks this tab's run to stop at its
+    next ``yield`` and is offered only for a job that can stop. A run of the person's in another tab is shown with
+    ``ui.follow``. A ``@ui.queue`` shows its rows in ``ui.queue_table``; a job run per item shows per item with
+    ``ui.running(State.job, item["id"])`` -- this part is one per job, refused inside ``ui.each`` or a table's rows.
+    The way out: ``ui.running``, ``ui.progress_of`` and ``ui.cancel`` in raw components.
+    """
+    from lex.lex_app.reflex.ui import queues
+    from lex.lex_app.reflex.ui.pages.parts import called
+
+    fn = getattr(job, "fn", None)
+    if getattr(fn, "__ui_kind__", "") != "job" or getattr(job, "state", None) is None:
+        raise TypeError(f"ui.job_progress() takes a @ui.job of a state, whose run it shows: "
+                        f"`ui.job_progress(Desk.prepare)`; got {called(job)}. An action has no progress: its button "
+                        f"spins while it runs.")
+    if queues.is_queue(job):
+        raise TypeError(f"ui.job_progress() got the @ui.queue {called(job)}: its rows' statuses are shown by "
+                        f"`ui.queue_table(...)`, a row each.")
+    if label is not None and not (isinstance(label, str) and label.strip()):
+        raise TypeError(f"ui.job_progress(label=) is the words the bar says until the job says something: "
+                        f"label=\"Preparing\"; got {label!r}")
+    return JobProgress(job, label.strip() if label is not None else None, visible)
+
+
 #: A handler's tone (``ui.toast``'s, ``ui.line``'s, ``ui.results``') as RFDS's inline message takes it.
 _INLINE_TONE = {"info": "info", "success": "success", "warning": "warning", "error": "danger"}
 

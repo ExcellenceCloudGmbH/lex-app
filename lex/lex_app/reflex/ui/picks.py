@@ -83,3 +83,51 @@ async def checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple
         raise results.Refuse(results.message(*NOT_OFFERED))
     bound.arguments[names[0]] = str(key)
     return tuple(bound.args[1:]), dict(bound.kwargs)
+
+
+# -- a keyed item's button: its first value is the item's key, checked the same way ----------------------------------
+
+#: The handler (module and qualified name) -> the list a ``ui.button`` in a keyed ``ui.each`` (or a
+#: ``ui.field_rows(beside=)``) hands it the key of, as its first value. ``options`` is unused (``None``).
+_KEYED: dict[str, Held] = {}
+
+
+def hold_key(handler: Any, held: Held, where: str) -> None:
+    """A build places ``handler`` on a button of a keyed item, the item's key its first value: before the handler
+    runs, that key must be an item the state holds now. A handler takes its keys from one list only."""
+    name = ident(handler)
+    known = _KEYED.get(name)
+    if known is not None and known != held:
+        raise TypeError(f"{name} takes its first value from {known.state.rsplit('.', 1)[-1]}.{known.field}'s keys "
+                        f"already, and {where} would hand it the keys of another list: give each list its own handler "
+                        f"(both may call a method of the state).")
+    _KEYED[name] = held
+
+
+def keyed(fn: Any) -> bool:
+    return f"{fn.__module__}.{fn.__qualname__}" in _KEYED
+
+
+async def key_checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> None:
+    """Raise ``ui.Refuse`` ("This item is no longer here.") unless the first value of this call of ``fn`` is the key
+    of an item its list holds now. The values are left as they are: the handler gets what it was given."""
+    import reflex as rx
+
+    from lex.lex_app.reflex.ui import workcopy
+
+    held = _KEYED[f"{fn.__module__}.{fn.__qualname__}"]
+    try:
+        bound = inspect.signature(fn).bind_partial(None, *args, **kwargs)
+    except TypeError:
+        raise results.Refuse(results.message(*GONE)) from None
+    names = list(bound.arguments)[1:]
+    first = list(inspect.signature(fn).parameters)[1:2]
+    if not names or not first or names[0] != first[0]:
+        raise results.Refuse(results.message(*GONE))
+    key = bound.arguments[names[0]]
+    owner = rx.State.get_class_substate(held.state)
+    live = workcopy.raw(state)
+    items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
+    keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
+    if not isinstance(key, (str, int)) or isinstance(key, bool) or str(key) not in keys:
+        raise results.Refuse(results.message(*GONE))

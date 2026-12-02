@@ -1113,6 +1113,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     args, kwargs = await picks.checked(self, fn, args, kwargs)
                 except results.Refuse as exc:
                     failure = busy = exc
+            if failure is None and picks.keyed(fn):  # a keyed item's button: its key, checked against the state now
+                try:
+                    await picks.key_checked(self, fn, args, kwargs)
+                except results.Refuse as exc:
+                    failure = busy = exc
             held_by_table = table_actions.holds(fn)  # a table's rows: taken from the table, checked now
             pressed = runs.arg_key(args, kwargs)     # what the button sent (its table's token): its spinner's key
             if failure is None and held_by_table:
@@ -1647,6 +1652,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and f"{fn.__module__}.{fn.__qualname__}" in _gated():
                         async with self:                  # held by a page step that is locked (``ui.steps``)
                             failure = busy = await _step_refusal(self, fn)
+                    if failure is None and picks.keyed(fn):
+                        async with self:                  # a keyed item's button: its key, an item held now
+                            try:
+                                await picks.key_checked(self, fn, args, kwargs)
+                            except results.Refuse as exc:
+                                failure = busy = exc
                     if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
                             if review_key:                # a reviewed start is told, whoever holds the page

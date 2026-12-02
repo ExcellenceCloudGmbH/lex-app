@@ -54,13 +54,26 @@ class Find(Part):
         """``visible=FIND.searching``: shown while the box holds text."""
         return Following(self)
 
-    def found_in(self, rows: Any) -> "Following":
+    def found_in(self, rows: Any, *, otherwise: str | None = None) -> "Following":
         """``visible=FIND.found_in(State.rows)``: shown once the table over that ``@ui.rows`` handler, searched by this
-        box on the page, has a match for its text."""
+        box on the page, has a match for its text. ``otherwise="No one matches “{text}”."``: while the box holds text
+        and the table has read it and found nothing, that quiet line stands in the part's place (``{text}`` the box's
+        text)."""
+        import re
+
         if getattr(getattr(rows, "fn", None), "__ui_kind__", "") != "rows":
             raise TypeError(f"FIND.found_in() takes the @ui.rows handler of a table the box searches: "
                             f"`visible=FIND.found_in(Directory.people)`; got {called(rows)}")
-        return Following(self, rows)
+        if otherwise is not None:
+            if not isinstance(otherwise, str) or not otherwise.strip():
+                raise TypeError(f"FIND.found_in(otherwise=) is the sentence shown when nothing was found, such as "
+                                f"otherwise=\"No one matches “{{text}}”.\"; got {otherwise!r}")
+            named = set(re.findall(r"\{\s*([A-Za-z_]\w*)", otherwise)) - {"text"}
+            if named:
+                raise ValueError(f"FIND.found_in(otherwise=) fills {{text}} only, with the box's text; "
+                                 f"{{{sorted(named)[0]}}} has no value. Write a literal brace as '{{'.")
+            otherwise = otherwise.strip()
+        return Following(self, rows, otherwise)
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -87,6 +100,7 @@ class Following:
 
     find: Find
     rows: Any = None
+    otherwise: str | None = None
 
     def condition(self, ctx: Build) -> tuple[rx.Var, rx.Var | None]:
         """(mounted: the box holds text; shown: the table has a match, ``None`` without ``found_in``), refusing a
@@ -98,6 +112,42 @@ class Following:
         searching = State.ui_found.get(feed, "").to(str) != ""
         if self.rows is None:
             return searching, None
+        held = self._held(ctx, feed)
+        counted = [(one.matching_rows if getattr(one, "group_by", "") else one.total_rows) > 0 for one in held]
+        shown = counted[0]
+        for one in counted[1:]:
+            shown = shown | one
+        return searching, shown
+
+    def placed(self, ctx: Build) -> tuple:
+        """(mounted, shown, the "nothing found" line or ``None``): how a record page's section follows the box."""
+        mounted, shown = self.condition(ctx)
+        return mounted, shown, self.nothing_found(ctx)
+
+    def nothing_found(self, ctx: Build) -> rx.Component | None:
+        """``otherwise=``'s quiet line, drawn while every table followed has read the box's text and holds no row
+        (read, not reading, without an error); ``None`` without ``otherwise=``."""
+        from lex.lex_app.reflex.ui.state import State
+
+        if self.otherwise is None:
+            return None
+        feed = self.find.feed(ctx)
+        found: list = []
+        for one in self._held(ctx, feed):
+            count = one.matching_rows if getattr(one, "group_by", "") else one.total_rows
+            parts = (one.loading, one.error, one.loaded_at, one.query, count)
+            found.append(rx.Var(
+                _js_expr=f"(!({one.loading}) && (({one.error}) ?? '') === '' && (({one.loaded_at}) ?? '') !== '' "
+                         f"&& (({one.query}) ?? '') !== '' && Number({count}) === 0)",
+                _var_type=bool, _var_data=rx.vars.VarData.merge(*[part._get_all_var_data() for part in parts])))
+        nothing = found[0]
+        for one in found[1:]:
+            nothing = nothing & one
+        text = State.ui_found.get(feed, "").to(str)
+        return rx.cond(nothing, rx.el.p(say(self.otherwise, text=text), class_name="rfds-field-hint",
+                                        custom_attrs={"data-lex-nothing-found": self.find.label}))
+
+    def _held(self, ctx: Build, feed: str) -> list:
         name = self.rows.fn.__name__
         held = [one for one in _searched_here(ctx, feed)
                 if getattr(one, "owner", None) is self.rows.state and getattr(one, "handler_name", "") == name]
@@ -108,20 +158,18 @@ class Following:
                            "Give the table `search=` that box and put it before the part, or inside it: "
                            f"`ui.section(\"Results\", ui.table({self.rows.state.__name__}.{name}, ..., search=FIND), "
                            f"visible=FIND.found_in({self.rows.state.__name__}.{name}))`.")
-        counted = [(one.matching_rows if getattr(one, "group_by", "") else one.total_rows) > 0 for one in held]
-        shown = counted[0]
-        for one in counted[1:]:
-            shown = shown | one
-        return searching, shown
+        return held
 
     def __lex_visible__(self, ctx: Build, component: rx.Component) -> rx.Component:
         """``component`` while the box holds text; with ``found_in``, mounted then (its table searches) and drawn
-        once the table counts rows."""
+        once the table counts rows; with ``otherwise=``, its line in the part's place once nothing was found."""
         mounted, shown = self.condition(ctx)
         if shown is None:
             return rx.cond(mounted, component)
-        return rx.cond(mounted, rx.el.div(component, style={"display": rx.cond(shown, "contents", "none")},
-                                          custom_attrs={"data-lex-found": self.find.label}))
+        drawn = rx.el.div(component, style={"display": rx.cond(shown, "contents", "none")},
+                          custom_attrs={"data-lex-found": self.find.label})
+        line = self.nothing_found(ctx)
+        return rx.cond(mounted, drawn if line is None else rx.fragment(drawn, line))
 
 
 def check_followed(ctx: Build) -> None:
@@ -159,8 +207,10 @@ def find(label: str, *, visible: Any = None, query: str | None = None) -> Find:
 
     A part follows the box with ``visible=FIND.searching`` (shown while the box holds text) or
     ``visible=FIND.found_in(Directory.people)`` (shown once that table, searched by the box and built before the
-    part or inside it, has a match): a page that is the box alone until something is typed. They decide what is
-    shown, never what is allowed. A part following a box the page does not show is refused when it is built.
+    part or inside it, has a match): a page that is the box alone until something is typed.
+    ``FIND.found_in(Directory.people, otherwise="No one matches “{text}”.")`` puts a quiet line in the part's place
+    while the box holds text and the table has read it and found nothing (``{text}`` is the box's text). They decide
+    what is shown, never what is allowed. A part following a box the page does not show is refused when it is built.
 
     The way out: an ``rfds.search_input`` in a ``ui.custom_block`` whose handler returns ``ui.refresh(...)`` of tables
     that read a state field.

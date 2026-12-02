@@ -699,6 +699,8 @@ def server_rows(expect: Expect, state: Any) -> list[dict]:
             raise ValueError(f"{where}: row {index} has the kind {kind!r}; a row is one of {', '.join(ROW_KINDS)}")
         if kind == "choice" and not isinstance(row.get("options"), (list, tuple, dict)):
             raise ValueError(f"{where}: row {index} is a choice without options")
+        if not isinstance(row.get("hidden", False), bool):
+            raise ValueError(f"{where}: row {index}'s hidden is {row.get('hidden')!r}; it is True or False")
         seen.add(key)
     return [dict(row) for row in rows]
 
@@ -730,11 +732,17 @@ def _field_rows(expect: Expect, given: dict, state: Any) -> tuple[dict, dict]:
         return {}, {expect.key: rows_changed()}     # a row the page drew is gone: its value would vanish unsaid
     values: dict = {}
     problems: dict[str, str] = {}
+    unseen: list[str] = []
     for index, row in enumerate(rows):
         one = row_expect(row)
         values[one.key], problem = clean(one, given.get(f"{expect.key}.{index}"))
         if problem:
             problems[f"{expect.key}.{index}"] = problem
+            if row.get("hidden"):               # the server hides the row: its problem is named where it shows
+                unseen.append(str(row.get("label") or row["key"]))
+    if unseen:
+        problems[expect.key] = _say("rows_hidden", "Rows the filter hides need attention: {rows}.",
+                                    rows=", ".join(unseen))
     return values, problems
 
 

@@ -146,7 +146,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             fact, a button, a section or a stat puts it beside them; ``ui.help``
                             is left out of ``import *``, which would hide Python's ``help``)
 ``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar
-``ui.each/switch``          repetition and choice; ``visible=`` on every component
+``ui.each/switch``          repetition and choice (an item's function may return a list: the item's
+                            group; with ``key=`` a button whose first value is the item's key runs only
+                            for an item the state holds); ``visible=`` on every component
                             decides what is shown, never what is allowed
 ``ui.pick``                 a tick or a choice on each item of ``ui.each(..., key="id")``: its handler
                             gets the item's key and the value, both checked on the server
@@ -178,7 +180,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``value=`` the rows a state value holds; a row's field takes
                             ``on_change=`` (``def item_changed(self, row, values)``)
 ``ui.field_rows``           rows the server gives, each its own kind (a date, a choice, a text...),
-                            edited in place, checked per row: ``{row key: value}``
+                            edited in place, checked per row: ``{row key: value}``; ``beside=`` parts in
+                            each row's line, ``"hidden": True`` a row still saved but not shown
 ``ui.fields``               a form as a part: in a section or a step of ``ui.steps``, whose lock
                             refuses its handlers and its drops; ``ui.form(buttons=[...])`` and
                             ``ui.fields(buttons=)`` act on what the form holds without sending it
@@ -186,7 +189,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
                             ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``; its
-                            title a state value; ``acknowledge=State.findings`` boxes the check works out
+                            title a state value; ``acknowledge=State.findings`` boxes the check works out;
+                            ``ui.button(item["region"], item["id"], opens=CHOOSE)`` a value as its button
 ``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
                             locked=)``, the open one in the address (``?step=``), a locked one
                             refused on the server; a sticky bar with the next action
@@ -212,7 +216,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ticks in a ``list[str]`` field a handler may set (checked against the rows)
 ``ui.find``                 one search box for several tables of a page (``search=FIND`` on each);
                             ``query="q"`` starts from the address; ``visible=FIND.searching`` or
-                            ``FIND.found_in(State.rows)`` follow it
+                            ``FIND.found_in(State.rows)`` follow it (``otherwise=`` a line where
+                            nothing was found); ``ui.column(tag="records")`` a tag beside a cell's text
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
@@ -230,6 +235,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             greyed "... is running."; ``latest=True``: a new start
                             stops the running one, and only the newest writes
 ``ui.progress``             what a job yields
+``ui.job_progress``         a job's bar (its message, Stop) where the page places it: for a job another
+                            handler starts (a load handing on, a field's ``on_change=``)
 ``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
                             to record what was not reached, then return a sentence or re-raise
 ``ui.review/summary``       ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary",
@@ -301,7 +308,7 @@ from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.exportparts import export
 from lex.lex_app.reflex.ui.pages.finds import find
 from lex.lex_app.reflex.ui.pages.forms import field, field_rows, fields, form, repeat, step
-from lex.lex_app.reflex.ui.pages.jobparts import outcome
+from lex.lex_app.reflex.ui.pages.jobparts import job_progress, outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
 from lex.lex_app.reflex.ui.pages.links import address, reflex_page
 from lex.lex_app.reflex.ui.pages.kinds import list_ as list  # noqa: A001 - ui.list is the page kind
@@ -330,8 +337,9 @@ __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
-    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "job", "keep", "keys",
-    "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note",
+    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "job",
+    "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
+    "messages", "next_bar", "note",
     "open_dialog", "opens", "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of",
     "queue", "queue_table", "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal",
     "review", "rows", "rule", "running", "script", "scroll_to", "section", "signed_in", "stat", "stats", "status",

@@ -947,6 +947,7 @@ class FieldRows(Part):
     max: int | None = None
     label: Any = None
     help: Any = None
+    beside: Any = None
     is_a: ClassVar[str] = "rows"
     allow_new: ClassVar[bool] = False
     on_change: ClassVar[Any] = None
@@ -1025,19 +1026,49 @@ class FieldRows(Part):
                                          **common)),
                 rfds.text_input(default_value=text, **common))
             hint = self._cell(f"(({row}.help ?? '') === '' ? '' : String({row}.help))")
-            key = self._cell(f"JSON.stringify({row})")
+            # Keyed by what draws the input -- never the row's other cells (its status, its tag, ``hidden``): the
+            # server changing those keeps what the person typed; a new value from the server shows.
+            key = self._cell(f"JSON.stringify([{row}.key, {row}.kind, {row}.value, {row}.options])")
+            # A row the server hides keeps its input in the form: still sent, still checked.
+            style: dict[str, Any] = {"display": rx.cond(self._cell(f"Boolean({row}.hidden)", bool), "none", "block")}
+            if self.beside is not None:         # its line of the grid: the input first, its parts beside it
+                style.update(gridColumn="1", gridRow=str(number + 1), paddingBottom="var(--rfds-space-3)")
             slot = rx.el.div(control, rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
                              rx.el.input(type="hidden", name=f"{name}{rules.ROW_KEY}",
                                          value=self._cell(f"String({row}.key ?? '')")),
-                             key=key, on_mount=starts, custom_attrs={"data-lex-row-slot": str(number)})
+                             key=key, on_mount=starts, style=style, custom_attrs={"data-lex-row-slot": str(number)})
             slots.append(rx.cond(self._cell(f"({listed}.length > {number})", bool), slot))
         problem = State.ui_invalid.get(f"{runs.key_of(handler)}|{self.key}", "").to(str)
         heading = [rx.el.legend(self.words(), class_name="rfds-field-label")]
         if self.help is not None:
             heading.append(rx.el.p(say(self.help), class_name="rfds-field-hint"))
+        if self.beside is None:
+            rows = rfds.stack(*slots, gap="3")
+        else:
+            rows = rx.el.div(*slots, self._beside(ctx), custom_attrs={"data-lex-rows-grid": self.key},
+                             style={"display": "grid", "gridTemplateColumns": "minmax(0, 1fr) auto",
+                                    "columnGap": "var(--rfds-space-4)", "alignItems": "start"})
         return rx.el.fieldset(*heading, rx.cond(problem != "", rfds.inline_message(problem, tone="danger")),
-                              rfds.stack(*slots, gap="3"), custom_attrs={"data-lex-field-rows": self.key},
-                              class_name="rfds-form-section")
+                              rows, custom_attrs={"data-lex-field-rows": self.key}, class_name="rfds-form-section")
+
+    def _beside(self, ctx: Build) -> rx.Component:
+        """``beside=``'s parts for every row, built once (a foreach over the rows), each group on its row's line of
+        the grid. The rows are keyed by ``"key"``: a pick and a keyed button there are checked against them."""
+        from lex.lex_app.reflex.ui.pages import vocab
+
+        owner, field = state_field(self.rows)
+        at = ctx.at(f"{ctx.slot}.beside" if ctx.slot else "beside")
+
+        def one(row: Any, index: Any) -> rx.Component:
+            hidden = rx.Var(_js_expr=f"Boolean(({row})?.hidden)", _var_type=bool, _var_data=row._get_all_var_data())
+            drawn = vocab.item_parts(at, self.beside(row), row, (owner, field, "key"), "ui.field_rows(beside=)",
+                                     across=True)
+            return rx.el.div(drawn, key=row["key"].to(str),
+                             custom_attrs={"data-lex-row-beside": "true"},
+                             style={"gridColumn": "2", "gridRow": index + 1, "paddingBottom": "var(--rfds-space-3)",
+                                    "display": rx.cond(hidden, "none", "block")})
+
+        return rx.foreach(self.rows.to(list[dict[str, Any]]), one)
 
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"`ui.field_rows({self.key!r})` stands outside a form.",
@@ -1045,7 +1076,7 @@ class FieldRows(Part):
 
 
 def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None,  # noqa: A002 - the design's word
-               help: Any = None) -> FieldRows:  # noqa: A002
+               help: Any = None, beside: Any = None) -> FieldRows:  # noqa: A002
     """Rows the server gives, each its own field, edited in place and sent with the form:
     ``ui.field_rows("steps", CloseState.steps)``.
 
@@ -1062,6 +1093,15 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     (20 without it, at most 50); more rows, or a row with another kind, no key, or a key twice (a key is 1-64 letters, digits, ``_`` or ``-``) is the
     project's mistake: the handler does not run and the log says why.
 
+    ``beside=lambda row: [ui.status(row["state"], tones=TONES), ui.button("Remind", State.remind, row["key"])]``
+    draws parts in each row's line, beside its input: a status or a tag, a per-row button or menu, a
+    ``ui.each(row["findings"], ...)`` with an action each. They are built once for every row (as ``ui.each``'s), so
+    a button's dialog has fixed words; their handlers are their own and are not given the form's values. A
+    ``ui.pick`` there and a ``ui.button`` whose first value is ``row["key"]`` are checked against the rows the state
+    holds now. ``"hidden": True`` on a row (set by the server, a filter a handler applies) keeps its line off the
+    page and its input in the form: its value is still sent and checked by its kind, and a hidden row whose value
+    does not pass is named above the rows ("Rows the filter hides need attention: Note.").
+
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
     with its own date, choice or note. For rows the person adds and removes, all of one shape, use
     ``ui.repeat``; for a value among thousands, a searched ``ui.field``. The way out: RFDS's inputs in a
@@ -1075,7 +1115,11 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
                         f"`ui.field_rows({key!r}, State.{key})`, a list of dicts the load filled; got {rows!r}")
     if max is not None and (isinstance(max, bool) or not isinstance(max, int) or not 1 <= max <= FIELD_ROWS_MOST):
         raise TypeError(f"ui.field_rows({key!r}, max=) is 1 to {FIELD_ROWS_MOST} rows; got {max!r}")
-    return FieldRows(key, rows, max, label, help)
+    if beside is not None and not callable(beside):
+        raise TypeError(f"ui.field_rows({key!r}, beside=) is a function of the row returning its parts: "
+                        f"`beside=lambda row: [ui.status(row[\"state\"]), ui.button(\"Remind\", State.remind, "
+                        f"row[\"key\"])]`; got {beside!r}")
+    return FieldRows(key, rows, max, label, help, beside)
 
 
 @dataclasses.dataclass(eq=False)
@@ -1504,9 +1548,10 @@ def _refusal(handler: Any) -> rx.Component:
         rfds.inline_message(message, tone="warning", role="alert")))
 
 
-def job_progress(handler: Any, *, named: bool = False) -> rx.Component:
-    """A job's progress while it runs, with a way to stop it: a form's submit, a ``ui.export`` card and a table's
-    toolbar show it.
+def job_progress(handler: Any, *, named: bool = False, label: Any = None) -> rx.Component:
+    """A job's progress while it runs, with a way to stop it: a form's submit, a ``ui.export`` card, a table's
+    toolbar and ``ui.job_progress`` show it. ``label``: the words while the job has said nothing, and the job Stop
+    names.
 
     Stop is offered only for a job that can stop (:func:`runs.can_stop`: it yields, or calls ``self.progress``).
     ``named``: several jobs may show their progress side by side (a table's), so the bar without a message and the
@@ -1521,7 +1566,8 @@ def job_progress(handler: Any, *, named: bool = False) -> rx.Component:
     message = State.ui_progress_message.get(key, "")
     percent = rx.Var(_js_expr=f"Math.round(({fraction!s}) * 100)", _var_type=int,
                      _var_data=fraction._get_all_var_data())
-    words = runs.words_of(getattr(handler.fn, "__ui_fn__", handler.fn)) if named else ""
+    words = label if label is not None else \
+        runs.words_of(getattr(handler.fn, "__ui_fn__", handler.fn)) if named else ""
     idle = say(words) if words else say("Working")
     label = rx.cond(message == runs.WAITING, say(runs.WAITING_WORDS), rx.cond(message != "", message, idle))
     parts: list = [rfds.progress_bar(percent, label=label, indeterminate=fraction <= 0)]
@@ -1996,7 +2042,9 @@ def own_words(ctx: Build, button: Any, shown_dialog: Any) -> None:
                            "Give the button fixed words -- its label, its question, the body of `ui.confirm` -- and "
                            "put the item's values after the handler, which receives them: `ui.button(\"Remove\", "
                            "State.remove, item[\"id\"], confirm=\"Remove this item?\")`. To name the item, ask on a "
-                           "page of its own (`ui.button(\"Remove\", to=item_page, key=item[\"id\"])`).")
+                           "page of its own (`ui.button(\"Remove\", to=item_page, key=item[\"id\"])`). A button "
+                           "labelled with the item's value opens a `ui.dialog`, one for every item, which takes the "
+                           "item's values: `ui.button(item[\"region\"], item[\"id\"], opens=CHOOSE)`.")
 
 
 #: Dialog id -> (the button's handler, how many boxes it asks to tick): a ``ui.confirm(acknowledge=)`` dialog's,

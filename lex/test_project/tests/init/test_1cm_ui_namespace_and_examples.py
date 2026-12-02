@@ -183,7 +183,8 @@ class TestCluster01cm_Namespace(TestCase):
                  "raw_build",                                                               # and batch 1hg
                  "open_dialog",                                                             # and batch 1if
                  "find", "keys", "pick",                                                    # and batch 1ig
-                 "fields", "field_rows"}                                                    # and batch 1im
+                 "fields", "field_rows",                                                    # and batch 1im
+                 "job_progress"}                                                            # and batch 1io
         self.assertEqual(sorted(set(ui.__all__) - pages), sorted(expected),
                          "nothing else is public beside the page names")
 
