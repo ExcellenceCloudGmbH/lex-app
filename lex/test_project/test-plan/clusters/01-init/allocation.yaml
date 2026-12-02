@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1871
+max_scenario: 1872
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3894,10 +3894,10 @@ letters:
       the drop gate and the moved-key check were each removed in turn (mutations) and 1.1850, 1.1854 and 1.1857 failed.
   in:
     title: 'Family J, fix round 1: a form''s checks read the submit''s state, typing in a search box keeps the visit, dropped and malformed rows'
-    scenarios: '1.1862-1.1871'
+    scenarios: '1.1862-1.1872'
     status: complete
     tests:
-      pass: 10
+      pass: 11
       skip: 0
       xfail: 0
     note: >-
@@ -3910,4 +3910,8 @@ letters:
       Each was checked by reverting that hunk (mutations; 1.1865 on a page without steps, so the reconnect test itself
       is what keeps the visit). 1.1869 pins the row handler's bound (max= runs per message), kept and documented;
       1.1871 pins where a form's button may sit (shown by ui.button, refused beside a lockable step's) after aside()'s
-      redundant steps.placed call was dropped (review m-4: no route reached it).
+      redundant steps.placed call was dropped (review m-4: no route reached it). 1.1872 (re-review R1-1, extending
+      the batch, letter unchanged): a step clicked before the box's script wrote q to the address keeps the visit, a
+      locked step stays locked and another parameter's change is a new visit; it fails at 3081b188 (the visit's
+      address carried q, the click's did not) and passes once the step-move and reconnect tests set the page's query=
+      parameters aside (finds.carried removed: one mechanism).

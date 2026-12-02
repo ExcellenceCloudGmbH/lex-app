@@ -111,9 +111,14 @@ and a search box without the new options are drawn and checked as before.
   (`Receives.owner`), and its values are read against that state's `ui.field_rows` rows and state options -- what the
   form showed. Refusing such handlers at build was the alternative: simpler, but it forbids the obvious "templates on
   a state of their own", and the live handlers have the same blind spot.
-- **Typing is not a new visit** (J-2). `State.ui_find` keeps the server's address of the visit in step with what the
-  box writes (`finds.carried`, as `URLSearchParams.set`/`delete` leave it), and the reconnect test compares addresses
-  decoded (`steps.same_address`), so a browser's `q=Ada*` and the server's `q=Ada%2A` are one address.
+- **Typing is not a new visit** (J-2, and re-review R1-1). The step-move test (`steps.only_moved`) and the reconnect
+  test (`steps.same_address`) set the page's own `ui.find(query=)` parameters aside (`finds.params_of`) and compare
+  the rest decoded: a step clicked before the box's script wrote the text to the address, a reconnect after it, and a
+  browser's `q=Ada*` against `q=Ada%2A` are all the same visit. The box's text during a visit is the server's
+  (`ui_found`), so those parameters never tell visits apart; every other parameter still does, a locked step stays
+  locked (`steps.follow` judges the step) and another person still starts a visit. Round 1 kept the server's address
+  copy in step with the box (`finds.carried`) instead; a click sent before the script ran still differed, so that
+  copy is gone.
 - **A row the server dropped is told** (m-1): a key sent for a slot past the state's rows refuses the whole field with
   the moved-rows sentence. **Malformed rows in a live form** (m-2) are logged and show no missing line; the submit
   refuses them with lex-app's sentence as before. **A row handler's bound** (m-3) stays `max=` runs per message (at
