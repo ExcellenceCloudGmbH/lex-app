@@ -794,8 +794,7 @@ class Record(Kind):
                 self._shown_sections[ident] = part.visible.bool()   # the section and its entry, while it is true
             elif not (part.visible is None or part.visible is guard.signed_in or hasattr(part.visible,
                                                                                          "__lex_visible__")):
-                raise at.fail("`visible=` on a section of a record page takes a permission, a state value or a "
-                              "search box's `FIND.searching` / `FIND.found_in(...)`.",
+                raise at.fail("`visible=` on a section of a record page takes a permission or a state value.",
                               "Write `visible=ui.read(Model)` to hide the section from some users, or "
                               "`visible=OrderState.open` to show it only while the record is open.")
             content = part.body(at)

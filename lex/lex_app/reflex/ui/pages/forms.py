@@ -1436,8 +1436,7 @@ def step(title: str, *, fields: Any = None, body: Any = None, done: Any = None, 
 
 def _fields(ctx: Build, given: Any, seen: dict | None = None) -> list:
     """The fields of one slot, each checked; a key may be used once in a form."""
-    found = take(ctx, given, (Field, Repeat, FieldRows),
-                 f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}, `ui.repeat` or `ui.field_rows`.")
+    found = take(ctx, given, (Field, Repeat, FieldRows), f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}.")
     seen = {} if seen is None else seen
     for one in found:
         one.check(ctx)
