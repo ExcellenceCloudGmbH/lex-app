@@ -42,6 +42,22 @@ MOST_LENGTH = 100_000
 LIVE_DEBOUNCE_MS = 300
 
 
+def held_in_browser(prefix: str, start: Any) -> Any:
+    """RFDS's client state (``useState`` where it is read or set) starting from ``start``, which may be a state value.
+
+    Reflex's client state carries only its start's *own* var data, not what the start is built from: a state value
+    converted for its input (``State.when.to(str)``) left the state's ``useContext`` out of the hook, so the hook read
+    the state before the page declared it -- and a component Reflex memoizes on its own (a date's, a percent's input)
+    never declared it at all ("ReferenceError: ... is not defined" in the browser). The start is handed over with its
+    whole var data, so every place the client state is rendered declares the state first.
+    """
+    from rfds.components.inputs._shared import client_state
+
+    if isinstance(start, rx.Var):
+        start = rx.Var(_js_expr=str(start), _var_type=start._var_type, _var_data=start._get_all_var_data())
+    return client_state(prefix, start)
+
+
 @dataclasses.dataclass(eq=False)
 class Field(Part):
     nests: ClassVar[bool] = False       # a field belongs to a form, never to a section
@@ -313,7 +329,7 @@ class Field(Part):
         # The other inputs are RFDS's controlled ones. Their value is kept in the browser (a client
         # state) until the form is sent: nothing reaches the server while the user types.
         value_of = held
-        held = client_state("lexField", start)
+        held = held_in_browser("lexField", start)
         if resets is not None:
             resets.append(held.set_value(start))
         if value_of is not None and kind in _HELD_KINDS:
@@ -812,8 +828,8 @@ class Repeat(Part):
 
         start = max(self.min, 1)
         first, count = self._seeded() if self.value is not None else (list(range(start)), start)
-        shown = client_state("lexRows", first)
-        after = client_state("lexNext", count)
+        shown = held_in_browser("lexRows", first)
+        after = held_in_browser("lexNext", count)
         again = [shown.set_value(first), after.set_value(count)]
         if resets is not None:
             resets.extend(again)

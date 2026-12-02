@@ -259,10 +259,12 @@ class Fact(Part):
         return rfds.kv_item(label, shape(self.value, self.kind, self.currency))
 
     def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
-        """The fact as its own RFDS key-value list, which :func:`facts` places beside the others."""
+        """The fact as its own RFDS key-value list, which :func:`facts` places beside the others: its label column as
+        wide as the label (and its "?"), the value beside it -- RFDS's 40% broke a label of two words in a tile."""
         import rfds
 
-        return shown(ctx, rfds.key_value(component), self.visible)
+        return shown(ctx, rfds.key_value(component, label_width="max-content",
+                                         custom_attrs={"data-lex-fact": "true"}), self.visible)
 
 
 #: The least width of a fact beside others: RFDS's label takes 40% of it and the value the rest, room for

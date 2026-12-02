@@ -153,7 +153,8 @@ are.
 
 - **`title=`** names the row's field shown as the heading; **`facts=`** are up to six fields or
   `ui.column(...)`s, formatted by their kind; **`status=`** a field, or a status column with tones.
-- **`actions=`** is a function of the row, as a table's `row_actions=`.
+- **`actions=`** is a function of the row, as a table's `row_actions=`; a `ui.link` there is drawn
+  as a link (in the link colour, underlined), where a table's row shows a small button.
 - **`toggle=ui.toggle(field, handler, label=)`** shows the row's true-or-false `field` as a switch;
   the handler takes `key` and `on`, and runs only from its cards: the same handler used elsewhere
   too stops the page when it is built.

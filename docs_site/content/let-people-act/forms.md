@@ -416,7 +416,9 @@ asked of it. The field named is a choice, several choices or a box written befor
 
 A choice searched on the server can depend on another too: its `@ui.rows` handler takes `values`,
 what the earlier choices and boxes of the form hold now, checked as the form checks them. When one
-of them changes, the field empties and searches again.
+of them changes, the field empties and searches again. Like any rows handler it may read another
+state of the person with `self.state(Other)` -- favourites kept elsewhere, to put first -- and
+reads it only.
 
 ```python exec
 REGIONS = {"Europe": ["Berlin", "Lisbon", "Oslo"], "Asia": ["Osaka", "Seoul"]}

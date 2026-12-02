@@ -125,9 +125,11 @@ UI_REGION_REPORT = "uiregionreport"
 
 
 class UiCustomer(LexModel):
-    """A customer a report is about: its name is what a foreign key to it shows."""
+    """A customer a report is about: its name is what a foreign key to it shows (its code, with
+    ``ui.column(related="code")``, cluster 1ir)."""
 
     name = models.CharField(max_length=50)
+    code = models.CharField(max_length=10, default="")
 
     class Meta:
         app_label = "lex_app"

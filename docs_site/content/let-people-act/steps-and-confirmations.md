@@ -122,8 +122,9 @@ def send_plan():
     ))])
 ```
 
-The page opens on **Choose the plan**; **Review** and **Send** are locked, with their reasons
-under the list. Press **North**: the handler moves on with `ui.goto("?step=review")`, the first
+The page opens on **Choose the plan**; **Review** and **Send** are marked locked, and one quiet
+line under the list says why the next of them waits ("Review: Choose a plan first."); a click on a
+locked step says its own reason. Press **North**: the handler moves on with `ui.goto("?step=review")`, the first
 step is marked done, and the address reads `/plans/send?step=review`. Reload, or share the
 address: the review opens again. Edit the address to `?step=send` before approving: the server
 refuses it, keeps the review open, puts the address back and says why in a toast.
@@ -317,6 +318,10 @@ item["id"], confirm="Remove this item?")`, stops the page when it is built, sayi
 button fixed words. To name the item in the question, ask on a page of its own.
 
 ## A review that works something out
+
+The facts and figures a summary returns are formatted by their kind, as on a page:
+`ui.fact("Contract value", value, kind="money", currency="EUR")` shows "€1,234,567.89" in the person's locale,
+a share `kind="percent"` 2.2%, a date as a date; without `currency=` money is in the home currency.
 
 A review's summary runs on the server when the review opens and only reads: what it assigns to `self` is thrown
 away. A summary that works something out the page should keep showing - a plan, a count - says so with

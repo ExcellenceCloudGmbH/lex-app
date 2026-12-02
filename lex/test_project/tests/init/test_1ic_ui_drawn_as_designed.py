@@ -219,7 +219,9 @@ class TestCluster01ic_DrawnAsDesigned(SimpleTestCase):
                 self.assertIn(needle, text)
         self.assertNotIn("rfds-check-row", text, "the switch row draws no rule under itself")
         css = _one_line(_css())
-        for needle in ("html [data-lex-card] dl { display: grid; grid-template-columns: minmax(0, 1fr) auto;",
+        # batch L (V4): the label column keeps its words whole; the value takes the rest and wraps there
+        for needle in ("html [data-lex-card] dl { display: grid; grid-template-columns: minmax(min-content, "
+                       "max-content) minmax(0, 1fr);",
                        "html [data-lex-card] dd { margin: 0; text-align: end;",
                        "html [data-lex-card-actions] > .rfds-button.rt-variant-ghost:first-child {"):
             with self.subTest(needle=needle):

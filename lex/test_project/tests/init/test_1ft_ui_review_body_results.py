@@ -96,7 +96,8 @@ class TestCluster01ft_ReviewBodyResults(SimpleTestCase):
         self.assertEqual([(f["label"], f["value"]) for f in view.facts], [("Plan", "P-1"), ("Bank", "North Bank")])
         self.assertEqual([dict(one) for one in view.items], [
             {"kind": "message", "tone": "warning", "text": "Two invoices go out today."},
-            {"kind": "stat", "label": "Invoices", "value": "2"},
+            # batch L (L3): a figure carries its kind, which the browser formats ("whole": a count, no decimals)
+            {"kind": "stat", "label": "Invoices", "value": "2", "shape": "whole", "currency": ""},
             {"kind": "note", "text": "Amounts in euros."},
             {"kind": "message", "tone": "info", "text": "Ordered by due date."}])
         self.assertEqual([dict(one) for one in view.skipped], [{"label": "Invoice 3", "reason": "No address."}])

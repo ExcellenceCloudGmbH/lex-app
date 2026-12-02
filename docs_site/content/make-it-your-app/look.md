@@ -37,7 +37,10 @@ stylesheet every page carries, which sets each of RFDS's own style variables to 
 - **One source.** A new release of lex-app's tokens restyles the dashboards with no change to
   your code.
 - **Both modes.** Every value exists for light and for dark. Inside lex-app, a dashboard follows
-  lex-app's mode, and changes with it when the user switches.
+  lex-app's mode, and changes with it when the user switches. On its own (`ui.frame`, opened
+  outside lex-app) a page opens in light mode, as lex-app itself does: the browser's or the
+  system's dark preference is not consulted, so the frame stays light until lex-app's own switch
+  says dark.
 - **Charts** keep RFDS's own colour palette, which is chosen to stay readable for colour-blind
   readers.
 

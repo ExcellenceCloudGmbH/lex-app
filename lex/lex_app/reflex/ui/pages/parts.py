@@ -23,7 +23,8 @@ class Build:
     page: str                           # the page function's name
     route: str | None = None            # None on a dashboard
     slot: str = ""                      # the slot being filled, for messages
-    place: str = "body"                 # "body", "actions" (a link there is a button) or "row" (a table row's actions)
+    place: str = "body"                 # "body", "actions" (a link there is a button), "row" (a table row's actions)
+    #                                     or "card" (a card's links: drawn as links)
     mounts: bool = False                # a dashboard: a load starts when its part mounts
     caption: Any = ""                   # the title a table in this part is named by (its section's): words or a state value
     #: A heading on the page already shows ``caption`` (a list page's title, a record page's section, a

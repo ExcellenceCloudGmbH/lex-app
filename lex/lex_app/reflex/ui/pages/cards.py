@@ -126,9 +126,11 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
         rows_table.on_route(ctx.route, state)
     rows_table.shown_on(ctx.route, state)
     by_field = {spec["field"]: spec for spec in specs}
-    status = _status_column(cards.status)
+    # The status column of `cols` itself (the last), so a card's facts leave it out: a column made again here is
+    # another object, and the status showed twice -- beside the title and again as the last fact.
+    status = cols[-1] if cards.status is not None else None
     token = table_actions.hold(ctx, cards.toggle.handler, state, "toggle") if cards.toggle is not None else ""
-    actions = cards._row_actions(ctx)
+    actions = cards._row_actions(ctx, links="card")     # a card's link reads as a link: RFDS's, in the text's colour
     caption, _ = tables._caption(ctx, say(tables._handler_words(cards.source)))
 
     def card(row: Any) -> rx.Component:
@@ -203,7 +205,8 @@ def cards(source: Any, *, title: str, facts: Any = (), status: Any = None, actio
     on the server as a table's are, never stored with the state: the browser gets the page it shows. ``title``
     names the row's field shown as the card's heading; ``facts`` are up to six fields or ``ui.column(...)``s (their
     kind formats them); ``status`` a field (or ``ui.column(field, kind="status", tones={...})``) shown as a toned
-    word; ``actions`` a function of the row returning ``ui.button``/``ui.link``s, as a table's ``row_actions``;
+    word; ``actions`` a function of the row returning ``ui.button``/``ui.link``s, as a table's ``row_actions`` (a
+    ``ui.link`` is drawn as a link, in the link's colour, where a table's row draws a small button);
     ``toggle`` a switch on each card (``ui.toggle``). The grid takes as many columns as the width allows.
 
     Use cards for a few dozen items a person scans and switches on or off (rules, schedules, subscriptions); for

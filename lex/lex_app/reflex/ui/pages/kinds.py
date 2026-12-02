@@ -857,7 +857,9 @@ class Record(Kind):
             navigation="tabs" if self.tabs and len(sections) > 1 else "anchor", actions=actions))
         page = hide_tabs(page, self._shown_tabs)
         page = placed_sections(page, self._shown_sections, self._section_actions)
-        return states(ctx, self.load, page, "rect")
+        # In RFDS's page margins, as a form and a calculation are: the title, the facts and the sections stand off the
+        # navigation and the window's edge, in line with the breadcrumbs above them.
+        return rfds.page(states(ctx, self.load, page, "rect"))
 
 
 def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (), sections: Any = (),
@@ -892,6 +894,7 @@ class List(Kind):
     actions: tuple = ()
 
     def _page(self, ctx: Build) -> rx.Component:
+        import rfds
         from rfds import templates
 
         if not isinstance(self.table, tables.Table):
@@ -906,7 +909,7 @@ class List(Kind):
         if notices:
             table = rx.fragment(*notices, table)
         page = _rfds(ctx, lambda: templates.list_report(title=title, path=ctx.route or "/", table=table, actions=actions))
-        return states(ctx, self.load, page, "table")
+        return rfds.page(states(ctx, self.load, page, "table"))      # in RFDS's page margins, as a record
 
 
 def list_(*, title: Any, load: Any = None, table: Any = None, actions: Any = (), overlays: Any = ()) -> List:

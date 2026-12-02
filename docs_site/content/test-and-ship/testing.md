@@ -252,6 +252,12 @@ Here `investors` is a stand-in whose `list` answers the investors, as `FakeApi` 
 - The form's page must be built first, as lex-app builds it when it starts: `ui.dashboard(page)()`
   builds it in a test. A key that is not a searched field of that form raises an error that says
   what one is.
+- A field narrowed by the form ([its handler takes `values`](/let-people-act/forms#fields-that-depend-on-another))
+  gets what the form holds, as the browser sends it with each search: `values={"region": "Europe"}`
+  is what the person chose in the choices and boxes before the field. A field the browser does not
+  send with the search -- a text box, a field after this one -- given there raises an error, as does
+  `values=` for a handler that takes none. In a `Harness`, a search without `values=` sends what
+  `h.fill` last gave the form.
 
 ## A private value that is gone
 
@@ -426,7 +432,7 @@ async def scenario():
   check `requires=` themselves, so for them nothing changes.
 
 `await h.search(Orders.create, "customer", "acme")` is `ui.testing.search` inside a longer test,
-as `send` is `run`.
+as `send` is `run`; `values=` there too, or the form's choices from the last `h.fill`.
 
 A live form -- a field with [`on_change=`](/let-people-act/forms#a-field-that-runs-a-handler-as-it-changes),
 or `ui.form(missing=True)` -- is filled in with `h.fill`: what the page sends as the form appears

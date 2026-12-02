@@ -29,6 +29,7 @@ import time
 from typing import Any
 
 from lex.lex_app.reflex.ui import context, handlers, pools, results
+from lex.lex_app.reflex.ui.rows import takes_values
 from lex.lex_app.reflex.ui.private import GONE
 
 #: What a ``ui.private`` field holds once its value is gone: seed it with ``fields={"_name": GONE}``
@@ -386,6 +387,21 @@ def _keep_registered(fork: Any, base: Any) -> None:
         base.base_state_substates.setdefault(name, set()).update(substates)
     for name, handler in fork.event_handlers.items():
         base.event_handlers.setdefault(name, handler)
+
+
+def _held_fields(receives: Any, key: str) -> dict:
+    """The fields a page sends with a search of the searched field ``key`` whose rows handler takes ``values``, each
+    with its value when nothing is chosen in it: the choices (one, several) and boxes of the form up to ``key``, and
+    ``key`` itself -- what the browser holds of them (``Field._searched``); a text box is the browser's own until the
+    form is sent."""
+    empty = {"choice": "", "choices": [], "bool": False}
+    out: dict = {}
+    for one in getattr(receives, "fields", ()) or ():
+        if one.kind in empty:
+            out[one.key] = empty[one.kind]
+        if one.key == key:
+            break
+    return out
 
 
 #: Longest one event may take in a test before the harness fails it (a stuck event, a dead processor).
@@ -831,12 +847,18 @@ class Harness:
             else:
                 setattr(state, name, value)
 
-    async def search(self, handler: Any, key: str, text: str) -> list[dict]:
+    async def search(self, handler: Any, key: str, text: str, *, values: dict | None = None) -> list[dict]:
         """The user types ``text`` into the searched field ``key`` of the form ``handler`` receives.
 
         Returns the matches the browser is offered (``{"value", "label"}``), after the field's
         ``@ui.rows`` handler ran as the user. The form must be declared (its page built), as when
         lex-app starts.
+
+        A rows handler that takes ``values`` gets what the form holds, as the browser sends it with each search: the
+        choices and boxes up to this field. ``values={"region": "north"}`` is what the person chose in them; without
+        it, what :meth:`fill` last gave the form on this tab (its choices and boxes), else nothing chosen. A field
+        the browser does not send with the search (a text box, a field after this one) given in ``values=`` is a
+        ``ValueError``: no browser sends it.
         """
         from lex.lex_app.reflex.ui import forms
         from lex.lex_app.reflex.ui.state import State
@@ -848,7 +870,26 @@ class Harness:
                              "handler, and the form's page is built first")
         if not self._opened:
             await self.open_tab()
-        await (await self.send(State, "ui_search", field=field, text=text)).wait_all()
+        arguments: dict = {"field": field, "text": text}
+        found = forms._SEARCHES[field]
+        if takes_values(found.source):
+            sent = _held_fields(forms._RECEIVES.get(found.receives), key)
+            if values is not None:
+                stray = sorted(str(name) for name in values if str(name) not in sent)
+                if stray:
+                    raise ValueError(f"ui.testing: search({key!r}, values=) names {stray[0]!r}, which the browser does "
+                                     f"not send with the search: it sends the choices and boxes up to {key!r} "
+                                     f"({', '.join(sent) or 'none'}).")
+                given = dict(values)
+            else:
+                filled = getattr(self, "_filled", {}).get(forms.ident(handler), {})
+                given = {name: one for name, one in filled.items() if name in sent}
+            # As the page sends it: every choice and box up to the field, as it holds it (empty when none is chosen).
+            arguments["values"] = {name: given.get(name, empty) for name, empty in sent.items()}
+        elif values is not None:
+            raise ValueError(f"ui.testing: search({key!r}, values=): its rows handler takes no `values`, so the "
+                             "browser sends none with the search. Give the handler `values` to narrow by the form.")
+        await (await self.send(State, "ui_search", **arguments)).wait_all()
         return [dict(one) for one in dict((await self._state(State)).ui_matches).get(field, [])]
 
     async def fill(self, handler: Any, values: dict, *, start: bool = False) -> None:
@@ -867,6 +908,7 @@ class Harness:
                              "ui.form(missing=True), and its page is built first")
         if not self._opened:
             await self.open_tab()
+        self._filled = {**getattr(self, "_filled", {}), form: dict(values)}     # what the form holds, for search()
         await (await self.send(State, "ui_form_live", form=form, values=dict(values), start=bool(start))).wait_all()
 
     async def upload(self, handler: Any, key: str, files: Any, *, visit: int | None = None,
@@ -1027,19 +1069,20 @@ def run(state_cls: Any, handler: str, *, user: str = "tester", grants: Any = (),
 
 
 def search(handler: Any, key: str, text: str, *, user: str = "tester", grants: Any = (),
-           params: dict | None = None, api: Any = None) -> list[dict]:
+           params: dict | None = None, api: Any = None, values: dict | None = None) -> list[dict]:
     """The matches a searched field offers when the user types ``text``: ``[{"value", "label"}]``.
 
     ``ui.testing.search(OrdersState.create, "customer", "acm")`` -- the form whose ``submit=`` is
     ``OrdersState.create`` has ``ui.field("customer", options=OrdersState.customers)``. Its rows
     handler runs as ``user`` with ``grants`` and the page's ``params``, as when the user types. The
-    form's page must be built first (as when lex-app starts). For several steps in one test, use
-    ``Harness.search``.
+    form's page must be built first (as when lex-app starts). ``values={"region": "north"}``: what the form's
+    choices and boxes before the field hold, for a rows handler that takes ``values`` (``Harness.search``). For
+    several steps in one test, use ``Harness.search``.
     """
 
     async def scenario() -> list[dict]:
         async with Harness(user=user, grants=grants, params=params, api=api) as harness:
-            return await harness.search(handler, key, text)
+            return await harness.search(handler, key, text, values=values)
 
     return asyncio.run(scenario())
 
