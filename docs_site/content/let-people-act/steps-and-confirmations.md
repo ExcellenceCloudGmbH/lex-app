@@ -5,6 +5,7 @@ api:
   - "ui.step"
   - "ui.steps"
   - "ui.next_bar"
+  - "ui.fields"
 ---
 
 A [form](/let-people-act/forms) can be shown a step at a time, a tool page can walk the person
@@ -166,6 +167,124 @@ refuses it, keeps the review open, puts the address back and says why in a toast
 
 For input entered once, in steps, use a wizard (above). The way out: `rfds.stepper` in a
 `ui.custom_block`, with an `@ui.custom` handler of your own.
+
+## A form in a step
+
+`ui.fields([...], submit=State.handler)` is a form as a part of a page: its fields and its submit
+button, in a step's body or in any section. A tool whose first step is a live setup, whose second
+asks for a decision per item and whose third confirms is then one page:
+
+```python exec
+FUNDS = ["Harbour Infrastructure", "Cedar Venture III"]
+
+
+class StatementTool(ui.State):
+    fund: str = ""
+    periods: list[str] = []
+    rows: list[dict] = []
+    returned: list[str] = []
+    decided: bool = False
+    why_deciding_waits: str = "Choose the fund and drop its statements first."
+    why_sending_waits: str = "Decide each statement first."
+
+    @ui.action
+    def fund_changed(self, values):
+        self.periods = ["Q1", "Q2"] if values["fund"] == FUNDS[0] else ["Q1", "Q2", "Q3"]
+
+    @ui.action
+    def set_up(self, values):
+        self.fund = values["fund"]
+        self.rows = [{"key": f"s{n}", "label": f"{one.name} ({values['period']})", "kind": "choice",
+                      "options": ["Accept", "Return"], "required": True}
+                     for n, one in enumerate(values["statements"])]
+        self.why_deciding_waits = ""
+        return ui.goto("?step=decide")
+
+    @ui.action
+    def decide(self, values):
+        self.returned = [key for key, choice in values["decisions"].items() if choice == "Return"]
+        self.decided, self.why_sending_waits = True, ""
+        return ui.goto("?step=send")
+
+    @ui.action
+    def send(self):
+        return ui.toast(f"The statements of {self.fund} were sent.", tone="success")
+```
+
+```python
+FUNDS = ["Harbour Infrastructure", "Cedar Venture III"]
+
+
+class StatementTool(ui.State):
+    fund: str = ""
+    periods: list[str] = []
+    rows: list[dict] = []
+    returned: list[str] = []
+    decided: bool = False
+    why_deciding_waits: str = "Choose the fund and drop its statements first."
+    why_sending_waits: str = "Decide each statement first."
+
+    @ui.action
+    def fund_changed(self, values):
+        self.periods = ["Q1", "Q2"] if values["fund"] == FUNDS[0] else ["Q1", "Q2", "Q3"]
+
+    @ui.action
+    def set_up(self, values):
+        self.fund = values["fund"]
+        self.rows = [{"key": f"s{n}", "label": f"{one.name} ({values['period']})", "kind": "choice",
+                      "options": ["Accept", "Return"], "required": True}
+                     for n, one in enumerate(values["statements"])]
+        self.why_deciding_waits = ""
+        return ui.goto("?step=decide")
+
+    @ui.action
+    def decide(self, values):
+        self.returned = [key for key, choice in values["decisions"].items() if choice == "Return"]
+        self.decided, self.why_sending_waits = True, ""
+        return ui.goto("?step=send")
+
+    @ui.action
+    def send(self):
+        return ui.toast(f"The statements of {self.fund} were sent.", tone="success")
+```
+
+```python
+@ui.page("/statements/send", nav="Statements")
+def send_statements():
+    return ui.record(title="Send statements", sections=[ui.section("Statements", ui.steps([
+        ui.step("Set up", body=[ui.fields(
+            [ui.field("fund", options=FUNDS, required=True, on_change=StatementTool.fund_changed),
+             ui.field("period", options=StatementTool.periods, required=True),
+             ui.field("statements", kind="file", accept=[".pdf"], max_files=20, required=True)],
+            submit=StatementTool.set_up, submit_label="Continue", missing=True)]),
+        ui.step("Decide", done=StatementTool.decided, locked=StatementTool.why_deciding_waits, body=[ui.fields(
+            [ui.field_rows("decisions", StatementTool.rows)], submit=StatementTool.decide)]),
+        ui.step("Send", locked=StatementTool.why_sending_waits, body=[
+            ui.button("Send the statements", StatementTool.send, confirm="Send the statements to the investors?")]),
+    ]))])
+```
+
+Choose a fund: its periods follow (`on_change=`, as in a [form](/let-people-act/forms#a-field-that-runs-a-handler-as-it-changes)).
+Drop the statements and press **Continue**: the submit turns each file into a row of the next step,
+and moves on. **Decide** asks Accept or Return per statement
+([`ui.field_rows`](/let-people-act/forms#rows-the-server-gives-each-its-own-field)); **Send** asks
+before it runs.
+
+- **Its fields are a form's**: every kind, `on_change=`, file fields read as dropped, `ui.repeat`
+  rows and `ui.field_rows`, each checked on the server as a form's. `submit=` is an `@ui.action` or
+  `@ui.job` taking `values`; the button is named after it, or `submit_label=`. `buttons=`,
+  `missing=True` and `workspace=` are `ui.form`'s.
+- **The step's lock holds for it.** Its submit, its `buttons=` and its fields' `on_change=` handlers
+  are the step's: while the step is locked each is refused on the server with the step's reason, and
+  a file dropped on one of its fields is refused at the field, with the same reason, before a byte is
+  read. So `decide` above needs no check that the tool was set up.
+- It goes in a step's body or any section, a [record page](/show-your-data/one-record#sections)'s
+  too; not inside `ui.each` (one form per part) and not in a dialog's body (a dialog has `fields=`).
+
+When not to use it: a page that is a form - a title, a result, a wizard, `keep=` or `guard=` - is a
+[`ui.form`](/let-people-act/forms); one or two values before a click are a button's `ask=`. The way
+out: RFDS's inputs in a `ui.custom_block` with an `@ui.custom` handler of your own, which checks what
+it receives and its step's lock itself.
 
 ## Buttons that confirm or ask
 

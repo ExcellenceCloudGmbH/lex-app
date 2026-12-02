@@ -170,7 +170,8 @@ last-saved time that goes with one. Name the action for what it does.
 ## Sections
 
 A section holds the components that fill a page: `ui.text`, `ui.fact`, `ui.table`, `ui.message`,
-`ui.status`, `ui.link`, `ui.button`, and `ui.each` and `ui.switch` for repetition and choice. Facts
+`ui.status`, `ui.link`, `ui.button`, `ui.fields` (a form, [below](#sections)), and `ui.each` and `ui.switch` for
+repetition and choice. Facts
 next to each other are shown as one list of labels and values.
 
 `ui.each(items, render)` repeats a part for every item of a list in the state: `render` is a function of one
@@ -236,6 +237,8 @@ ui.record(title=FundPage.name, load=FundPage.open, sections=[
 ])
 ```
 
+A section can also follow a search box, shown while it holds text or once its table has a match:
+[`visible=FIND.found_in(State.rows)`](/show-your-data/tables#a-search-the-address-starts-and-parts-that-follow-it).
 `visible=` decides what is shown, never what is allowed: a handler keeps its own `requires=`. To show different
 content inside one section, put a `ui.switch(...)` in it. With `tabs=True` a state value shows or hides a tab;
 the page opens on its first tab, so that one cannot depend on the state. The way out is a raw section in a
@@ -248,6 +251,53 @@ ui.record(title=FundPage.name, load=FundPage.open, tabs=True, sections=[
                visible=FundPage.has_distributions),
 ])
 ```
+
+**A form in a section.** `ui.fields([...], submit=State.handler)` puts a form in a section: its fields, its
+submit button and what it says, for settings that belong to one part of the record. Its fields are a
+[form's](/let-people-act/forms) - `on_change=`, file fields, `missing=True` included - checked on the server as a
+form's:
+
+```python exec
+class FundReporting(ui.State):
+    languages: list[str] = ["English"]
+    saved: str = ""
+
+    @ui.action
+    def region_changed(self, values):
+        self.languages = ["English", "German"] if values["region"] == "Europe" else ["English"]
+
+    @ui.action
+    def save_reporting(self, values):
+        self.saved = f"Reports in {values['language']} for {values['region']}."
+```
+
+```python
+class FundReporting(ui.State):
+    languages: list[str] = ["English"]
+    saved: str = ""
+
+    @ui.action
+    def region_changed(self, values):
+        self.languages = ["English", "German"] if values["region"] == "Europe" else ["English"]
+
+    @ui.action
+    def save_reporting(self, values):
+        self.saved = f"Reports in {values['language']} for {values['region']}."
+```
+
+```python demo
+ui.record(title=FundPage.name, load=FundPage.open, sections=[
+    ui.section("Reporting", ui.text(FundReporting.saved), ui.fields(
+        [ui.field("region", options=["Europe", "Americas"], required=True, on_change=FundReporting.region_changed),
+         ui.field("language", options=FundReporting.languages, required=True)],
+        submit=FundReporting.save_reporting, submit_label="Save")),
+])
+```
+
+Choose **Europe**: German joins the languages. A page that is a form is a [`ui.form`](/let-people-act/forms); a
+few values one button asks for are its `ask=`. In a step of a tool page, a locked step refuses the form's handlers:
+see [A form in a step](/let-people-act/steps-and-confirmations#a-form-in-a-step). The way out: RFDS's inputs in a
+`ui.custom_block` with an `@ui.custom` handler.
 
 ## A dialog beside the page, not in a section
 

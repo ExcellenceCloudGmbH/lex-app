@@ -5,6 +5,7 @@ api:
   - "ui.form"
   - "ui.field"
   - "ui.repeat"
+  - "ui.field_rows"
   - "ui.preview"
   - "ui.pick"
 ---
@@ -573,8 +574,9 @@ How it works:
   form not sent.
 - **The handler is an `@ui.action` taking only `values`**, with its own `requires=`. Its
   `ui.Refuse` is a toast. The same handler's event sent straight from a browser gets values read
-  the same way. A job, a handler taking other values, the form's own submit, a field of a
-  `ui.repeat` row and a field of a button's `ask=` are refused when the page is built.
+  the same way. A job, a handler taking other values, the form's own submit and a field of a
+  button's `ask=` are refused when the page is built; a field of a `ui.repeat` row takes the row
+  first ([below](#a-field-of-a-row-that-runs-a-handler)).
 - **"Still missing"** lists the required fields the form shows (`visible_when=` respected; in a
   [wizard](/let-people-act/steps-and-confirmations#a-form-in-steps), those of the steps up to the
   open one) that hold nothing. It is a help, never a check: the submit still checks every field.
@@ -654,6 +656,196 @@ ui.form(
 ```
 
 Drop a CSV of prices: as soon as it is in, the summary reads "12 prices, from prices.csv".
+
+### A field of a row that runs a handler
+
+A field of a `ui.repeat` row takes `on_change=` too. Its handler takes the row's place before the
+form's values, `def item_changed(self, row, values)`: `values["lines"][row]` is the row that changed,
+among the rows as the submit would get them (empty rows skipped). It runs once for each row whose field
+changed, in the rows' order; the rows follow their `value=` when the handler sets it.
+
+```python exec
+UNITS = {"Paper": "ream", "Ink": "bottle", "Toner": "cartridge"}
+
+
+class Supplies(ui.State):
+    lines: list[dict] = [{"item": "", "quantity": 1, "unit": ""}]
+    template: list[dict] = []
+    ordered: str = ""
+
+    @ui.action
+    def item_changed(self, row, values):
+        lines = [dict(line) for line in values["lines"]]
+        if not lines[row]["unit"]:                      # the person has not written a unit of their own
+            lines[row]["unit"] = UNITS.get(lines[row]["item"] or "", "")
+        self.lines = lines
+
+    @ui.action
+    def save_template(self, values):
+        self.template = values["lines"]
+        return ui.toast(f"Saved {len(values['lines'])} lines as the template.", tone="success")
+
+    @ui.action
+    def place_order(self, values):
+        self.ordered = ", ".join(f"{line['quantity']} {line['unit']} of {line['item']}" for line in values["lines"])
+```
+
+```python
+UNITS = {"Paper": "ream", "Ink": "bottle", "Toner": "cartridge"}
+
+
+class Supplies(ui.State):
+    lines: list[dict] = [{"item": "", "quantity": 1, "unit": ""}]
+    template: list[dict] = []
+    ordered: str = ""
+
+    @ui.action
+    def item_changed(self, row, values):
+        lines = [dict(line) for line in values["lines"]]
+        if not lines[row]["unit"]:                      # the person has not written a unit of their own
+            lines[row]["unit"] = UNITS.get(lines[row]["item"] or "", "")
+        self.lines = lines
+
+    @ui.action
+    def save_template(self, values):
+        self.template = values["lines"]
+        return ui.toast(f"Saved {len(values['lines'])} lines as the template.", tone="success")
+
+    @ui.action
+    def place_order(self, values):
+        self.ordered = ", ".join(f"{line['quantity']} {line['unit']} of {line['item']}" for line in values["lines"])
+```
+
+```python demo
+ui.form(
+    title="Order supplies",
+    fields=[ui.repeat("lines", [ui.field("item", options=list(UNITS), required=True,
+                                         on_change=Supplies.item_changed),
+                                ui.field("quantity", kind="number", required=True), ui.field("unit")],
+                      value=Supplies.lines, max=6, add_label="Add a line")],
+    submit=Supplies.place_order,
+    buttons=[ui.button("Save as template", Supplies.save_template)],
+    result=[ui.text(Supplies.ordered)],
+)
+```
+
+Choose **Toner** in the first line: its unit becomes "cartridge". Add a line and choose **Paper**:
+that line's handler runs, with `row` 1, and the first line keeps what it holds.
+
+- **The server works out which row changed**, as it does for a field: the browser sends the whole
+  form, never a row's name or number. A row left empty, or past `max=`, runs nothing.
+- **`row` is checked**: the same handler's event sent straight runs only with a whole number naming
+  one of the rows the checked values hold.
+- A row's `on_change=` is refused in a [dialog](/let-people-act/dialogs): put it on a field of the
+  dialog, whose handler reads the rows from `values`.
+
+### A button that acts on what the form holds
+
+`buttons=[ui.button("Save as template", Supplies.save_template)]` puts buttons beside the submit -
+**Save as template** above. Each runs its `@ui.action` with what the form holds now, and the form is
+not sent: no result, the files stay in their fields, and a person who goes on sends the form as
+usual.
+
+- **Its values are checked as the submit's**: a value that does not pass is shown at its field and the
+  handler does not run. Write `two` as a quantity and press **Save as template**: the message is at
+  that line.
+- **It marks nothing else**: its refusal (`ui.Refuse`) is a toast, never the message above the submit
+  button, and nothing counts as sent.
+- It takes an `@ui.action` taking only `values`, with no values of its own and no `confirm=`, `ask=`,
+  `opens=` or `to=` - those belong in the page's `actions=`. A wizard has none: its **Continue** judges
+  one step at a time. `ui.fields` takes `buttons=` too.
+
+Use it for an action on unsent input - a template saved, a draft checked. An action that needs
+nothing of the form goes in `actions=`. The way out: a raw button in a `ui.custom_block` whose
+`@ui.custom` handler receives what you send it, and checks it itself.
+
+## Rows the server gives, each its own field
+
+`ui.field_rows("steps", QuarterClose.steps)` edits a fixed list of rows the server gives, where each
+row is a field of its own kind - a date, a choice, a text, a number - all saved in one action. The rows
+are a field of the handler's state, a list of dicts the load filled:
+
+```python exec
+class QuarterClose(ui.State):
+    steps: list[dict] = []
+    saved: str = ""
+
+    @ui.load
+    def open(self):
+        self.steps = [
+            {"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31",
+             "required": True},
+            {"key": "basis", "label": "Valuation basis", "kind": "choice", "options": ["Fair value", "Cost"],
+             "value": "Fair value"},
+            {"key": "copies", "label": "Printed reports", "kind": "number", "value": 2},
+            {"key": "audited", "label": "Audited", "kind": "bool"},
+            {"key": "note", "label": "Note to investors", "kind": "text", "help": "Shown on the cover page."},
+        ]
+
+    @ui.action
+    def save_steps(self, values):
+        steps = values["steps"]
+        self.saved = f"Valued at {steps['valuation']} ({steps['basis']}), {steps['copies']} printed reports."
+```
+
+```python
+class QuarterClose(ui.State):
+    steps: list[dict] = []
+    saved: str = ""
+
+    @ui.load
+    def open(self):
+        self.steps = [
+            {"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31",
+             "required": True},
+            {"key": "basis", "label": "Valuation basis", "kind": "choice", "options": ["Fair value", "Cost"],
+             "value": "Fair value"},
+            {"key": "copies", "label": "Printed reports", "kind": "number", "value": 2},
+            {"key": "audited", "label": "Audited", "kind": "bool"},
+            {"key": "note", "label": "Note to investors", "kind": "text", "help": "Shown on the cover page."},
+        ]
+
+    @ui.action
+    def save_steps(self, values):
+        steps = values["steps"]
+        self.saved = f"Valued at {steps['valuation']} ({steps['basis']}), {steps['copies']} printed reports."
+```
+
+```python demo
+ui.form(
+    title="Close the quarter",
+    load=QuarterClose.open,
+    fields=[ui.field_rows("steps", QuarterClose.steps, label="Steps")],
+    submit=QuarterClose.save_steps,
+    result=[ui.text(QuarterClose.saved)],
+)
+```
+
+Each row is drawn as its own input, starting from its value. Change the date and the copies and press
+**Save steps**: the handler receives `values["steps"]` as `{"valuation": date(...), "basis": "Fair
+value", "copies": 3, "audited": False, "note": ""}`, in the rows' order. Empty the date: "Enter a
+value." is at that row, and nothing is saved.
+
+- **A row** is `{"key", "label", "kind", "value"}`, with `"required": True` to ask for it,
+  `"options"` (a list, or a dict of value to words) for a choice and `"help"` for a sentence under it.
+  `kind` is `text` (the default), `number`, `date`, `year`, `bool` or `choice`.
+- **The server decides what each row is**: when the form is sent it reads the rows the state holds
+  then, and checks each value by that row's kind, `required` and options. The browser sends only the
+  values, each beside its row's key; when the rows changed after the page drew them - another key at a
+  place - the whole field is refused ("These rows changed while you edited them. Check them and send
+  again."), so a value is never filed under another row.
+- **`max=`** rows are drawn (20 without it, at most 50). More rows, a row of another kind, or a key
+  that is missing, used twice or not 1-64 letters, digits, `_` or `-` is a mistake in the code: the
+  handler does not run, the person reads lex-app's sentence and the log says which field.
+- It works in `ui.form`, [`ui.fields`](/let-people-act/steps-and-confirmations#a-form-in-a-step) and
+  a [`ui.dialog`](/let-people-act/dialogs)'s `fields=`; with `missing=True` a required row left empty
+  counts as missing.
+
+When not to use it: rows the person adds and removes, all of one shape, are a
+[`ui.repeat`](#rows-the-user-adds); a value chosen among thousands is a searched
+[`ui.field`](#a-choice-searched-on-the-server); rows the server keeps and changes one at a time are a
+[table](/show-your-data/tables) with `row_actions=`. The way out: RFDS's inputs in a
+`ui.custom_block`, with an `@ui.custom` handler that checks what it receives.
 
 ## Choose or add new
 
@@ -1060,8 +1252,10 @@ sections, or one handler used by two forms with different fields (a handler rece
 fields). So is a file field without `accept=`, `visible_when=` naming a later field or a text field,
 `allow_new=` on anything but a choice, and a file or a searched choice inside `ui.repeat`. So is
 `max_length=` on a field that is not text, `on_change=` that is not an `@ui.action` taking only
-`values` (or is the form's own submit, or sits in a `ui.repeat` row or a button's `ask=`), and a
-`ui.repeat(value=)` that is neither a state value nor a list of dicts keyed by the row's fields.
+`values` (or is the form's own submit, or sits in a button's `ask=`; in a `ui.repeat` row, one taking
+the row and `values`, outside a dialog), a `ui.repeat(value=)` that is neither a state value nor a list
+of dicts keyed by the row's fields, a `buttons=` entry that is not a plain `ui.button` of an
+`@ui.action` taking only `values` (or is on a wizard), and `ui.field_rows` over another state's field.
 
 ## When not to use it
 

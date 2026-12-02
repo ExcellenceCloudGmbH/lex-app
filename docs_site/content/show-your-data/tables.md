@@ -427,6 +427,44 @@ kept for the visit, so a table shown later - a closed section opened - starts wi
 is its own box. The way out: an `rfds.search_input` in a custom block whose handler writes a state field your
 `@ui.rows` handlers read, then returns `ui.refresh(...)` of them.
 
+### A search the address starts, and parts that follow it
+
+`ui.find("Search", query="q")` starts the box from the page's address: a page opened at
+`/directory?q=Harbour` - a link from another page, `ui.link("Find it", to=directory, q=name)` on a page declared
+`@ui.page("/directory", params=["q"])` - opens with "Harbour" in the box and its tables searched for it. Typing
+writes the text back to the address, so a reload or a copied link keeps the search.
+
+A part follows the box with `visible=`: `FIND.searching` shows it while the box holds text, and
+`FIND.found_in(State.rows)` once the table over that `@ui.rows` handler - searched by the box, built before the
+part or inside it - has a match. A page can be the box alone until something is typed:
+
+```python exec
+DIRECTORY = ui.find("Search funds and investors", query="q")
+```
+
+```python demo
+ui.record(title="Directory", sections=[
+    ui.section("Search", DIRECTORY, ui.note("Results appear as you type.", visible=DIRECTORY.searching)),
+    ui.section("Funds", ui.table(AllFunds.rows, columns=["name", "vintage"], search=DIRECTORY),
+               visible=DIRECTORY.found_in(AllFunds.rows)),
+    ui.section("Investors", ui.table(AllInvestors.rows, columns=["name"], search=DIRECTORY),
+               visible=DIRECTORY.found_in(AllInvestors.rows)),
+])
+```
+
+Type `har`: the note appears, and of the two sections only the one whose table has a match - with its entry
+under "On this page". The text is the server's, read from the address when the page opens (cut to 200 characters,
+as the box cuts it) and kept for the visit; a new visit without `q` starts empty.
+
+- A section that follows `found_in` is there while the box holds text, so its table searches, and drawn once the
+  table counts a row: its table reads its rows though the section is not shown yet.
+- They decide what is shown, never what is allowed. A part following a box the page does not show, or a table the
+  box does not search on the page, is refused when the page is built. A tab of a tabbed record cannot follow the
+  box: the page opens on a tab.
+
+When not to use it: a list of one kind of thing searched by its own box is a [list page](/show-your-data/list),
+whose search is in the address already. The way out: a state field your handler sets, read by `visible=State.x`.
+
 ## Filtering by date
 
 A `date` or `datetime` column in `filters=` gets a date-range picker instead of a dropdown. The
