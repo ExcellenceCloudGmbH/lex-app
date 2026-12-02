@@ -2,7 +2,7 @@
 date: 2026-12-02
 clusters: [1]
 tests_added: 16
-suite_tally: "Cluster 1: 1758 pass / 0 fail / 15 skipped (default order, before the I2 fix round 2 merge); 1ik 16 pass, all 16 failing at 84b4b2f7"
+suite_tally: "Cluster 1: 1759 pass / 0 fail / 15 skipped in directory, alphabetical and reversed file order (after the I2 fix round 2 merge); docs site 211 pass; 1ik 16 pass, all 16 failing at 84b4b2f7"
 ---
 
 Fix round 1 of lex.ui family I1, from its review (I1-1..I1-6, M1-M11; roadmap decision 60), batch
