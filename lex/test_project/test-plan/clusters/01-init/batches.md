@@ -6430,3 +6430,24 @@ status once; one quiet line for the next locked step; a card's link as a link; t
 preference documented as lex-app's rule. Existing needles updated for the intended changes: 1ic 1.1605 (the card's
 grid), 1gh 1.1271 (one quiet line), 1ft 1.1221 and 1gx 1.1350 (a fact or figure carries its shape). Before/after screenshots of a neutral
 demo (made-up data, CPU-only sandboxed Chrome) in the batch's report.
+
+### Batch 1it — Batch L, review round 1: a state's value in every field of every form, a foreign key's label the person may not read or see ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1962 – 1.1965 |
+| Type | U (1.1962), E (1.1963-1.1965) |
+| Files covered | `lex/lex_app/reflex/ui/pages/held.py` (`held_in_browser`), `lex/lex_app/reflex/ui/pages/forms.py`, `dialogs.py`, `kinds.py`, `lex/lex_app/reflex/shell.py` (every client state through `held_in_browser`), `lex/lex_app/reflex/data.py` (`related_labels`: a masked field, a failing function), `lex/lex_app/reflex/ui/pages/tables.py` (`ui.column` docs), `docs_site/content/show-your-data/tables.md` |
+| Test file | `lex/test_project/tests/init/test_1it_ui_batch_l_review.py` |
+| Test classes | `TestCluster01it_EveryFieldEveryForm` (1.1962), `TestCluster01it_RelatedLabelFallsBack` (1.1963-1.1965, E2E) |
+| Fixtures | `ItAll` (every kind of start value, a repeat's rows, field_rows' rows, a handler per form), `DIALOG`; `UiVendor` (one readable, one not, one read without its code), `UiVendorOrder` (an order with a note); 1ir's `compiled()`/`undeclared()` |
+| Tests landed | **4 pass / 0 fail**; each fails with its fix reverted or mutated (see the allocation note) |
+| Status | ✅ Complete |
+
+Review L (2026-12-02): L-1's compile flags in `ui.field_rows` and a dialog were reads in mount effects, which Reflex
+writes above the component's `useContext` lines and runs after the render -- each component declares the state,
+and the browser shows the rows with no error (neutral demo at 60dea513). The detector now tells a render-time read
+from an effect's; every client state goes through `held_in_browser` (a setter bound to a state value already carries
+its var data in Reflex: a component reading the state only that way declares it, pinned too). m-1 a masked field or a failing `related=` function keeps
+the record's name; m-2 an unreadable related record keeps its name, tested; m-3 sort and search keep to the key and
+the model's own text columns, documented. Letter "it", scenarios from 1.1962, as the brief asked.

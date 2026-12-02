@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1961
+max_scenario: 1965
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3955,3 +3955,20 @@ letters:
       With the base commit's parts, stylesheet and look.md mounted over the fix all seven fail; steps.py alone fails
       1.1959 only, cards.py + tables.py alone 1.1958 and 1.1960 only, kinds.py alone 1.1956 only. Before/after
       screenshots of a neutral demo: ~/.cache/lex-rigs/batchL/shots/.
+  it:
+    title: 'Batch L, review round 1: a state''s value in every field of every form, a foreign key''s label the person may not read or see'
+    scenarios: '1.1962-1.1965'
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui batch L, review round 1 (review L: L-1, m-1..m-3; 2026-12-02). 1.1962 compiles every field kind with
+      value=State.x in every form lex.ui draws (ui.form, a wizard's step, ui.fields in a section and in a page's step,
+      ui.repeat, ui.field_rows, a dialog) and a component whose only read is a client state set to a state value; it
+      fails with pages/held.py handing the start over as Reflex takes it (a mutation). L-1's flags at 60dea513 were
+      reads in mount effects of components that declare the state (none lacked it; the browser shows the rows and
+      logs no error): the detector (1ir's undeclared) now tells a render-time read from a mount effect's. 1.1963 fails
+      at 60dea513's data.py (a masked field showed blank, a failing function failed the read); 1.1964 fails when an
+      unread related record is blanked (a mutation); 1.1965 fails at 60dea513's tables.md (sort and search unsaid).

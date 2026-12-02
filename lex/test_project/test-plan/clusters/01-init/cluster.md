@@ -3757,3 +3757,14 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1961 | The frame opens light whatever the browser prefers, and says so | `default_color_mode` light; look.md says the preference is not consulted |
 
 **Scenario range:** 1.1955 – 1.1961. **Test file:** `lex/test_project/tests/init/test_1is_ui_batch_l_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-02). Batch: [1is](batches.md).
+
+### 1it. Batch L, review round 1: a state's value in every field of every form, a foreign key's label the person may not read or see ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1962 | Every field kind in every form declares the states it reads | text, number, money, percent, date, datetime, year, bool, choice, choices with `value=State.x` in a form, a wizard step, `ui.fields` (section, page step), `ui.repeat(value=)`, `ui.field_rows`, a dialog: no component reads a state undeclared or before its declaration at render; a component reading the state only through a bound setter declares it |
+| 1.1963 | A field the person may not see, or a failing function, keeps the name | `related="code"`: OPN; the vendor read without its code → its name; a function raising on OPN → its name, a warning naming ValueError (not the text), the read goes on |
+| 1.1964 | An unreadable related record keeps its name | the vendor the person may not read → its name, never HIDDEN; the readable one → OPN |
+| 1.1965 | Sort and search stay the key's and the model's own text, and the docs say so | search_field `note`; "OPN" finds 0, "order 2" finds 1; sorted by the key; tables.md's sentence |
+
+**Scenario range:** 1.1962 – 1.1965. **Test file:** `lex/test_project/tests/init/test_1it_ui_batch_l_review.py`. **Type:** U (1.1962), E (1.1963-1.1965). **Status:** ✅ Complete (2026-12-02). Batch: [1it](batches.md).
