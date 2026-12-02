@@ -529,8 +529,8 @@ Type `har`: one section shows its rows, the other says "No investor matches “h
   page's own words, translated like any other.
 - On a record page the line takes the section's place, and the section's entry under "On this page" stays hidden.
   On any other part (`ui.text(..., visible=FIND.found_in(...))`) the line stands where the part would be.
-- `otherwise=` goes with `found_in` only, and fills `{text}` only: another `{name}` stops the page where it is
-  written.
+- `otherwise=` goes with `found_in` only, and fills `{text}` only: any other brace - `{0}`, `{ text }` - and an
+  apostrophe are shown as written.
 - Not needed for a single table searched by its own box: it already says "No rows match", with a way to clear the
   search. Its way out: `visible=State.x` on a `ui.note`, with `x` a state field your rows handler sets.
 

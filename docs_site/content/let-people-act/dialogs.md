@@ -298,8 +298,12 @@ ui.each(Lines.lines, lambda line: ui.button(line["region"], line["id"], opens=CH
 - It works in [`ui.each`](/let-people-act/forms#an-item-of-several-parts), in a table's `row_actions=`, in a
   `ui.field_rows(beside=)`, and as a table's cell: `ui.column("region", show=lambda row: ui.button(...))`, a small
   button in the cell.
-- The one dialog opens for the item pressed only: its `check=` runs on the server with that item's values before
-  it opens, and its submit runs once, with them.
+- The one dialog opens for the item pressed only. When the button's first value is the item's key (`line["id"]` in
+  a keyed `ui.each`, `row["key"]` in `ui.field_rows(beside=)`), the server opens it only for a key the list holds now
+  - with or without a `check=` - and its submit runs only for such a key ("This item is no longer here." otherwise),
+  also when it is sent straight. Its `check=`, when it has one, then runs with that item's values, and its submit
+  runs once, with them. The submit is then that list's handler: see
+  [an item of several parts](/let-people-act/forms#an-item-of-several-parts) for where else it may sit.
 - A button whose words are the item's cannot ask with `confirm=` or `ask=`: that question is one dialog for every
   item, which cannot carry one item's words, and the page stops when it is built, pointing here.
 

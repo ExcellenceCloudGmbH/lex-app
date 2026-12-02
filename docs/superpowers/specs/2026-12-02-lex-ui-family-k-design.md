@@ -123,3 +123,25 @@ rows `ui.field_rows` does not draw; `rx.cond` on a state value the rows handler 
   line are checked as built output and, for what the server decides, through `ui.testing`.
 - The "nothing found" line is the browser's reading of the tables' state (read, empty); like `found_in`, it decides
   what is shown, never what is allowed.
+
+## Fix round 1 (review K, 2026-12-02; tests 1io extended, 1.1884-1.1887)
+
+- **A value button's dialog opens and submits only for an item the list holds** (K-1). A keyed item's button with
+  `opens=` (its first value the item's key) registers its dialog id with the list (`dialogs._ITEMS`): `State.ui_dialog`
+  opens it only for a key the list holds now, before the project's `check=` (if any) runs; its submit is that
+  list's handler (`picks.place_key`), so the submit -- through the dialog or sent straight -- runs only for such a
+  key. No `check=` of the project's is needed.
+- **The keyed rule is decided at build** (K-2). A handler run by a keyed list's buttons (or the submit of a dialog
+  such a button opens) sits nowhere else: `steps.placed(..., keyed=)` records keyed and plain places
+  (`picks.place_key`/`place_plain`, as `table_actions` does for a table's held actions), and the second placement --
+  another page's or list's button, a form's submit, the dialog opened from a plain button -- stops its page, naming
+  the list and both places, in either order. A hand-on cannot be seen at build: it is checked as a press is and must
+  pass a key the list holds (documented). Chosen over keeping the run-time refusal alone (an upgraded page would only
+  learn it when pressed).
+- **`otherwise=` fills `{text}` only** (m-1): every other brace and the apostrophe are quoted for RFDS's message
+  format, so `{0}`, `{ text }` and `{who}` show as written (round 0 refused some of them and let others through).
+- **Hidden rows are a filter, never a secret** (m-2): documented -- a hidden row (label, value, options) reaches the
+  browser, as its input must stay in the form to be saved. Not sending them was rejected: the value would then be the
+  server's, and what the person typed in a row a filter hid would be lost.
+- **A rebuilt page forgets its keyed lists** (n-1): `declare.forget_built` calls `picks.forget(route)`.
+- The tally the plan recorded (K-3) is replaced by this round's measured run.

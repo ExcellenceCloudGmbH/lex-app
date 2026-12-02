@@ -950,6 +950,9 @@ saved with the others.
   sent and checked by its kind with the others. A hidden row whose value does not pass is marked at its row and
   named above the rows - "Rows the filter hides need attention: Valuation basis." - so the person can show it and
   fix it. `hidden` is `True` or `False`; anything else is a mistake in the code (the handler does not run).
+- **A filter, never a secret**: a hidden row - its label, its value, its options - still reaches the browser (its
+  input must stay in the form to be saved), where the person's tools can show it and change it; what comes back is
+  checked by its kind as any row's. A value the person may not see does not belong in the rows at all.
 - What the server changes in a row's other cells - its state, its findings, `hidden` - keeps what the person
   typed in its input; a new `value` from the server shows.
 
@@ -1304,8 +1307,14 @@ ui.section("Documents", ui.text(Review.opened), ui.each(Review.documents, lambda
   its item. `ui.messages(doc["lines"])` draws the item's lines, each in its tone.
 - **A button whose first value is the item's key** (`doc["id"]`) is checked as a pick is: its `@ui.action` or
   `@ui.job` runs only for a key the state holds now - also after a `confirm=` or an `ask=` - and otherwise the
-  person reads "This item is no longer here." Such a handler takes that list's keys only. A button's other values
-  are its handler's to check, as anywhere.
+  person reads "This item is no longer here." A button's other values are its handler's to check, as anywhere.
+- **Such a handler belongs to its list.** An event never says which button sent it, so the check holds for every
+  call of the handler: it takes that list's keys only. lex-app decides this when the pages are built: a handler run
+  by a keyed list's buttons and also placed anywhere else - a button of another list or of another page, a form's
+  submit, a dialog opened elsewhere - stops the build, naming both places, whichever is built first. Give the other
+  use a handler of its own (a method of a few lines calling the shared one). A handler that hands on to it
+  (`return Review.open_document(key)`) is not a place the build can see: it is checked as a press is, so it passes
+  a key the list holds.
 - An empty list, a list inside the list, or a section in it stops the page when it is built.
 
 When not to use it: an item that is a row of figures is a [table](/show-your-data/tables) with `expand=` for its
