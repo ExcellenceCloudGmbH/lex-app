@@ -48,12 +48,15 @@ def slow_notice(again: Any) -> rx.Component:
     return vocab.notice(say("This is taking longer than usual."), tone="info", actions=[try_again(again)])
 
 
-def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int | None = None) -> rx.Component:
+def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int | None = None, *,
+           page: bool = False) -> rx.Component:
     """``content`` once ``load`` has finished; before that its skeleton -- and after ``ctx.slow_after`` seconds
     "This is taking longer than usual." with Try again -- or its failure in place, with Try again.
 
     ``live``: seconds between two refreshes of the load while the part is watched (``ui.section(live=)``); the content
-    then has "Pause updates" above it, and a failed refresh's line with Try again (the data stays)."""
+    then has "Pause updates" above it, and a failed refresh's line with Try again (the data stays).
+    ``page=True``: a whole page -- the content, its skeleton and its failure -- in RFDS's page margins (``rfds.page``),
+    inside the part that starts the load on mount."""
     import rfds
 
     from lex.lex_app.reflex.ui import handlers
@@ -62,7 +65,7 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int |
     # The page waits as a whole: keeping its header while the body loads would show an empty
     # title and actions that can be clicked before the data they act on has arrived.
     if load is None:
-        return content
+        return rfds.page(content) if page else content
     handlers.wait_before_slow(load, ctx.slow_after)
     # Try again: started by the page's opener on a page (the server checks the load is the page's), else the
     # load itself, as its part's mount starts it.
@@ -81,6 +84,8 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int |
         content = rx.box(bar, content, lv.ticker(State.ui_refresh(ident), live, paused, lv.anchor(ident)),
                          id=lv.anchor(ident), width="100%")
     whole = rx.cond(runs.loaded(load), content, waiting)
+    if page:
+        whole = rfds.page(whole)
     return rx.box(whole, on_mount=load, width="100%") if ctx.mounts else whole
 
 
@@ -859,7 +864,7 @@ class Record(Kind):
         page = placed_sections(page, self._shown_sections, self._section_actions)
         # In RFDS's page margins, as a form and a calculation are: the title, the facts and the sections stand off the
         # navigation and the window's edge, in line with the breadcrumbs above them.
-        return rfds.page(states(ctx, self.load, page, "rect"))
+        return states(ctx, self.load, page, "rect", page=True)
 
 
 def record(*, title: Any, load: Any = None, status: Any = None, facts: Any = (), sections: Any = (),
@@ -909,7 +914,7 @@ class List(Kind):
         if notices:
             table = rx.fragment(*notices, table)
         page = _rfds(ctx, lambda: templates.list_report(title=title, path=ctx.route or "/", table=table, actions=actions))
-        return rfds.page(states(ctx, self.load, page, "table"))      # in RFDS's page margins, as a record
+        return states(ctx, self.load, page, "table", page=True)      # in RFDS's page margins, as a record
 
 
 def list_(*, title: Any, load: Any = None, table: Any = None, actions: Any = (), overlays: Any = ()) -> List:
