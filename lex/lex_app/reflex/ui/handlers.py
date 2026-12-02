@@ -1124,7 +1124,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     failure = exc
             if failure is None and receives is not None:
                 try:
-                    args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action")
+                    owner = await forms.owner_of(self, receives)    # the submit's state: its rows and options
+                    args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="action", owner=owner)
                     kwargs = {}
                     if held_by_table:
                         arg = pressed
@@ -1728,8 +1729,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and receives is not None:
                         async with self:
                             try:
+                                owner = await forms.owner_of(self, receives)    # the submit's state
                                 args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job",
-                                                              run=run_ident)
+                                                              run=run_ident, owner=owner)
                                 kwargs = {}
                                 if held_by_table:   # its button's spinner is keyed by the token it sent
                                     arg = pressed

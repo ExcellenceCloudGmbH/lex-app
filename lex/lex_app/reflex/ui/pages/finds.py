@@ -204,8 +204,16 @@ def opening(state: Any, page: str, location: str) -> list:
     return events
 
 
+def forget(route: str) -> None:
+    """The page at ``route`` is about to be built (again): the ``query=`` boxes its last build registered go, so a box
+    built without ``query=`` neither starts from the address nor writes to it."""
+    for feed in _QUERIES.pop(str(route or ""), {}):
+        _PARAM.pop(feed, None)
+
+
 def written_back(feed: str, text: str) -> list:
-    """The script that writes a ``query=`` box's text back to the tab's address (none for another box)."""
+    """The script that writes a ``query=`` box's text back to the tab's address (none for another box); the server's
+    copy of the address follows it (:func:`carried`)."""
     name = _PARAM.get(str(feed))
     if not name:
         return []
@@ -214,3 +222,23 @@ def written_back(feed: str, text: str) -> list:
         f"if (v) {{ u.searchParams.set({json.dumps(name)}, v); }} "
         f"else {{ u.searchParams.delete({json.dumps(name)}); }} "
         "window.history.replaceState(window.history.state, '', u); })()")]
+
+
+def carried(location: str, feed: str, text: str) -> str:
+    """``location`` as :func:`written_back`'s script leaves the browser's address: the box's parameter set to ``text``
+    (in its place, once; added last when absent) or, for no text, gone."""
+    from urllib.parse import urlencode
+
+    name = _PARAM.get(str(feed))
+    if not name:
+        return location
+    parts = urlsplit(str(location or ""))
+    kept: list = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        if key != name:
+            kept.append((key, value))
+        elif text and all(one != name for one, _ in kept):
+            kept.append((key, text))
+    if text and all(one != name for one, _ in kept):
+        kept.append((name, text))
+    return parts.path + (f"?{urlencode(kept)}" if kept else "")

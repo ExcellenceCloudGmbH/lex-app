@@ -89,6 +89,10 @@ class Receives:
     #: submit's -- a problem is marked at the field, under the submit's key, and the body does not run -- and nothing
     #: else is marked: no "sent", no result, no wizard step, no file handed over; its refusal is a toast.
     aside: str = ""
+    #: The state whose fields the checks read (a choice's options from the state, a ``ui.field_rows``'s rows): the
+    #: submit's (its full name). A button beside the submit, or a field's ``on_change=``, of another state is checked
+    #: against the submit's state -- the rows and options the form showed -- never its own. ``""``: the handler's own.
+    owner: str = ""
 
     @property
     def marks(self) -> bool:
@@ -111,8 +115,8 @@ def register(handler: Any, receives: Receives) -> None:
     """Record that ``handler`` receives these fields. A handler is the submit of one set of fields."""
     name = ident(handler)
     known = _RECEIVES.get(name)
-    if known is not None and (known.fields, known.steps, known.live, known.live_row, known.aside) != (
-            receives.fields, receives.steps, receives.live, receives.live_row, receives.aside):
+    if known is not None and (known.fields, known.steps, known.live, known.live_row, known.aside, known.owner) != (
+            receives.fields, receives.steps, receives.live, receives.live_row, receives.aside, receives.owner):
         raise ValueError(f"`{runs.key_of(handler)}` already receives the fields of {known.where}, which are not "
                          f"the same as these. A handler receives one set of fields: give this form or button a "
                          f"handler of its own.")
@@ -713,10 +717,17 @@ def _field_rows(expect: Expect, given: dict, state: Any) -> tuple[dict, dict]:
 
     The rows are the state's now; the browser's slot ``<key>.<n>`` is the server's row ``n`` only when the key sent
     beside it is that row's key -- else the rows moved after the page drew them and the whole field is refused, so no
-    value is ever filed under another row. A bad value is marked at its slot and arrives empty."""
+    value is ever filed under another row. A key sent for a slot past the state's rows (the server dropped a row the
+    page drew) refuses the field too: the person's value for it is never dropped unsaid. A bad value is marked at its
+    slot and arrives empty."""
     rows = server_rows(expect, state)
     if any(str(given.get(f"{expect.key}.{index}{ROW_KEY}") or "") != row["key"] for index, row in enumerate(rows)):
         return {}, {expect.key: rows_changed()}
+    prefix = f"{expect.key}."
+    beyond = [str(name)[len(prefix):-len(ROW_KEY)] for name, value in given.items()
+              if str(name).startswith(prefix) and str(name).endswith(ROW_KEY) and str(value or "").strip()]
+    if any(not _ROW.fullmatch(slot) or int(slot) >= len(rows) for slot in beyond):
+        return {}, {expect.key: rows_changed()}     # a row the page drew is gone: its value would vanish unsaid
     values: dict = {}
     problems: dict[str, str] = {}
     for index, row in enumerate(rows):
@@ -932,7 +943,13 @@ def live_event(state: Any, form: Any, raw: Any, start: bool, owner: Any = None) 
     given = {str(one): value for one, value in raw.items()} if isinstance(raw, dict) else {}
     key = runs.key_of(found.receiver)
     if found.missing:
-        missing = _missing(receives, given, state, key, owner)
+        try:
+            missing = _missing(receives, given, state, key, owner)
+        except ValueError as wrong:             # the state's rows are malformed: the project's mistake, never a raise
+            from lex.lex_app.reflex.ui import handlers
+
+            handlers.logger.error("lex.ui: the live form `%s` cannot say what is missing: %s", key, wrong)
+            missing = []                        # no line: the submit refuses with lex-app's sentence
         shown = dict(state.ui_missing)
         if shown.get(key) != missing:
             state.ui_missing = {**shown, key: missing}
@@ -1048,8 +1065,19 @@ def _set_invalid(state: Any, key: str, problems: dict) -> None:
     state.ui_invalid = {**kept, **{f"{key}|{field}": text for field, text in problems.items()}}
 
 
+async def owner_of(state: Any, receives: Receives | None) -> Any:
+    """The state whose fields ``receives``'s checks read (:attr:`Receives.owner`): ``state`` itself, or the submit's
+    state of the same tab. Call holding the tab's lock (in a job, inside ``async with self``)."""
+    name = receives.owner if receives is not None else ""
+    if not name or type(getattr(state, "__wrapped__", state)).get_full_name() == name:
+        return state
+    import reflex as rx
+
+    return await state.get_state(rx.State.get_class_substate(name))
+
+
 def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwargs: dict,
-            kind: str = "action", run: str = "") -> tuple[tuple, str, bool]:
+            kind: str = "action", run: str = "", owner: Any = None) -> tuple[tuple, str, bool]:
     """Check the values a handler was sent, before its body runs. Call while holding the user's lock.
 
     Returns (the arguments for the body, with the values checked and typed; the run's first other
@@ -1059,7 +1087,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     refusal and result leave: they were for other input. A dialog that starts a job closes now, so
     the user keeps working; one that runs an action stays open until it succeeds (:func:`done`).
     ``run`` names this start of a job: the files the form hands it are its own (``uploads.sending``), released
-    when it ends however it ends, never by another run of the same handler.
+    when it ends however it ends, never by another run of the same handler. ``owner``: the state the checks read
+    (:func:`owner_of`), ``state`` when not given.
     """
     bound = inspect.signature(fn).bind(None, *args, **kwargs)
     others = tuple(value for name, value in list(bound.arguments.items())[1:] if name != VALUES)
@@ -1072,7 +1101,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
         if held is None or len(held) != len(others):
             return others, "", False
         others, arg = tuple(held), ""
-    values, problems = check(receives, bound.arguments.get(VALUES), state)
+    values, problems = check(receives, bound.arguments.get(VALUES), state if owner is None else owner)
     if receives.live and receives.live_row:     # a row's on_change: its place, among the rows the checked values hold
         emptied = _emptied(receives, values, problems)
         place = whole(others[0], REPEAT_PLACES) if len(others) == 1 else None

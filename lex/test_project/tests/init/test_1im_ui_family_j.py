@@ -754,8 +754,8 @@ class TestCluster01im_FamilyJ(SimpleTestCase):
         """
         Scenario 1.1860: visible=FIND.searching and visible=FIND.found_in(State.rows)
         Given: a record page: the box alone, a hint shown while it holds text, a People section shown once its table
-               has a match; and a dashboard part following found_in
-        When: the pages are built; a part follows a box the page does not show; found_in names a table the box does not
+               has a match
+        When: the page is built; a part follows a box the page does not show; found_in names a table the box does not
               search, or one built after the part; a tab of a tabbed record follows the box
         Then: the hint is drawn while the box's text is not empty; the People section (and its entry) is mounted while
               the box holds text and drawn once its table counts rows; each wrong one is refused when built

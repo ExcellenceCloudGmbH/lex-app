@@ -1057,9 +1057,9 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     ``values["steps"]`` as ``{row key: value}`` in the rows' order, each read by its row's kind, ``required``
     and options -- the rows the state holds when the form is sent, never what the browser says a row is. A
     value that does not pass is marked at its row and the handler does not run. Rows that changed after the
-    page drew them (another key at a place) refuse the whole field: "These rows changed while you edited
-    them. Check them and send again." ``max=`` slots are drawn (20 without it, at most 50); more rows, or a
-    row with another kind, no key, or a key twice (a key is 1-64 letters, digits, ``_`` or ``-``) is the
+    page drew them (another key at a place, or a drawn row the state no longer holds) refuse the whole
+    field: "These rows changed while you edited them. Check them and send again." ``max=`` slots are drawn
+    (20 without it, at most 50); more rows, or a row with another kind, no key, or a key twice (a key is 1-64 letters, digits, ``_`` or ``-``) is the
     project's mistake: the handler does not run and the log says why.
 
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
@@ -1289,10 +1289,9 @@ def form_values(form_id: str) -> rx.Var:
 def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, form_id: str) -> list:
     """The buttons beside the form's submit (``buttons=``), drawn: each sends its ``@ui.action`` what the form holds
     now, without sending the form. Each handler is registered with the form's fields, checked as the submit's
-    (``Receives.aside``: a problem shows at its field), marking nothing else."""
+    (``Receives.aside``: a problem shows at its field) against the submit's state (``Receives.owner``: its rows and
+    options, whichever state the button's handler is on), marking nothing else."""
     import rfds
-
-    from lex.lex_app.reflex.ui.pages import steps as page_steps
 
     drawn: list = []
     for index, given in enumerate(buttons):
@@ -1324,9 +1323,10 @@ def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, fo
             raise at.fail(f"the button `{given.label}` in `buttons=` runs a handler that does not take only the "
                           "form's values.", "Write `def save_template(self, values): ...`.") from wrong
         _register(at, given.handler, dataclasses.replace(receives, steps=(), dialog=False, live=False, live_row="",
-                                                         aside=runs.key_of(handler),
+                                                         aside=runs.key_of(handler), owner=handler.state_full_name,
                                                          where=f"`buttons=` of a form on page `{ctx.page}`"))
-        page_steps.placed(at, given.handler)
+        # No placement of its own: ``ui.button`` showed the handler (``review.plain``), and a lockable step elsewhere
+        # holding it is refused by ``_register`` above (other fields) or by the submit's own placement.
         attrs = {"data-lex-form-button": given.handler.fn.__name__}
         drawn.append(rfds.button(say(given.label), type="button", intent="secondary",
                                  loading=runs.running(given.handler), on_click=given.handler(form_values(form_id)),
@@ -1371,7 +1371,7 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
                                      "`def region_changed(self, values): ...`.") from wrong
         _register(at, one.on_change, dataclasses.replace(
             receives, steps=(), dialog=False, live=True, live_dialog=rules.ident(handler) if dialog is not None else "",
-            where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
+            owner=handler.state_full_name, where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
         pairs.append((one.key, one.on_change))
     rows = []
     for repeat, one in in_rows:
@@ -1393,7 +1393,7 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
                           f"`values[{repeat.key!r}]` and then `values`: `def item_changed(self, row, values): ...`.") \
                 from wrong
         _register(at, one.on_change, dataclasses.replace(
-            receives, steps=(), dialog=False, live=True, live_row=repeat.key,
+            receives, steps=(), dialog=False, live=True, live_row=repeat.key, owner=handler.state_full_name,
             where=f"`on_change=` of `{repeat.key}.{one.key}` on page `{ctx.page}`"))
         rows.append((repeat.key, one.key, one.on_change))
     rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None,

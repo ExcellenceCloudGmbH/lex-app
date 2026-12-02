@@ -65,10 +65,17 @@ def _asked(spec: Spec, location: str) -> str | None:
     return None if found is None else str(found)
 
 
-def _without(location: str, name: str) -> str:
+def _without(location: str, name: str | None) -> str:
+    """``location`` without its parameter ``name``, its query written one way (a browser's ``%2A`` and ``*`` alike)."""
     parts = urlsplit(location)
     rest = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True) if key != name]
     return parts.path + (f"?{urlencode(rest)}" if rest else "")
+
+
+def same_address(one: str, other: str) -> bool:
+    """Whether two addresses are the same page with the same parameters, however each query was encoded: the server's
+    copy of a parameter a ``ui.find(query=)`` box wrote back, and the browser's."""
+    return _without(one, None) == _without(other, None)
 
 
 def only_moved(route: str, before: str, now: str) -> bool:

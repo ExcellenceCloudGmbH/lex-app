@@ -452,7 +452,9 @@ class State(rx.State, metaclass=_StateMeta):
         """A ``ui.find`` box's text: the tables the page's build gave that box search with it, each on the server.
 
         The feed names only what a build registered (an unknown one does nothing); the text is cut as a table's own
-        search cuts it. Each table's ``set_query`` reads its rows again.
+        search cuts it. Each table's ``set_query`` reads its rows again. A box declared ``query=`` writes its text back
+        to the address (``replaceState``), and the server's address of the visit follows it: the next step moved, or a
+        reconnect, is the same visit, not a new one.
         """
         from lex.lex_app.reflex.ui.pages import finds
 
@@ -462,7 +464,10 @@ class State(rx.State, metaclass=_StateMeta):
         text = " ".join(str(text if isinstance(text, str) else "").split())[:finds.MOST]
         if dict(self.ui_found).get(feed) != text:
             self.ui_found = {**dict(self.ui_found), feed: text}
-        return [one.set_query(text) for one in tables] + finds.written_back(feed, text)    # query=: the address too
+        written = finds.written_back(feed, text)
+        if written:                                 # query=: the address too, as the browser's will read
+            self._ui_location = finds.carried(self._ui_location, feed, text)
+        return [one.set_query(text) for one in tables] + written
 
     @rx.event
     async def ui_open(self, page: str):
@@ -498,8 +503,8 @@ class State(rx.State, metaclass=_StateMeta):
             return await steps.follow(self, page, location, moved=True)
         connection = str(self.router.session.session_id or "")
         # Another person on the tab is never a reconnect of the last one's visit: theirs starts here.
-        again = not changed and bool(connection) and connection != self._ui_connection and (page, location) == (
-            self._ui_page, self._ui_location)
+        again = not changed and bool(connection) and connection != self._ui_connection and page == self._ui_page \
+            and steps.same_address(location, self._ui_location)
         self._ui_connection, self._ui_location = connection, location
         if again:
             from lex.lex_app.reflex.ui.pages import declare
