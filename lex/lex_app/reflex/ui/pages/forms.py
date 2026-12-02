@@ -635,7 +635,9 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     shows it again whenever a handler changes it. On a file field it runs once the server took a drop,
     with the staged files in ``values``. In a ``ui.dialog`` it takes the values the dialog holds before
     ``values``, as the dialog's submit does (``def fund_changed(self, pk, values)``), and runs while that
-    dialog is open. A refusal is a toast. Use it for a choice that loads what
+    dialog is open. On a field of a ``ui.repeat`` row it takes the row's place in ``values[repeat]`` first
+    (``def item_changed(self, row, values)``) and runs for each row whose field changed (not in a dialog).
+    A refusal is a toast. Use it for a choice that loads what
     another field offers, a value proposed from another, a file read as it arrives; for a check that
     only matters when the form is sent, check in the submit. The way out: RFDS's inputs in a
     ``ui.custom_block`` with an ``@ui.custom`` handler of your own.
@@ -741,10 +743,15 @@ class Repeat(Part):
             if one.key in seen:
                 raise ctx.fail(f"two fields of `ui.repeat({self.key!r})` have the key `{one.key}`.",
                                "Each field of a row has its own key.")
-            if one.on_change is not None:
-                raise ctx.fail(f"the field `{one.key}` of a `ui.repeat({self.key!r})` row has `on_change=`.",
-                               "`on_change=` goes on a field of the form, not of a row: the rows reach every live "
-                               "handler with the form's values.")
+            if one.on_change is not None:       # its shape first, before the form registers anything
+                try:
+                    _receiver(ctx, one.on_change, also=1)
+                except Exception as wrong:
+                    raise ctx.fail(f"the field `{one.key}` of a `ui.repeat({self.key!r})` row has `on_change=` "
+                                   f"{called(one.on_change)}, which does not take the row and the form's values.",
+                                   "A row's `on_change=` names an `@ui.action` taking the row's place in "
+                                   f"`values[{self.key!r}]` and then `values`: "
+                                   "`def item_changed(self, row, values): ...`.") from wrong
             _check_when(ctx, one, seen)
             seen[one.key] = one
 
@@ -883,7 +890,9 @@ def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # no
     drawn at the start (at least one), and fewer filled in is refused at the rows; ``max=`` is the most (20
     without it, at most 50; a ``min=`` above the rows drawn is refused). ``grow=True`` adds an empty row as the
     user types into the last one. A row holds text, numbers, dates, boxes and fixed choices; ``visible_when=``
-    inside a row reads that row.
+    inside a row reads that row. A row's field may take ``on_change=``: ``def item_changed(self, row, values)``
+    runs for the row that changed, ``row`` its place in ``values["holders"]``, worked out and checked on the
+    server (``ui.field``).
 
     ``value=State.lines`` fills the rows from a state value -- a list of dicts keyed by the row's
     fields, which a load or a dialog's check filled (a template, saved rows read back) -- or from a
@@ -920,6 +929,251 @@ def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # no
                             f"keyed by the row's fields ({', '.join(sorted(keys)) or 'none'}); got {value!r}")
         value = [dict(row) for row in value]
     return Repeat(key, given, min, max, add_label, grow, label, help, visible_when, value)
+
+
+#: A ``ui.field_rows`` without ``max=`` draws this many slots; ``max=`` up to :data:`FIELD_ROWS_MOST`.
+FIELD_ROWS = 20
+FIELD_ROWS_MOST = 50
+
+
+@dataclasses.dataclass(eq=False)
+class FieldRows(Part):
+    """Rows the server gives, each its own field: ``ui.field_rows("steps", State.steps)``."""
+
+    nests: ClassVar[bool] = False
+
+    key: str
+    rows: Any
+    max: int | None = None
+    label: Any = None
+    help: Any = None
+    is_a: ClassVar[str] = "rows"
+    allow_new: ClassVar[bool] = False
+    on_change: ClassVar[Any] = None
+    visible_when: ClassVar[Any] = None
+    required: ClassVar[bool] = False    # each row says whether it is: the server asks it, the form cannot know
+
+    @property
+    def most(self) -> int:
+        """How many slots it draws, and rows it takes at most."""
+        return self.max if self.max is not None else FIELD_ROWS
+
+    def words(self) -> Any:
+        return say(self.label if self.label is not None else self.key.replace("_", " ").capitalize())
+
+    def check(self, ctx: Build) -> None:
+        if state_field(self.rows) is None:
+            raise ctx.fail(f"`ui.field_rows({self.key!r})` takes its rows from {called(self.rows)}, worked out from a "
+                           "state's values.",
+                           "The rows are a field (or a computed var) of the state whose handler receives the form: the "
+                           "server reads them there when the form is sent, as the browser shows them.")
+
+    def expect(self, ctx: Build, handler: Any, space: str = "") -> rules.Expect:
+        source = state_field(self.rows)
+        if source is None or source[0].get_full_name() != handler.state_full_name:
+            raise ctx.fail(f"`ui.field_rows({self.key!r})` takes its rows from another state than its form's handler.",
+                           "The rows are a field of the state whose handler receives the form: the server checks each "
+                           "value against the rows that state holds.")
+        return rules.Expect(self.key, "rows", False, options_field=source[1], high=self.most)
+
+    def _cell(self, expr: str, kind: type = str) -> rx.Var:
+        return rx.Var(_js_expr=expr, _var_type=kind, _var_data=self.rows._get_all_var_data())
+
+    def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None,
+                live: "Live | None" = None) -> rx.Component:
+        """A slot for each row the form may hold: the slot of a row the state holds draws that row's input -- of the
+        row's kind, starting from its value -- and the row's key beside it (``<key>.<n>.__key``); the others draw
+        nothing, so they send nothing. Each slot is keyed by its row: rows the server changes show their own values."""
+        import rfds
+        from rfds.components.inputs._shared import client_state
+
+        from lex.lex_app.reflex.ui.state import State
+
+        listed = f"(({self.rows}) || [])"
+        slots: list = []
+        for number in range(self.most):
+            row = f"({listed}[{number}] || {{}})"
+            name = f"{self.key}.{number}"
+            text = self._cell(f"((value) => value == null ? '' : String(value))({row}.value)")
+            day = self._cell(f"String({row}.value ?? '').slice(0, 10)")
+            ticked = self._cell(f"Boolean({row}.value)", bool)
+            options = self._cell(f"((given) => Array.isArray(given) ? given.map((one) => ({{value: String(one), "
+                                 f"label: String(one)}})) : Object.entries(given || {{}}).map(([one, words]) => "
+                                 f"({{value: String(one), label: String(words)}})))({row}.options)",
+                                 list[dict[str, str]])
+            common: dict[str, Any] = {
+                "name": name, "label": self._cell(f"String({row}.label ?? {row}.key ?? '')"),
+                "error": State.ui_invalid.get(f"{runs.key_of(handler)}|{name}", ""),
+            }
+            date_held, box_held, choice_held = (client_state("lexRowDay", ""), client_state("lexRowBox", False),
+                                                client_state("lexRowChoice", ""))
+
+            def changed(one: Any) -> Any:
+                return live.setter(one) if live is not None else one.set_value
+
+            starts = [date_held.set_value(day), box_held.set_value(ticked), choice_held.set_value(text)]
+            if resets is not None:
+                resets.extend(starts)
+            control = rx.match(
+                self._cell(f"String({row}.kind ?? 'text')"),
+                ("number", rfds.number_input(default_value=text, digits=6, **common)),
+                ("year", rfds.text_input(default_value=text, input_mode="numeric", max_length=4, width="xs",
+                                         **common)),
+                ("date", rfds.date_input(value=date_held.value, on_change=changed(date_held), width="sm", **common)),
+                ("bool", rfds.checkbox(checked=box_held.value, on_change=changed(box_held), **common)),
+                ("choice", rfds.combobox(options=options, value=choice_held.value, on_change=changed(choice_held),
+                                         **common)),
+                rfds.text_input(default_value=text, **common))
+            hint = self._cell(f"(({row}.help ?? '') === '' ? '' : String({row}.help))")
+            key = self._cell(f"JSON.stringify({row})")
+            slot = rx.el.div(control, rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
+                             rx.el.input(type="hidden", name=f"{name}{rules.ROW_KEY}",
+                                         value=self._cell(f"String({row}.key ?? '')")),
+                             key=key, on_mount=starts, custom_attrs={"data-lex-row-slot": str(number)})
+            slots.append(rx.cond(self._cell(f"({listed}.length > {number})", bool), slot))
+        problem = State.ui_invalid.get(f"{runs.key_of(handler)}|{self.key}", "").to(str)
+        heading = [rx.el.legend(self.words(), class_name="rfds-field-label")]
+        if self.help is not None:
+            heading.append(rx.el.p(say(self.help), class_name="rfds-field-hint"))
+        return rx.el.fieldset(*heading, rx.cond(problem != "", rfds.inline_message(problem, tone="danger")),
+                              rfds.stack(*slots, gap="3"), custom_attrs={"data-lex-field-rows": self.key},
+                              class_name="rfds-form-section")
+
+    def _render(self, ctx: Build) -> rx.Component:
+        raise ctx.fail(f"`ui.field_rows({self.key!r})` stands outside a form.",
+                       "Rows go in `ui.form(fields=[...])`, `ui.fields([...], submit=...)` or a dialog's `fields=`.")
+
+
+def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None,  # noqa: A002 - the design's word
+               help: Any = None) -> FieldRows:  # noqa: A002
+    """Rows the server gives, each its own field, edited in place and sent with the form:
+    ``ui.field_rows("steps", CloseState.steps)``.
+
+    ``rows`` is a field of the state whose handler receives the form (a ``list[dict]`` a load filled), one dict
+    per row: ``{"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31",
+    "required": True}``, with ``"options"`` (a list, or a dict of value to words) for a choice and ``"help"``
+    for a sentence under it. ``kind`` is ``text`` (the default), ``number``, ``date``, ``year``, ``bool`` or
+    ``choice``. Each row is drawn as its own input, starting from its value; the handler receives
+    ``values["steps"]`` as ``{row key: value}`` in the rows' order, each read by its row's kind, ``required``
+    and options -- the rows the state holds when the form is sent, never what the browser says a row is. A
+    value that does not pass is marked at its row and the handler does not run. Rows that changed after the
+    page drew them (another key at a place) refuse the whole field: "These rows changed while you edited
+    them. Check them and send again." ``max=`` slots are drawn (20 without it, at most 50); more rows, or a
+    row with another kind, no key, or a key twice (a key is 1-64 letters, digits, ``_`` or ``-``) is the
+    project's mistake: the handler does not run and the log says why.
+
+    Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
+    with its own date, choice or note. For rows the person adds and removes, all of one shape, use
+    ``ui.repeat``; for a value among thousands, a searched ``ui.field``. The way out: RFDS's inputs in a
+    ``ui.custom_block`` with an ``@ui.custom`` handler.
+    """
+    if not isinstance(key, str) or not key.isidentifier() or key.startswith("_"):
+        raise TypeError(f"ui.field_rows() takes the key first, the name the handler finds the rows under: "
+                        f"`ui.field_rows(\"steps\", State.steps)`; got {key!r}")
+    if not isinstance(rows, rx.Var):
+        raise TypeError(f"ui.field_rows({key!r}, rows) takes the rows from a field of the state: "
+                        f"`ui.field_rows({key!r}, State.{key})`, a list of dicts the load filled; got {rows!r}")
+    if max is not None and (isinstance(max, bool) or not isinstance(max, int) or not 1 <= max <= FIELD_ROWS_MOST):
+        raise TypeError(f"ui.field_rows({key!r}, max=) is 1 to {FIELD_ROWS_MOST} rows; got {max!r}")
+    return FieldRows(key, rows, max, label, help)
+
+
+@dataclasses.dataclass(eq=False)
+class Fields(Part):
+    """A form as a part of a page: ``ui.fields([...], submit=State.handler)`` in a section or a step's body."""
+
+    ui_name: ClassVar[str] = "fields"
+
+    items: tuple
+    submit: Any
+    submit_label: Any = None
+    buttons: tuple = ()
+    missing: bool = False
+    workspace: Any = None
+    visible: Any = None
+
+    def _render(self, ctx: Build) -> rx.Component:
+        import rfds
+        from rfds.components.inputs import form_actions, form_scope, required_legend
+
+        from lex.lex_app.reflex.ui.pages import steps as page_steps
+
+        if ctx.loop:
+            raise ctx.fail("`ui.fields` is drawn for every item (`ui.each`, a table's rows).",
+                           "A form is one per page part: put `ui.fields` in a section or a step, and a value per item "
+                           "in it as `ui.repeat` rows or `ui.field_rows`.")
+        handler = _receiver(ctx.at("submit"), self.submit)
+        page_steps.placed(ctx.at("submit"), handler)        # a locked step's handlers sit nowhere else
+        key = runs.key_of(handler)
+        found = _fields(ctx.at("fields"), list(self.items))
+        if not found:
+            raise ctx.at("fields").fail("`ui.fields` has no fields.", "Give it `ui.fields([ui.field(\"name\")], "
+                                                                      "submit=State.handler)`.")
+        space = self.workspace.name if self.workspace is not None else ""
+        receives = rules.Receives(fields=tuple(one.expect(ctx.at("fields"), handler, space) for one in found),
+                                  where=f"`ui.fields` on page `{ctx.page}`")
+        _register(ctx.at("submit"), handler, receives)
+        form_id = slug(key)
+        live = live_of(ctx.at("fields"), handler, receives, form_id, found, self.missing)
+        with form_scope(form_id):
+            controls = _controls(ctx.at("fields"), handler, found, held={}, live=live)
+        words = self.submit_label if self.submit_label is not None else \
+            handler.fn.__name__.replace("_", " ").capitalize()
+        runs.name_job(handler, words)
+        send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler),
+                           **vocab.exclusive_why_not(ctx, handler, {}))
+        parts: list = [required_legend()] if any(one.required for one in found) else []
+        parts.extend([*controls, _refusal(handler)])
+        if self.missing:
+            parts.append(missing_line(handler, found))
+        parts.append(form_actions(send, *aside(ctx, handler, self.buttons, receives, form_id)))
+        attrs: dict = {"data-lex-fields": key}
+        if live is not None:
+            parts.extend(live.watchers())
+            attrs["onInput"] = live.on_input()
+        shown_parts: list = [rfds.form(*parts, id=form_id, on_submit=handler, custom_attrs=attrs)]
+        if handler.fn.__ui_kind__ == "job":
+            shown_parts.append(job_progress(handler))
+        return rfds.stack(*shown_parts)
+
+
+def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons: Any = (), missing: bool = False,
+           workspace: Any = None, visible: Any = None) -> Fields:
+    """A form as a part of a page: its fields and its submit button, in a section or a step of ``ui.steps``.
+
+    ``ui.fields([ui.field("fund", options=FUNDS, on_change=Tool.fund_changed), ui.field("statements",
+    kind="file", accept=[".pdf"], max_files=20)], submit=Tool.set_up, submit_label="Continue")``. Its fields
+    are ``ui.form``'s -- every kind, ``on_change=``, file fields read as dropped, ``ui.repeat`` rows,
+    ``ui.field_rows`` -- checked on the server as a form's; ``submit=`` is the ``@ui.action`` or ``@ui.job``
+    receiving ``values``, its button named after it or ``submit_label=``; its refusal shows above the button.
+    ``buttons=``, ``missing=True`` and ``workspace=`` are ``ui.form``'s.
+
+    In a step's body its handlers -- the submit, the buttons, the fields' ``on_change=`` -- are the step's:
+    while the step is locked each is refused on the server with the step's reason, and so is a file dropped on
+    one of its fields. A submit may move on: ``return ui.goto("?step=decide")``.
+
+    Use it where input belongs to a part of a page: a tool's setup step, a record's settings section. For a
+    page that is a form, use ``ui.form`` (title, result, wizard, ``keep=``, ``guard=``); for a few values a
+    button asks for, ``ask=`` or a ``ui.dialog``. Not inside ``ui.each`` or a dialog. The way out: RFDS's
+    inputs in a ``ui.custom_block`` with an ``@ui.custom`` handler.
+    """
+    if getattr(getattr(submit, "fn", None), "__ui_kind__", "") not in ("action", "job"):
+        raise TypeError(f"ui.fields(..., submit=) is the @ui.action or @ui.job that receives the values: "
+                        f"`ui.fields([...], submit=State.save)`, `def save(self, values)`; got {called(submit)}")
+    from lex.lex_app.reflex.ui import review
+
+    review.refuse_unreviewed(submit, "ui.fields(submit=)",
+                             "A form sends what was entered straight to its submit; give it an @ui.action or a plain "
+                             "@ui.job, and put the reviewed job on a ui.button of the page.")
+    review.plain(submit, "a ui.fields' submit=")
+    if not isinstance(missing, bool):
+        raise TypeError(f"ui.fields(missing=) is True or False; got {missing!r}")
+    if workspace is not None:
+        from lex.lex_app.reflex.ui.workspace import Workspace
+
+        if not isinstance(workspace, Workspace):
+            raise TypeError(f"ui.fields(workspace=) is a ui.workspace declared at module level; got {workspace!r}")
+    return Fields(kinds._many(items), submit, submit_label, kinds._many(buttons), missing, workspace, visible)
 
 
 def _fieldset(component: rx.Component, shown: Any) -> rx.Component:
@@ -996,12 +1250,7 @@ class Live:
 
     def values(self) -> rx.Var:
         """What the form holds now, as its submit would send it (RFDS's ``rfdsFormEntries``)."""
-        from reflex_base.utils.imports import ImportVar
-        from rfds._vendor.wrappers.form_root import _form_js
-
-        return rx.Var(_js_expr=f"((() => {{ const form = document.getElementById({json.dumps(self.form_id)}); "
-                               f"return form ? rfdsFormEntries(form) : {{}}; }})())", _var_type=dict,
-                      _var_data=rx.vars.VarData(imports={_form_js(): [ImportVar(tag="rfdsFormEntries")]}))
+        return form_values(self.form_id)
 
     def watchers(self) -> list:
         """What sends the form to the server: once as it mounts (the baseline), then 300 ms after the last change.
@@ -1026,6 +1275,65 @@ class Live:
                            custom_attrs={"data-lex-live": form}), changed, sent]
 
 
+def form_values(form_id: str) -> rx.Var:
+    """What the form ``form_id`` (its DOM id) holds when the event is sent, as its submit would send it: RFDS's
+    ``rfdsFormEntries``. Read by the browser at that moment, never stored."""
+    from reflex_base.utils.imports import ImportVar
+    from rfds._vendor.wrappers.form_root import _form_js
+
+    return rx.Var(_js_expr=f"((() => {{ const form = document.getElementById({json.dumps(form_id)}); "
+                           f"return form ? rfdsFormEntries(form) : {{}}; }})())", _var_type=dict,
+                  _var_data=rx.vars.VarData(imports={_form_js(): [ImportVar(tag="rfdsFormEntries")]}))
+
+
+def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, form_id: str) -> list:
+    """The buttons beside the form's submit (``buttons=``), drawn: each sends its ``@ui.action`` what the form holds
+    now, without sending the form. Each handler is registered with the form's fields, checked as the submit's
+    (``Receives.aside``: a problem shows at its field), marking nothing else."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages import steps as page_steps
+
+    drawn: list = []
+    for index, given in enumerate(buttons):
+        at = ctx.at(f"buttons[{index}]")
+        if not isinstance(given, vocab.Button):
+            raise at.fail(f"`buttons=` got {called(given)}.",
+                          "`buttons=` holds `ui.button(label, State.handler)`s, each an `@ui.action` taking `values`: "
+                          "it runs with what the form holds, without sending it.")
+        written = [name for name, value in (("to=", given.to), ("opens=", given.opens), ("ask=", given.ask or None),
+                                            ("confirm=", given.confirm), ("needs=", given.needs))
+                   if value is not None] + (["its values"] if given.args or given.values else [])
+        if written:
+            raise at.fail(f"the button `{given.label}` in `buttons=` has {written[0]}.",
+                          "A button beside the submit sends its handler what the form holds, and nothing else: write "
+                          "`ui.button(\"Save as template\", State.save_template)`; a link or a dialog goes in "
+                          "`actions=`.")
+        fn = getattr(given.handler, "fn", None)
+        if getattr(fn, "__ui_kind__", "") != "action":
+            raise at.fail(f"the button `{given.label}` in `buttons=` runs {called(given.handler)}.",
+                          "A button beside the submit runs an `@ui.action` taking `values` (a short handler: a "
+                          "template saved, a check): `def save_template(self, values): ...`. Long work is the "
+                          "submit's.")
+        if rules.ident(given.handler) == rules.ident(handler):
+            raise at.fail(f"the button `{given.label}` in `buttons=` runs the form's own submit.",
+                          "The submit button is the form's already; `buttons=` names other handlers.")
+        try:
+            _receiver(at, given.handler)
+        except Exception as wrong:
+            raise at.fail(f"the button `{given.label}` in `buttons=` runs a handler that does not take only the "
+                          "form's values.", "Write `def save_template(self, values): ...`.") from wrong
+        _register(at, given.handler, dataclasses.replace(receives, steps=(), dialog=False, live=False, live_row="",
+                                                         aside=runs.key_of(handler),
+                                                         where=f"`buttons=` of a form on page `{ctx.page}`"))
+        page_steps.placed(at, given.handler)
+        attrs = {"data-lex-form-button": given.handler.fn.__name__}
+        drawn.append(rfds.button(say(given.label), type="button", intent="secondary",
+                                 loading=runs.running(given.handler), on_click=given.handler(form_values(form_id)),
+                                 custom_attrs=attrs, **vocab.exclusive_why_not(ctx, given.handler, {})))
+    return drawn
+
+
 def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fields: list,
             missing: bool = False, dialog: int | None = None) -> "Live | None":
     """The form ``handler`` receives (``receives``, as registered) as a live form, when it is one: its ``on_change=``
@@ -1037,7 +1345,9 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
     from rfds.components.inputs._shared import client_state
 
     changing = [one for one in fields if isinstance(one, Field) and one.on_change is not None]
-    if not changing and not missing:
+    in_rows = [(repeat, one) for repeat in fields if isinstance(repeat, Repeat) for one in repeat.fields
+               if one.on_change is not None]
+    if not changing and not missing and not in_rows:
         return None
     pairs = []
     for one in changing:
@@ -1063,7 +1373,31 @@ def live_of(ctx: Build, handler: Any, receives: rules.Receives, form_id: str, fi
             receives, steps=(), dialog=False, live=True, live_dialog=rules.ident(handler) if dialog is not None else "",
             where=f"`on_change=` of `{one.key}` on page `{ctx.page}`"))
         pairs.append((one.key, one.on_change))
-    rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None)
+    rows = []
+    for repeat, one in in_rows:
+        at = ctx.at(f"{ctx.slot}.{repeat.key}.{one.key}.on_change" if ctx.slot else f"{repeat.key}.{one.key}.on_change")
+        if dialog is not None:
+            raise at.fail(f"the field `{one.key}` of a `ui.repeat({repeat.key!r})` row in a dialog has `on_change=`.",
+                          "In a dialog, put `on_change=` on a field of the dialog: its handler takes the dialog's "
+                          "values and `values`, whose rows it reads.")
+        if rules.ident(one.on_change) == rules.ident(handler):
+            raise at.fail(f"the field `{one.key}` of a row has `on_change=` its form's own submit.",
+                          "The submit runs when the form is sent; `on_change=` names another `@ui.action`, run for the "
+                          "row that changed: `def item_changed(self, row, values): ...`.")
+        try:
+            _receiver(at, one.on_change, also=1)
+        except Exception as wrong:
+            raise at.fail(f"the field `{one.key}` of a `ui.repeat({repeat.key!r})` row has `on_change=` "
+                          f"{called(one.on_change)}, which does not take the row and the form's values.",
+                          "A row's `on_change=` names an `@ui.action` taking the row's place in "
+                          f"`values[{repeat.key!r}]` and then `values`: `def item_changed(self, row, values): ...`.") \
+                from wrong
+        _register(at, one.on_change, dataclasses.replace(
+            receives, steps=(), dialog=False, live=True, live_row=repeat.key,
+            where=f"`on_change=` of `{repeat.key}.{one.key}` on page `{ctx.page}`"))
+        rows.append((repeat.key, one.key, one.on_change))
+    rules.live(handler, on_change=pairs, missing=missing, where=table_actions.where(ctx), dialog=dialog is not None,
+               rows=rows)
     return Live(form_id, handler, client_state("lexChanges", 0))
 
 
@@ -1102,7 +1436,8 @@ def step(title: str, *, fields: Any = None, body: Any = None, done: Any = None, 
 
 def _fields(ctx: Build, given: Any, seen: dict | None = None) -> list:
     """The fields of one slot, each checked; a key may be used once in a form."""
-    found = take(ctx, given, (Field, Repeat), f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}.")
+    found = take(ctx, given, (Field, Repeat, FieldRows),
+                 f"`{ctx.slot.split('[')[0].split('.')[-1]}=` holds {_FIELD}, `ui.repeat` or `ui.field_rows`.")
     seen = {} if seen is None else seen
     for one in found:
         one.check(ctx)
@@ -1215,6 +1550,7 @@ class Form(kinds.Kind):
     workspace: Any = None
     guard: bool = False
     missing: bool = False
+    buttons: tuple = ()
 
     def loads(self) -> tuple[list, list]:
         parts = [part for part in self.result if isinstance(part, kinds.Section)]
@@ -1366,7 +1702,13 @@ class Form(kinds.Kind):
                            intent="primary", loading=runs.running(handler), **vocab.exclusive_why_not(ctx, handler, {}))
         buttons = [send]
         if wizard:
+            if self.buttons:
+                raise ctx.at("buttons").fail("a wizard has `buttons=`.",
+                                             "A wizard's Continue judges one step at a time, and a button beside it "
+                                             "would act on steps not reached: give the form `fields=`, or put the "
+                                             "action on the result.")
             buttons.append(rx.cond(at > 0, rfds.button(say("Back"), intent="tertiary", on_click=State.ui_step_back(key))))
+        buttons.extend(aside(ctx.at("buttons"), handler, self.buttons, receives, form_id))
         if live is None:
             form = rfds.form(*body, _refusal(handler), form_actions(*buttons), id=form_id, on_submit=handler)
         else:
@@ -1460,7 +1802,7 @@ def _guard(form_id: str, handler: Any) -> rx.Component:
 
 def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), submit: Any = None,
          result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False, workspace: Any = None,
-         guard: bool = False, overlays: Any = (), missing: bool = False) -> Form:
+         guard: bool = False, overlays: Any = (), missing: bool = False, buttons: Any = ()) -> Form:
     """Entering something, at once or in steps. A tool is a form with a ``result=``.
 
     ``fields=`` is a list of ``ui.field``; ``steps=[ui.step("Details", fields=[...]), ...]`` makes
@@ -1516,6 +1858,12 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
     that hold nothing, worked out on the server from what the form holds, 300 ms after the last
     change. It helps; the submit still checks every field. A field's ``on_change=`` (``ui.field``)
     makes the form live in the same way.
+
+    ``buttons=[ui.button("Save as template", State.save_template)]`` puts buttons beside the submit, each
+    an ``@ui.action`` taking ``values``: it runs with what the form holds now, and the form is not sent.
+    Each value is checked as the submit's (a problem shows at its field, and the handler does not run);
+    nothing else is marked -- no result, the files stay in their fields -- and a refusal is a toast. Not
+    on a wizard. For an action that needs nothing of the form, use ``actions=``.
     """
     if not isinstance(tabs, bool):
         raise TypeError(f"ui.form(tabs=) takes True or False; got {tabs!r}. `tabs=True` shows the result's sections "
@@ -1539,7 +1887,8 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
                                  "or a plain @ui.job, and put the reviewed job on a ui.button of the page.")
         review.plain(submit, "a ui.form's submit=")
     return kinds.overlaid(Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result),
-                               kinds._many(actions), tabs, keep, workspace, guard, missing), overlays)
+                               kinds._many(actions), tabs, keep, workspace, guard, missing, kinds._many(buttons)),
+                          overlays)
 
 
 def dialog(ctx: Build, button: Any) -> Any:
@@ -1590,7 +1939,7 @@ def dialog(ctx: Build, button: Any) -> Any:
     if button.ask:
         _receiver(ctx, handler, also=len(passed))
         asked = _fields(ctx.at(f"{ctx.slot}.ask" if ctx.slot else "ask"), list(button.ask))
-        for one in asked:
+        for one in [*asked, *(row for repeat in asked if isinstance(repeat, Repeat) for row in repeat.fields)]:
             if getattr(one, "on_change", None) is not None:
                 raise ctx.fail(f"the field `{one.key}` of the button `{button.label}`'s `ask=` has `on_change=`.",
                                "A button's `ask=` is a short dialog of a few values; a field that runs a handler as it "

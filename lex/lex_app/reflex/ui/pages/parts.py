@@ -141,6 +141,8 @@ def shown(ctx: Build, component: rx.Component, visible: Any) -> rx.Component:
 
     if visible is None or visible is guard.signed_in:      # every user of the dashboards is signed in
         return component
+    if hasattr(visible, "__lex_visible__"):                 # a part that follows a ui.find box
+        return visible.__lex_visible__(ctx, component)
     if isinstance(visible, guard.Requirement):
         from rfds.auth import can
 

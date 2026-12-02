@@ -462,7 +462,7 @@ class State(rx.State, metaclass=_StateMeta):
         text = " ".join(str(text if isinstance(text, str) else "").split())[:finds.MOST]
         if dict(self.ui_found).get(feed) != text:
             self.ui_found = {**dict(self.ui_found), feed: text}
-        return [one.set_query(text) for one in tables]
+        return [one.set_query(text) for one in tables] + finds.written_back(feed, text)    # query=: the address too
 
     @rx.event
     async def ui_open(self, page: str):
@@ -547,6 +547,9 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_revealed = []
         if self.ui_found:                           # a ui.find box starts empty on a new visit
             self.ui_found = {}
+        from lex.lex_app.reflex.ui.pages import finds
+
+        found = finds.opening(self, page, location)     # ... or from the address (ui.find(query=))
         if self.ui_paused:                          # a live part is live again on a new visit
             self.ui_paused = []
         # A refresh that never began, and the runs followed, belonged to the last visit: this one starts clean. A
@@ -568,7 +571,7 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_exclusive = shown
         self._ui_reset = []
         started = await self._ui_start(page)
-        opened = await steps.follow(self, page, location, moved=False)     # the step the address asks for
+        opened = [*found, *await steps.follow(self, page, location, moved=False)]   # the step the address asks for
         if not leaving and not opened:
             return started
         return [*leaving, *(started or []), *opened]
@@ -921,7 +924,7 @@ class State(rx.State, metaclass=_StateMeta):
             yield event
 
     @rx.event
-    def ui_form_live(self, form: str, values: dict | None = None, start: bool = False):
+    async def ui_form_live(self, form: str, values: dict | None = None, start: bool = False):
         """A live form (a field's ``on_change=``, ``ui.form(missing=True)``) holds ``values`` now: sent by the page
         when it mounts (``start``) and 300 ms after the person last changed it.
 
@@ -931,7 +934,9 @@ class State(rx.State, metaclass=_StateMeta):
         """
         from lex.lex_app.reflex.ui import forms
 
-        return forms.live_event(self, form, values, start is True) or None
+        found = forms._LIVE.get(str(form or "")) if isinstance(form, str) else None
+        owner = await self.get_state(found.receiver.state) if found is not None else None   # its rows and options
+        return forms.live_event(self, form, values, start is True, owner) or None
 
     @rx.event
     async def ui_dialog_submit(self, dialog: str, values: dict | None = None):

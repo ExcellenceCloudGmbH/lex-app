@@ -82,6 +82,18 @@ class Receives:
     #: A live handler of a ``ui.dialog``'s field: the dialog's submit (its id). It runs only while that dialog is open
     #: in the tab, for the person it was opened for, and its leading values are the ones the server holds for it.
     live_dialog: str = ""
+    #: A live handler of a ``ui.repeat`` row's field: the repeat's key. It takes the row's place in the checked rows
+    #: before ``values``, and runs only for a place those rows hold.
+    live_row: str = ""
+    #: A button beside a form's submit (``ui.form(buttons=)``): the submit's key. Its values are checked as the
+    #: submit's -- a problem is marked at the field, under the submit's key, and the body does not run -- and nothing
+    #: else is marked: no "sent", no result, no wizard step, no file handed over; its refusal is a toast.
+    aside: str = ""
+
+    @property
+    def marks(self) -> bool:
+        """Whether the handler is the form's own submit, which marks the form (sent, done, its refusal in place)."""
+        return not self.live and not self.aside
 
 
 #: Handler id (module and qualified name) -> what it receives. Filled when a page is built.
@@ -99,8 +111,8 @@ def register(handler: Any, receives: Receives) -> None:
     """Record that ``handler`` receives these fields. A handler is the submit of one set of fields."""
     name = ident(handler)
     known = _RECEIVES.get(name)
-    if known is not None and (known.fields, known.steps, known.live) != (receives.fields, receives.steps,
-                                                                          receives.live):
+    if known is not None and (known.fields, known.steps, known.live, known.live_row, known.aside) != (
+            receives.fields, receives.steps, receives.live, receives.live_row, receives.aside):
         raise ValueError(f"`{runs.key_of(handler)}` already receives the fields of {known.where}, which are not "
                          f"the same as these. A handler receives one set of fields: give this form or button a "
                          f"handler of its own.")
@@ -371,6 +383,8 @@ _MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{
 _YEAR = re.compile(r"[0-9]{4}")
 #: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): a repeat has at most 50 rows.
 _ROW = re.compile(r"[0-9]{1,3}")
+#: The highest place a row handler's ``row`` is read as (a repeat has at most 50 rows): anything else is no row.
+REPEAT_PLACES = 1000
 
 
 def _text(raw: Any, most: int) -> str:
@@ -590,6 +604,8 @@ def _empty(expect: Expect) -> Any:
         return False
     if expect.kind in ("choices", "repeat") or (expect.kind == "file" and expect.many):
         return []
+    if expect.kind == "rows":
+        return {}
     return None
 
 
@@ -645,6 +661,72 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
     return rows, problems
 
 
+#: The kinds a row of ``ui.field_rows`` may be: each is drawn by the browser in every slot.
+ROW_KINDS = ("text", "number", "date", "year", "bool", "choice")
+#: A server row's key: what its value is filed under, and part of the name its input is sent by.
+_ROW_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
+#: A row's key sent beside its value: ``<field>.<slot>`` + this.
+ROW_KEY = ".__key"
+
+
+def rows_changed() -> str:
+    return _say("rows_changed", "These rows changed while you edited them. Check them and send again.")
+
+
+def server_rows(expect: Expect, state: Any) -> list[dict]:
+    """The rows of a ``ui.field_rows`` as the state holds them now, checked: a list of at most ``expect.high`` dicts,
+    each with a key of its own (1-64 letters, digits, ``_``, ``-``), a kind of :data:`ROW_KINDS` and, for a choice,
+    its options. Anything else is the project's mistake: ``ValueError`` (the handler does not run, the log says
+    why)."""
+    rows = getattr(state, expect.options_field, None) if state is not None else None
+    where = f"ui.field_rows({expect.key!r}) over `{expect.options_field}`"
+    if rows is None:
+        return []
+    if not isinstance(rows, (list, tuple)) or not all(isinstance(row, dict) for row in rows):
+        raise ValueError(f"{where}: the rows are a list of dicts")
+    if len(rows) > expect.high:
+        raise ValueError(f"{where}: {len(rows)} rows, and the form draws {expect.high} (max=)")
+    seen: set = set()
+    for index, row in enumerate(rows):
+        key, kind = row.get("key"), row.get("kind", "text")
+        if not isinstance(key, str) or not _ROW_KEY.fullmatch(key) or key in seen:
+            raise ValueError(f"{where}: row {index}'s key is not 1-64 letters, digits, _ or -, once")
+        if kind not in ROW_KINDS:
+            raise ValueError(f"{where}: row {index} has the kind {kind!r}; a row is one of {', '.join(ROW_KINDS)}")
+        if kind == "choice" and not isinstance(row.get("options"), (list, tuple, dict)):
+            raise ValueError(f"{where}: row {index} is a choice without options")
+        seen.add(key)
+    return [dict(row) for row in rows]
+
+
+def row_expect(row: dict) -> Expect:
+    """One server row as the server checks its value: its kind, ``required`` and options."""
+    kind = str(row.get("kind", "text"))
+    options = row.get("options") if kind == "choice" else None
+    if isinstance(options, dict):
+        options = tuple(options)
+    return Expect(str(row["key"]), kind, bool(row.get("required")), tuple(options) if options is not None else None)
+
+
+def _field_rows(expect: Expect, given: dict, state: Any) -> tuple[dict, dict]:
+    """A ``ui.field_rows``'s values: (row key -> the value read by that row's own kind, the problems by name).
+
+    The rows are the state's now; the browser's slot ``<key>.<n>`` is the server's row ``n`` only when the key sent
+    beside it is that row's key -- else the rows moved after the page drew them and the whole field is refused, so no
+    value is ever filed under another row. A bad value is marked at its slot and arrives empty."""
+    rows = server_rows(expect, state)
+    if any(str(given.get(f"{expect.key}.{index}{ROW_KEY}") or "") != row["key"] for index, row in enumerate(rows)):
+        return {}, {expect.key: rows_changed()}
+    values: dict = {}
+    problems: dict[str, str] = {}
+    for index, row in enumerate(rows):
+        one = row_expect(row)
+        values[one.key], problem = clean(one, given.get(f"{expect.key}.{index}"))
+        if problem:
+            problems[f"{expect.key}.{index}"] = problem
+    return values, problems
+
+
 def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
     """Every field of ``receives`` read from ``raw``: (the values by key, the problems by key).
 
@@ -662,6 +744,10 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
             continue
         if expect.kind == "repeat":
             values[expect.key], wrong = _rows(expect, given, state)
+            problems.update(wrong)
+            continue
+        if expect.kind == "rows":                   # ui.field_rows: the server's rows, each by its own kind
+            values[expect.key], wrong = _field_rows(expect, given, state)
             problems.update(wrong)
             continue
         if expect.kind == "file":
@@ -698,6 +784,8 @@ def _emptied(receives: Receives, values: dict, problems: dict) -> dict:
         if expect.kind == "repeat":
             if len(out.get(expect.key) or ()) > max(expect.high, 1):
                 out[expect.key] = []
+        elif expect.kind == "rows":             # a bad row already arrives empty; rows that moved arrive as none
+            continue
         elif expect.key in wrong:
             out[expect.key] = _empty(expect)
     return out
@@ -715,6 +803,9 @@ class LiveForm:
     on_change: tuple = ()               # ((the field's key, its handler), ...)
     missing: bool = False
     dialog: bool = False
+    #: The ``on_change=`` handlers of ``ui.repeat`` rows' fields: ((the repeat's key, the field's key, its handler),
+    #: ...).
+    rows: tuple = ()
 
 
 #: Receiving handler id (:func:`ident`) -> its live form. Filled when a page is built, in every process; the browser
@@ -727,15 +818,17 @@ _LIVE_ON: dict[str, set[str]] = {}
 LIVE_FORMS_KEPT = 20
 
 
-def live(handler: Any, *, on_change: Any = (), missing: bool = False, where: str = "", dialog: bool = False) -> None:
+def live(handler: Any, *, on_change: Any = (), missing: bool = False, where: str = "", dialog: bool = False,
+         rows: Any = ()) -> None:
     """Record that the form ``handler`` receives is live: ``on_change`` its fields' handlers, ``missing`` its line,
-    ``where`` the page (or ``part:<name>``) that built it, ``dialog`` whether it is a ``ui.dialog``'s."""
+    ``where`` the page (or ``part:<name>``) that built it, ``dialog`` whether it is a ``ui.dialog``'s, ``rows`` the
+    handlers of its ``ui.repeat`` rows' fields ((repeat, field, handler), ...)."""
     from lex.lex_app.reflex.ui import leave
 
-    pairs = tuple(on_change)
-    leave.seen(*(one for _, one in pairs))      # shown by the page that declares them: never refused as unknown
+    pairs, row_handlers = tuple(on_change), tuple(rows)
+    leave.seen(*(one for _, one in pairs), *(one for _, _, one in row_handlers))   # shown by the page declaring them
     name = ident(handler)
-    _LIVE[name] = LiveForm(handler, pairs, bool(missing), bool(dialog))
+    _LIVE[name] = LiveForm(handler, pairs, bool(missing), bool(dialog), row_handlers)
     _LIVE_ON.setdefault(str(where or ""), set()).add(name)
 
 
@@ -782,7 +875,7 @@ def _seen(receives: Receives, given: dict, state: Any) -> dict[str, str]:
             from lex.lex_app.reflex.ui import uploads
 
             part: Any = [one.key for one in uploads.taken(state, expect.files)] if state is not None else []
-        elif expect.kind == "repeat":
+        elif expect.kind in ("repeat", "rows"):
             prefix = f"{expect.key}."
             part = sorted([str(name), _plain(value)] for name, value in given.items() if str(name).startswith(prefix))
         else:
@@ -792,10 +885,12 @@ def _seen(receives: Receives, given: dict, state: Any) -> dict[str, str]:
     return out
 
 
-def _missing(receives: Receives, given: dict, state: Any, key: str) -> list[str]:
+def _missing(receives: Receives, given: dict, state: Any, key: str, owner: Any = None) -> list[str]:
     """The keys of the required fields the form shows that hold nothing, in the order of the form; in a wizard only
-    those of the steps up to the one open."""
-    values, problems = check(receives, given, state)
+    those of the steps up to the one open. ``owner``: the receiving handler's state, whose fields hold a choice's
+    options and a ``ui.field_rows``'s rows (the tab's ``ui.State`` when not given)."""
+    owner = state if owner is None else owner
+    values, problems = check(receives, given, owner)
     reached: set | None = None
     if receives.steps:
         step = min(max(int(dict(state.ui_step).get(key, 0)), 0), len(receives.steps) - 1)
@@ -811,13 +906,18 @@ def _missing(receives: Receives, given: dict, state: Any, key: str) -> list[str]
         if expect.kind == "repeat":
             if expect.key in problems:
                 missing.append(expect.key)
+        elif expect.kind == "rows":             # a required row of the server's that holds nothing
+            rows = server_rows(expect, owner) if expect.key not in problems else []
+            if any(one.get("required") and _blank(_plain(given.get(f"{expect.key}.{index}")))
+                   for index, one in enumerate(rows)):
+                missing.append(expect.key)
         elif expect.required and _blank(values.get(expect.key)) and (
                 expect.kind == "file" or _blank(_plain(given.get(expect.key)))):
             missing.append(expect.key)
     return missing
 
 
-def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
+def live_event(state: Any, form: Any, raw: Any, start: bool, owner: Any = None) -> list:
     """``State.ui_form_live``: the live form ``form`` (its receiving handler's id) holds ``raw`` now.
 
     Works out what is still missing (``missing=True``), and which fields changed since the last time this tab sent
@@ -832,7 +932,7 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
     given = {str(one): value for one, value in raw.items()} if isinstance(raw, dict) else {}
     key = runs.key_of(found.receiver)
     if found.missing:
-        missing = _missing(receives, given, state, key)
+        missing = _missing(receives, given, state, key, owner)
         shown = dict(state.ui_missing)
         if shown.get(key) != missing:
             state.ui_missing = {**shown, key: missing}
@@ -841,6 +941,7 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
     # No baseline (the page's opening set none, a start that never came, a form the tab forgot): what changed is told
     # against the empty form, so a change is never lost.
     before = None if start else kept.get(name) or _seen(receives, {}, None)
+    rows_ran = _rows_changed(receives, found.rows, given, seen, before or {})   # the rows' digests join the baseline
     kept.pop(name, None)
     kept[name] = seen
     while len(kept) > LIVE_FORMS_KEPT:
@@ -860,7 +961,47 @@ def live_event(state: Any, form: Any, raw: Any, start: bool) -> list:
         if seen.get(field) != before.get(field) and ident(handler) not in ran:
             ran.add(ident(handler))
             events.append(handler(*leading, given))
+    for place, handler in rows_ran:            # each handler once per row, as each field's handler runs once
+        if (place, ident(handler)) not in ran:
+            ran.add((place, ident(handler)))
+            events.append(handler(place, given))
     return events
+
+
+def _row_numbers(expect: Expect, given: dict) -> list[int]:
+    """The rows of the repeat ``expect`` the browser sent that hold something, by their numbers, in order -- the rows
+    its handler receives, at most ``max=`` of them (a further row is never read)."""
+    prefix = f"{expect.key}."
+    named = (str(name)[len(prefix):].split(".", 1)[0] for name in given if str(name).startswith(prefix))
+    numbers = sorted({int(row) for row in named if _ROW.fullmatch(row)})
+    held = [number for number in numbers
+            if not all(_blank(given.get(f"{prefix}{number}.{one.key}")) for one in expect.rows)]
+    return held[:max(expect.high, 1)]
+
+
+def _rows_changed(receives: Receives, handlers: tuple, given: dict, seen: dict, before: dict) -> list:
+    """The ``ui.repeat`` row handlers to run: (the row's place among the rows its handler receives, the handler), for
+    each row whose field with a handler changed, in the rows' order. ``seen`` gets the digest of each such row field
+    (``<repeat>.<n>.<field>``, as the form names it); a value that holds nothing digests as nothing, so a row added
+    empty, or a field left empty while another is typed, is no change."""
+    import hashlib
+    import json
+
+    out: list = []
+    for expect in receives.fields:
+        mine = [(field, handler) for repeat, field, handler in handlers if repeat == expect.key]
+        if expect.kind != "repeat" or not mine:
+            continue
+        for place, number in enumerate(_row_numbers(expect, given)):
+            for field, handler in mine:
+                name = f"{expect.key}.{number}.{field}"
+                value = given.get(name)
+                text = json.dumps(None if _blank(value) else _plain(value), sort_keys=True, default=str)
+                seen[name] = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:24]
+                was = before.get(name) or hashlib.sha256(b"null").hexdigest()[:24]
+                if seen[name] != was:
+                    out.append((place, handler))
+    return out
 
 
 def dialog_values(state: Any, submit: str) -> list | None:
@@ -932,8 +1073,17 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
             return others, "", False
         others, arg = tuple(held), ""
     values, problems = check(receives, bound.arguments.get(VALUES), state)
+    if receives.live and receives.live_row:     # a row's on_change: its place, among the rows the checked values hold
+        emptied = _emptied(receives, values, problems)
+        place = whole(others[0], REPEAT_PLACES) if len(others) == 1 else None
+        if place is None or place >= len(emptied.get(receives.live_row) or ()):
+            return others, "", False
+        return (place, emptied), "", True
     if receives.live:                   # a field's on_change: the person is still filling the form in
         return (*others, _emptied(receives, values, problems)), arg, True
+    if receives.aside:                  # a button beside the submit: checked as the submit, marks nothing else
+        _set_invalid(state, receives.aside, problems)
+        return (*others, values), arg, not problems
     go = not problems
     if receives.steps:
         last = len(receives.steps) - 1

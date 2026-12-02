@@ -175,7 +175,13 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``max_length=`` counted as typed; ``ui.form(missing=True)`` a "Still
                             missing:" line worked out on the server
 ``ui.repeat``               rows of the same fields, added and removed: a list of dicts;
-                            ``value=`` the rows a state value holds
+                            ``value=`` the rows a state value holds; a row's field takes
+                            ``on_change=`` (``def item_changed(self, row, values)``)
+``ui.field_rows``           rows the server gives, each its own kind (a date, a choice, a text...),
+                            edited in place, checked per row: ``{row key: value}``
+``ui.fields``               a form as a part: in a section or a step of ``ui.steps``, whose lock
+                            refuses its handlers and its drops; ``ui.form(buttons=[...])`` and
+                            ``ui.fields(buttons=)`` act on what the form holds without sending it
 ``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
@@ -204,7 +210,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``ui.column(hidden=True)`` (shown from the Columns menu),
                             ``ui.column(visible=State.flag)``; ``ticked=State.chosen`` keeps the
                             ticks in a ``list[str]`` field a handler may set (checked against the rows)
-``ui.find``                 one search box for several tables of a page (``search=FIND`` on each)
+``ui.find``                 one search box for several tables of a page (``search=FIND`` on each);
+                            ``query="q"`` starts from the address; ``visible=FIND.searching`` or
+                            ``FIND.found_in(State.rows)`` follow it
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
                             counts) and a switch, in ``filters=[...]``
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
@@ -292,7 +300,7 @@ from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page, raw_buil
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.exportparts import export
 from lex.lex_app.reflex.ui.pages.finds import find
-from lex.lex_app.reflex.ui.pages.forms import field, form, repeat, step
+from lex.lex_app.reflex.ui.pages.forms import field, field_rows, fields, form, repeat, step
 from lex.lex_app.reflex.ui.pages.jobparts import outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
 from lex.lex_app.reflex.ui.pages.links import address, reflex_page
@@ -322,10 +330,10 @@ __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
-    "fact", "failed", "field", "find", "follow", "form", "frame", "goto", "job", "keep", "keys", "line", "lines",
-    "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note", "open_dialog", "opens",
-    "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of", "queue", "queue_table",
-    "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal", "review", "rows", "rule",
-    "running", "script", "scroll_to", "section", "signed_in", "stat", "stats", "status", "step", "steps", "summary",
-    "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
+    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "job", "keep", "keys",
+    "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message", "messages", "next_bar", "note",
+    "open_dialog", "opens", "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of",
+    "queue", "queue_table", "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal",
+    "review", "rows", "rule", "running", "script", "scroll_to", "section", "signed_in", "stat", "stats", "status",
+    "step", "steps", "summary", "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
 ]

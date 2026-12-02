@@ -244,9 +244,11 @@ class Section(Part):
         if any(isinstance(part, Section) for part in self.content):
             raise ctx.fail("a section inside a section.",
                            "Sections do not nest: give the page each of them, in `sections=[...]`.")
-        parts = take(ctx, list(self.content), (*vocab.CONTENT, tables.Table),
-                     "A section holds `ui.text`, `ui.table`, `ui.message`, `ui.link` and the other `ui.*` "
-                     "components, or `ui.custom_block(..., reason=\"...\")`.")
+        from lex.lex_app.reflex.ui.pages.forms import Fields
+
+        parts = take(ctx, list(self.content), (*vocab.CONTENT, tables.Table, Fields),
+                     "A section holds `ui.text`, `ui.table`, `ui.message`, `ui.link`, `ui.fields` and the other "
+                     "`ui.*` components, or `ui.custom_block(..., reason=\"...\")`.")
         has_table = any(isinstance(part, tables.Table) for part in parts)
         if self.empty is not None:
             if not has_table:
@@ -311,6 +313,9 @@ def section(title: Any, *content: Any, load: Any = None, empty: Any = None, visi
     (corrections, history). Its title is fixed words; a record page and tabs, which list their sections, refuse it.
 
     The lines (``ui.lines``) its buttons' handlers said show at its top, under its heading.
+
+    A form belongs in it as ``ui.fields([...], submit=State.handler)``. ``visible=`` follows a ``ui.find`` box
+    too, on a record page as anywhere: ``FIND.searching``, or ``FIND.found_in(State.rows)`` once its table has a match.
 
     ``live=10`` (with ``load=``) reads the section again every 10 seconds while the person watches it -- the tab is
     visible and the section on screen -- without its skeleton and without resetting what the page holds. A
@@ -428,6 +433,25 @@ def hide_tabs(component: Any, shown: dict) -> Any:
     return component
 
 
+def _drawn(shown: Any, child: Any) -> Any:
+    """A section while ``shown`` holds: a state value, or (mounted, shown) for one following a ``ui.find`` box --
+    mounted while the box holds text, so its table searches, and drawn once the table has a match."""
+    if not isinstance(shown, tuple):
+        return rx.cond(shown, child)
+    mounted, drawn = shown
+    if drawn is None:
+        return rx.cond(mounted, child)
+    return rx.cond(mounted, rx.el.div(child, style={"display": rx.cond(drawn, "contents", "none")}))
+
+
+def _entry(shown: Any) -> Any:
+    """When a section's "On this page" entry shows: while the section is drawn."""
+    if not isinstance(shown, tuple):
+        return shown
+    mounted, drawn = shown
+    return mounted if drawn is None else mounted & drawn
+
+
 def placed_sections(component: Any, shown: dict, actions: dict) -> Any:
     """RFDS's object page (anchor navigation) with each section of ``shown`` -- and its "On this page" entry -- drawn
     only while its state value is true, and each section of ``actions`` holding those buttons in its heading.
@@ -476,12 +500,12 @@ def placed_sections(component: Any, shown: dict, actions: dict) -> Any:
                                                          custom_attrs={"data-slot": "rfds-section-actions"}))
                         found[ident].append("actions")
                 if ident in shown:
-                    children[index] = rx.cond(shown[ident], child)
+                    children[index] = _drawn(shown[ident], child)
                 continue
             ident = entry_of(child)
             if ident is not None:
                 found[ident].append("entry")
-                children[index] = rx.cond(shown[ident], child)
+                children[index] = rx.cond(_entry(shown[ident]), child)
                 continue
             walk(child)
 
@@ -556,6 +580,9 @@ HIDDEN, REVEALS = ("hidden sections",), ("reveals",)
 def pairs(ctx: Build) -> None:
     """Refuse, once the page is built, a ``ui.reveal`` naming no hidden section of the page (a dead button) and a
     hidden section no ``ui.reveal`` of the page shows (never seen)."""
+    from lex.lex_app.reflex.ui.pages import finds
+
+    finds.check_followed(ctx)               # every part following a search box follows one the page shows
     hidden, reveals = ctx.asked.get(HIDDEN, {}), ctx.asked.get(REVEALS, {})
     for anchor, title in reveals.items():
         if anchor not in hidden:
@@ -765,11 +792,15 @@ class Record(Kind):
                 needs = permission(part.visible.target, part.visible.scope)     # RFDS keeps the heading and says why
             elif isinstance(part.visible, rx.Var):
                 self._shown_sections[ident] = part.visible.bool()   # the section and its entry, while it is true
-            elif not (part.visible is None or part.visible is guard.signed_in):
-                raise at.fail("`visible=` on a section of a record page takes a permission or a state value.",
+            elif not (part.visible is None or part.visible is guard.signed_in or hasattr(part.visible,
+                                                                                         "__lex_visible__")):
+                raise at.fail("`visible=` on a section of a record page takes a permission, a state value or a "
+                              "search box's `FIND.searching` / `FIND.found_in(...)`.",
                               "Write `visible=ui.read(Model)` to hide the section from some users, or "
                               "`visible=OrderState.open` to show it only while the record is open.")
             content = part.body(at)
+            if hasattr(part.visible, "__lex_visible__"):    # follows a ui.find box: its tables are built by now
+                self._shown_sections[ident] = part.visible.condition(at)
             if part.actions:                        # in the section's heading; a tab is the heading: at its top
                 place = at.at("actions")
                 buttons = take(place, list(part.actions), (vocab.Button, vocab.Link, vocab.Menu, vocab.Reveal),

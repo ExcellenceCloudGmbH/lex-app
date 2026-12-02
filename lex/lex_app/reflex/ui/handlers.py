@@ -410,9 +410,9 @@ def _in_place(outcome: Outcome, receives: Any, kind: str) -> bool:
 
     A form's or dialog's handler that refused (or was denied); not an unexpected failure. A dialog
     that started a job closed when the job started: there is no form left to show it in. A field's
-    ``on_change=`` handler is not the form's: its refusal is a toast.
+    ``on_change=`` handler and a button beside the submit (``buttons=``) are not the form's: their refusal is a toast.
     """
-    return (receives is not None and not receives.live and outcome.kind != "error"
+    return (receives is not None and receives.marks and outcome.kind != "error"
             and not (kind == "job" and receives.dialog))
 
 
@@ -1145,7 +1145,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             held = None                              # exclusive=True: the page this run holds
             # A form's or a dialog's handler: the navigations its body returns (ui.goto) go after the form is marked
             # sent -- a guarded form's once the page has re-taken its snapshot (_sending_on); everything else at once.
-            after_sent: list | None = [] if receives is not None and not receives.live else None
+            after_sent: list | None = [] if receives is not None and receives.marks else None
             try:
                 if failure is None:
                     if exclusive:                    # an action holds the tab's lock: checked and taken at once
@@ -1199,7 +1199,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                             yield event
                 else:
                     ended = "done"
-                    if receives is not None and not receives.live:      # a live handler marks nothing
+                    if receives is not None and receives.marks:      # a live handler or a form's button marks nothing
                         forms.done(self, key, close=receives.dialog)
                     for event in _sending_on(self, fn, after_sent or []):   # with the form marked sent
                         yield event

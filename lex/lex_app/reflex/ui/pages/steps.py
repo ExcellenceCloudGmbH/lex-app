@@ -231,7 +231,12 @@ def handlers_in(part: Any) -> list:
 async def gate(state: Any, fn: Any) -> str:
     """Why the handler whose body is ``fn`` may not run now: every page step whose body holds it is locked (the
     reason of the first). ``""`` when one of them is open, or no step holds it."""
-    places = _GATED.get(f"{fn.__module__}.{fn.__qualname__}")
+    return await gate_of(state, f"{fn.__module__}.{fn.__qualname__}")
+
+
+async def gate_of(state: Any, ident: str) -> str:
+    """:func:`gate` for the handler whose module-qualified id is ``ident`` (a file field's receiving handler)."""
+    places = _GATED.get(str(ident))
     if not places:
         return ""
     first = ""
@@ -296,7 +301,7 @@ class Steps(Part):
         import rfds
         from rfds.components.navigation import StepSpec, stepper
 
-        from lex.lex_app.reflex.ui.pages.forms import Step
+        from lex.lex_app.reflex.ui.pages.forms import Fields, Step
         from lex.lex_app.reflex.ui.state import State
 
         route = ctx.route or ctx.address    # a @ui.page's, or the page holding an embedded part (ui.embed)
@@ -366,8 +371,9 @@ class Steps(Part):
         for number, one in enumerate(given):
             at = dataclasses.replace(ctx.at(f"{ctx.slot}.steps[{number}].body" if ctx.slot
                                             else f"steps[{number}].body"), step=(route, number))
-            parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table),
-                         "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`...")
+            parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table, Fields),
+                         "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`, "
+                         "`ui.fields`...")
             shown = rfds.stack(*kinds._stacked(at, parts), custom_attrs={"data-lex-step": ids[number]})
             if one.locked is not None:      # opened before it locked (or from an old address): its reason instead
                 shown = rx.cond(one.locked.to(str) != "", rfds.inline_message(one.locked.to(str), tone="info"), shown)
@@ -398,6 +404,9 @@ def steps(items: Any, *, query: str = "step", bar: Any = None, label: Any = None
     ``bar=`` is RFDS's sticky bar at the page's bottom: one sentence and one button. One ``ui.steps`` per
     page, on a ``@ui.page`` or embedded in a raw ``lex_page`` (``ui.embed``): the address holds the open step,
     so a dashboard or a plain ``rx.page`` refuses them.
+
+    A step's body may hold a form, ``ui.fields([...], submit=...)``: its submit, its buttons and its fields'
+    ``on_change=`` handlers are the step's, refused while it is locked, and so is a file dropped on its fields.
 
     Use it for a tool whose work comes in stages the person returns to. For input entered once in steps, use a
     wizard (``ui.form(steps=[ui.step(title, fields=[...])])``). The way out: ``rfds.stepper`` in a

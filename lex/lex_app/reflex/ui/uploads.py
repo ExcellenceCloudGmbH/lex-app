@@ -148,6 +148,15 @@ async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str |
             if said is not None:
                 failure = results.Refuse(said or results.message(
                     "lex.ui.denied", "You are not permitted to do this."))
+    if failure is None:                         # a field of a step's form (ui.fields): the step's gate, as its submit's
+        from lex.lex_app.reflex.ui.pages import steps
+
+        receiver = field.ident.rsplit("|", 1)[0]
+        if receiver in steps._GATED:
+            async with state:
+                reason = await steps.gate_of(state, receiver)
+            if reason:
+                failure = results.Refuse(reason)
     if failure is None:
         return None
     return handlers._classify(field.invalid, failure, user=owner).message
