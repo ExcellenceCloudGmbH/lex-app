@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2013
+max_scenario: 2018
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4001,13 +4001,21 @@ letters:
       unread related record is blanked (a mutation); 1.1965 fails at 60dea513's tables.md (sort and search unsaid).
   iv:
     title: 'Batch T: the reference design as lex.ui''s default look (tokens in one module, light and dark, one blue accent)'
-    scenarios: '1.2000-1.2013'
+    scenarios: '1.2000-1.2018'
     status: complete
     tests:
-      pass: 14
+      pass: 19
       skip: 0
       xfail: 0
     note: >-
+      Round 3 (1.2014-1.2018; review T, the range 1.2014-1.2029 is this batch's and 1.2030 on batch S's): these fail
+      when a locked step's words are faded under 4.5:1 (1.2014), LEX_UI_ACCENT alone leaves the dark accent or a
+      button's words under 4.5:1, a project colour that cannot read as text is not warned about by setting and ratio,
+      or look.md says otherwise (1.2015), an input's focus is not a 2px accent outline at 3:1 (1.2016), the narrow
+      view hides a group or draws it without its tick, toggle, own cells, actions or "Show N more" (1.2017), or look.md
+      stops saying where the fonts come from and how to self-host (1.2018); all five fail at round 2 (3da22e42). 1.2004
+      and 1.2007 moved with them (a locked step muted, not faded; the group's own card instead of no card), and
+      1hf 1.1382 counts four review dialogs (the group action is drawn on the group row and on the group card).
       Round 2 (1.2007-1.2013; the remaining differences from the reference): these fail when a grouped table's status
       column calls toLowerCase on a group row's missing word (the 390px page crash, "Cannot read properties of
       undefined") or the narrow view draws a card of dashes for a group row (1.2007), a footer is drawn outside

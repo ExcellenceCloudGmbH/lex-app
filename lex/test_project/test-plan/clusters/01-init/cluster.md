@@ -3813,5 +3813,10 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2011 | A navigation entry shows an icon only when its page gives one | no letter while the words show; 768-1279px the navigation stays open with its words |
 | 1.2012 | A toast's close sits on the right inside it | a plain x in the toast's colour, right: 8px, room left for it |
 | 1.2013 | A danger button's words read at 4.5:1 in both modes | WCAG contrast of `on-bad` on `bad`, light and dark; the rule draws them so |
+| 1.2014 | A locked step's words read at 4.5:1 with its lock | the muted colour, no opacity on any locked rule; the lock (marker) muted; muted on panel ≥ 4.5:1 light and dark |
+| 1.2015 | A project's accent reads at 4.5:1 in both modes, or the log says so | `#7a3ed6` alone: a worked-out dark accent ≥ 4.5:1 on dark panel and canvas, buttons' words white or ink ≥ 4.5:1, no warning; `#c9dcff`: used as given, ink words, one warning naming LEX_UI_ACCENT and its ratio; a too-dark LEX_UI_ACCENT_DARK named; look.md's sentences |
+| 1.2016 | An input's focus is a 2px accent outline at 3:1 | the focus rule's outline is the accent, not its tint; accent on panel ≥ 3:1 both modes |
+| 1.2017 | A group is a heading card in the narrow view | the cards hold the group's card, tick, toggle, own cell, action and "Show N more" card; no rule hides a group's card |
+| 1.2018 | look.md says where the fonts come from and how to self-host | Google Fonts (fonts.googleapis.com); "Self-hosting is not a setting yet"; `@font-face` |
 
-**Scenario range:** 1.2000 – 1.2013. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03; round 2 the same day). Batch: [1iv](batches.md).
+**Scenario range:** 1.2000 – 1.2018 (1.2014 – 1.2029 reserved for this batch's review rounds). **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03; rounds 2 and 3 the same day). Batch: [1iv](batches.md).

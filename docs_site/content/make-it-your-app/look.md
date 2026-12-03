@@ -86,7 +86,10 @@ colour.
 | `info-bg` | #e8eefc | #1c2640 | information, a ticked row, the accent's tint |
 
 - **Type.** Inter (400, 500, 600 and 700) at 15px with a 1.55 line height; IBM Plex Mono for code.
-  Both are loaded from Google Fonts, the way lex-app loads Inter.
+  Both are loaded from Google Fonts (fonts.googleapis.com), the way lex-app loads Inter, so each
+  visitor's browser asks Google for them. Self-hosting is not a setting yet: a deployment that must
+  not contact Google serves the two fonts from its own domain under the same family names
+  (`@font-face`) and blocks fonts.googleapis.com in its Content-Security-Policy.
 - **Shapes.** 12px panels and dialogs, 10px cards, 8px tables and notices, 7px buttons and inputs,
   999px (round) badges and chips.
 - **Both modes.** Every colour exists for light and for dark. Inside lex-app, a dashboard follows
@@ -104,14 +107,24 @@ The accent is the one thing a project changes. Set it as an environment variable
 
 ```bash
 LEX_UI_ACCENT=#7a3ed6         # the light mode's accent
-LEX_UI_ACCENT_DARK=#b79cf5    # the dark mode's; without it, the light one is used
+LEX_UI_ACCENT_DARK=#b79cf5    # optional: the dark mode's
 ```
 
 The primary buttons, ticks, the current step, links, focus rings, chosen chips, progress and the
 tint of a ticked row and of an information notice all follow it, and RFDS's brand is set to it.
-Every other colour stays the look's. Pick a colour dark enough for white text on it (4.5:1) in
-light mode, and light enough to read on the dark canvas in dark mode. Anything that is not a
-`#rrggbb` colour stops the app when it is compiled, with the way to write it.
+Every other colour stays the look's.
+
+- **Without `LEX_UI_ACCENT_DARK`**, lex.ui works the dark accent out itself: it lightens
+  `LEX_UI_ACCENT` in steps of 5% towards white until it reads at 4.5:1 on the dark panel and canvas,
+  so links and the accent's words stay readable in dark mode (`#7a3ed6` becomes `#a278e2`).
+- **The words on the accent** - a primary button's - are white or the look's ink, whichever reads
+  better on it, in each mode.
+- **A colour you name that cannot read at 4.5:1 as text** - `LEX_UI_ACCENT` on the light panel, or
+  `LEX_UI_ACCENT_DARK` on the dark one, or under a primary button's words - is used as you gave it,
+  and the app writes one warning to its log when it starts, naming the setting and its ratio
+  ("LEX_UI_ACCENT=#c9dcff reads at 1.38:1 on the light panel; text needs 4.5:1."). The app still
+  starts.
+- Anything that is not a `#rrggbb` colour stops the app when it is compiled, with the way to write it.
 
 ## How values are written
 
