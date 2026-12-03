@@ -70,3 +70,25 @@ dialog, a review, a confirmation and toasts -- shot with `shot-safe.sh` (CPU-onl
 - Kept as lex.ui draws them (component order or tone, not look): a dialog's buttons are primary then Cancel (the
   reference draws Cancel first), right-aligned; a refusal inside a dialog is a warning notice (the reference draws it
   red); a date field shows the locale's format.
+
+## Round 2: the remaining differences (tests 1.2007-1.2013)
+
+- **The 390px crash** of a grouped table with a status (or tag) column: RFDS's narrow card view draws every row,
+  the group rows too, and a status column's tone was looked up in the browser with `word.toLowerCase()` on the group
+  row's missing word -- "Cannot read properties of undefined (reading 'toLowerCase')", the same frontend exception the
+  server logged. `vocab.toned` now makes the value text first (`meant_in_browser`, `present_in_browser`); the narrow
+  view hides a group row's card of dashes (`lex_rfds.css`, keyed by `rows_table`'s `__group__` row ids).
+- **Footers:** every footer lex.ui draws goes through `forms.footer`: Cancel and the other buttons (Back, a form's own)
+  first, the primary last. A dialog's footer sits on the right; a form's other buttons stay left and its primary at
+  the right end, as the reference's `.sticky`. Cancel is `type="button"`, so Enter still sends through the submit.
+- **Refusals:** a value refused inside a form or a dialog (`forms._refusal`) is RFDS's danger message, red; a refused
+  press (a toast, a page) stays amber. look.md states the rule.
+- **Selection toolbar:** "N selected · Clear" (Clear a link-like button still named "Clear selection" for a screen
+  reader); the first action on the ticked rows is the primary button.
+- **Navigation:** the doubled "Fund Alpha"/"Fund Beta" were the demo's own pages titled alike. An entry shows an icon
+  only when its page gives one: no letter while the words show; between 768 and 1279px the navigation stays open with
+  its words instead of RFDS's rail of letters; a rail the person collapsed keeps the letters (its only content).
+- **Toasts:** the close is a plain x on the right inside the toast, in its colour.
+- **Dark danger button:** dark words on the light red (`on-bad` #11151b on #f2887d, 7.5:1; light mode 6.6:1).
+
+Kept as they are, as the lead asked: sort arrows, the hidden step number, the locale's date format.

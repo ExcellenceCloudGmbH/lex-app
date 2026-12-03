@@ -35,9 +35,20 @@ Every part follows the same few rules:
   its items are muted, the page you are on is a white pill in dark, semibold text.
 - **Panels and cards.** White, a 1px line, no shadow: 12px corners for dialogs, 10px for cards and
   key figures, 8px for tables and notices.
+- **The navigation's entries.** An entry shows an icon only when its page gives one
+  (`@ui.page(..., icon=)`); otherwise its words alone, with no letter in the icon's place.
 - **Buttons and inputs.** 7px corners, 5px by 11px inner space, 0.84rem medium text. The primary
   button is the accent with white text; every other button is white with a line; a greyed one is
-  the same button, faint. A danger button is red.
+  the same button, faint. A danger button is red, its words readable in both modes.
+- **Footers.** A dialog's buttons sit on the right: Cancel first, the primary action last. A
+  form's own buttons (Back, Save as template) stand on the left and its primary action at the
+  right end.
+- **A table's ticked rows.** The toolbar says "3 selected · Clear", and the first action on the
+  ticked rows is the primary (blue) button.
+- **Refusals.** A value refused inside a form or a dialog - a field's check, a rule about what
+  was entered - shows red where it was entered, and the form or dialog stays open to put it
+  right. A refused press - a button whose action may not run now, a page that cannot open - is
+  an amber toast or notice.
 - **Tables.** A line around them; the header soft grey, its labels small, muted and semibold;
   group rows soft and semibold; a ticked row in the accent's light tint; figures in tabular
   numbers, so columns of amounts line up.

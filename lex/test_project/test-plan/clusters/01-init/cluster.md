@@ -3806,5 +3806,12 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2004 | Notices, steps, switches, progress, dialogs and toasts take the reference's look | the tone's words on its tint (notice, badge); step boxes (ok, accent, faint); the next bar a line, no band; switch 28x16 accent/line; progress 6px; a fact's label above its value; dialog 12px with the shadow; toast tint |
 | 1.2005 | LEX_UI_ACCENT changes the accent and nothing else | accent, hover and tint follow `#7a3ed6` in both modes (dark: `LEX_UI_ACCENT_DARK` when given); the brand too; other tokens the reference's; `purple` refused with the way to write it |
 | 1.2006 | look.md documents the tokens, dark mode and the override | the token module's path; every token with its light and dark value; Inter, IBM Plex Mono, 15px; the shapes; LEX_UI_ACCENT(_DARK); no navy |
+| 1.2007 | A status word a row does not carry draws nothing instead of throwing | the browser's tone lookup and "is there a word" on an undefined value (node): "neutral", false, no throw; every toLowerCase a grouped status/tag table draws reads `String(... ?? "")`; no card of dashes for a group row in the narrow view |
+| 1.2008 | Cancel and the other buttons first, the primary last, on the right | `forms.footer`: others before the primary, `data-lex-footer` dialog/form; no page module calls `form_actions` directly (next bar aside); dialog footer right-aligned, a form's primary at the right end |
+| 1.2009 | A value refused in a form or dialog is red, a refused press stays amber | the form/dialog refusal is RFDS's danger message, never warning; look.md says the rule |
+| 1.2010 | The selection toolbar reads "N selected · Clear", its first action primary | Clear named "Clear selection" for a screen reader, the dot; one primary action on the ticked rows, the first; count semibold, Clear in the accent |
+| 1.2011 | A navigation entry shows an icon only when its page gives one | no letter while the words show; 768-1279px the navigation stays open with its words |
+| 1.2012 | A toast's close sits on the right inside it | a plain x in the toast's colour, right: 8px, room left for it |
+| 1.2013 | A danger button's words read at 4.5:1 in both modes | WCAG contrast of `on-bad` on `bad`, light and dark; the rule draws them so |
 
-**Scenario range:** 1.2000 – 1.2006. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iv](batches.md).
+**Scenario range:** 1.2000 – 1.2013. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03; round 2 the same day). Batch: [1iv](batches.md).
