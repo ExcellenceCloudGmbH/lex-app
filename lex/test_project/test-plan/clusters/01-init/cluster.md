@@ -3808,5 +3808,8 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1972 | A wide table's text columns share the width before it scrolls | text cells `white-space: normal` (no break inside a word); `rfds-num` cells nowrap; the all-cells nowrap rule gone |
 | 1.1973 | A searched grid that found nothing says one line | the grid's "Nothing matches “{text}”." under the search's text; with a `found_in(otherwise=)` part only that part's sentence; an unsearched grid keeps "Nothing has been added here yet." |
 | 1.1974 | The docs say it | clicks.md (the button where refusals show, the error page leaving it out, its own requires=), on-open.md, permissions.md, one-record.md, tables.md, list.md |
+| 1.1975 | An offer goes with its visit, runs once and only on its page | a part's button pressed twice runs once; a new visit keeps only a kept form's offer; pressed from another page nothing runs (taken); back on its page once, then nothing |
+| 1.1976 | A toast's offer lives as long as the toast | no offer at the refused press's key; `toast:1` runs once; a newer refusal toast replaces it; the next press and `ui_offer_drop` take it; a close names a toast's place only; the toast sends the place, `onDismiss` drops it |
+| 1.1977 | A table's offer runs once for its person on its page | two presses run once; another person (`context.set_user_id_of`) runs nothing and the offer drops; another page runs nothing |
 
-**Scenario range:** 1.1966 – 1.1974. **Test file:** `lex/test_project/tests/init/test_1iu_ui_batch_m.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iu](batches.md).
+**Scenario range:** 1.1966 – 1.1977. **Test file:** `lex/test_project/tests/init/test_1iu_ui_batch_m.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iu](batches.md).

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1974
+max_scenario: 1977
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4001,10 +4001,10 @@ letters:
       unread related record is blanked (a mutation); 1.1965 fails at 60dea513's tables.md (sort and search unsaid).
   iu:
     title: 'Batch M: a refusal shown in place offers its button; one section, a wide table, a searched grid'
-    scenarios: '1.1966-1.1974'
+    scenarios: '1.1966-1.1977'
     status: complete
     tests:
-      pass: 9
+      pass: 12
       skip: 0
       xfail: 0
     note: >-
@@ -4020,4 +4020,8 @@ letters:
       leave any of it unsaid (1.1974). With the base commit's source and docs mounted over the fix all nine fail;
       kinds.py alone fails 1.1971 and 1.1968's drawn part, cards.py + finds.py alone 1.1973 only, shell.py + forms.py
       + tables.py alone 1.1969 and the drawn parts of 1.1967 and 1.1970. Before/after
-      screenshots of a neutral demo: ~/.cache/lex-rigs/batchM/shots/.
+      screenshots of a neutral demo: ~/.cache/lex-rigs/batchM/shots/. Review round 1 (review M: M-1, m-1, m-2):
+      1.1975-1.1977 fail at c7aeb33b -- an offer pressed twice ran twice, survived a new visit, ran from another
+      page; a press's refusal kept an offer at its key and its toast carried the handler itself; a table's offer
+      ran for another person (a project's own resolver) and from another page. 1dj 1.842, 1dl 1.853 and 1dn 1.860
+      now assert the submit plus exactly one ui_offered event (they fail at c7aeb33b, which drew it twice).
