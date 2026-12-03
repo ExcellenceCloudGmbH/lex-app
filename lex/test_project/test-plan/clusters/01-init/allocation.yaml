@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2095
+max_scenario: 2096
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4091,11 +4091,11 @@ letters:
       guarded page answered, the grants read once per page load (1bt 1.701 moved). After the merge: cluster 1 1873 pass / 0 fail / 15 skipped;
       docs site 211 pass.
   iy:
-    title: 'Batch P: a crumb said once, level facts, no empty band, the accent''s words, quiet table links'
-    scenarios: '1.2090-1.2095'
+    title: 'Batch P: a crumb said once, level facts, no empty band, the accent''s words, quiet table links, a title said once'
+    scenarios: '1.2090-1.2096'
     status: complete
     tests:
-      pass: 6
+      pass: 7
       skip: 0
       xfail: 0
     note: >-
@@ -4106,4 +4106,7 @@ letters:
       primary button's or a navigation count's words read under 4.5:1 with the default accent in either mode
       (1.2093, a guard: measured 5.90:1 light and 6.97:1 dark before and after, so nothing changed there), a table's
       link loses its underline or draws it loud at rest (1.2094), or the docs say otherwise (1.2095). Five of the six fail with the base commit's source (5ee6cc22); 1.2093 passes there by design.
-      Cluster 1: 1879 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.
+      Cluster 1: 1879 pass / 0 fail / 15 skipped; docs site 211 pass. P6 (1.2096, failing first at 066e24ee): a
+      record's first section named as the page draws a heading of its own under the title, is left unnamed, loses
+      its "On this page" entry among several, or the record page's docs do not say it. After P6: cluster 1 1880 pass / 0 fail / 15 skipped;
+      docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.

@@ -8,13 +8,15 @@ title -- no status, no facts, no notice showing, and a list page, which has none
 between its title and its table. The words on the accent (a primary button's, the count beside a navigation entry)
 read at 4.5:1 at least in both modes with the default accent. Links in a table keep their underline (the cue that
 is not colour) but draw it thin, a little off the words and quiet at rest, full and thicker on hover and focus. No
-colour is written outside ``look.py``. A regression brings back the repeated crumb, the 4px step, the band, a
-primary button or badge under 4.5:1, or a table of heavy underlines.
+colour is written outside ``look.py``. A record whose first (or only) section is named as the page says that name
+once: the section draws no heading of its own and is named by the page's title for screen readers, while its "On
+this page" entry stays. A regression brings back the repeated crumb, the 4px step, the band, a primary button or
+badge under 4.5:1, a table of heavy underlines, or the title said twice over the table.
 
-Cluster 1iy -- scenarios 1.2090-1.2095. Type: U (pages declared and placed; parts built; lex-app's stylesheet and
+Cluster 1iy -- scenarios 1.2090-1.2096 (1.2096: P6, the section heading under the title). Type: U (pages declared and placed; parts built; lex-app's stylesheet and
 RFDS's own read; the look's colours measured).
 Covers: lex/lex_app/reflex/shell.py (breadcrumbs, _same_words), lex/lex_app/reflex/ui/pages/kinds.py (Record._page:
-the marked header), lex/lex_app/reflex/theme.py (component rules: facts, the header band, table links; lex_variables),
+the marked header; Record._sections and under_page_title: a first section named as the page), lex/lex_app/reflex/theme.py (component rules: facts, the header band, table links; lex_variables),
 lex/lex_app/reflex/look.py (LINK, colours), docs_site/content/make-it-your-app/look.md and navigation.md.
 Run: python -m lex pytest lex/test_project/tests/init/test_1iy_ui_batch_p.py -v
 """
@@ -264,3 +266,55 @@ class TestCluster01iy_Docs(SimpleTestCase):
         for said in ("stand level", "no empty band", "quiet underline"):
             with self.subTest(said=said):
                 self.assertIn(said, look_md)
+
+
+def _headings(built: str) -> int:
+    """How many section headings a built page draws."""
+    return built.count('className:"rt-Heading rfds-section-title') + built.count('className:"rfds-section-title')
+
+
+def _record(*sections, title="Investors", **more) -> str:
+    return str(ui.record(title=title, sections=list(sections), **more).build(
+        Build(page="untitled_1iy", route="/p96/investors")))
+
+
+class TestCluster01iy_SectionUnderTitle(SimpleTestCase):
+    """1.2096: a first section named as the page draws no heading of its own."""
+
+    # -- 1.2096 --------------------------------------------------------
+    def test_1_2096_a_first_section_named_as_the_page_says_its_name_once(self) -> None:
+        """
+        Scenario 1.2096: ui.record(title="Investors") whose first or only section is ui.section("Investors", table).
+        Given: that record with one section; with a second section "Documents"; a record whose sections are named
+               otherwise; one whose second section is named as the page; one whose first such section has help=;
+               the same record with tabs=True.
+        When:  each is built.
+        Then:  the single (or first) section named as the page draws no heading -- the page's title says it -- and
+               is named by the page's title (``aria-labelledby="rfds-page-title"``, RFDS's h1), never left unnamed;
+               with several sections the "On this page" list keeps an entry for every section and the other
+               sections keep their headings; a section named otherwise, a later one named as the page, one whose
+               "?" stands after its heading and a tab keep theirs.
+        """
+        table = ui.table(IyFunds.investors, columns=["name", "fund"])
+        alone = _record(ui.section("Investors", table))
+        self.assertEqual(_headings(alone), 0, "the page's title says it once")
+        compact = alone.replace(" ", "")
+        self.assertIn('"aria-labelledby":"rfds-page-title"', compact, "the section is named by the page's title")
+        self.assertNotIn('"aria-labelledby":"investors-title"', compact, "never by a heading that is not drawn")
+
+        both = _record(ui.section("Investors", table), ui.section("Documents", ui.text("Invented.")))
+        self.assertEqual(_headings(both), 1, "Documents keeps its heading")
+        self.assertEqual(both.count('className:"rfds-anchor-nav-link"'), 2, "On this page lists both sections")
+        self.assertIn('"aria-labelledby":"rfds-page-title"', both.replace(" ", ""))
+
+        others = _record(ui.section("Holders", table), ui.section("Documents", ui.text("Invented.")))
+        self.assertEqual(_headings(others), 2, "sections named otherwise keep their headings")
+        later = _record(ui.section("Documents", ui.text("Invented.")), ui.section("Investors", table))
+        self.assertEqual(_headings(later), 2, "only the first section is said by the title")
+        helped = _record(ui.section("Investors", table, help="Everyone who committed to a fund."))
+        self.assertEqual(_headings(helped), 1, "a section whose ? stands after its heading keeps it")
+        tabbed = _record(ui.section("Investors", table), ui.section("Documents", ui.text("Invented.")), tabs=True)
+        self.assertNotIn('"aria-labelledby":"rfds-page-title"', tabbed.replace(" ", ""), "a tab is its own heading")
+        record_md = re.sub(r"\s+", " ", (ROOT / "docs_site" / "content" / "show-your-data" / "one-record.md").read_text())
+        self.assertIn("draws no heading of its own", record_md, "the record page's docs say it")
+

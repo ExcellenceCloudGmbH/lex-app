@@ -162,6 +162,11 @@ declared as `@ui.page("/funds/[key]")`, the load reads `self.params.key`.
 - **`tabs=True`** shows one section at a time, as tabs, when there are two or more; otherwise the
   page shows every section, one below the other, with links to each. A record of one section has no
   "On this page" list: there is nowhere else to go on the page, so the section takes the whole width.
+- **A first section named as the page** - `ui.record(title="Investors", sections=[ui.section("Investors",
+  ui.table(...))])`, the usual page of one table - draws no heading of its own: the page's title says the
+  name once, and screen readers name the section by that title. With more sections it keeps its entry
+  under "On this page", and the others keep their headings. A section with `help=` keeps its heading, for
+  its "?" to stand after; with `tabs=True` the tab is the heading.
 
 ```md alert info
 An action whose label has the word "Save" in it is refused: a page header cannot show the

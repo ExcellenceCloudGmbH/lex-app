@@ -6603,13 +6603,13 @@ m-3 `LexAccessState.load` reads the grants once and fills RFDS's copy in its own
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2090 – 1.2095 (1.2051 – 1.2089 reserved for batch N, letter 1ix) |
+| Scenario range | 1.2090 – 1.2096 (1.2096: P6; 1.2051 – 1.2089 reserved for batch N, letter 1ix) |
 | Type | U |
-| Files covered | `lex/lex_app/reflex/shell.py` (`breadcrumbs`, `_same_words`), `ui/pages/kinds.py` (`Record._page`: the marked header), `theme.py` (component rules: a fact's "?", the empty header slot, a list's table under its title, table links; `lex_variables`), `look.py` (`LINK`), `docs_site/content/make-it-your-app/look.md`, `navigation.md` |
+| Files covered | `lex/lex_app/reflex/shell.py` (`breadcrumbs`, `_same_words`), `ui/pages/kinds.py` (`Record._page`: the marked header; `Record._sections`, `under_page_title`: a first section named as the page), `theme.py` (component rules: a fact's "?", the empty header slot, a list's table under its title, table links; `lex_variables`), `look.py` (`LINK`), `docs_site/content/make-it-your-app/look.md`, `navigation.md` |
 | Test file | `lex/test_project/tests/init/test_1iy_ui_batch_p.py` |
-| Test classes | `TestCluster01iy_Crumbs` (1.2090), `TestCluster01iy_Facts` (1.2091), `TestCluster01iy_Band` (1.2092), `TestCluster01iy_AccentWords` (1.2093), `TestCluster01iy_Links` (1.2094), `TestCluster01iy_Docs` (1.2095) |
+| Test classes | `TestCluster01iy_Crumbs` (1.2090), `TestCluster01iy_Facts` (1.2091), `TestCluster01iy_Band` (1.2092), `TestCluster01iy_AccentWords` (1.2093), `TestCluster01iy_Links` (1.2094), `TestCluster01iy_Docs` (1.2095), `TestCluster01iy_SectionUnderTitle` (1.2096) |
 | Fixtures | `IyFunds` (invented investors), `FrameCase`, `_css`/`_rule` (lex-app's stylesheet and RFDS's own, read by rule) |
-| Tests landed | **6 pass / 0 fail**; five fail with the base commit's source (5ee6cc22) under the new test file, 1.2093 (a guard) passes there. Cluster 1 (init, initial_data included): 1879 pass / 0 fail / 15 skipped; docs site 211 pass |
+| Tests landed | **7 pass / 0 fail**; 1.2096 failed first at 066e24ee; five fail with the base commit's source (5ee6cc22) under the new test file, 1.2093 (a guard) passes there. Cluster 1 (init, initial_data included), after P6: 1880 pass / 0 fail / 15 skipped; docs site 211 pass |
 | Status | ✅ Complete |
 
 Batch P (roadmap decision 76): five items from the screenshots of a private, bare lex.ui app before a showcase. An
@@ -6622,4 +6622,10 @@ any change: a primary button and a navigation count read 5.90:1 in light and 6.9
 1.2093 guards it. A table's links keep their underline, thin (1px), 0.22em off the words and at 40% of the link's
 colour at rest, the full colour at 2px on hover and focus (`look.LINK`). Before/after screenshots of a neutral demo
 (invented data, CPU-only sandboxed Chrome): `~/.cache/lex-rigs/batchP/shots/`.
+
+P6 (1.2096), seen in the after shot of a page titled "Investors" over a section "Investors": a record's first (or
+only) section named as the page draws no heading of its own (`under_page_title`): the page's title says the name, and
+the section is named by it for screen readers (`aria-labelledby="rfds-page-title"`, RFDS's h1). Its "On this page"
+entry stays when there are several sections, the others keep their headings, and a section with `help=` or a tab
+keeps its heading. one-record.md and look.md say it.
 

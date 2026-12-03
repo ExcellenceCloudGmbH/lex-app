@@ -45,7 +45,8 @@ Every part follows the same few rules:
 - **A page's header.** The title, then what the page says about itself: its status and its facts, side
   by side. Facts stand level across their row, a fact with a "?" (`help=`) as well as one without. A
   page with nothing under its title - no status, no facts, a list page - has no empty band between the
-  title and its table.
+  title and its table, and a first section named as the page ("Investors" under "Investors") is not
+  headed again.
 - **Footers.** A dialog's buttons sit on the right: Cancel first, the primary action last. A
   form's own buttons (Back, Save as template) stand on the left and its primary action at the
   right end.

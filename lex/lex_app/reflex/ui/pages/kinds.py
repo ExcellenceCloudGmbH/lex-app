@@ -502,6 +502,57 @@ def help_after_title(component: Any, tip: Any, ident: str | None = None) -> Any:
     return component
 
 
+#: RFDS's page title (``rfds.a11y.page_heading``: ``h1#rfds-page-title``), which names a section drawn under it.
+PAGE_TITLE_ID = "rfds-page-title"
+
+
+def under_page_title(component: Any, ident: str) -> Any:
+    """The record's section ``ident`` without a heading of its own, named by the page's title (batch P, P6): its
+    first section is named as the page ("Investors" over "Investors"), so the title says it once. The section keeps
+    its name for screen readers (``aria-labelledby`` the page's h1) and its "On this page" entry, which RFDS builds
+    apart. Reads how RFDS builds a section (``data-slot="rfds-section"``, its heading box ``rfds-section-heading`` in
+    its header ``rfds-section-header``); when RFDS builds it otherwise the build stops with a sentence."""
+    from lex.lex_app.reflex.ui.pages import tree
+
+    def untitled(node: Any) -> Any:
+        def walk(part: Any) -> bool:
+            children = getattr(part, "children", None)
+            if not isinstance(children, list):
+                return False
+            for index, child in enumerate(children):
+                if "rfds-section-header" in tree.classes(child):
+                    rest = [one for one in child.children if "rfds-section-heading" not in tree.classes(one)]
+                    if len(rest) == len(child.children):
+                        return False
+                    if rest:                        # the section's own buttons stay, at the header's end
+                        child.children = rest
+                    else:
+                        del children[index]
+                    return True
+                if walk(child):
+                    return True
+            return False
+
+        if not walk(node):
+            raise RuntimeError("lex.ui: RFDS no longer draws a section's heading where lex.ui looks for it, so lex.ui "
+                               "cannot leave it to the page's title. lex.ui must be updated for this version of RFDS.")
+        attrs = tree.attrs(node)
+        attrs["aria-labelledby"] = PAGE_TITLE_ID
+        node.custom_attrs = attrs
+        return node
+
+    tree.replace(component, lambda node: tree.attrs(node).get("data-slot") == "rfds-section"
+                 and str(getattr(node, "id", "") or "").strip('"') == ident, untitled, what="a record's section")
+    return component
+
+
+def _same_title(one: Any, other: Any) -> bool:
+    """Whether a section's title and the page's are the same words (case and spaces aside); a state value never."""
+    from lex.lex_app.reflex.shell import _same_words
+
+    return _same_words(one, other)
+
+
 def _drawn(shown: Any, child: Any) -> Any:
     """A section while ``shown`` holds: a state value, or (mounted, shown) for one following a ``ui.find`` box --
     mounted while the box holds text, so its table searches, and drawn once the table has a match; with
@@ -842,6 +893,7 @@ class Record(Kind):
         self._shown_sections = {}                   # anchor navigation: a section's id -> the state value showing it
         self._section_actions = {}                  # anchor navigation: a section's id -> its heading's buttons
         self._section_helps = {}                    # anchor navigation: a section's id -> its "?" (help=)
+        self._untitled = None                       # the first section's id when the page's title says its name
         tabbed = self.tabs and len(parts) > 1
         for index, part in enumerate(parts):
             part.fixed(ctx.at(f"sections[{index}]"), "a record page", actions=True)
@@ -887,6 +939,8 @@ class Record(Kind):
                     content = rfds.stack(cluster, content, gap="3")
                 else:
                     self._section_actions[ident] = cluster
+            if index == 0 and not tabbed and part.help is None and _same_title(part.title, self.title):
+                self._untitled = ident              # "Investors" under "Investors": the title says it (batch P, P6)
             built.append(_rfds(at, lambda part=part, ident=ident, content=content, needs=needs: templates.ObjectSection(
                 id=ident, title_id=part.title, title_default=part.title, content=content, permission=needs)))
         return built
@@ -938,6 +992,8 @@ class Record(Kind):
         page = placed_sections(page, self._shown_sections, self._section_actions)
         for ident, tip in self._section_helps.items():  # a section's "?" right after its title (batch S, S15)
             help_after_title(page, tip, ident)
+        if self._untitled is not None:              # its first section named as the page: no heading of its own
+            page = under_page_title(page, self._untitled)
         if len(sections) == 1:                      # "On this page" with one entry: no column, the section is wide
             page = without_section_nav(ctx, page)
         # In RFDS's page margins, as a form and a calculation are: the title, the facts and the sections stand off the

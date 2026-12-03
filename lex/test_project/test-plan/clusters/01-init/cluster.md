@@ -3868,7 +3868,7 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 
 **Scenario range:** 1.2030 – 1.2050 (1.2048 – 1.2050: the review's minors). **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).
 
-### 1iy. Batch P: a crumb said once, level facts, no empty band, the accent's words, quiet table links ✅
+### 1iy. Batch P: a crumb said once, level facts, no empty band, the accent's words, quiet table links, a title said once ✅
 
 | Scenario | Title | Asserts |
 | --- | --- | --- |
@@ -3877,6 +3877,7 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2092 | A header with nothing under its title draws no band | a bare record's header slot empty, a record's parts one `data-lex-head` stack; the slot hidden when empty; a list's table 16px under its title |
 | 1.2093 | A primary button and a nav count read at 4.5:1 in both modes | the button's rule on `--lex-accent`/`--lex-accent-ink`; RFDS's count on accent-solid/on-solid, set from the same tokens and forwarded; each mode at 4.5:1 or more |
 | 1.2094 | Links in a table have a quiet underline, strong on hover and focus | the cell an `rfds-link` in the data table; underline kept at `--lex-link-line`, `--lex-link-offset`, the link's colour at `--lex-link-rest`; hover and focus `currentColor` at `--lex-link-strong`; values from `look.LINK`, no colour written |
+| 1.2096 | A first section named as the page says its name once | no section heading under the title; `aria-labelledby="rfds-page-title"`; with two sections both "On this page" entries and the other heading stay; a later or otherwise named section, one with `help=`, and tabs keep theirs; one-record.md says it |
 | 1.2095 | The docs describe the crumb, the band and the links | navigation.md `Orders / A-1007`, never `Orders / Orders`; look.md "stand level", "no empty band", "quiet underline" |
 
-**Scenario range:** 1.2090 – 1.2095 (1.2051 – 1.2089 reserved for batch N). **Test file:** `lex/test_project/tests/init/test_1iy_ui_batch_p.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iy](batches.md).
+**Scenario range:** 1.2090 – 1.2096 (1.2051 – 1.2089 reserved for batch N). **Test file:** `lex/test_project/tests/init/test_1iy_ui_batch_p.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iy](batches.md).
