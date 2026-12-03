@@ -103,17 +103,28 @@ def _crumb_label(text: Any) -> Any:
     return rx.fragment(say(text))
 
 
+def _same_words(one: Any, other: Any) -> bool:
+    """Whether two crumbs' words are the same sentence (case and spaces aside)."""
+    return isinstance(one, str) and isinstance(other, str) and " ".join(one.split()).casefold() == " ".join(
+        other.split()).casefold()
+
+
 def breadcrumbs(route: str | None) -> Any:
     """RFDS's breadcrumbs for the page at ``route``: its area, its parent, itself; ``None`` without an area.
 
     While a view inside the page shows (a calculation's run), the page is a link back and the view the last crumb.
+    An area named as the crumb after it (the area "Investors" and its list "Investors") is said once: the list's
+    crumb stays, the area's goes (batch P).
     """
     place = place_of(route)
     if place is None:
         return None
     import rfds
 
-    crumbs: list[dict] = [{"label": _crumb_label(place.area)}]          # an area is not a page: text
+    following = place.parent_title if place.parent else place.title
+    crumbs: list[dict] = []
+    if not _same_words(place.area, following):
+        crumbs.append({"label": _crumb_label(place.area)})              # an area is not a page: text
     if place.parent:
         crumbs.append({"label": _crumb_label(place.parent_title), "href": place.parent})
     page = {"label": _crumb_label(place.title)}

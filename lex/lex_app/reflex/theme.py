@@ -193,6 +193,7 @@ def lex_variables(mode: str) -> dict[str, str]:
     out = {f"--lex-{name}": value for name, value in c.items()}
     out.update({f"--lex-r-{name}": value for name, value in look.SHAPE.items()})
     out.update({f"--lex-shadow-{name}": value for name, value in look.SHADOW.items()})
+    out.update({f"--lex-link-{name}": value for name, value in look.LINK.items()})
     out.update({
         "--lex-font-size": look.TYPE["size"], "--lex-line-height": look.TYPE["line-height"],
         "--lex-font-small": look.TYPE["small"], "--lex-font-caption": look.TYPE["caption"],
@@ -251,6 +252,13 @@ html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) .rfds-side-nav-i
 }
 html:root:root .rfds-anchor-nav-link[aria-current] { color: var(--lex-ink); }
 html:root:root .rfds-breadcrumbs { color: var(--lex-muted); }
+/* a page header with nothing under its title (no status, no facts, no notice showing): no empty band -- a record's
+   header slot goes, and a list's table follows its title as closely as a section's table follows its heading */
+html:root:root .rfds-page-header-context:has(> .rfds-object-header:empty, > .rfds-object-header > [data-lex-head]:empty) {
+  display: none; }
+html:root:root .rfds-template-list-report > .rfds-page-header:not(:has(.rfds-page-header-context, .rfds-page-header-subtitle,
+  .rfds-page-header-title-row)) + .rfds-list-report-content {
+  margin-block-start: calc(var(--rfds-space-4) - var(--rfds-layout-gap-section)); }
 
 /* cards and key-figure tiles: a 1px line, 10px corners, no elevation */
 html:root:root :is(.rfds-card, .rfds-kpi-tile).rt-Card {
@@ -358,6 +366,9 @@ html:root:root [data-lex-fact] .rfds-kv-item { display: flex; flex-direction: co
 html:root:root [data-lex-fact] .rfds-kv-label { font-size: var(--lex-font-caption); color: var(--lex-muted); min-inline-size: 0;
   inline-size: auto; padding: 0; }
 html:root:root [data-lex-fact] .rfds-kv-value { font-weight: 600; font-variant-numeric: tabular-nums; padding: 0; margin: 0; }
+/* a label's "?" adds no height to the label's line: labels and values stand level across the row, with a "?" or
+   without (the button keeps its 24px target, drawn over the line's leading) */
+html:root:root [data-lex-fact] .rfds-kv-label .rfds-toggletip-trigger { margin-block: -6px; }
 /* Radix's value starts with an empty marker that RFDS's 4px gap pushes the value off its label's edge */
 html:root:root :is([data-lex-fact], :is(.rt-DialogContent, .rt-AlertDialogContent) .rfds-form > .rfds-key-value:first-child) .rfds-kv-value::before {
   content: none; }
@@ -422,6 +433,14 @@ html:root:root [data-sonner-toast][data-type="success"] { background: var(--lex-
 html:root:root [data-sonner-toast][data-type="info"] { background: var(--lex-info-bg); color: var(--lex-accent); }
 html:root:root [data-sonner-toast][data-type="warning"] { background: var(--lex-warn-bg); color: var(--lex-warn); }
 html:root:root [data-sonner-toast][data-type="error"] { background: var(--lex-bad-bg); color: var(--lex-bad); }
+
+/* links in a table: the underline stays (the cue besides the colour), thin, a little off the words and quiet at rest,
+   so a column of links reads calmly; on hover and focus it is the link's full colour and thicker */
+html:root:root .rfds-data-table :is(a.rfds-link, .rfds-row-link, .rfds-identity-button) { text-decoration-line: underline;
+  text-decoration-thickness: var(--lex-link-line); text-underline-offset: var(--lex-link-offset);
+  text-decoration-color: color-mix(in srgb, currentColor var(--lex-link-rest), transparent); }
+html:root:root .rfds-data-table :is(a.rfds-link, .rfds-row-link, .rfds-identity-button):is(:hover, :focus-visible) {
+  text-decoration-color: currentColor; text-decoration-thickness: var(--lex-link-strong); }
 
 /* focus and links in the accent */
 html:root:root :is(.rfds-button, .rfds-icon-button, .rfds-chip, .rfds-side-nav-link, a):focus-visible {

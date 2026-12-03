@@ -928,7 +928,9 @@ class Record(Kind):
         if self.load is not None:
             ctx = dataclasses.replace(ctx, under_load=True)
         title, actions, sections = self._title(ctx), self._buttons(ctx), self._sections(ctx)   # lex's checks first
-        header = rfds.stack(*head) if head else rx.fragment()
+        # The header's parts, marked: when none of them shows (no status, no facts, no notice now), lex-app's
+        # stylesheet drops RFDS's header slot, so no empty band stands between the title and the page (batch P).
+        header = rfds.stack(*head, custom_attrs={"data-lex-head": "true"}) if head else rx.fragment()
         page = _rfds(ctx, lambda: templates.object_page(
             title=title, path=ctx.route or "/", header=header, sections=sections,
             navigation="tabs" if self.tabs and len(sections) > 1 else "anchor", actions=actions))

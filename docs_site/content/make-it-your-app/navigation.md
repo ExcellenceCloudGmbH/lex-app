@@ -65,8 +65,8 @@ Tools
   Legacy export
 ```
 
-Opening order 7 shows the breadcrumbs `Orders / Orders / A-1007`: the area, the list that opens the
-order, and the order's own title.
+Opening order 7 shows the breadcrumbs `Orders / A-1007`: the list that opens the order, and the
+order's own title. The area is named like the list, so its name is said once.
 
 ```md alert info
 The demos on this site are drawn without lex-app's frame, so this page has no live demo.
@@ -375,9 +375,12 @@ The frame shows breadcrumbs above every page that is in an area. No page writes 
   (`/companies` for `/companies/[key]`).
 - **The page** comes last, by its title; on a record page that may be a state value, such as the
   order's number.
+- **A name is said once.** When the area is named like the crumb after it - the area "Orders" and its
+  list "Orders" - the area's crumb is left out and the list's stays.
 
-In the first example, the list's trail is `Orders / Orders`, an order's is
-`Orders / Orders / A-1007`, and the form's is `Orders / Orders / New order`. A page without a
+In the first example, the list's trail is `Orders`, an order's is `Orders / A-1007` (the list is a
+link back), and the form's is `Orders / New order`. In an area named otherwise, such as "Sales", the
+same pages read `Sales / Orders`, `Sales / Orders / A-1007` and `Sales / Orders / New order`. A page without a
 `nav=` of its own takes its parent's area. A page in no area, such as a help page no listed page
 leads to, has no breadcrumbs. There is one level of parent only: a page opened from a record page
 shows its area and itself.

@@ -42,6 +42,10 @@ Every part follows the same few rules:
   the same button, faint. A danger button is red, its words readable in both modes. One loud action
   per page or step: a danger action beside a page's primary ("Start over") is outlined in red, not filled, and a
   step's first button is its primary unless the step's form or the steps' next bar leads.
+- **A page's header.** The title, then what the page says about itself: its status and its facts, side
+  by side. Facts stand level across their row, a fact with a "?" (`help=`) as well as one without. A
+  page with nothing under its title - no status, no facts, a list page - has no empty band between the
+  title and its table.
 - **Footers.** A dialog's buttons sit on the right: Cancel first, the primary action last. A
   form's own buttons (Back, Save as template) stand on the left and its primary action at the
   right end.
@@ -56,7 +60,10 @@ Every part follows the same few rules:
   group rows soft and semibold; a ticked row in the accent's light tint; figures in tabular
   numbers, so columns of amounts line up. A number, amount, share or date column is as wide as its values; the
   text columns share the rest. A whole number shows no decimals; a money figure (`ui.stat`) reads compact at
-  every size ("€0" beside "€66.8M"). A progress cell is its bar, named by its column.
+  every size ("€0" beside "€66.8M"). A progress cell is its bar, named by its column. A link in a table
+  keeps its underline - the cue that does not depend on colour - as a thin, quiet underline a little
+  below the words, so a column of links reads calmly; on hover and keyboard focus it is the link's full
+  colour and thicker.
 - **Statuses, notices and toasts.** The tone's words on the tone's tint: green for done, amber for
   waiting, red for failed, blue for information. Badges and chips are round; a chosen chip is the
   accent.

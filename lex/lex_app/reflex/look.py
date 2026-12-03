@@ -72,6 +72,10 @@ SHAPE: dict[str, str] = {
     "tick": "3px", "pill": "999px",
 }
 
+#: A link's underline (its cue besides the colour): at rest thin, a little off the words and quiet -- the link's own
+#: colour at ``rest`` strength -- so a table of links reads calmly; on hover and focus the full colour, thicker.
+LINK: dict[str, str] = {"line": "1px", "strong": "2px", "offset": "0.22em", "rest": "40%"}
+
 #: Shadows: a dialog lifted off the page, a toast a little.
 SHADOW: dict[str, str] = {"dialog": "0 12px 32px rgba(0, 0, 0, 0.12)", "toast": "0 6px 18px rgba(0, 0, 0, 0.08)"}
 
@@ -174,5 +178,5 @@ def colours(mode: str) -> dict[str, str]:
     return out
 
 
-__all__ = ["COLOURS", "DARK", "FONTS_STYLESHEET", "LIGHT", "SHADOW", "SHAPE", "TEXT_CONTRAST", "TYPE", "colours",
+__all__ = ["COLOURS", "DARK", "FONTS_STYLESHEET", "LIGHT", "LINK", "SHADOW", "SHAPE", "TEXT_CONTRAST", "TYPE", "colours",
            "contrast", "dark_accent_from", "ink_on", "luminance"]
