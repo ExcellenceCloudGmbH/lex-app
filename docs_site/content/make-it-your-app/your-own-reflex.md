@@ -396,8 +396,10 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
   ends, and while it is on, every lex.ui handler pressed on that page is refused in its words ("Saving the plan is
   running. Try again when it has finished."). For a hold that spans several events: `ticket = await
   ui.hold.take(self, words)` and `await ui.hold.release(self, ticket)` - in a background handler each inside
-  `async with self`, the release in a `finally`. A ticket frees its own hold only, on the page it was taken on;
-  leaving that page frees it too. `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui
+  `async with self`, the release in a `finally`. A ticket frees its own hold only, on the page it was taken on.
+  Leaving the page does not free it - one at a time holds across navigation, as for lex.ui's own runs: a person who
+  goes away and comes back still waits. A forgotten hold ends with the tab, or when lex.ui's sweep finds the process
+  that took it gone; give it back in a `finally`. `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui
   run's words too), and a raw component reads `ui.hold.shown`, the same words in the browser
   (`disabled=ui.hold.shown != ""`).
 

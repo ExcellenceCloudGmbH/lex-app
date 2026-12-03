@@ -67,6 +67,19 @@ def _address(state: Any) -> str:
     return str(getattr(_ui(state), "_ui_location", "") or "").split("?", 1)[0].split("#", 1)[0]
 
 
+def same_address(path: str, address: str) -> bool:
+    """Whether the browser's ``path`` is the tab's ``address``: the same, or the same under a base path the app is
+    served from (the browser's path then ends with the router's)."""
+    return bool(path) and bool(address) and (path == address or (address.startswith("/") and path.endswith(address)))
+
+
+def _where(state: Any, path: Any) -> str:
+    """The address a draft is filed and found under: the browser's own path when it names it (the address it typed
+    at, or asks for -- one source with the browser's slots, base path included), else the tab's address. The store is
+    the tab's and the person's own, so a path only chooses among their drafts."""
+    return str(path) if path else _address(state)
+
+
 def _all(state: Any) -> dict:
     kept = private.peek(_ui(state), _FIELD)
     return dict(kept) if isinstance(kept, dict) else {}
@@ -129,7 +142,7 @@ def keep(state: Any, key: str, values: Any, sent: Any = None, path: Any = None) 
     address than the tab's now (a move between two records of one route), it is ignored."""
     found = cleaned(key, values)
     address = _address(state)
-    if found is None or not address or (path is not None and str(path) != address):
+    if found is None or not address or (path is not None and not same_address(str(path), address)):
         return False
     done = int(dict(_ui(state).ui_sent).get(key, 0))
     try:
@@ -139,7 +152,7 @@ def keep(state: Any, key: str, values: Any, sent: Any = None, path: Any = None) 
     if given < done:
         return False
     drafts = _fresh(state)
-    named = f"{address}|{key}"
+    named = f"{_where(state, path)}|{key}"
     now = _now()
     first = drafts.pop(named, None)
     drafts[named] = {"values": found, "written": float(first["written"]) if first else now, "used": now}
@@ -149,10 +162,10 @@ def keep(state: Any, key: str, values: Any, sent: Any = None, path: Any = None) 
     return True
 
 
-def of(state: Any, key: str) -> dict | None:
+def of(state: Any, key: str, path: Any = None) -> dict | None:
     """The draft of the form ``key`` at this address for this tab and person, or ``None``."""
     drafts = _fresh(state)
-    named = f"{_address(state)}|{key}"
+    named = f"{_where(state, path)}|{key}"
     found = drafts.get(named)
     if not isinstance(found, dict) or not found.get("values"):
         return None

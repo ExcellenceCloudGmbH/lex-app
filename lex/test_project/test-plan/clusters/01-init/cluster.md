@@ -3907,5 +3907,9 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2083 | Only dash lines are a list | `* ` and indented `- ` lines stay text, on the server and in node |
 | 1.2084 | A draft skips draft=False fields and reads as the submit | the keeper is told to skip them and reads with `rfdsFormEntries`; node: no `draft=False` or file names; 1,500 names kept |
 | 1.2085 | Declarations are checked; rows stand apart | `ui.stat(note=12)` refused; the rows' legend spaced by a token; infinity takes no bytes |
+| 1.2086 | An ask before the page opened answers the address asked for | `ui_draft_ask(form, "/t1ix/rec/2")` before `ui_open` after a move from rec/1: null for rec/2, never rec/1's input |
+| 1.2087 | A raw hold stays when the person leaves and comes back | take on the desk, leave, come back: Approve refused in the hold's words; given back by its ticket, it runs |
+| 1.2088 | Save and continue counts only its own send; Back goes back | node: a save during an earlier running send waits for it, the earlier success does not leave, Save's own does; `lexGoArgs`: POP back, REPLACE replaces, PUSH pushes; the guard is told when a send runs |
+| 1.2089 | One address source, also under a base path | a keep and an ask with the browser's path under /app find each other; another record gets nothing; the browser reads its own path for the slot |
 
-**Scenario range:** 1.2051 – 1.2085 (1.2068 – 1.2085: review round 1; 1.2086 – 1.2089 free; 1iy takes 1.2090 on). **Test files:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`, `test_1ix_ui_batch_n_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).
+**Scenario range:** 1.2051 – 1.2089 (1.2068 – 1.2085: review round 1; 1.2086 – 1.2089: round 2; 1iy takes 1.2090 on). **Test files:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`, `test_1ix_ui_batch_n_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).

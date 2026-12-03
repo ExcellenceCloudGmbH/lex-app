@@ -1054,17 +1054,6 @@ def _exclusive_release(state: Any, key: str, page: str) -> None:
 _RAW_HOLD = "raw|"
 
 
-def raw_holds_left(state: Any, page: str) -> None:
-    """The tab opened ``page``: raw holds (``ui.hold``) of every other page go -- a hold belongs to the page it was
-    taken on, and leaving it frees it (a raw handler that releases later finds its ticket spent, which is fine).
-    Hold the tab's lock."""
-    holds = dict(getattr(state, "_ui_exclusive", {}) or {})
-    kept = {where: held for where, held in holds.items()
-            if where == page or not str(dict(held).get("key", "")).startswith(_RAW_HOLD)}
-    if kept != holds:
-        state._ui_exclusive = kept
-
-
 class _Hold:
     """``ui.hold``: raw code takes, sees and gives back lex.ui's per-page hold -- the one an ``exclusive=True`` run
     takes -- so a page half raw and half lex.ui runs one operation at a time (G64).
@@ -1081,7 +1070,9 @@ class _Hold:
     words)`` (a ticket, or ``None`` while anything holds the page) and ``await ui.hold.release(self, ticket)`` -- in a
     background handler each inside ``async with self``, the release in a ``finally``. A ticket names the page the
     hold was taken on and the hold itself: a release frees that one only, never another raw hold or a lex.ui run.
-    Leaving the page frees it (the tab opening another page), and so does the tab's end (its state goes).
+    Leaving the page does not free it: one at a time holds across navigation, as for lex.ui's own runs. A hold
+    ends by its ticket (the context manager's ``finally`` gives it back whatever happens), by the tab's end, or by
+    lex.ui's sweep when the process that took it is gone.
     ``await ui.hold.words(self)`` says what holds the page shown now ("" when nothing): a lex.ui run's words too.
     ``ui.hold.shown`` is the same words as a browser value, for a raw component (``disabled=ui.hold.shown != ""``).
     ``self`` is any state of the tab. While a hold is on, every lex.ui handler pressed on its page is refused in

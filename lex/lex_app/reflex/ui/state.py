@@ -593,7 +593,6 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_page = page
         if swept:                                   # judged against the page opened now, after on_open kept its states
             await leave.after_job(self)
-        handlers.raw_holds_left(self, page)         # a raw ui.hold belongs to its page: leaving it frees it
         shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
         if shown != dict(self.ui_exclusive):
             self.ui_exclusive = shown
@@ -1186,7 +1185,7 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import drafts
 
         key = str(form or "")
-        found = drafts.of(self, key)
+        found = drafts.of(self, key, path or None)      # the address the browser asked for, never the last opened
         return rx.call_script(drafts.fill_script(key, found, path or drafts._address(self)))
 
     @rx.event

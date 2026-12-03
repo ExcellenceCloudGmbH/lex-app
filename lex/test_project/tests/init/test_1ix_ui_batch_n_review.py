@@ -151,13 +151,14 @@ class TestCluster01ix_SaveAndContinue(SimpleTestCase):
         waits, gives_up, typed, blocked, sent, idle = json.loads(said)
         self.assertEqual(waits["pending"]["to"], "/next")
         for one in (gives_up, typed, blocked, idle):
-            self.assertEqual(one, {"pending": None, "go": None})
-        self.assertEqual(sent, {"pending": None, "go": "/next"})
+            self.assertEqual(one, {"pending": None, "go": None, "submit": False})
+        self.assertEqual(sent, {"pending": None, "go": "/next", "submit": False})
         from lex.test_project.tests.init.test_1ix_ui_batch_n import FORMS_JS
 
         source = FORMS_JS.read_text()
         save = source.split("const save = (e) =>")[1].split("};")[0]
-        self.assertLess(save.index("blocker.reset()"), save.index("requestSubmit"), "the blocker lets go first")
+        self.assertIn("blocker.reset()", save, "the blocker lets go as Save is pressed")
+        self.assertNotIn("requestSubmit", save, "the send is the step machine's (now, or after an earlier send)")
         self.assertIn("LEX_SAVE_WAIT + 50", source, "a real timer gives up")
 
 
@@ -169,23 +170,16 @@ class TestCluster01ix_HoldTickets(SimpleTestCase):
         GO.clear()
         TICKETS.clear()
 
-    def test_1_2071_a_hold_is_freed_by_its_ticket_or_by_leaving_its_page(self) -> None:
+    def test_1_2071_a_hold_is_freed_by_its_own_ticket_only(self) -> None:
         """
-        Scenario 1.2071: ui.hold.take returns a ticket; release(state, ticket); leaving the page
+        Scenario 1.2071: ui.hold.take returns a ticket; release(state, ticket)
         Given: the desk page, half raw and half lex.ui
-        When:  the raw side takes the hold; the tab opens another page and comes back; Approve is pressed; the raw
-               side takes it again; releases with a ticket that is not its own; Approve is pressed; releases with
-               its own; Approve is pressed
-        Then:  leaving the page freed the first hold (Approve ran); a stranger's ticket frees nothing (refused);
-               its own frees it (Approve ran again); release takes a ticket and nothing else
+        When:  the raw side takes the hold; releases with a ticket that is not its own; Approve is pressed; releases
+               with its own; Approve is pressed
+        Then:  a stranger's ticket frees nothing (refused); its own frees it (Approve ran); release takes a ticket
+               and nothing else
         """
         async def steps(h):
-            await (await h.send(IxDesk, "raw_take")).wait_all()
-            await h.navigate("/t1ix/other")
-            await (await h.send(State, "ui_open", page="/t1ix/other")).wait_all()
-            await h.navigate(DESK)
-            await (await h.send(State, "ui_open", page=DESK)).wait_all()
-            await (await h.send(IxDesk, "approve")).wait_all()
             await (await h.send(IxDesk, "raw_take")).wait_all()
             await (await h.send(IxDesk, "raw_release_other")).wait_all()
             await (await h.send(IxDesk, "approve")).wait_all()
@@ -195,8 +189,8 @@ class TestCluster01ix_HoldTickets(SimpleTestCase):
             return refused
 
         refused = _session(steps, DESK)
-        self.assertEqual([one for one in SEEN if isinstance(one, tuple)], [("take", True), ("take", True)])
-        self.assertEqual(SEEN.count("approve"), 2)
+        self.assertEqual([one for one in SEEN if isinstance(one, tuple)], [("take", True)])
+        self.assertEqual(SEEN.count("approve"), 1)
         self.assertTrue(any("Saving the plan is running" in one for one in refused))
 
         async def wrong(h):
@@ -579,3 +573,110 @@ class TestCluster01ix_Hardening(SimpleTestCase):
         self.assertIn("fieldset[data-lex-field-rows] > legend", css)
         self.assertEqual(uploads.bytes_within(float("inf"), 1000), 0)
         self.assertIn("No file can be added now.", uploads.too_large("m.txt", 0))
+
+
+class TestCluster01ix_ReviewRound2(SimpleTestCase):
+    """1.2086-1.2089: the re-review's R-1..R-4."""
+
+    def setUp(self) -> None:
+        SEEN.clear()
+        TICKETS.clear()
+
+    def test_1_2086_an_ask_before_the_page_opened_answers_the_address_asked_for(self) -> None:
+        """
+        Scenario 1.2086: State.ui_draft_ask(form, "/t1ix/rec/2") sent BEFORE ui_open of /t1ix/rec/2 (the form's ask is
+                         queued before the navigation's opener)
+        Given: a note typed at /t1ix/rec/1
+        When:  the tab moves to /t1ix/rec/2 and the form asks before the page's ui_open; then the page opens
+        Then:  record 2 gets nothing (null, labelled with its own address), never record 1's input
+        """
+        note_form(draft=True).build(Build(page="t1ix_rec", route="/t1ix/rec/[key]"))
+
+        async def steps(h):
+            await (await h.send(State, "ui_draft_keep", form=KEY, values=TYPED, sent=0, path="/t1ix/rec/1")).wait_all()
+            await h.navigate("/t1ix/rec/2")
+            await (await h.send(State, "ui_draft_ask", form=KEY, path="/t1ix/rec/2")).wait_all()
+            await (await h.send(State, "ui_open", page="/t1ix/rec/[key]")).wait_all()
+            return _answers(h)
+
+        (answer,) = _session(steps, "/t1ix/rec/1")
+        self.assertNotIn("Budget review", answer)
+        self.assertIn(", null, ", answer)
+        self.assertIn("/t1ix/rec/2", answer)
+
+    def test_1_2087_a_raw_hold_stays_when_the_person_leaves_and_comes_back(self) -> None:
+        """
+        Scenario 1.2087: a raw ui.hold across navigation (one at a time, as for lex.ui's own runs)
+        Given: the raw side holds the desk page
+        When:  the tab opens another page and comes back; Approve is pressed; the raw side gives the hold back by
+               its ticket; Approve is pressed
+        Then:  Approve is refused in the hold's words after coming back, and runs once the ticket gave it back
+        """
+        async def steps(h):
+            await (await h.send(IxDesk, "raw_take")).wait_all()
+            await h.navigate("/t1ix/other")
+            await (await h.send(State, "ui_open", page="/t1ix/other")).wait_all()
+            await h.navigate(DESK)
+            await (await h.send(State, "ui_open", page=DESK)).wait_all()
+            await (await h.send(IxDesk, "approve")).wait_all()
+            refused = _toasts(h)
+            await (await h.send(IxDesk, "raw_release")).wait_all()
+            await (await h.send(IxDesk, "approve")).wait_all()
+            return refused
+
+        refused = _session(steps, DESK)
+        self.assertTrue(any("Saving the plan is running" in one for one in refused), "still held after coming back")
+        self.assertEqual(SEEN.count("approve"), 1, "it ran only after the ticket gave the hold back")
+
+    def test_1_2088_save_and_continue_counts_only_its_own_send_and_goes_back_for_back(self) -> None:
+        """
+        Scenario 1.2088: lexSaveStep with an earlier send still running; lexGoArgs (node)
+        Given: Save and continue pressed while an earlier send of the form runs
+        When:  the earlier send succeeds (sent moves while it runs); it ends; Save's own send succeeds; the blocked
+               move was Back, a replace, a push
+        Then:  Save's send waits for the earlier one -- no leave on the earlier success, a send once it ended --
+               and only Save's own success leaves; Back goes back, a replace replaces, a push pushes
+        """
+        said = _node(pure_js() + "const s0 = lexSaveStep(null, {type: 'save', sent: 1, answer: 'a', running: true, "
+                     "now: 0, to: {path: '/next', action: 'POP'}});"
+                     "const s1 = lexSaveStep(s0.pending, {type: 'update', sent: 2, answer: 'a', running: true, now: 5});"
+                     "const s2 = lexSaveStep(s1.pending, {type: 'update', sent: 2, answer: 'a', running: false, now: 6});"
+                     "const s3 = lexSaveStep(s2.pending, {type: 'update', sent: 3, answer: 'a', running: false, now: 9});"
+                     "console.log(JSON.stringify([s0.submit, s1.go, s1.submit, s2.submit, s3.go, "
+                     "lexGoArgs({path: '/x', action: 'POP'}), lexGoArgs({path: '/x', action: 'REPLACE'}), "
+                     "lexGoArgs({path: '/x', action: 'PUSH'})]));")
+        early, early_go, early_submit, sends, leaves, back, replace, push = json.loads(said)
+        self.assertEqual((early, early_go, early_submit), (False, None, False), "the earlier success is not Save's")
+        self.assertTrue(sends, "Save's own send goes once the earlier one ended")
+        self.assertEqual(leaves, {"path": "/next", "action": "POP"})
+        self.assertEqual(back, ["back"])
+        self.assertEqual(replace, ["path", "/x", {"replace": True}])
+        self.assertEqual(push, ["path", "/x", {"replace": False}])
+        text = _text(note_form(guard="save").build(Build(page="t1ix_note", route="/t1ix/note")))
+        self.assertIn("running", text.split("LexFormGuard")[1][:3000], "the guard knows when a send runs")
+
+    def test_1_2089_one_address_source_also_under_a_base_path(self) -> None:
+        """
+        Scenario 1.2089: drafts under a base path (the browser's path /app/t1ix/rec/1, the router's /t1ix/rec/1)
+        Given: the note form on a record route served under /app
+        When:  a keep arrives with the browser's path; the form asks with it; another record's browser path asks
+        Then:  the keep is kept and found by the same path; the other record gets nothing; the browser side reads the
+               address from one source (the browser's own path), never React Router's location for the slot
+        """
+        note_form(draft=True).build(Build(page="t1ix_rec", route="/t1ix/rec/[key]"))
+
+        async def steps(h):
+            await (await h.send(State, "ui_draft_keep", form=KEY, values=TYPED, sent=0,
+                                path="/app/t1ix/rec/1")).wait_all()
+            await (await h.send(State, "ui_draft_ask", form=KEY, path="/app/t1ix/rec/1")).wait_all()
+            await (await h.send(State, "ui_draft_ask", form=KEY, path="/app/t1ix/rec/2")).wait_all()
+            return _answers(h)
+
+        mine, other = _session(steps, "/t1ix/rec/1")
+        self.assertIn("Budget review", mine)
+        self.assertIn(", null, ", other)
+        from lex.test_project.tests.init.test_1ix_ui_batch_n import FORMS_JS
+
+        source = FORMS_JS.read_text()
+        self.assertNotIn("useLocation().pathname", source)
+        self.assertIn("const path = here();", source)

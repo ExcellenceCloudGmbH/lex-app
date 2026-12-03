@@ -34,21 +34,38 @@ export function lexDraftKeeps(name, skipped) {
 /* How long "Save and continue" waits for the server before it gives up quietly, in ms. */
 export const LEX_SAVE_WAIT = 15000;
 
-/* "Save and continue", step by step. pending: null, or {sent, answer, at, to} while a save is out. Events:
- * {type: "save", sent, answer, now, to} (the blocker is reset at once: nothing waits on it);
- * {type: "update", sent, answer, now} (the server answered, or the clock ticked); {type: "input"} or
- * {type: "blocked"} (the person moved on). Returns {pending, go}: go is the address to leave for, or null. */
+/* "Save and continue", step by step. pending: null, or {sent, answer, at, to} while its own send is out, or
+ * {queued: true, at, to} while an earlier send of the form is still running (Save's send waits for its answer, so
+ * the earlier one's success is never taken for Save's). Events: {type: "save", sent, answer, running, now, to} (the
+ * blocker is reset at once: nothing waits on it); {type: "update", sent, answer, running, now} (the server
+ * answered, or the clock ticked); {type: "input"} or {type: "blocked"} (the person moved on). Returns
+ * {pending, go, submit}: go is the move to make, or null; submit says to send the form now. */
 export function lexSaveStep(pending, event) {
+  const none = { pending: null, go: null, submit: false };
   if (event.type === "save") {
-    return { pending: { sent: event.sent, answer: event.answer, at: event.now, to: event.to }, go: null };
+    if (event.running) return { pending: { queued: true, at: event.now, to: event.to }, go: null, submit: false };
+    return { pending: { sent: event.sent, answer: event.answer, at: event.now, to: event.to }, go: null, submit: true };
   }
-  if (!pending) return { pending: null, go: null };
+  if (!pending) return none;
   if (event.type === "update") {
-    if (event.sent !== pending.sent) return { pending: null, go: pending.to };
-    if (event.answer !== pending.answer || event.now - pending.at >= LEX_SAVE_WAIT) return { pending: null, go: null };
-    return { pending, go: null };
+    if (event.now - pending.at >= LEX_SAVE_WAIT) return none;
+    if (pending.queued) {
+      if (event.running) return { pending, go: null, submit: false };
+      return { pending: { sent: event.sent, answer: event.answer, at: event.now, to: pending.to }, go: null,
+               submit: true };
+    }
+    if (event.sent !== pending.sent) return { pending: null, go: pending.to, submit: false };
+    if (event.answer !== pending.answer) return none;
+    return { pending, go: null, submit: false };
   }
-  return { pending: null, go: null };
+  return none;
+}
+
+/* How to make a remembered move: a blocked Back or Forward (POP) is a step back in the history, a REPLACE replaces,
+ * anything else is pushed. move: {path, action}. Returns ["back"] or ["path", path, {replace}]. */
+export function lexGoArgs(move) {
+  if (move && move.action === "POP") return ["back"];
+  return ["path", move ? move.path : "", { replace: !!(move && move.action === "REPLACE") }];
 }
 /* [/pure] */
 
@@ -101,7 +118,8 @@ if (typeof window !== "undefined") window.lexDraftFill = lexDraftFill;
  * the slot once the form was sent or left. */
 export function LexFormDraft(props) {
   const { formId, onKeep, onAsk, sent, skip, read, children } = props;
-  const path = useLocation().pathname;
+  useLocation();                                    // drawn again on every move; the address itself is one source:
+  const path = here();                              // the browser's own path, as the fields and the keeps read it
   const [drawn, setDrawn] = React.useState(0);
   const typed = React.useRef(false);
   const timer = React.useRef(null);
@@ -164,7 +182,7 @@ function snapshot(formId, read) {
  * page is left for that address only once the server says it was sent (sent moves); a problem, a refusal, any other
  * answer, the person typing or 15 s without one forget it. A reload or a closed tab gets the browser's own question. */
 export function LexFormGuard(props) {
-  const { formId, snapshotKey, sent, answer, offerSave, title, description, stayLabel, leaveLabel, saveLabel,
+  const { formId, snapshotKey, sent, answer, running, offerSave, title, description, stayLabel, leaveLabel, saveLabel,
           onDiscard, read } = props;
   const snap = React.useRef(null);
   const leaving = React.useRef(false);
@@ -186,8 +204,13 @@ export function LexFormGuard(props) {
     (snapshot(formId, read) !== snap.current || !!(typeof window !== "undefined" && window.__lexDraft &&
       window.__lexDraft[lexDraftSlot(formId, here())])), [formId]);
 
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => isDirty() &&
-    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
+  const action = React.useRef("PUSH");             // how the blocked move was made: Back (POP), REPLACE or PUSH
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
+    const blocks = isDirty() &&
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search);
+    if (blocks) action.current = historyAction || "PUSH";
+    return blocks;
+  });
 
   React.useEffect(() => {
     const onBeforeUnload = (e) => {
@@ -203,17 +226,25 @@ export function LexFormGuard(props) {
   const step = (event) => {
     const next = lexSaveStep(pending.current, event);
     pending.current = next.pending;
+    if (next.submit) {
+      const form = document.getElementById(formId);
+      if (form) form.requestSubmit();
+    }
     if (next.go) {
       leaving.current = true;
-      navigate(next.go);
+      const how = lexGoArgs(next.go);
+      if (how[0] === "back") navigate(-1);
+      else navigate(how[1], how[2]);
     }
     setTick((n) => n + 1);
   };
 
-  React.useEffect(() => { step({ type: "update", sent, answer, now: Date.now() }); }, [sent, answer]);
+  React.useEffect(() => { step({ type: "update", sent, answer, running: !!running, now: Date.now() }); },
+                  [sent, answer, running]);
   React.useEffect(() => {                           // the clock: a save without an answer is forgotten
     if (!pending.current) return undefined;
-    const t = setTimeout(() => step({ type: "update", sent, answer, now: Date.now() }), LEX_SAVE_WAIT + 50);
+    const t = setTimeout(() => step({ type: "update", sent, answer, running: !!running, now: Date.now() }),
+                         LEX_SAVE_WAIT + 50);
     return () => clearTimeout(t);
   });
   React.useEffect(() => {                           // typing again: the save waits no more
@@ -241,9 +272,8 @@ export function LexFormGuard(props) {
     if (!form || blocker.state !== "blocked") return;
     const to = blocker.location;
     blocker.reset();                                // nothing waits on the blocker: the page stays usable
-    step({ type: "save", sent, answer, now: Date.now(),
-           to: to ? (to.pathname || "") + (to.search || "") + (to.hash || "") : null });
-    form.requestSubmit();
+    step({ type: "save", sent, answer, running: !!running, now: Date.now(),   // sent now, or after an earlier send
+           to: { path: to ? (to.pathname || "") + (to.search || "") + (to.hash || "") : "", action: action.current } });
   };
   const open = blocker.state === "blocked";
   const footer = [h(AlertDialog.Cancel, { key: "stay" },

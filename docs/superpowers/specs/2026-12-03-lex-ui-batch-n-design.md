@@ -160,3 +160,18 @@ weighs on the page's size.
   gone, its default (20) and ceiling (500) documented -- R1's default stays 20 by choice (page weight), to confirm
   with the requester (M-13); `ui.stat(note=)` checked when declared (M-14); the rows' legend spaced from the first
   row (M-15).
+
+## Review round 2 (review-N-r1.md; tests 1.2086-1.2089)
+
+- **R-1** An ask is answered for the address the browser asked for (`drafts.of(state, key, path)`), never the tab's
+  last opened address: the form's ask is queued before the navigation's opener. Safe: the store is the tab's and the
+  person's own, so a path only chooses among their drafts.
+- **R-2** (reverses round 1's brief) A raw hold is no longer freed when the page is left: one at a time holds across
+  navigation, as for lex.ui's own runs. A forgotten hold ends with the context manager's `finally`, the tab's end,
+  or lex.ui's sweep of a gone process. `raw_holds_left` removed; docs say so.
+- **R-3** Save and continue counts only its own send: pressed while an earlier send runs (`running`), it waits for that
+  answer and only then sends, so an earlier success never leaves. A blocked Back goes back (`navigate(-1)`), a
+  replace replaces (`lexGoArgs`).
+- **R-4** One address source in the browser: `window.location.pathname` for the slot, the fields and the keeps
+  (React Router's location only triggers a new ask). The server files and finds a draft under the path the browser
+  names, and accepts it when it ends with the router's address (a base path).

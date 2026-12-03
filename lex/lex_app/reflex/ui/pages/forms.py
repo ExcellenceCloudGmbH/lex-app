@@ -2135,6 +2135,7 @@ def _form_parts() -> dict[str, type]:
         snapshot_key: rx.Var[int] = prop(doc="A new value takes the clean snapshot again.")
         sent: rx.Var[int] = prop(doc="How often the form was sent with success.")
         answer: rx.Var[str] = prop(doc="The form's problems and refusal as text: a change is the server's no.")
+        running: rx.Var[bool] = prop(doc="A send of the form is running: Save and continue waits for its answer.")
         offer_save: rx.Var[bool] = prop(doc="Offer Save and continue.")
         title: rx.Var[str] = prop(doc="The question.")
         description: rx.Var[str] = prop(doc="What leaving does.")
@@ -2190,7 +2191,8 @@ def _save_guard(form_id: str, handler: Any, draft: bool) -> rx.Component:
                              f"{json.dumps(key + '|')})), (({State.ui_failed}) || {{}})[{named}] ?? ''])",
                     _var_type=str, _var_data=said)
     return _form_parts()["guard"].create(
-        form_id=form_id, snapshot_key=snapshot, sent=done.to(int), answer=answer, offer_save=True, read=_form_reader(),
+        form_id=form_id, snapshot_key=snapshot, sent=done.to(int), answer=answer, running=runs.running(handler),
+        offer_save=True, read=_form_reader(),
         title=say("Leave without sending?"),
         description=say("What you entered has not been sent. Send it now, or leave it behind."),
         stay_label=say("Back to editing"), leave_label=say("Discard"), save_label=say("Save and continue"),
