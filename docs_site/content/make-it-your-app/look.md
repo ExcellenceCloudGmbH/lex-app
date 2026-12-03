@@ -39,7 +39,9 @@ Every part follows the same few rules:
   (`@ui.page(..., icon=)`); otherwise its words alone, with no letter in the icon's place.
 - **Buttons and inputs.** 7px corners, 5px by 11px inner space, 0.84rem medium text. The primary
   button is the accent with white text; every other button is white with a line; a greyed one is
-  the same button, faint. A danger button is red, its words readable in both modes.
+  the same button, faint. A danger button is red, its words readable in both modes. One loud action
+  per page or step: a danger action beside a page's primary ("Start over") is outlined in red, not filled, and a
+  step's first button is its primary unless the step's form or the steps' next bar leads.
 - **Footers.** A dialog's buttons sit on the right: Cancel first, the primary action last. A
   form's own buttons (Back, Save as template) stand on the left and its primary action at the
   right end.
@@ -48,13 +50,21 @@ Every part follows the same few rules:
 - **Refusals.** A value refused inside a form or a dialog - a field's check, a rule about what
   was entered - shows red where it was entered, and the form or dialog stays open to put it
   right. A refused press - a button whose action may not run now, a page that cannot open - is
-  an amber toast or notice.
+  an amber toast or notice. A part refused in place - a section's load, a table's read, a card grid - is amber
+  too; a failure there, with its reference, is red.
 - **Tables.** A line around them; the header soft grey, its labels small, muted and semibold;
   group rows soft and semibold; a ticked row in the accent's light tint; figures in tabular
-  numbers, so columns of amounts line up.
+  numbers, so columns of amounts line up. A number, amount, share or date column is as wide as its values; the
+  text columns share the rest. A whole number shows no decimals; a money figure (`ui.stat`) reads compact at
+  every size ("€0" beside "€66.8M"). A progress cell is its bar, named by its column.
 - **Statuses, notices and toasts.** The tone's words on the tone's tint: green for done, amber for
   waiting, red for failed, blue for information. Badges and chips are round; a chosen chip is the
   accent.
+- **On a phone.** A status in the header gives way to the product's name and the person's menu; key figures
+  wrap evenly (four in two rows of two), never one alone on a line.
+- **Cards and sections.** A card's status stays at its top right however long its title, and the cards of a row
+  are as tall as the tallest. A section's "?" (`help=`) stands right after its title. A search box offers its
+  clear "x" only while it holds text.
 - **Steps, switches and progress.** Steps are small boxes: done in green with a tick, the current
   one in the accent, locked ones faint with a lock. A switch is the accent when on and grey when
   off. Progress is a thin grey track filled by the accent.

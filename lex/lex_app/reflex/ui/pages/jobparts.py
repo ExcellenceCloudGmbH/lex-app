@@ -254,6 +254,7 @@ class JobProgress(Part):
     handler: Any
     label: Any = None
     visible: Any = None
+    stop: bool = True
 
     def _render(self, ctx: Build) -> rx.Component:
         from lex.lex_app.reflex.ui import runs
@@ -266,11 +267,11 @@ class JobProgress(Part):
                            "Put the bar once beside the items (`ui.section(\"Items\", ui.job_progress(State.job), "
                            "ui.each(...))`); per item, show whether it runs: `ui.status(\"Running\", "
                            "visible=ui.running(State.job, item[\"id\"]))`.")
-        return rx.box(bar(self.handler, label=self.label), width="100%",
+        return rx.box(bar(self.handler, label=self.label, stop=self.stop), width="100%",
                       custom_attrs={"data-lex-job-progress": runs.key_of(self.handler)})
 
 
-def job_progress(job: Any, *, label: Any = None, visible: Any = None) -> JobProgress:
+def job_progress(job: Any, *, label: Any = None, visible: Any = None, stop: bool = True) -> JobProgress:
     """A job's progress where the page places it: RFDS's bar with the job's latest message, and Stop when the job
     can stop, while this tab's run of ``job`` goes; nothing otherwise.
 
@@ -292,7 +293,8 @@ def job_progress(job: Any, *, label: Any = None, visible: Any = None) -> JobProg
         ui.section("Today", ui.job_progress(Desk.prepare, label="Preparing"), ...)
 
     ``label`` is what the bar says until the job says something (``yield ui.progress(...)``), "Working" without it,
-    and the job Stop names. The bar is the one a form's submit shows: it follows the tab's run (stored with the
+    and the job Stop names. ``stop=False`` draws no Stop: for a job that only watches other work (runs going
+    elsewhere), whose stopping would stop nothing the person started. The bar is the one a form's submit shows: it follows the tab's run (stored with the
     tab's state, so a reload of the tab draws it again while the run goes); Stop asks this tab's run to stop at its
     next ``yield`` and is offered only for a job that can stop. A run of the person's in another tab is shown with
     ``ui.follow``. A ``@ui.queue`` shows its rows in ``ui.queue_table``; a job run per item shows per item with
@@ -313,7 +315,9 @@ def job_progress(job: Any, *, label: Any = None, visible: Any = None) -> JobProg
     if label is not None and not (isinstance(label, str) and label.strip()):
         raise TypeError(f"ui.job_progress(label=) is the words the bar says until the job says something: "
                         f"label=\"Preparing\"; got {label!r}")
-    return JobProgress(job, label.strip() if label is not None else None, visible)
+    if not isinstance(stop, bool):
+        raise TypeError(f"ui.job_progress(stop=) is True or False; got {stop!r}")
+    return JobProgress(job, label.strip() if label is not None else None, visible, stop)
 
 
 #: A handler's tone (``ui.toast``'s, ``ui.line``'s, ``ui.results``') as RFDS's inline message takes it.

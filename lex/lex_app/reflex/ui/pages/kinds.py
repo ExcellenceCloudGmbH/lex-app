@@ -76,8 +76,12 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int |
 
     # A refusal's own button (ui.Refuse(action=)) beside Try again: the server runs the handler it noted.
     offered = offers.place_button(runs.key_of(load))
-    waiting = rx.cond(problem != "", vocab.notice(problem, tone="danger", actions=[try_again(again), offered]),
-                      rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
+    # A refusal (ui.Refuse, a permission) amber, a failure with its reference red -- as look.md says (batch S, S18).
+    told = rx.cond(runs.failed_refused(load),
+                   vocab.notice(problem, tone="warning", actions=[try_again(again), offered]),
+                   vocab.notice(problem, tone="danger", actions=[try_again(again),
+                                                                 offers.place_button(runs.key_of(load))]))
+    waiting = rx.cond(problem != "", told, rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
     if live:
         from lex.lex_app.reflex.ui.pages import live as lv
 
@@ -147,15 +151,16 @@ class Section(Part):
     hidden: bool = False
     live: Any = None
 
-    def body(self, ctx: Build) -> rx.Component:
+    def body(self, ctx: Build, help_above: bool = True) -> rx.Component:
         """The section's content, under a heading its page draws (a record page's section, a tab).
 
-        Its ``help=`` "?" opens the content there: the page's heading holds words only.
+        With ``help_above`` its ``help=`` "?" opens the content (a tab: the tab is its heading, and holds words only);
+        a record page's section puts it right after its title instead (:func:`help_after_title`).
         """
         import rfds
 
         content = self._content(ctx, headed=True)[0]
-        if self.help is None:
+        if self.help is None or not help_above:
             return content
         return rx.fragment(rfds.cluster(vocab.help_tip(self.title, self.help)), content)
 
@@ -195,7 +200,7 @@ class Section(Part):
             title = self._counted(title, parts)
         extra: dict[str, Any] = {}
         heading_parts: list = []
-        if self.help is not None:                         # the "?" first in the heading's row
+        if self.help is not None and self.collapsed:      # a closed section's summary holds no control: beside it
             heading_parts.append(vocab.help_tip(self.title, self.help))
         if self.actions:
             at = ctx.at("actions")
@@ -219,6 +224,8 @@ class Section(Part):
             ctx.anchors.append(extra["id"])
         shown_section = rfds.section(content, title=title, collapsible=self.collapsed,
                                      default_open=not self.collapsed, **extra)
+        if self.help is not None and not self.collapsed:  # the "?" right after the title, on its line (batch S, S15)
+            help_after_title(shown_section, vocab.help_tip(self.title, self.help))
         if self.hidden:
             from lex.lex_app.reflex.ui.state import State
 
@@ -467,6 +474,31 @@ def hide_tabs(component: Any, shown: dict) -> Any:
         for ident, condition in shown.items():
             effective = rx.cond((value == ident) & ~condition, first, effective)
         root.value = effective
+    return component
+
+
+def help_after_title(component: Any, tip: Any, ident: str | None = None) -> Any:
+    """A section's ``help=`` "?" right after its title, on the title's line (batch S, S15): RFDS's section puts
+    anything else in its heading on a line of its own or at the far end. ``ident``: the section of a record page with
+    that id. Reads how RFDS builds a section (its heading of class ``rfds-section-title``); when RFDS builds it
+    otherwise the build stops with a sentence."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages import tree
+
+    def beside(heading: Any) -> Any:
+        return rfds.cluster(heading, tip, gap="1", align="center", custom_attrs={"data-lex-titled": "true"})
+
+    if ident is None:
+        tree.replace(component, tree.has_class("rfds-section-title"), beside, what="a section's title")
+        return component
+
+    def section(node: Any) -> Any:
+        tree.replace(node, tree.has_class("rfds-section-title"), beside, what="a section's title")
+        return node
+
+    tree.replace(component, lambda node: tree.attrs(node).get("data-slot") == "rfds-section"
+                 and str(getattr(node, "id", "") or "").strip('"') == ident, section, what="a record's section")
     return component
 
 
@@ -752,7 +784,10 @@ class Kind:
         if first is not None:
             built.append(dataclasses.replace(first, primary=True).build(ctx))     # a copy: the part is the author's
         if len(rest) == 1:
-            built.append(_apart(rest[0].build(ctx)))
+            single = rest[0]
+            if first is not None and isinstance(single, vocab.Button) and single.tone == "danger":
+                single = dataclasses.replace(single, quiet=True)    # beside the primary: outlined, not filled
+            built.append(_apart(single.build(ctx)))
         else:
             built.extend(part.menu_entry(ctx) for part in rest)
         return built
@@ -806,6 +841,7 @@ class Record(Kind):
         self._shown_tabs = {}                       # a tab's id -> the state value that shows it
         self._shown_sections = {}                   # anchor navigation: a section's id -> the state value showing it
         self._section_actions = {}                  # anchor navigation: a section's id -> its heading's buttons
+        self._section_helps = {}                    # anchor navigation: a section's id -> its "?" (help=)
         tabbed = self.tabs and len(parts) > 1
         for index, part in enumerate(parts):
             part.fixed(ctx.at(f"sections[{index}]"), "a record page", actions=True)
@@ -836,7 +872,9 @@ class Record(Kind):
                 raise at.fail("`visible=` on a section of a record page takes a permission or a state value.",
                               "Write `visible=ui.read(Model)` to hide the section from some users, or "
                               "`visible=OrderState.open` to show it only while the record is open.")
-            content = part.body(at)
+            content = part.body(at, help_above=tabbed)
+            if part.help is not None and not tabbed:        # its "?" right after its heading (batch S, S15)
+                self._section_helps[ident] = vocab.help_tip(part.title, part.help)
             if hasattr(part.visible, "__lex_visible__"):    # follows a ui.find box: its tables are built by now
                 self._shown_sections[ident] = part.visible.placed(at)
             if part.actions:                        # in the section's heading; a tab is the heading: at its top
@@ -896,6 +934,8 @@ class Record(Kind):
             navigation="tabs" if self.tabs and len(sections) > 1 else "anchor", actions=actions))
         page = hide_tabs(page, self._shown_tabs)
         page = placed_sections(page, self._shown_sections, self._section_actions)
+        for ident, tip in self._section_helps.items():  # a section's "?" right after its title (batch S, S15)
+            help_after_title(page, tip, ident)
         if len(sections) == 1:                      # "On this page" with one entry: no column, the section is wide
             page = without_section_nav(ctx, page)
         # In RFDS's page margins, as a form and a calculation are: the title, the facts and the sections stand off the

@@ -103,7 +103,9 @@ class Find(Part):
         if self.query and route:            # the page's opening starts the box from the address
             _QUERIES.setdefault(str(route), {})[feed] = self.query
             _PARAM[feed] = self.query
-        return rx.box(rfds.search_input(value=State.ui_found.get(feed, "").to(str),
+        from lex.lex_app.reflex.ui.pages import tree
+
+        return rx.box(tree.search_box(State.ui_found.get(feed, "").to(str),
                                         on_change=lambda text: State.ui_find(feed, text), label=say(self.label),
                                         placeholder=say(self.label)),
                       custom_attrs={"data-lex-find": feed}, width="100%")

@@ -74,6 +74,7 @@ returns `self.api.all(...)`, which reads them all; see [Every record](#every-rec
 | --- | --- |
 | `self.api.list(Model, filters=, search=, ordering=, page=1, per_page=25, fields=)` | one page of records, a list of dicts with `.count`, the number of matches across all pages |
 | `self.api.all(Model, filters=, search=, ordering=, fields=)` | every matching record, a list of dicts, for a `@ui.rows` table; at most 10,000 |
+| `fields=["name"]` on `list` or `all` | only those fields of each record - and always its key, `id`, which a table over the rows needs |
 | `self.api.get(Model, pk)` | one record, a dict |
 | `self.api.create(Model, {...})` | the new record, as lex-app saved it |
 | `self.api.update(Model, pk, {...})` | the record after the change; only the fields you pass change |

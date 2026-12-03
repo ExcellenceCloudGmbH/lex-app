@@ -68,7 +68,8 @@
 ``ui.NotFound``             raised in a load: lex-app's not-found page for that address
 ``self.api``                lex-app's API as the user: ``list/get/create/update/delete``;
                             ``all(Model, filters=)`` every record, page after page (at most
-                            10,000; more is refused in words), for a ``@ui.rows`` table; and for
+                            10,000; more is refused in words), for a ``@ui.rows`` table (``fields=``
+                            keeps those fields and always the key, ``id``); and for
                             a calculation ``calculate(Model, pk)`` (as the Calculate button),
                             ``log(Model, pk)`` (its newest run's log); ``file(Model, pk, field)``
                             a record's file, downloaded as the user
@@ -236,7 +237,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             stops the running one, and only the newest writes
 ``ui.progress``             what a job yields
 ``ui.job_progress``         a job's bar (its message, Stop) where the page places it: for a job another
-                            handler starts (a load handing on, a field's ``on_change=``)
+                            handler starts (a load handing on, a field's ``on_change=``);
+                            ``stop=False`` for a job that only watches other work
 ``ui.Stopped``              raised into a job's body at its next yield once it was stopped; catch it
                             to record what was not reached, then return a sentence or re-raise
 ``ui.review/summary``       ``@ui.job(confirm=ui.review("Send the plan", summary="_plan_summary",

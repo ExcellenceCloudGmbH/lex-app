@@ -471,6 +471,8 @@ class Field(Part):
                                 max_size=field.max_bytes, max_files=field.max_files, on_drop=drop,
                                 show_progress=False, mode=rx.cond(busy, "disabled", "edit"),
                                 width="full", **common)     # a drop zone is as wide as the form, its words on one line
+        if field.max_files == 1:
+            one_file(zone, field.max_bytes)
         fraction = progress.value.to(float)
         percent = rx.Var(_js_expr=f"Math.round(Number({progress.value}) * 100)", _var_type=int,
                          _var_data=progress.value._get_all_var_data())
@@ -495,6 +497,32 @@ class Field(Part):
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"field `{self.key}` stands outside a form.",
                        "A field goes in `ui.form(fields=[...])`, a `ui.step(..., fields=[...])` or a button's `ask=[...]`.")
+
+
+def one_file(zone: rx.Component, max_bytes: int) -> rx.Component:
+    """RFDS's drop zone worded for a field that takes one file (batch S, S12): "Drag a file here or choose one",
+    "Choose a file", "One file, up to 5 MB" -- RFDS words every zone for several ("choose files ... 5 MB each")."""
+    from lex.lex_app.reflex.ui.pages import tree
+
+    size = f"{max_bytes / 1_000_000:g}"
+
+    def chosen(node: Any) -> Any:
+        node.children = [*node.children[:-1], rx.fragment(say("Choose a file"))]
+        return node
+
+    def worded(node: Any) -> Any:
+        # RFDS's zone: [its icon, <span> the words, the choose button, <span class="rfds-field-hint"> the limits].
+        spans = [child for child in node.children if type(child).__name__ == "Span"]
+        if len(spans) < 2 or "rfds-field-hint" not in tree.classes(spans[-1]):
+            raise RuntimeError("lex.ui: RFDS's drop zone is not built as lex.ui reads it (its words and its limits). "
+                               "lex.ui must be updated for this version of RFDS.")
+        spans[0].children = [rx.fragment(say("Drag a file here or choose one"))]
+        spans[-1].children = [rx.fragment(say("One file, up to {size} MB", size=size))]
+        tree.replace(node, tree.has_class("rfds-button"), chosen, what="a drop zone's choose button")
+        return node
+
+    tree.replace(zone, tree.has_class("rfds-upload-zone"), worded, what="a drop zone's words")
+    return zone
 
 
 #: The browser's side of :func:`wall_time`: Reflex sends a ``datetime`` state value as ``str(value)``
@@ -1563,7 +1591,7 @@ def _refusal(handler: Any) -> rx.Component:
     return rx.cond(message != "", rx.fragment(said, offers.place_button(runs.key_of(handler))))
 
 
-def job_progress(handler: Any, *, named: bool = False, label: Any = None) -> rx.Component:
+def job_progress(handler: Any, *, named: bool = False, label: Any = None, stop: bool = True) -> rx.Component:
     """A job's progress while it runs, with a way to stop it: a form's submit, a ``ui.export`` card, a table's
     toolbar and ``ui.job_progress`` show it. ``label``: the words while the job has said nothing, and the job Stop
     names.
@@ -1586,7 +1614,7 @@ def job_progress(handler: Any, *, named: bool = False, label: Any = None) -> rx.
     idle = say(words) if words else say("Working")
     label = rx.cond(message == runs.WAITING, say(runs.WAITING_WORDS), rx.cond(message != "", message, idle))
     parts: list = [rfds.progress_bar(percent, label=label, indeterminate=fraction <= 0)]
-    if runs.can_stop(handler):
+    if stop and runs.can_stop(handler):           # ``stop=False``: a job that only watches (batch S, S17)
         attrs = {"aria-label": say("Stop {job}", job=say(words))} if words else {}
         parts.append(rfds.button(say("Stop"), on_click=runs.cancel(handler), custom_attrs=attrs))
     return rx.cond(runs.running(handler), rfds.stack(*parts))
@@ -1703,7 +1731,7 @@ class Form(kinds.Kind):
                                                                   label=say("Result"))), shown)
         return [*kinds._stacked(ctx, parts[:first]), tabs]
 
-    def _page(self, ctx: Build) -> rx.Component:
+    def _page(self, ctx: Build, width: str = "form") -> rx.Component:
         import rfds
         from rfds.components.inputs import form_scope, required_legend
         from rfds.components.navigation import StepSpec, stepper
@@ -1787,7 +1815,7 @@ class Form(kinds.Kind):
             entry.append(rx.cond((problem != "") & (refused == ""), rfds.inline_message(problem, tone="warning")))
         header = kinds._rfds(ctx, lambda: rfds.page_header(title=title, path=ctx.route or "/",
                                                             secondary_actions=actions))
-        whole: list = [rfds.page(header, *entry, width="form")]            # a form is narrow
+        whole: list = [rfds.page(header, *entry, width=width)]     # a form is narrow (a calculation's: full, S10)
         if self.result:
             # Its tables are named by the form's title, which the page's heading already shows.
             after = dataclasses.replace(ctx.at("result"), under_load=True, caption=self.title, headed=True)

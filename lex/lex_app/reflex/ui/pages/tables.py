@@ -30,8 +30,10 @@ _TEXTUAL = (None, "text", "status", "tag", "tags", "name", "code")
 _CODE = re.compile(r"[A-Z]{3}")
 _COMMON_CODES = {"EUR", "USD", "GBP", "CHF", "JPY", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "CAD", "AUD", "CNY"}
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-#: The kinds that set a column's width, to RFDS's field widths: a name gets room, a code stays narrow.
-_KIND_WIDTH = {"name": "var(--rfds-size-field-md)", "code": "var(--rfds-size-field-xs)"}
+#: The kinds that set a column's width, to RFDS's field widths: a code stays narrow.
+_KIND_WIDTH = {"code": "var(--rfds-size-field-xs)"}
+#: A name has no fixed width (batch S, S7): a fixed one wrapped a long name onto two or three lines while short columns
+#: stood wide and empty. The row's name (the first column) has a least width in lex-app's stylesheet instead.
 #: What ``totals=`` does with a column: its sum (``totals_of_all=True``: of every row, not the matching ones).
 TOTALS = ("sum",)
 #: The most rows RFDS lets a table hold in the browser (DA-09): the largest ``page_size=``.
@@ -279,6 +281,9 @@ class Table(Part):
     #: search box that searches this table with others (the table draws none of its own).
     ticked: Any = None
     finder: Any = None
+    #: Batch S (S11): ``filters=`` as written -- column names and chips/switches in the author's order, which the
+    #: toolbar keeps (``filters`` and ``views`` hold them split by kind).
+    filter_order: tuple = ()
 
     def __post_init__(self) -> None:
         # The handlers this table will hold once built: a start that fails before it is built refuses them.
@@ -421,20 +426,20 @@ class Table(Part):
                  chosen: Any = None) -> rx.Component | None:
         import rfds
 
-        from lex.lex_app.reflex.ui.pages import rows_table, table_parts
+        from lex.lex_app.reflex.ui.pages import rows_table, table_parts, tree
 
-        search = rfds.search_input(value=state.query, on_change=state.set_query.debounce(250),
+        search = tree.search_box(state.query, on_change=state.set_query.debounce(250),
                                    label=say("Search")) if self.search and self.finder is None else None
         # The filters are one row: each control with its name beside it (a dropdown's "All" then reads
         # "Status: All", never a second bare "All" next to a chip's), centred on the toolbar's line with RFDS's gap.
-        boxes: list = []
+        by_name: dict = {}                      # each column filter by its column, placed in the written order below
         if self.filters:
             labels = {c.key: _header(c) for c in cols}
             dated = dated if dated is not None else {c.key for c in cols if c.kind in _DATE_KINDS}
             for name in self.filters:
                 label = say(labels[name])
                 if name in dated:           # a date column is filtered by a range of days, not a list of every day
-                    boxes.append(rfds.date_range_picker(
+                    by_name[name] = (rfds.date_range_picker(
                         value=state.dates.get(name, {"start": "", "end": ""}).to(dict),
                         on_change=lambda value, name=name: state.set_dates(name, value),
                         label=label, name=f"filter_{name}", width="sm", recent_key=None, label_position="side"))
@@ -445,9 +450,18 @@ class Table(Part):
                                   label=label, name=f"filter_{name}", width="sm", label_position="side")
                 if choices is True:     # a rows table: a column holding too many values shows no dropdown
                     box = rx.cond(state.crowded.contains(name), rx.fragment(), box)
-                boxes.append(box)
-        if self.views:                          # chips and switches: what the rows handler is asked for
-            boxes.extend(table_parts.views_bar(ctx, state, self.views))
+                by_name[name] = box
+        # chips and switches: what the rows handler is asked for
+        viewed = list(table_parts.views_bar(ctx, state, self.views)) if self.views else []
+        boxes: list = []
+        # In the order filters= was written (batch S, S11): a chip group first stays first.
+        for one in self.filter_order or (*self.filters, *self.views):
+            if isinstance(one, str):
+                if one in by_name:
+                    boxes.append(by_name.pop(one))
+            elif viewed:
+                boxes.append(viewed.pop(0))
+        boxes.extend([*by_name.values(), *viewed])      # anything the order did not name (a table built by hand)
         filters = table_parts.filter_row(boxes) if boxes else None
         export = _export_split(state) if self.export else None
         chooser = None
@@ -459,9 +473,10 @@ class Table(Part):
         if search is None and filters is None and export is None and chooser is None and not actions:
             return None
         count = state.matching_rows if self.group_by else state.total_rows     # grouped: the rows, not the lines
-        return rfds.table_toolbar(search=search, filters=filters, export=export, column_chooser=chooser,
-                                  density_toggle=False, result_count=count, actions=list(actions or ()),
-                                  custom_attrs={"data-lex-toolbar": "true"})     # one centred line (lex_rfds.css)
+        bar = rfds.table_toolbar(search=search, filters=filters, export=export, column_chooser=chooser,
+                                 density_toggle=False, result_count=count, actions=list(actions or ()),
+                                 custom_attrs={"data-lex-toolbar": "true"})     # one centred line (lex_rfds.css)
+        return until_read(bar, state, "rfds-table-toolbar-count", "a table toolbar's row count")
 
     def _shown(self, state: Any, cols: list[Column], specs: list[dict]) -> tuple[Any, Any]:
         """(the columns the table shows, the columns the "Columns" menu shows ticked) as state values, for columns
@@ -682,6 +697,7 @@ class Table(Part):
         props["error"] = read_failed(state)
         table = rfds.data_table(state=state, columns=specs, caption=caption,
                                 **{k: v for k, v in props.items() if k != "row_fields"})
+        until_read(table, state, "rfds-data-table-footnote", "a table's rounding note", at_least=0)
         if not shown_caption:
             _caption_unseen(table)
         # Keyed by its where= values: when one of them changes (another record of the same page), the
@@ -793,6 +809,8 @@ class Table(Part):
         caption, shown_caption = _caption(ctx, say(_handler_words(self.source)))
         props["error"] = read_failed(state)
         table = table_parts.data_table(ctx, self, state, columns=specs, caption=caption, **props)
+        until_read(table, state, "rfds-data-table-footnote", "a table's rounding note",
+                   at_least=1 if "totals" in props else 0)
         if not shown_caption:
             _caption_unseen(table)
         from lex.lex_app.reflex.ui.pages.kinds import table_id
@@ -809,6 +827,16 @@ class Table(Part):
                       on_unmount=state.close, width="100%", id=anchor)   # ui.scroll_to(State.rows): the first
 
 
+def until_read(component: Any, state: Any, part: str, what: str, *, at_least: int = 1) -> Any:
+    """``component`` with RFDS's part of class ``part`` shown only once the table's rows have arrived (batch S, S5):
+    while they load, the toolbar says no "0 results" and no rounding note stands under the skeleton."""
+    from lex.lex_app.reflex.ui.pages import tree
+
+    tree.replace(component, tree.has_class(part), lambda node: rx.cond(state.loaded_at != "", node), what=what,
+                 at_least=at_least)
+    return component
+
+
 def read_failed(state: Any) -> rx.Component:
     """What a table shows when its read failed: RFDS's message with its Try again, and beside it the button a refusal
     offers (``ui.Refuse(action=)``: ``state.refused_offer``), which the server runs (``state.run_offer``)."""
@@ -816,10 +844,14 @@ def read_failed(state: Any) -> rx.Component:
 
     from lex.lex_app.reflex.ui import offers
 
-    retry = rfds.button(say("Try again"), icon="refresh_cw", on_click=state.refresh,
-                        custom_attrs={"data-rfds-part": "data-table-retry"})
-    return rfds.inline_message(state.error, tone="danger", title=say("The data could not be loaded"),
-                               actions=[retry, offers.button(state.refused_offer, state.run_offer)], role="alert")
+    def told(tone: str) -> rx.Component:
+        retry = rfds.button(say("Try again"), icon="refresh_cw", on_click=state.refresh,
+                            custom_attrs={"data-rfds-part": "data-table-retry"})
+        return rfds.inline_message(state.error, tone=tone, title=say("The data could not be loaded"),
+                                   actions=[retry, offers.button(state.refused_offer, state.run_offer)], role="alert")
+
+    # A refusal (ui.Refuse, a permission) amber, a failure with its reference red, as look.md says (batch S, S18).
+    return rx.cond(state.refused_read, told("warning"), told("danger"))
 
 
 def slow_notice(ctx: Build, state: Any) -> rx.Component:
@@ -1003,7 +1035,13 @@ def _share_bar(share: Any, label: Any) -> rx.Component:
                             f"&& !isNaN(Number({share!s})))", _var_type=bool, _var_data=data)
     percent = rx.Var(_js_expr=f"Math.max(0, Math.min(100, Math.round((Number({share!s}) || 0) * 100)))",
                      _var_type=int, _var_data=data)
-    return rx.cond(given, rfds.progress_bar(percent, label=label), rfds.empty_value())
+    bar = rfds.progress_bar(percent, label=label)
+    from lex.lex_app.reflex.ui.pages import tree
+
+    # The column's header names the bar: its label is the bar's name for a screen reader only, never repeated in
+    # every cell (batch S, S15).
+    tree.drop(bar, tree.has_class("rfds-progress-bar-label"), what="a progress bar's label")
+    return rx.cond(given, bar, rfds.empty_value())
 
 
 def tagged(value: Any) -> rx.Component:
@@ -1047,6 +1085,11 @@ def _renderer(ctx: Build, c: Column, table: Any = None) -> Callable[[Any], rx.Co
         return lambda row: toned(row[field].to(str), tones, words, empty=rfds.empty_value())
     if c.kind == "progress":
         return lambda row: _share_bar(row[field], say(_plain_label(c)))
+    if c.kind == "number" and c.digits is None:
+        from lex.lex_app.reflex.ui.pages.vocab import digits_of
+
+        # A whole number shows no decimals ("4", never "4.00"), as a fact and a stat show it (batch S, S8).
+        return lambda row: rfds.number(row[field], digits=digits_of(row[field]))
     if c.kind == "tag":
         return lambda row: rx.cond(row[field].to(str) != "", rfds.tag(row[field].to(str)), rx.fragment())
     if c.kind == "tags":
@@ -1175,4 +1218,4 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
     return Table(source, cols, open, empty, visible, key, where, bool(search), names, bool(export),
                  totals, row_actions, page_size, bool(choose_columns), totals_of_all, **more,
                  live=seconds_of("ui.table(", live), ticked=ticked,
-                 finder=search if isinstance(search, Find) else None)
+                 finder=search if isinstance(search, Find) else None, filter_order=given)

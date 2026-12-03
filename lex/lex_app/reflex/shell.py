@@ -410,7 +410,11 @@ def header_actions() -> tuple:
             continue
         if isinstance(part, Status) and frame._plain_function(part.word):
             value = frame_value(key)
-            drawn.append(part._wrap(ctx, rx.cond(value != "", rfds.lozenge(value, tone=part.tone))))
+            drawn.append(rx.el.span(part._wrap(ctx, rx.cond(value != "", rfds.lozenge(value, tone=part.tone))),
+                                    custom_attrs={"data-lex-header-status": "true"}))
+            continue
+        if isinstance(part, Status):        # a status in the header gives way on a phone (batch S, S13)
+            drawn.append(rx.el.span(part.build(ctx), custom_attrs={"data-lex-header-status": "true"}))
             continue
         built = part.build(ctx)
         drawn.append(_shown_if_decided(key, built) if isinstance(part, Button) else built)   # by its handler's requires=
@@ -484,14 +488,14 @@ def header_search() -> Any:
     import rfds
     from lex.lex_app.reflex.ui.pages.held import held_in_browser
 
-    from lex.lex_app.reflex.ui.pages import frame
+    from lex.lex_app.reflex.ui.pages import frame, tree
     from lex.lex_app.reflex.ui.pages.parts import say
     from lex.lex_app.reflex.ui.state import State as UiState
 
     if frame.current().search is None:
         return None
     typed = held_in_browser("lexFrameQuery", "")
-    box = rfds.search_input(value=typed.value, on_change=lambda text: typed.set_value(text), label=say("Search"),
+    box = tree.search_box(typed.value, on_change=lambda text: typed.set_value(text), label=say("Search"),
                             id="lex-frame-search")
     form = rx.form(box, rx.el.input(type="hidden", name=SEARCH_FIELD, value=typed.value),
                    on_submit=UiState.ui_frame_search, reset_on_submit=False, class_name="lex-header-search")
@@ -510,8 +514,15 @@ def _any_shown(section: Any, drawn: Any) -> Any:
     keys = [item.permission for item in section.items]
     if not keys or any(key is None for key in keys):
         return drawn
-    return rx.cond(functools.reduce(lambda one, other: one | other,
-                                    [UiState.ui_frame_shown.contains(key) for key in keys]), drawn)
+    shown = rx.cond(functools.reduce(lambda one, other: one | other,
+                                     [UiState.ui_frame_shown.contains(key) for key in keys]), drawn)
+    # Until the server has decided this user's frame, a quiet placeholder where the area may be (batch S, S1): never
+    # the navigation of a user without grants ("Overview" alone) shown to one whose grants are on their way.
+    import rfds
+
+    waiting = rx.el.div(rfds.skeleton(loading=True, variant="text", lines=2),
+                        custom_attrs={"data-lex-nav-deciding": "true", "aria-hidden": "true"})
+    return rx.cond(UiState.ui_frame_decided, shown, waiting)
 
 
 def side_nav() -> Any:
@@ -623,11 +634,23 @@ def _granted(route: str) -> Any:
     return UiState.ui_access.get(route, {}).get("granted", "").to(str)
 
 
-def _decided(route: str, body: Any, *, missing: bool = False) -> Any:
-    """``body`` once the opener has asked the page's rules and they granted; their refusal otherwise --
-    the no-access notice, or with ``missing`` the not-found page's body.
+def deciding_notice() -> Any:
+    """What a guarded page shows until the server has decided whether the person may see it: a quiet skeleton
+    (batch S, S1) -- neither the page nor the no-access notice, which a person holding every grant saw for a second
+    while the grants were still on their way."""
+    import reflex as rx
+    import rfds
 
-    Until the opener has answered for this page nothing is shown.
+    return rx.box(rfds.page(rfds.skeleton(loading=True, variant="rect")),
+                  custom_attrs={"data-lex-deciding": "true", "aria-busy": "true"})
+
+
+def _decided(route: str, body: Any, *, missing: bool = False) -> Any:
+    """``body`` once the opener has asked the page's permissions and rules and they granted; their refusal
+    otherwise -- the no-access notice, or with ``missing`` the not-found page's body.
+
+    Until the opener has answered for this page in this visit, a loading state (:func:`deciding_notice`): never the
+    page, never a refusal decided before the person's grants were known.
     """
     import reflex as rx
 
@@ -644,7 +667,7 @@ def _decided(route: str, body: Any, *, missing: bool = False) -> Any:
         # A rule that refused with ui.Refuse(action=): its button under the notice, run by the server.
         refused = rx.fragment(refused, rx.box(offers.place_button(offers.page_place(route)),
                                               custom_attrs={"data-lex-offer-place": "page"}))
-    return rx.cond(granted == "yes", body, rx.cond(granted == "no", refused, rx.fragment()))
+    return rx.cond(granted == "yes", body, rx.cond(granted == "no", refused, deciding_notice()))
 
 
 def _conceals(needed: tuple, rules: tuple) -> bool:
@@ -805,12 +828,15 @@ def lex_page(
             leave.learn_raw(route, body)        # a state it shares with a lex.ui page is kept on a leave
             if _conceals(needed, _rules):
                 return lex_chrome(body, route=route, missing=True)
-            if _rules:
-                body = _decided(route, body)
             for one in reversed(needed):
                 from rfds.auth import can
 
                 body = can(one, body, fallback=denied_notice())
+            if needed or _rules:
+                # Decided by the opener on the server, once the person's grants are known (batch S, S1): until then
+                # a loading state -- RFDS's check alone judged the page by grants not loaded yet ("Access denied"
+                # for a second to a person holding every one). The browser's check stays inside: both must grant.
+                body = _decided(route, body)
             return lex_chrome(body, route=route)
 
         page.__name__ = page_fn.__name__

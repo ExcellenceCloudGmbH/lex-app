@@ -370,7 +370,9 @@ The frame shows breadcrumbs above every page that is in an area. No page writes 
 - **The area** comes first, as text: an area is not a page.
 - **The parent** comes next, as a link, for a page that is not listed in the navigation itself.
   The parent is the first listed page whose table opens it (`open=`); failing that, the first whose
-  button or link leads to it (`to=`), in the order the pages are declared.
+  button or link leads to it (`to=`), in the order the pages are declared; failing that -- a record opened by the
+  address its row carries (`open="page"`, `ui.cards(open=)`) -- the listed page whose route its own extends
+  (`/companies` for `/companies/[key]`).
 - **The page** comes last, by its title; on a record page that may be a state value, such as the
   order's number.
 
@@ -381,7 +383,8 @@ leads to, has no breadcrumbs. There is one level of parent only: a page opened f
 shows its area and itself.
 
 On a [calculation page](/long-running-work/calculations), while one run is open, the page becomes a link back to
-its form and the run's name is the last crumb.
+its form and the run's name is the last crumb: the name lex-app gives the record, else what the past runs name
+it by (their first column, "north"), else "Run 3" -- never its bare key.
 
 ## When a page has opened
 

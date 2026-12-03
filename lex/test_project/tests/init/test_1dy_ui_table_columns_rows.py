@@ -103,8 +103,9 @@ class TestCluster01dy_TableColumnsRows(SimpleTestCase):
                code; and a model table whose first field is the name, and one whose field is of
                kind name.
         When:  they are built.
-        Then:  RFDS's column spec of the name says sticky at the start, RFDS's entity kind and its
-               wide field width; the code is RFDS's identifier kind at its narrow field width; a
+        Then:  RFDS's column spec of the name says sticky at the start and RFDS's entity kind, with no fixed
+               width (batch S, S7: it takes the free width; lex-app's stylesheet keeps it a least width -- 1.2036);
+               the code is RFDS's identifier kind at its narrow field width; a
                plain column has no width and is not pinned; the table's cells carry RFDS's sticky
                marker; the model table's first field keeps its own label and kind and stays in
                place; a model field of kind name keeps its label and gets the room.
@@ -113,8 +114,8 @@ class TestCluster01dy_TableColumnsRows(SimpleTestCase):
             ui.column("name", kind="name"), ui.column("code", kind="code"), "region"]))
         name, code, region = (spec_of(state, field) for field in ("name", "code", "region"))
         self.assertEqual((name.get("sticky"), name["kind"], name.get("width")),
-                         ("start", "entity", "var(--rfds-size-field-md)"),
-                         "the name stays in place while the table scrolls sideways, and has RFDS's wide width")
+                         ("start", "entity", None),
+                         "the name stays in place while the table scrolls sideways, and takes the free width")
         self.assertEqual((code.get("sticky"), code["kind"], code.get("width")), (None, "id", "var(--rfds-size-field-xs)"),
                          "a short code is RFDS's identifier, narrow")
         self.assertEqual((region.get("sticky"), region.get("width")), (None, None),
@@ -130,8 +131,8 @@ class TestCluster01dy_TableColumnsRows(SimpleTestCase):
         named = ui.table(Group, columns=["id", ui.column("name", kind="name")])
         named.build(Build(page="groups", route="/groups", caption="Groups"))
         spec = spec_of(rows_table._CACHE_BY_TABLE[named], "name")
-        self.assertEqual((spec["header"], spec["kind"], spec.get("width")), ("Name", "entity", "var(--rfds-size-field-md)"),
-                         "a model's field of kind name keeps its label and gets the room")
+        self.assertEqual((spec["header"], spec["kind"], spec.get("width")), ("Name", "entity", None),
+                         "a model's field of kind name keeps its label, with no fixed width (batch S, S7)")
 
     # -- 1.941 ---------------------------------------------------------
     def test_1_941_a_column_takes_no_width(self) -> None:

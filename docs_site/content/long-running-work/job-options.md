@@ -205,8 +205,8 @@ It needs a job declared with
 `workspace=`.
 
 `on_end="after_send"` names an action of the job's state (or give another state's action itself). It runs after a
-done, failed or stopped end and receives the outcome as a dictionary with `status`, `message`, `reference` and
-`ended`. Use it for the follow-up that you would otherwise start from a hidden trigger. A start that was refused
+done, failed or stopped end - with `workspace=` or without one - and receives the outcome as a dictionary with
+`status`, `message`, `reference` and `ended`. Use it for the follow-up that you would otherwise start from a hidden trigger. A start that was refused
 before it ran records nothing.
 
 `on_end` runs while the person's tab is open: the outcome goes to the page and the page sends the action back, so

@@ -161,7 +161,8 @@ refuses it, keeps the review open, puts the address back and says why in a toast
   `return ui.goto("?step=...")`.
 - **`bar=ui.next_bar(sentence, button)`** is RFDS's sticky bar at the page's bottom: a sentence
   (fixed, or a state value such as "3 of 5 reviewed") and one button, drawn as the page's primary
-  action. More actions belong in the step's body.
+  action. More actions belong in the step's body. Without a bar, a step's first button (not a danger) is drawn as
+  its primary: one primary per step; a step holding a form keeps its submit as that one.
 - One `ui.steps` per page, on a `@ui.page` or [embedded](/make-it-your-app/your-own-reflex#parts-inside-a-raw-page)
   in a raw `lex_page`: the address is where its open step lives, so a dashboard or a plain `rx.page`
   refuses them.

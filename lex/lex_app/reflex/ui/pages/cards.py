@@ -157,7 +157,9 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
                 style={"display": "inline-flex", "gap": "var(--rfds-space-2)", "alignItems": "center"}))
         facts = [rx.el.div(rx.el.dt(say(tables._header(c))), rx.el.dd(_text(by_field[c.key], row)),
                            class_name="rfds-dt-card-fact") for c in cols[1:] if c is not status]
-        top = rfds.cluster(title, rfds.cluster(*head, gap="3"), gap="2", justify="between") if head else title
+        # The title and, at the top right, its status and switch -- on one line however long the title (batch S, S14).
+        top = rfds.cluster(title, rfds.cluster(*head, gap="3"), gap="2", justify="between",
+                           custom_attrs={"data-lex-card-top": "true"}) if head else title
         parts: list = [top, rx.el.dl(*facts)]
         if cards.picture:                           # decorative: the title names the card
             shown = row[cards.picture].to(str)
@@ -182,13 +184,17 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
         empty = rx.cond(state.query != "", finds.grid_says_nothing_found(ctx, state), empty)
     from lex.lex_app.reflex.ui import offers
 
-    failed = rfds.inline_message(state.error, tone="danger",       # a refusal's button (ui.Refuse(action=)) beside it
-                                 actions=[offers.button(state.refused_offer, state.run_offer)])
+    def told(tone: str) -> rx.Component:                          # a refusal's button (ui.Refuse(action=)) beside it
+        return rfds.inline_message(state.error, tone=tone, actions=[offers.button(state.refused_offer, state.run_offer)])
+
+    failed = rx.cond(state.refused_read, told("warning"), told("danger"))     # amber, or red (batch S, S18)
     body = rx.cond(state.error != "", failed,
                    rx.cond((state.page_rows.length() == 0) & (state.loaded_at != ""), empty, listed))
     top: list = []
     if cards.search and cards.finder is None:
-        top.append(rfds.search_input(value=state.query, on_change=state.set_query.debounce(250), label=say("Search")))
+        from lex.lex_app.reflex.ui.pages import tree
+
+        top.append(tree.search_box(state.query, on_change=state.set_query.debounce(250), label=say("Search")))
     pager = rx.cond(state.total_rows > state.page_size, rfds.pagination(
         page=state.page, page_count=state.page_count, on_page_change=state.set_page, page_size=state.page_size,
         page_size_options=tuple(state.page_size_options), on_page_size_change=state.set_page_size,

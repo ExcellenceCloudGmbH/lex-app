@@ -198,6 +198,7 @@ def _answers_for(state: Any) -> str:
     user = context.user_id_of(state)
     if _another_person(state, user):
         state.ui_frame_shown, state.ui_frame_counts, state.ui_frame_links, state.ui_frame_values = [], {}, {}, {}
+        state.ui_frame_decided = False
         state.ui_access, state.ui_done, state.ui_refused, state.ui_failed = {}, {}, {}, {}
         state.ui_offers, state._ui_offers = {}, {}
         if state.ui_uploads or state._ui_upload_fields:     # the last user's files: in their own areas, not shown
@@ -272,6 +273,9 @@ class State(rx.State, metaclass=_StateMeta):
     ui_running: dict[str, list[str]] = {}
     #: Handler key -> the failure message of its last run.
     ui_failed: dict[str, str] = {}
+    #: The handler keys whose last failure was a refusal (``ui.Refuse``, a permission, a missing record), not an error:
+    #: a part shows it amber in place, a failure with its reference red (batch S, S18).
+    ui_failed_refused: list[str] = []
     #: Job key -> the restart notice of a ``@ui.job(workspace=)`` run cut short by a server restart
     #: (``runs.sweep``), shown by ``ui.outcome``. lex.ui's standard words only, nothing personal: it is stored.
     ui_interrupted: dict[str, str] = {}
@@ -346,6 +350,9 @@ class State(rx.State, metaclass=_StateMeta):
     ui_frame_links: dict[str, list[dict[str, str]]] = {}
     #: Part key -> its words (a status's, a text's, the banner's), as the server answered them.
     ui_frame_values: dict[str, str] = {}
+    #: Whether the server has decided the frame for this user yet: until then a guarded area of the navigation shows
+    #: a quiet placeholder, not "Overview" alone (batch S, S1).
+    ui_frame_decided: bool = False
 
     _ui_boots: dict[str, str] = {}
     _ui_pending_loads: list[str] = []
@@ -610,10 +617,19 @@ class State(rx.State, metaclass=_StateMeta):
         refused = entry is None or not await _page_permitted(self, entry.requires)
         from lex.lex_app.reflex.ui.pages import frame
 
+        # What was decided for another page is not this visit's: a guarded page shown again waits for its answer
+        # (batch S, S1), never showing itself -- or its refusal -- on an answer of an earlier visit.
+        if any(route != page for route in dict(self.ui_access)):
+            self.ui_access = {route: one for route, one in dict(self.ui_access).items() if route == page}
         # A page shown as missing when refused (ui.frame(denied_as_missing=True)) is decided here for its
         # permissions too: the browser is told only yes or no.
         concealed = entry is not None and frame.current().denied_as_missing and bool(
             entry.rules or frame._strings(entry.requires))
+        if not concealed and entry is not None and not (not refused and entry.rules) and (
+                entry.rules or frame._strings(entry.requires)):
+            # A page guarded by permissions (or refused by them before its rules are asked): the browser waits for
+            # this answer, decided with the person's grants, and shows nothing of the page until it is yes.
+            self.ui_access = {**dict(self.ui_access), page: {"granted": "no" if refused else "yes", "message": ""}}
         if concealed or (not refused and entry.rules):  # the project's rules, asked on the server
             refusal = "" if refused else (await _page_refusal(self, entry.rules) if entry.rules else None)
             from lex.lex_app.reflex.ui import offers, results
@@ -741,6 +757,7 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_frame_counts = answers.counts
             self.ui_frame_links = answers.links
             self.ui_frame_values = answers.values
+            self.ui_frame_decided = True
 
     @rx.event
     def ui_frame_search(self, form_data: dict | None = None):

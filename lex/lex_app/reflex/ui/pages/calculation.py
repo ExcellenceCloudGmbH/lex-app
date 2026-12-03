@@ -131,9 +131,32 @@ class Calculation(kinds.Kind):
         return super().build(ctx)
 
     def view_crumb(self) -> tuple:
-        """The run's view as one more breadcrumb under the page: shown while a run is open, its name."""
+        """The run's view as one more breadcrumb under the page: shown while a run is open, its name -- the record's
+        own name (lex-app's ``short_description``), else what the past runs name it by (their first column: "24 Q1"),
+        else "Run 3"; never its bare key (batch S, S6)."""
         S = self.state
-        return S.run_id != "", rx.cond(S.run_name != "", S.run_name, S.run_id)
+        fallback = say("Run {run}", run=S.run_id)
+        first = self._first_history_field()
+        if first is not None:
+            value = S.run[first].to(str)
+            named = rx.Var(_js_expr=f"((({value!s}) ?? \"\") !== \"\")", _var_type=bool,
+                           _var_data=value._get_all_var_data())
+            fallback = rx.cond(named, value, fallback)
+        return S.run_id != "", rx.cond(S.run_name != "", S.run_name, fallback)
+
+    def _first_history_field(self) -> str | None:
+        """The run's field the past runs' first column shows (a foreign key's name beside it), if it is a field of the
+        model; ``None`` otherwise."""
+        from lex.lex_app.reflex.data import shown_field
+
+        if self.history is None or not getattr(self.history, "columns", ()):
+            return None
+        key = getattr(self.history.columns[0], "key", self.history.columns[0])
+        try:
+            field = self.model._meta.get_field(str(key))
+        except Exception:  # noqa: BLE001 - a column that is no field of the model: no name from it
+            return None
+        return shown_field(field)
 
     # -- the checks ---------------------------------------------------------------------------------
     def _inputs(self, ctx: Build) -> None:
@@ -183,7 +206,7 @@ class Calculation(kinds.Kind):
         import rfds
 
         form = forms.Form(self.title, None, self.fields, self.steps, self.state.calculate, (), self.actions)
-        whole = [shown(ctx, form._page(ctx), guard.create(self.model))]
+        whole = [shown(ctx, form._page(ctx, width="full"), guard.create(self.model))]
         if self.history is not None:
             history = self._history(ctx)
             self.built_history = history

@@ -282,6 +282,21 @@ async def gate_of(state: Any, ident: str) -> str:
     return first
 
 
+def _lead_button(parts: list, leads: bool) -> list:
+    """A step's parts with its main action drawn as the primary (blue) button: the first button of the body that is
+    not a danger -- one primary per step (batch S, S9). Not when the step's form leads (``ui.fields``: its submit is
+    the primary) or the steps' next bar does (``ui.steps(bar=)``: its button is). A copy: the parts are the author's."""
+    from lex.lex_app.reflex.ui.pages.forms import Fields
+
+    if not leads or any(isinstance(part, Fields) for part in parts):
+        return parts
+    first = next((part for part in parts if isinstance(part, vocab.Button) and part.tone != "danger"
+                  and part.to is None), None)
+    if first is None or first.primary:
+        return parts
+    return [dataclasses.replace(part, primary=True) if part is first else part for part in parts]
+
+
 @dataclasses.dataclass(eq=False)
 class NextBar(Part):
     ui_name: ClassVar[str] = "next_bar"
@@ -419,6 +434,7 @@ class Steps(Part):
             parts = take(at, list(one.body), (*vocab.CONTENT, tables.Table, Fields),
                          "A step's `body=` holds what a section holds: `ui.text`, `ui.table`, `ui.button`, "
                          "`ui.fields`...")
+            parts = _lead_button(parts, self.bar is None)
             shown = rfds.stack(*kinds._stacked(at, parts), custom_attrs={"data-lex-step": ids[number]})
             if one.locked is not None:      # opened before it locked (or from an old address): its reason instead
                 shown = rx.cond(one.locked.to(str) != "", rfds.inline_message(one.locked.to(str), tone="info"), shown)

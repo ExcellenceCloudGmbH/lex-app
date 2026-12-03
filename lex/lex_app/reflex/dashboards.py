@@ -233,6 +233,18 @@ class LexDashboardState(rx.State):
         return _query_flag(self.router.url.query_parameters, EMBED_PARAM) in _TRUTHY
 
     @rx.var
+    def overview(self) -> bool:
+        """True when the address names no model: the project's own dashboard (``main()``), which needs nothing
+        resolved on the server, so it is drawn with the page -- its parts' loads start at once, not a round trip
+        later (batch S, S2). A model's or a record's view still waits for :meth:`resolve`. False until the tab's
+        address is known (the page's first draw, before the state arrives): a record's view never mounts the
+        overview's parts on the way."""
+        url = self.router.url
+        if not str(getattr(url, "path", "") or ""):
+            return False
+        return not str(url.query_parameters.get(MODEL_PARAM) or "").strip()
+
+    @rx.var
     def logout_enabled(self) -> bool:
         """False only when the URL turns the sign-out control off."""
         return _query_flag(self.router.url.query_parameters, LOGOUT_PARAM) not in _FALSY
@@ -409,21 +421,24 @@ def dashboard_page(
         ]
         from lex.lex_app.reflex.shell import lex_chrome
 
-        return lex_chrome(rx.vstack(
-            rx.match(
-                LexDashboardState.view,
-                (VIEW_RECORD, _dispatch(record_cases, _notice(NO_RECORD_DASHBOARD))),
-                (VIEW_TABLE, _dispatch(table_cases, _notice(NO_TABLE_DASHBOARD))),
-                (VIEW_STRUCTURE, structure_main(structure)),
-                (VIEW_MISSING_MODEL, _problem(f"Model '{LexDashboardState.model}' not found")),
-                (VIEW_MISSING_RECORD, _problem(f"Object with ID {LexDashboardState.pk} not found")),
-                (VIEW_UNSUPPORTED_RECORD, _problem("This model doesn't support visualization")),
-                (
-                    VIEW_UNSUPPORTED_TABLE,
-                    _problem("This model doesn't support class-level visualization"),
-                ),
-                _resolving(),
+        main = structure_main(structure)
+        resolved = rx.match(
+            LexDashboardState.view,
+            (VIEW_RECORD, _dispatch(record_cases, _notice(NO_RECORD_DASHBOARD))),
+            (VIEW_TABLE, _dispatch(table_cases, _notice(NO_TABLE_DASHBOARD))),
+            (VIEW_MISSING_MODEL, _problem(f"Model '{LexDashboardState.model}' not found")),
+            (VIEW_MISSING_RECORD, _problem(f"Object with ID {LexDashboardState.pk} not found")),
+            (VIEW_UNSUPPORTED_RECORD, _problem("This model doesn't support visualization")),
+            (
+                VIEW_UNSUPPORTED_TABLE,
+                _problem("This model doesn't support class-level visualization"),
             ),
+            _resolving(),
+        )
+        return lex_chrome(rx.vstack(
+            # The project's own dashboard (no model in the address) is drawn with the page: it needs nothing the
+            # server resolves, and its parts' loads start as it mounts rather than a round trip later (batch S, S2).
+            rx.cond(LexDashboardState.overview, main, resolved),
             width="100%",
             # Stretched, not the stack's default "start": a dashboard's page, grids and tables
             # take the frame's width instead of their content's.
