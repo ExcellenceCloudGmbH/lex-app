@@ -18,6 +18,7 @@ import contextlib
 import dataclasses
 import datetime
 import fcntl
+import hashlib
 import logging
 import os
 import pathlib
@@ -174,6 +175,8 @@ class StagedFile:
     staged: datetime.datetime
     area: str
     stored: str = ""
+    #: The file's SHA-256 (hex), worked out as its bytes arrived: a duplicate by content is one with the same.
+    sha256: str = ""
 
     @property
     def key(self) -> str:
@@ -447,6 +450,7 @@ class Staging:
         self.area, self.name, self.key, self.folder = area, name, key, folder
         self.partial = folder / f".{uuid.uuid4().hex}.part"
         self.written = 0
+        self._hash = hashlib.sha256()           # worked out as the parts arrive: the file is never read again for it
         try:
             self._out = os.fdopen(os.open(self.partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb")
         except FileNotFoundError:
@@ -462,6 +466,7 @@ class Staging:
             self.written += len(part)
             self.area._arriving[self] = self.written     # counted before it reaches the disk
         self._out.write(part)
+        self._hash.update(part)
 
     def commit(self) -> StagedFile:
         self._out.close()
@@ -472,7 +477,7 @@ class Staging:
                 raise self.area._full()    # another write took the room meanwhile
             os.replace(self.partial, self.folder / self.key)
             handle = StagedFile(self.name, self.written, datetime.datetime.now(datetime.timezone.utc),
-                                self.area.ident, "" if self.key == self.name else self.key)
+                                self.area.ident, "" if self.key == self.name else self.key, self._hash.hexdigest())
             self.area._files[self.key] = handle
             return handle
 

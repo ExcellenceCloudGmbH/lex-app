@@ -299,7 +299,7 @@ class TestCluster01dj_FormPage(SimpleTestCase):
                       "The handler finds each value under its field's key: give each field its own."),
             "kind": (dict(fields=[ui.field("colour", kind="colour")]),
                      "Page `new_invoice`, slot `fields`: field `colour` has the kind `colour`.\n`kind=` is one of text, "
-                     "number, money, percent, date, datetime, year, bool, choice, choices, file."),
+                     "number, money, percent, date, datetime, year, bool, choice, choices, file, email."),
             "file": (dict(fields=[ui.field("scan", kind="file")]),
                      "Page `new_invoice`, slot `fields`: field `scan` is a file and does not say which.\nName the "
                      "endings it takes: `accept=[\".pdf\"]`, or `accept=[\".csv\", \".xlsx\"]`."),   # family D: 1gb

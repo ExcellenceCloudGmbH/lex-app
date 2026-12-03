@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+import math
 import mimetypes
 import pathlib
 import uuid
@@ -54,11 +55,58 @@ class FileField:
     check_name: str = ""        # the check's module-qualified name
     requires: Any = None        # the receiving handler's requires= (normalised): asked before a drop is read
 
+    #: ``check_file=``: ``fn(file, held)`` once a whole file arrived (G62); compared by its name, as ``check``.
+    check_file: Callable[[Any, list], Any] | None = dataclasses.field(default=None, compare=False)
+    check_file_name: str = ""
+    #: ``max_mb=State.limit_mb`` (G61): (the state's full name, its field) the limit is read from on the server, when
+    #: a drop starts and when the form is sent; ``max_bytes`` is then the ceiling (:data:`FOLLOWING_MB`).
+    limit: tuple = ()
+    #: ``one_by_one=True`` (G63): each file of a drop is the field's as soon as it has arrived, not the drop as a whole.
+    one_by_one: bool = False
+
     def __post_init__(self) -> None:
-        if self.check is not None and not self.check_name:
-            fn = self.check
-            object.__setattr__(self, "check_name", f"{getattr(fn, '__module__', '')}."
-                                                   f"{getattr(fn, '__qualname__', repr(fn))}")
+        for fn, name in ((self.check, "check_name"), (self.check_file, "check_file_name")):
+            if fn is not None and not getattr(self, name):
+                object.__setattr__(self, name, f"{getattr(fn, '__module__', '')}."
+                                               f"{getattr(fn, '__qualname__', repr(fn))}")
+
+
+#: The most a file field whose limit follows a state value takes, in MB: the ceiling its drop zone and its area are
+#: sized for; the state's value is read below it.
+FOLLOWING_MB = 200
+
+
+async def limit_of(state: Any, field: FileField) -> int:
+    """The largest file ``field`` takes now, in bytes: its fixed ``max_mb=``, or the state value it follows (read on
+    the server; a value that is no positive number takes nothing), never above the ceiling. Hold the tab's lock."""
+    if not field.limit:
+        return field.max_bytes
+    import reflex as rx
+
+    owner_name, name = field.limit
+    target = getattr(state, "__wrapped__", state)
+    owner = state if type(target).get_full_name() == owner_name else \
+        await state.get_state(rx.State.get_class_substate(owner_name))
+    return bytes_within(getattr(owner, name, None), field.max_bytes)
+
+
+def too_large(name: str, limit: int) -> str:
+    """The refusal of a file over ``limit`` bytes: its size limit in MB, or -- a limit of nothing -- that no file is
+    taken now."""
+    if limit <= 0:
+        return _say("none_now", "No file can be added now.")
+    return _say("large", "{name} is larger than {mb} MB.", name=name, mb=f"{limit / 1_000_000:g}")
+
+
+def bytes_within(mb: Any, ceiling: int) -> int:
+    """``mb`` megabytes as bytes, at most ``ceiling``; 0 for anything that is no positive number."""
+    try:
+        wanted = float(mb)
+    except (TypeError, ValueError):
+        return 0
+    if not math.isfinite(wanted) or wanted <= 0:     # NaN, infinite or nothing: no file is taken
+        return 0
+    return min(int(wanted * 1_000_000), ceiling)
 
 
 #: File field id -> what it takes. Filled when a page is built; the browser names only the id.
@@ -273,6 +321,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
         theirs = session.upload_sent_by(getattr(state, "__wrapped__", state), tab)
         current = int(state.ui_visit)
         page = str(state._ui_page or "")
+        limit = await limit_of(state, field) if field is not None else 0     # read on the server, as the drop starts
         before = len(held(state, ident)) if field is not None and field.max_files > 1 else 0
     if not theirs:                              # a tab's token in another person's hands: nothing reaches the tab
         logger.warning("lex.ui: an upload for a tab came without that tab's sign-in; refused")
@@ -286,6 +335,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
         return
     area = _area(field, state, make=True, where=(tab, owner))
     staged: list = []
+    handed = 0                                  # one_by_one=True: files of this drop already the field's
     writing = None
     head = b""
     name = ""
@@ -329,10 +379,64 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
             said = await finish_check()
             if said is not None:
                 return said
-        staged.append(writing.commit())
+        handle = writing.commit()
         writing.abort()
         writing = None
+        if field.check_file is not None:            # the whole file arrived: the project's check of it (G62)
+            try:
+                said = await finish_file(handle)
+            except BaseException:               # cancelled while checking (the browser went): nothing stays
+                _remove(area, [handle])
+                raise
+            if said is not None:
+                _remove(area, [handle])
+                return said
+        staged.append(handle)
         return ""
+
+    async def hand_on() -> str:
+        """``one_by_one=True``: the files staged so far become the field's now -- the browser lists them, and a live
+        form's ``on_change=`` runs with them -- while the drop's next file arrives. A later file's problem refuses that
+        file only; these stay."""
+        nonlocal handed
+        async with state:
+            if int(state.ui_visit) != int(visit) or _where(state) != (tab, owner):
+                return _say("failed", "The file could not be received. Try again.")
+            with workspace._LOCK:
+                kept = [one for one in _HELD.get((area.ident, field.ident), []) if one.key in area._files]
+            files = kept + staged
+            if len(files) > field.max_files:
+                return _say("many", "Choose at most {count} files.", count=field.max_files)
+            with workspace._LOCK:
+                _HELD[(area.ident, field.ident)] = files
+            _invalid(state, field, "")
+            _show(state, field.ident, files)
+        handed += len(staged)
+        staged.clear()
+        return ""
+
+    async def finish_file(handle: Any) -> str | None:
+        """The project's ``check_file(file, held)`` on a whole file: ``None`` takes it, anything else refuses it, in
+        its words (a failing check: refused, and logged). ``held``: the files the field holds and this drop's before
+        it -- each with its ``sha256``, so a duplicate by content is found without reading a file again."""
+        from lex.lex_app.reflex.ui import handlers
+
+        with workspace._LOCK:
+            kept = [one for one in _HELD.get((area.ident, field.ident), []) if one.key in area._files]
+        held_now = (kept if field.max_files > 1 else []) + list(staged)
+        try:
+            said = await asyncio.to_thread(field.check_file, handle, held_now)
+        except results.Refuse as exc:
+            return handlers.said(exc)
+        except Exception:  # noqa: BLE001 - the project's check failed: refused, and logged
+            logger.exception("lex.ui: the check_file of the file field %s failed on a file", field.ident)
+            return _say("check_failed", "{name} could not be checked. Try again, or choose another file.",
+                        name=handle.name)
+        if said is None:
+            return None
+        if isinstance(said, results.Refuse):
+            return handlers.said(said)
+        return str(said).strip() or handlers.refused_words()
 
     try:
         try:
@@ -342,6 +446,10 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
                     problem = await close()
                     if problem:
                         break
+                    if field.one_by_one and staged:     # the file before this one is the field's now (G63)
+                        problem = await hand_on()
+                        if problem:
+                            break
                     name, head, checked = shown, b"", False
                     if not name:
                         problem = _say("nameless", "A file without a name was sent.")
@@ -350,15 +458,14 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
                         problem = _say("kind", "{name} is not a file this field takes: {endings}.", name=name,
                                        endings=", ".join(field.accept))
                         break
-                    if before + len(staged) + 1 > field.max_files:
+                    if before + handed + len(staged) + 1 > field.max_files:
                         problem = (_say("one", "Choose one file.") if field.max_files == 1 else
                                    _say("many", "Choose at most {count} files.", count=field.max_files))
                         break
                     writing = area.begin(name, stored=f"{STORED}{uuid.uuid4().hex}")
                 data = bytes(chunk.data or b"")
-                if writing.written + len(data) > field.max_bytes:
-                    problem = _say("large", "{name} is larger than {mb} MB.", name=name,
-                                   mb=f"{field.max_bytes / 1_000_000:g}")
+                if writing.written + len(data) > limit:      # before the part is written or hashed
+                    problem = too_large(name, limit)
                     break
                 writing.write(data)
                 if not checked and len(head) < HEAD_BYTES:

@@ -141,12 +141,14 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             tones={...}, words={...})`` and ``ui.message(tone=State.tone)`` take
                             the tone from a state value, as a table's status column does
 ``ui.messages``             several notices a handler writes: a list of ``{"tone", "text"}``
-                            (``marked=True``: ``**bold**`` and `` `code` `` drawn); ``ui.status(word,
+                            (``marked=True``: ``**bold**``, `` `code` ``, ``- `` lists, ``_captions_``,
+                            ```` ``` ```` blocks drawn, never markup); ``ui.status(word,
                             tone=State.tone)`` a tone a handler worked out
 ``ui.note/help``            a small muted line; a "?" that opens an explanation (``help=`` on a
                             fact, a button, a section or a stat puts it beside them; ``ui.help``
                             is left out of ``import *``, which would hide Python's ``help``)
-``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar
+``ui.stat/stats``           key figures: RFDS's KPI tile; several in a row are one metrics bar;
+                            ``note=`` a line under the figure, ``wide=True`` two columns
 ``ui.each/switch``          repetition and choice (an item's function may return a list: the item's
                             group; with ``key=`` a button whose first value is the item's key runs only
                             for an item the state holds); ``visible=`` on every component
@@ -154,7 +156,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
 ``ui.pick``                 a tick or a choice on each item of ``ui.each(..., key="id")``: its handler
                             gets the item's key and the value, both checked on the server
 ``ui.keys``                 shortcuts in a region: Enter, arrows, a letter press its ``ui.button``s
-``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals; ``ui.reveal`` shows a
+``ui.menu/reveal``          RFDS's menu button of buttons, links and reveals (``icon=``: an icon button
+                            named by its words); ``ui.reveal`` shows a
                             hidden section and scrolls to it
 ``ui.lines_of``             the ``ui.lines`` of a handler, where a page does not place them itself
 ``ui.preview``              a staged PDF or image in the page, to its owner only
@@ -176,16 +179,25 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``ui.form(workspace=)`` is where its files go. ``on_change=`` an action
                             run with the form's values as the field changes (a file: once dropped);
                             ``max_length=`` counted as typed; ``ui.form(missing=True)`` a "Still
-                            missing:" line worked out on the server
+                            missing:" line worked out on the server. A file field: ``max_mb=State.limit``
+                            (read on the server), ``check_file=fn`` (the whole file, ``.sha256``),
+                            ``one_by_one=True``. ``ui.form(guard="save")`` Save and continue / Discard /
+                            Back to editing; ``draft=True`` what was typed kept on the server for the tab,
+                            person and page across a reload (never files; ``ui.field(draft=False)``);
+                            ``enter_submits=False``; ``ui.Refuse(fields={...})`` the server's findings at
+                            their fields
 ``ui.repeat``               rows of the same fields, added and removed: a list of dicts;
                             ``value=`` the rows a state value holds; a row's field takes
                             ``on_change=`` (``def item_changed(self, row, values)``)
 ``ui.field_rows``           rows the server gives, each its own kind (a date, a choice, a text...),
                             edited in place, checked per row: ``{row key: value}``; ``beside=`` parts in
-                            each row's line, ``"hidden": True`` a row still saved but not shown
+                            each row's line, ``"hidden": True`` a row still saved but not shown;
+                            ``"allow_new": True`` a choice keeping typed text; ``opens=DIALOG`` and a row of
+                            the kind ``"dialog"``: its value a button opening the dialog for that row
 ``ui.fields``               a form as a part: in a section or a step of ``ui.steps``, whose lock
                             refuses its handlers and its drops; ``ui.form(buttons=[...])`` and
                             ``ui.fields(buttons=)`` act on what the form holds without sending it
+                            (``ui.button(..., needs=["title"])``: only those fields must be filled)
 ``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
@@ -277,6 +289,8 @@ area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`
 
 ==========================  =====================================================
 ``@ui.custom``              a raw Reflex handler, marked for review
+``ui.hold``                 raw code takes, sees and gives back lex.ui's per-page hold (``exclusive=True``'s):
+                            ``async with ui.hold(self, "Saving") as ticket``; ``ui.hold.shown`` in the browser
 ``ui.custom_block``         a raw component, marked for review with its reason
 ``ui.reflex_page``          a page written in raw Reflex, as somewhere a link may lead;
                             ``nav=``, ``title=`` list it in an area of the navigation, ``visible=``
@@ -301,7 +315,7 @@ Import this module only in the Reflex process: it defines Reflex states.
 from lex.lex_app.reflex.data import LexApiError as ApiError
 from lex.lex_app.reflex.ui import testing
 from lex.lex_app.reflex.ui.guard import create, delete, edit, permission, read, rule, signed_in
-from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, job, load
+from lex.lex_app.reflex.ui.handlers import Stopped, action, custom, hold, job, load
 from lex.lex_app.reflex.ui.leave import keep
 from lex.lex_app.reflex.ui.pages.calculation import calculation
 from lex.lex_app.reflex.ui.pages.cards import cards
@@ -339,7 +353,7 @@ __all__ = [
     "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
-    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "job",
+    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "hold", "job",
     "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
     "messages", "next_bar", "note",
     "open_dialog", "opens", "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of",

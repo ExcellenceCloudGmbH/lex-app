@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2097
+max_scenario: 2105
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4090,6 +4090,34 @@ letters:
       407a9487): an answer per connection, a requirement that is no permission string refused when declared and every
       guarded page answered, the grants read once per page load (1bt 1.701 moved). After the merge: cluster 1 1873 pass / 0 fail / 15 skipped;
       docs site 211 pass.
+  ix:
+    title: 'Batch N: forms, field rows, files and small parts an internal tool needed (drafts, Save and continue, dialog rows, ui.hold)'
+    scenarios: '1.2051-1.2089, 1.2098-1.2101'
+    status: complete
+    tests:
+      pass: 43
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch N (roadmap decision 75; 2026-12-03). Letter "ix", scenarios 1.2051-1.2067 inside the 1.2051-1.2089 range the
+      brief gave (1iy, a parallel polish batch, takes 1.2090 on). These tests fail when a side button with needs= judges
+      fields it does not need (1.2051), Enter sends a form with enter_submits=False (1.2052), a repeat caps silently or
+      below the app's max= (1.2053), a choice row drops typed text (1.2054), ui.Refuse(fields=) marks nothing or a
+      stranger (1.2055), the menu icon, a stat's note or wide tile, or a tool's blocks are missing or markup (1.2056-1.2058),
+      raw code and lex.ui do not see each other's hold (1.2059), a dialog row is sent by the browser or opens for an
+      unknown key (1.2060), a file limit is not read from the server (1.2061), a whole-file check lacks its SHA-256 or
+      the held files (1.2062), Save and continue leaves without a send (1.2063), a draft crosses a tab, a person or a
+      page, keeps a file, a draft=False field or a stranger name, or survives a send or Discard (1.2064), a drop is not
+      handed on file by file (1.2065), a dialog check's refusal loses its offered button (1.2066), or an e-mail field
+      takes a wrong shape (1.2067). All 17 fail with the base commit's source (5ee6cc22). Moved: 1cm 1.783 (ui.hold),
+      1dj 1.846 and 1dl 1.855 (the kinds now name email), 1gd 1.1262 (max= up to 500). Cluster 1 (init, initial_data included): 1890 pass / 0 fail / 15 skipped; docs site 211 pass. Review round 1
+      (1.2068-1.2085, test_1ix_ui_batch_n_review.py; review-N.md I-1..I-6 and the Minors): 35 pass in 1ix, 17 of them
+      failing at 752beab9; cluster 1 1908 pass / 0 fail / 15 skipped; docs site 211 pass. Round 2
+      (1.2086-1.2089, review-N-r1.md R-1..R-4; each fails at ea2bbe8b): 39 pass in 1ix; cluster 1 1912 pass / 0 fail / 15
+      skipped; docs site 211 pass. 1.2071 now pins tickets only (leaving the page no longer frees a raw hold: 1.2087). Round 3
+      (1.2098-1.2101, review-N-r2.md N2-1..N2-4; each fails at 7aeb9f89; 1.2090-1.2097 are batch P's 1iy): 43 pass in 1ix;
+      cluster 1 1916 pass / 0 fail / 15 skipped; docs site 211 pass.
+      Shots: ~/.cache/lex-rigs/batchN/shots/.
   iy:
     title: 'Batch P: a crumb said once, level facts, no empty band, the accent''s words, quiet table links, a title said once'
     scenarios: '1.2090-1.2097'

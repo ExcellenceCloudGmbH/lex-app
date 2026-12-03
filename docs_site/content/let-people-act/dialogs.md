@@ -111,7 +111,10 @@ dialog closes with a toast.
   among its values is refused where the button is written: leave the handler out.
 - **`check=`** is an `@ui.action`, run on the server before the dialog opens, as it runs when pressed - its
   `requires=` included. A `ui.Refuse` from it is a toast and the dialog stays closed. It may set the state values
-  the fields start from. It runs again when the dialog is sent, so it must be safe to repeat: it reads and
+  the fields start from. A refusal may offer a way on, as every refusal may: `raise ui.Refuse("This page is out of
+  date.", action=ui.button("Reload page", Invites.reload_page))` - the toast carries the button, the browser sends
+  only its place, and the server runs the declared handler under its own `requires=`; the dialog stays closed until
+  the next opening's check passes. It runs again when the dialog is sent, so it must be safe to repeat: it reads and
   refuses, or fills those values, and changes nothing else. The dialog opens only when the check's body ran and
   ended without refusing; that is decided by how it ended, never by its words. A `ui.Refuse(self.reason)` whose
   reason is empty refuses too, told by its title, or by lex-app's standard sentence "This cannot be done." when it

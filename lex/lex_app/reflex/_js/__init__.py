@@ -23,6 +23,7 @@ HERE = Path(__file__).parent
 FILES: dict[str, str] = {
     "lex_host.jsx": "the bridge to lex-app's shell: theme following, sign-in notices",
     "lex_frame.jsx": "lex-app's pages (lex_view) and controls (lex_widgets) framed in a dashboard",
+    "lex_forms.jsx": "lex.ui's forms: a draft kept across a reload, a leave question with Save and continue",
 }
 
 

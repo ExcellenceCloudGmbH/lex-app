@@ -389,6 +389,24 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
 - **A tool's working data and private values** are reached from raw code too: `ui.area_of(SYNC, self)` in a raw
   handler, `await ui.area_for_request(SYNC, request)` in a raw route, and `ui.private.read(state, "_field")`.
   See [Keep a tool's working data](/long-running-work/workspace#from-raw-reflex).
+- **One operation at a time**, raw and lex.ui together: `ui.hold` takes, sees and gives back lex.ui's per-page
+  hold - the one an `exclusive=True` run takes. In a raw background handler (`@ui.custom(background=True)`),
+  around work done outside the tab's lock: `async with ui.hold(self, "Saving the plan") as ticket:` - `ticket` is
+  `None` while anything holds the page; the hold is taken and given back under the tab's lock however the block
+  ends, and while it is on, every lex.ui handler pressed on that page is refused in its words ("Saving the plan is
+  running. Try again when it has finished."). For a hold that spans several events: `ticket = await
+  ui.hold.take(self, words)` and `await ui.hold.release(self, ticket)` - in a background handler each inside
+  `async with self`, the release in a `finally`. A ticket frees its own hold only, on the page it was taken on.
+  Leaving the page does not free it - one at a time holds across navigation, as for lex.ui's own runs: a person who
+  goes away and comes back still waits. A forgotten hold ends with the tab, or when lex.ui's sweep finds the process
+  that took it gone; give it back in a `finally`. `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui
+  run's words too), and a raw component reads `ui.hold.shown`, the same words in the browser
+  (`disabled=ui.hold.shown != ""`).
+  Keep the work inside a hold from blocking the event loop: run synchronous work (a slow library call, a file
+  read) with `await asyncio.to_thread(...)`. A process is judged gone when its heartbeat key in Redis has not been
+  refreshed for 30 seconds, so a loop stalled that long can look gone to another worker, which then frees the hold.
+  For the same reason, run Redis with an eviction policy that keeps keys with an expiry - `noeviction` or an
+  `allkeys-*` policy, not a `volatile-*` one - and with persistence if it may restart while work runs.
 
 ## A raw component inside a lex.ui page
 

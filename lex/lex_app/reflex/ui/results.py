@@ -26,11 +26,25 @@ class Refuse(Exception):
     refused, and on a page a rule refused (a ``@ui.rule`` may return or raise it) -- and runs as its button would:
     the handler's own ``requires=`` and refusals, on the server. It asks nothing first (no ``confirm=``, ``ask=``,
     ``opens=``), and its values are plain (text, numbers, true/false).
+
+    ``fields=`` draws a check the server made -- or another system's finding -- at the field it is about, as the
+    field's own problem: ``ui.Refuse("", fields={"email": "This address is taken.", "steps.valuation": "After the
+    period."})`` from a form's submit, a dialog's or a button beside the submit. A name is a field's key, or a
+    ``ui.field_rows`` row as ``"<rows key>.<row key>"``; one the form does not hold is logged and marks nothing.
+    Without words of its own, "Check the marked fields." stands above the submit.
     """
 
-    def __init__(self, message: str, *, title: str = "", action: Any = None):
+    def __init__(self, message: str, *, title: str = "", action: Any = None, fields: Any = None):
         if not isinstance(title, str):
             raise TypeError(f"ui.Refuse(title=) is a short text, such as title=\"Nothing to export\"; got {title!r}")
+        if fields is not None and not (isinstance(fields, dict) and all(
+                isinstance(name, str) and isinstance(text, str) for name, text in fields.items())):
+            raise TypeError(f"ui.Refuse(fields=) is {{field key: its words}}, a ui.field_rows row as "
+                            f"\"<rows key>.<row key>\": fields={{\"email\": \"This address is taken.\"}}; got {fields!r}")
+        #: ``fields=``: each named field's own problem, drawn at it in the form that was sent.
+        self.fields = dict(fields or {})
+        if not str(message or "").strip() and not title and self.fields:
+            message = globals()["message"]("lex.ui.refuse.fields", "Check the marked fields.")
         super().__init__(message)
         self.message = str(message)
         self.title = title

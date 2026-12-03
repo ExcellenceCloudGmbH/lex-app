@@ -593,7 +593,8 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_page = page
         if swept:                                   # judged against the page opened now, after on_open kept its states
             await leave.after_job(self)
-        shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
+        shown = {name: value for name, value in dict(dict(self._ui_exclusive).get(page) or {}).items()
+                 if name != "boot"}                 # each page shows its own hold only; its process stays here
         if shown != dict(self.ui_exclusive):
             self.ui_exclusive = shown
         self._ui_reset = []
@@ -1165,6 +1166,35 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import uploads
 
         uploads.remove(self, str(field or ""), str(file or ""))
+
+    @rx.event
+    def ui_draft_keep(self, form: str, values: dict, sent: Any = None, path: Any = None):
+        """A form with ``draft=True`` holds this now: kept as its draft for this tab, person and address -- only the
+        names of its draft fields, bounded (:mod:`drafts`), bound to whoever is signed in on the tab (as a
+        ``ui.private`` value: another person never reads it). ``sent`` and ``path`` are the form's sends and the
+        address when the browser took the values: a keep older than the last send, or of another address, is
+        ignored."""
+        from lex.lex_app.reflex.ui import drafts
+
+        drafts.keep(self, str(form or ""), values, sent, path)
+
+    @rx.event
+    def ui_draft_ask(self, form: str, path: str = ""):
+        """A form with ``draft=True`` was drawn, or its page moved to another address: always answered -- the
+        draft of this tab, person and address, from which the browser draws the form, or none (``null``), and the
+        browser forgets any draft it held for that form at that address."""
+        from lex.lex_app.reflex.ui import drafts
+
+        key = str(form or "")
+        found = drafts.of(self, key, path or None)      # the address the browser asked for, never the last opened
+        return rx.call_script(drafts.fill_script(key, found, drafts.clean_path(path) or drafts._address(self)))
+
+    @rx.event
+    def ui_draft_drop(self, form: str):
+        """The guard's Discard: the form's draft goes."""
+        from lex.lex_app.reflex.ui import drafts
+
+        drafts.drop(self, str(form or ""))
 
     @rx.event
     async def ui_step_open(self, step: int):

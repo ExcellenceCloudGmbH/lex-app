@@ -115,7 +115,7 @@ class TestCluster01gd_Repeat(SimpleTestCase):
 
     def test_03_1262_rows_declared_wrongly_are_refused(self):
         """
-        Scenario 1.1262: no fields, a file or a searched choice in a row, two keys alike, min above max, max above 50
+        Scenario 1.1262: no fields, a file or a searched choice in a row, two keys alike, min above max, max above 500 (1ix)
         Then: each is refused saying what to write
         """
         def page(rows):
@@ -128,7 +128,7 @@ class TestCluster01gd_Repeat(SimpleTestCase):
                 page(rows)
             self.assertIn(needle, str(caught.exception))
         for call in (lambda: ui.repeat("holders", [ui.field("a")], min=3, max=2),
-                     lambda: ui.repeat("holders", [ui.field("a")], max=51),
+                     lambda: ui.repeat("holders", [ui.field("a")], max=501),
                      lambda: ui.repeat("_holders", [ui.field("a")])):
             with self.subTest(call=call), self.assertRaises(TypeError):
                 call()

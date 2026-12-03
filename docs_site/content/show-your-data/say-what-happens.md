@@ -133,6 +133,15 @@ Mark only lines whose marks the handler wrote on purpose (`f"Row {n}: use **Retr
 someone's data - a file name, a typed comment - could be emphasised by that data, so such lines stay
 unmarked (the default). For a notice with a title or buttons, `rfds.inline_message(...)` in a custom block.
 
+A marked line may also hold a tool's blocks, one per line of its text: lines starting with `- ` (a dash and a
+space, first on the line; `* ` stays text) are a list's
+items, a line written `_like this_` is a caption, small and muted, and the lines between two lines of three
+backticks are preformatted - as written, in the mono font. That small set is all: no links, no headings, no HTML;
+every other character is text.
+
+A key figure may carry a line under it and take more room: `ui.stat("Tickets sold", Meeting.tickets, note="Above
+last year", wide=True)` - the note is RFDS's footnote, and a wide tile spans two columns of its row (one on a phone).
+
 ## A note and a "?"
 
 `ui.note("Amounts are in euros.")` is a small muted line - the hint text RFDS puts under a form

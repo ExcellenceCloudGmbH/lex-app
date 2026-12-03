@@ -23,6 +23,7 @@ class Held:
     field: str                      # the list field holding the items
     key: str                        # the item's field naming it
     options: tuple | None           # the values a choice may take; ``None``: a tick (True or False)
+    where: tuple = ()               # (field, value) pairs the item must also hold (a ui.field_rows dialog row's kind)
 
 
 #: The handler (module and qualified name) -> what a ``ui.pick`` hands it.
@@ -190,7 +191,8 @@ async def key_held(state: Any, held: Held, key: Any) -> bool:
         return True
     live = workcopy.raw(state)
     items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
-    held_keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item}
+    held_keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item
+                 and all(item.get(name) == value for name, value in held.where)}
     return str(key) in held_keys
 
 

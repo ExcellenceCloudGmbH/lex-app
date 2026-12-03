@@ -1050,6 +1050,100 @@ def _exclusive_release(state: Any, key: str, page: str) -> None:
         state.ui_exclusive = {}
 
 
+#: The key a raw hold is noted under (``ui.hold``): never a lex.ui handler's key; a uuid follows, the ticket's own.
+_RAW_HOLD = "raw|"
+
+
+class _Hold:
+    """``ui.hold``: raw code takes, sees and gives back lex.ui's per-page hold -- the one an ``exclusive=True`` run
+    takes -- so a page half raw and half lex.ui runs one operation at a time (G64).
+
+    In a raw background handler (``@ui.custom(background=True)``), around work done outside the tab's lock::
+
+        async with ui.hold(self, "Saving the plan") as ticket:
+            if not ticket:
+                return                                # something else holds the page
+            await save_the_plan()                     # lex.ui's buttons on the page wait, in these words
+
+    The context manager takes the hold under the tab's lock (``async with self``) and gives it back under it however
+    the block ends. The two halves, for a hold that spans several events: ``ticket = await ui.hold.take(self,
+    words)`` (a ticket, or ``None`` while anything holds the page) and ``await ui.hold.release(self, ticket)`` -- in a
+    background handler each inside ``async with self``, the release in a ``finally``. A ticket names the page the
+    hold was taken on and the hold itself: a release frees that one only, never another raw hold or a lex.ui run.
+    Leaving the page does not free it: one at a time holds across navigation, as for lex.ui's own runs. A hold
+    ends by its ticket (the context manager's ``finally`` gives it back whatever happens), by the tab's end, or by
+    lex.ui's sweep when the process that took it is gone.
+    ``await ui.hold.words(self)`` says what holds the page shown now ("" when nothing): a lex.ui run's words too.
+    ``ui.hold.shown`` is the same words as a browser value, for a raw component (``disabled=ui.hold.shown != ""``).
+    ``self`` is any state of the tab. While a hold is on, every lex.ui handler pressed on its page is refused in
+    its words ("Saving the plan is running. Try again when it has finished.").
+    """
+
+    @staticmethod
+    async def _ui(state: Any) -> Any:
+        from lex.lex_app.reflex.ui.state import State
+
+        target = getattr(state, "__wrapped__", state)
+        return state if isinstance(target, State) else await state.get_state(State)
+
+    async def take(self, state: Any, words: str) -> dict | None:
+        if not isinstance(words, str) or not words.strip():
+            raise TypeError(f"ui.hold.take(state, words) takes the words of what runs, such as \"Saving the plan\"; "
+                            f"got {words!r}")
+        ui_state = await self._ui(state)
+        if _exclusive_held(ui_state):
+            return None
+        page = ui_state._ui_page
+        # The process that took it: the sweep frees it once that process is gone, and only then (runs.sweep).
+        held = {"key": f"{_RAW_HOLD}{uuid.uuid4().hex}", "words": words, "working": "yes", "boot": runs.BOOT}
+        ui_state._ui_exclusive = {**dict(ui_state._ui_exclusive), page: held}
+        ui_state.ui_exclusive = {name: value for name, value in held.items() if name != "boot"}   # the browser's
+        return {"page": page, "key": held["key"]}
+
+    async def release(self, state: Any, ticket: Any) -> None:
+        if not (isinstance(ticket, dict) and str(ticket.get("key", "")).startswith(_RAW_HOLD)):
+            if ticket is None:
+                return
+            raise TypeError(f"ui.hold.release(state, ticket) takes the ticket ui.hold.take returned; got {ticket!r}")
+        ui_state = await self._ui(state)
+        _exclusive_release(ui_state, ticket["key"], ticket.get("page", ""))
+
+    async def words(self, state: Any) -> str:
+        return str(_exclusive_held(await self._ui(state)).get("words", ""))
+
+    @property
+    def shown(self) -> Any:
+        from lex.lex_app.reflex.ui.state import State
+
+        return State.ui_exclusive.get("words", "").to(str)
+
+    def __call__(self, state: Any, words: str) -> Any:
+        hold = self
+
+        @contextlib.asynccontextmanager
+        async def held():
+            async with _locked(state):
+                ticket = await hold.take(state, words)
+            try:
+                yield ticket
+            finally:
+                if ticket is not None:
+                    async with _locked(state):
+                        await hold.release(state, ticket)
+
+        return held()
+
+
+def _locked(state: Any) -> Any:
+    """The tab's lock for a background handler's state (``async with self``); nothing for a handler holding it."""
+    if type(state).__name__ == "StateProxy" or hasattr(state, "_self_actx"):
+        return state
+    return contextlib.nullcontext()
+
+
+hold = _Hold()
+
+
 def _guard_stale() -> results.Refuse:
     from lex.lex_app.reflex.ui.state import DIALOG_STALE
 
@@ -1231,6 +1325,11 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     ended = outcome.kind
                     for event in results.to_events(after_sent or []):  # its navigation: the form was not sent
                         yield event
+                    if (receives is not None and failure is not busy and isinstance(failure, results.Refuse)
+                            and failure.fields):
+                        # ui.Refuse(fields=): the server's findings drawn at their fields (a side button: the submit's)
+                        forms.mark_fields(self, receives.aside or key, receives, failure.fields,
+                                          await forms.owner_of(self, receives))
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
@@ -1922,6 +2021,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     ended_outcome = outcome               # recorded by the wind-up, which runs even if cancelled
                     if not await _reaches_tab(self, session, run):
                         return                            # no toast, no refusal, no ending, no on_end for the tab
+                    if receives is not None and exc is not busy and isinstance(exc, results.Refuse) and exc.fields:
+                        async with self:                  # ui.Refuse(fields=): drawn at their fields
+                            if _keeps_tab(self, session, run):
+                                forms.mark_fields(self, receives.aside or key, receives, exc.fields,
+                                                  await forms.owner_of(self, receives))
                     if _in_place(outcome, receives, "job") and exc is not busy:
                         async with self:
                             if _keeps_tab(self, session, run):

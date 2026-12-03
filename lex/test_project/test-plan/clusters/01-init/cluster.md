@@ -3868,6 +3868,56 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 
 **Scenario range:** 1.2030 – 1.2050 (1.2048 – 1.2050: the review's minors). **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).
 
+### 1ix. Batch N: forms, field rows, files and four small parts an internal tool needed ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2051 | A side button needs only the fields it names | `ui.button(needs=["title"])` in `buttons=` runs with the title alone (other required fields empty, no rows); no title is marked at it; a bad date still marked by its kind; "Still missing:" drawn; an unknown name stops the build |
+| 1.2052 | Enter does not send a form that says so | `enter_submits=False` on `ui.form` and `ui.fields` draws the key handler; node: Enter stopped in a one-line input only |
+| 1.2053 | A repeat takes the app's cap and says it | `max=120` takes 120 rows, refuses 121 in words at the rows; "At most N rows." beside Add (20 by default); `max=501` refused |
+| 1.2054 | A row's choice keeps what the person typed | `"allow_new": True` draws the combobox that offers it; the option saved as itself, the text with spaces collapsed; over 200 characters marked |
+| 1.2055 | A refusal marks the fields it names | `ui.Refuse("", fields={...})`: a row slot and a field carry the server's words; an unknown name marks nothing; "Check the marked fields." above the submit |
+| 1.2056 | A menu may open from an icon | `ui.menu(icon="ellipsis")` is RFDS's icon button named by its words; without, the labelled button; `icon=` checked |
+| 1.2057 | A key figure carries a note and may span two columns | `note=` is RFDS's footnote; `wide=True` marked and spanned by the stylesheet; `wide=` checked |
+| 1.2058 | A tool's lists, captions and preformatted lines | `ui.messages(marked=True)` draws list, caption and pre blocks (written and state lines); node's splitter and the server's agree; unmarked lines are not split |
+| 1.2059 | Raw code and lex.ui run one at a time | `ui.hold.take` granted then refused while held; a lex.ui action refused in the hold's words, run once released; the raw side sees an exclusive job's words; `ui.hold.shown` a browser value |
+| 1.2060 | A row is its value as a button that opens its dialog | `ui.field_rows(opens=)`: one dialog over the rows; an empty required dialog row marked "Fill this in."; the dialog writes the value the handler gets (never the browser's); an unknown key opens nothing |
+| 1.2061 | A file limit follows a value the server holds | `max_mb=State.limit_mb`: the hint says it; a drop over it refused in words, taken once the value grew; the send refuses it once the value shrank; another state's value stops the build |
+| 1.2062 | A whole file is checked with its SHA-256 | `check_file(file, held)` gets each whole file with `.sha256` and the held files; a duplicate refused in its words; the handler gets the files with their SHA-256 |
+| 1.2063 | Leaving may Save and continue | `guard="save"` draws lex-app's guard with three answers fed the form's sends and answer; node: sent leaves, a new answer or 30 s stays, else waits; a job's form refused; `guard=` checked |
+| 1.2064 | A draft is kept for its tab, person and page only | `ui_draft_keep/ask/drop`: only the draft fields come back (no `draft=False` field, file or stranger name); another tab, page or person gets nothing; a refused send keeps it, a sent one and Discard drop it; over 256 KB not kept |
+| 1.2065 | Each file of a drop is the field's as it arrives | `one_by_one=True`: the browser told 1, 2, 3 files as they arrive; a wrong fourth refused, the three stay; without it the drop is refused whole; one file refused |
+| 1.2066 | A dialog's check refuses and offers a reload | `ui.dialog(check=)` raising `ui.Refuse(action=ui.button("Reload page", ...))`: the dialog stays closed, the toast offers the button by its place (`ui_offered`), the server runs the handler, the next opening opens |
+| 1.2067 | An e-mail field takes an address and refuses anything else | `kind="email"`: the browser's e-mail input (type, inputmode, autocomplete); the address saved trimmed; four wrong shapes marked in the kinds' words; empty and required "Enter a value." |
+| 1.2068 | Every draft ask is answered; a draft stays at its address | between two records of one route: the first ask hands the draft with its address, the second null with its own; node: a slot of another path is not read; null empties the slot; typed input wins |
+| 1.2069 | A keep after a send or from another address is ignored | `ui_draft_keep(form, values, sent, path)`: a keep older than the last send and one of another address are ignored, a fresh one kept; the keeper stops its timer on submit |
+| 1.2070 | Save and continue never hangs | node: `lexSaveStep` waits for the same answer only until `LEX_SAVE_WAIT`, lets go on typing or a new block, leaves on sent; the component resets the blocker before it sends |
+| 1.2071 | A hold is freed by its ticket or by leaving its page | `ui.hold.take` returns a ticket; leaving the page frees it; a stranger's ticket frees nothing; its own does; `release` takes only a ticket |
+| 1.2072 | `async with ui.hold` around a background handler's work | a `@ui.custom(background=True)` handler holds the page while it works: lex.ui refused in its words, run once it ends |
+| 1.2073 | A job's refusal marks its field | `@ui.job` submit raising `ui.Refuse(fields=)` |
+| 1.2074 | A dialog's submit refusal marks its field | `ui.dialog` submit raising `ui.Refuse(fields=)` |
+| 1.2075 | A side button's refusal marks the form's field | `buttons=` handler raising `ui.Refuse(fields=)`, marked under the submit's key |
+| 1.2076 | Only a `ui.Refuse` marks a field | an ordinary exception with a dict or a list `fields` marks nothing, leaks nothing, breaks nothing; a toast tells it |
+| 1.2077 | Ten drafts a tab, each for its own time, none after sign-out | eleven addresses: the oldest gone; an hour without use: gone, a newer one kept; `LexUser.sign_out`: gone |
+| 1.2078 | A following limit stops at its ceiling | `max_mb=(State.limit_mb, 0.002)`: a larger state value is held to the ceiling; infinity and 0 take no file ("No file can be added now."); a bad ceiling refused |
+| 1.2079 | A check refusing a file mid-drop keeps the earlier ones | `one_by_one=True` + `check_file`: the first file stays, the duplicate refused, the one after it not taken |
+| 1.2080 | A check cut off leaves no file | `check_file` cancelled: nothing stays in the area |
+| 1.2081 | A dialog row's button opens only its own dialog | the dialog opened for a text row's key opens nothing; for the dialog row it opens |
+| 1.2082 | An e-mail address holds no invisible characters | a NUL, a zero-width space, a direction mark: refused; a plain address taken |
+| 1.2083 | Only dash lines are a list | `* ` and indented `- ` lines stay text, on the server and in node |
+| 1.2084 | A draft skips draft=False fields and reads as the submit | the keeper is told to skip them and reads with `rfdsFormEntries`; node: no `draft=False` or file names; 1,500 names kept |
+| 1.2085 | Declarations are checked; rows stand apart | `ui.stat(note=12)` refused; the rows' legend spaced by a token; infinity takes no bytes |
+| 1.2086 | An ask before the page opened answers the address asked for | `ui_draft_ask(form, "/t1ix/rec/2")` before `ui_open` after a move from rec/1: null for rec/2, never rec/1's input |
+| 1.2087 | A raw hold stays when the person leaves and comes back | take on the desk, leave, come back: Approve refused in the hold's words; given back by its ticket, it runs |
+| 1.2088 | Save and continue counts only its own send; Back goes back | node: a save during an earlier running send waits for it, the earlier success does not leave, Save's own does; `lexGoArgs`: POP back, REPLACE replaces, PUSH pushes; the guard is told when a send runs |
+| 1.2089 | One address source, also under a base path | a keep and an ask with the browser's path under /app find each other; another record gets nothing; the browser reads its own path for the slot |
+| 1.2098 | A raw hold of a gone process is freed by the sweep | a raw hold naming a gone process, no run in the tab: the page opener frees it and Approve runs |
+| 1.2099 | A live raw hold survives the clearing of an unrelated dead run | a raw hold of this process while another run of a gone process is cleared: Approve still refused in its words; the browser never sees the hold's process |
+| 1.2100 | A draft path is bounded and a base path stripped, not matched | a 3,000-character path and one with a NUL are no address (keep ignored, ask null); "/x/" is not "/"; under /app, "/app" is "/" and another prefix is not |
+| 1.2101 | A blocked Forward is replayed as Forward | node: `lexPopDelta` -1 / +1 / unknown; `lexGoArgs` goes the same way, stays when unknown |
+
+**Scenario range:** 1.2051 – 1.2089 and 1.2098 – 1.2105 (1.2068 – 1.2085: review round 1; 1.2086 – 1.2089: round 2; 1.2098 – 1.2101: round 3, 1.2102 – 1.2105 free; 1.2090 – 1.2097 are batch P's 1iy). **Test files:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`, `test_1ix_ui_batch_n_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).
+
 ### 1iy. Batch P: a crumb said once, level facts, no empty band, the accent's words, quiet table links, a title said once ✅
 
 | Scenario | Title | Asserts |
