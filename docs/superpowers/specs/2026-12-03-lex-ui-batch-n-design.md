@@ -175,3 +175,14 @@ weighs on the page's size.
 - **R-4** One address source in the browser: `window.location.pathname` for the slot, the fields and the keeps
   (React Router's location only triggers a new ask). The server files and finds a draft under the path the browser
   names, and accepts it when it ends with the router's address (a base path).
+
+## Review round 3 (review-N-r2.md; tests 1.2098-1.2101; 1.2090-1.2097 are batch P's 1iy)
+
+- **N2-1, N2-2** A raw hold names the process that took it (`"boot": runs.BOOT`, kept on the server, never shown to
+  the browser). The sweep asks about that process and frees the hold only when it is gone; raw holds are left out
+  of the rule that frees a page when some run of a gone process was cleared. A hold left by a dead process is freed
+  with no other run in the tab; a live one survives the clearing of an unrelated dead run.
+- **N2-3** A draft path is at most 2,048 characters, starts with "/" and holds no control character; the app's known
+  base path (Reflex's `frontend_path`) is taken off its start instead of matching a suffix, so "/" is exact.
+- **N2-4** A blocked Back or Forward is replayed the way it went, worked out from React Router's history index
+  (`lexPopDelta`); when the way is unknown the person stays on the form, never sent the wrong way (documented).

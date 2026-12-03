@@ -593,7 +593,8 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_page = page
         if swept:                                   # judged against the page opened now, after on_open kept its states
             await leave.after_job(self)
-        shown = dict(dict(self._ui_exclusive).get(page) or {})     # each page shows its own hold only
+        shown = {name: value for name, value in dict(dict(self._ui_exclusive).get(page) or {}).items()
+                 if name != "boot"}                 # each page shows its own hold only; its process stays here
         if shown != dict(self.ui_exclusive):
             self.ui_exclusive = shown
         self._ui_reset = []
@@ -1186,7 +1187,7 @@ class State(rx.State, metaclass=_StateMeta):
 
         key = str(form or "")
         found = drafts.of(self, key, path or None)      # the address the browser asked for, never the last opened
-        return rx.call_script(drafts.fill_script(key, found, path or drafts._address(self)))
+        return rx.call_script(drafts.fill_script(key, found, drafts.clean_path(path) or drafts._address(self)))
 
     @rx.event
     def ui_draft_drop(self, form: str):

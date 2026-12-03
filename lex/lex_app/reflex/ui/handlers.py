@@ -1094,9 +1094,10 @@ class _Hold:
         if _exclusive_held(ui_state):
             return None
         page = ui_state._ui_page
-        held = {"key": f"{_RAW_HOLD}{uuid.uuid4().hex}", "words": words, "working": "yes"}
+        # The process that took it: the sweep frees it once that process is gone, and only then (runs.sweep).
+        held = {"key": f"{_RAW_HOLD}{uuid.uuid4().hex}", "words": words, "working": "yes", "boot": runs.BOOT}
         ui_state._ui_exclusive = {**dict(ui_state._ui_exclusive), page: held}
-        ui_state.ui_exclusive = dict(held)
+        ui_state.ui_exclusive = {name: value for name, value in held.items() if name != "boot"}   # the browser's
         return {"page": page, "key": held["key"]}
 
     async def release(self, state: Any, ticket: Any) -> None:

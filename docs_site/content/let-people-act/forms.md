@@ -1091,8 +1091,12 @@ the guard is what keeps it from being lost by a step change.
 `guard="save"` asks with three answers: **Save and continue**, **Discard** and **Back to editing**.
 Save and continue sends the form exactly as its button does and leaves only once the server says it
 was sent; a value marked at its field or a refusal keeps the person on the form, with what went
-wrong shown. A reload or a closed tab still gets the browser's own question - a browser offers no
-third answer. It goes with an `@ui.action` submit and a form without steps (a job's success comes
+wrong shown. Pressed while an earlier send of the form still runs, it waits for that one and then
+sends its own; only its own success leaves. The page is left the way the person meant: a link or
+a step as written, Back as Back, Forward as Forward; when the browser does not say which way a
+history move went, the person stays on the form (never sent the wrong way). A reload or a closed
+tab still gets the browser's own question - a browser offers no third answer. It goes with an
+`@ui.action` submit and a form without steps (a job's success comes
 later; a wizard's Continue sends one step): elsewhere the page stops when it is built.
 
 ### A draft that survives a reload

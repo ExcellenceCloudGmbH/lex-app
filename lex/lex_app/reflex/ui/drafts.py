@@ -67,17 +67,51 @@ def _address(state: Any) -> str:
     return str(getattr(_ui(state), "_ui_location", "") or "").split("?", 1)[0].split("#", 1)[0]
 
 
+#: The longest path a draft is filed under, in characters; a longer one is no address.
+PATH_MOST = 2048
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def base_path() -> str:
+    """The base path the app is served under (Reflex's ``frontend_path``), as ``/app``; ``""`` when none."""
+    try:
+        import reflex as rx
+
+        given = str(getattr(rx.config.get_config(), "frontend_path", "") or "")
+    except Exception:  # noqa: BLE001 - no configuration: no base path
+        given = ""
+    given = given.strip().strip("/")
+    return f"/{given}" if given else ""
+
+
+def clean_path(path: Any) -> str | None:
+    """A path the browser sent, if it can be an address: text starting with "/", at most :data:`PATH_MOST` characters,
+    no control character; else ``None``."""
+    if not isinstance(path, str) or not path.startswith("/") or len(path) > PATH_MOST or _CONTROL.search(path):
+        return None
+    return path
+
+
 def same_address(path: str, address: str) -> bool:
-    """Whether the browser's ``path`` is the tab's ``address``: the same, or the same under a base path the app is
-    served from (the browser's path then ends with the router's)."""
-    return bool(path) and bool(address) and (path == address or (address.startswith("/") and path.endswith(address)))
+    """Whether the browser's ``path`` is the tab's ``address``: the same once the app's known base path is taken off
+    its start (``/app/funds/1`` under ``/app`` is ``/funds/1``; ``/app`` itself is ``/``)."""
+    path = clean_path(path) or ""
+    if not path or not address:
+        return False
+    base = base_path()
+    if base and (path == base or path.startswith(base + "/")):
+        path = path[len(base):] or "/"
+    return path == address
 
 
-def _where(state: Any, path: Any) -> str:
-    """The address a draft is filed and found under: the browser's own path when it names it (the address it typed
-    at, or asks for -- one source with the browser's slots, base path included), else the tab's address. The store is
-    the tab's and the person's own, so a path only chooses among their drafts."""
-    return str(path) if path else _address(state)
+def _where(state: Any, path: Any) -> str | None:
+    """The address a draft is filed and found under: the browser's own path when it names one (the address it typed
+    at, or asks for -- one source with the browser's slots, base path included), else the tab's address; ``None``
+    for a path that can be no address. The store is the tab's and the person's own, so a path only chooses among
+    their drafts."""
+    if path:
+        return clean_path(path)
+    return _address(state)
 
 
 def _all(state: Any) -> dict:
@@ -164,8 +198,11 @@ def keep(state: Any, key: str, values: Any, sent: Any = None, path: Any = None) 
 
 def of(state: Any, key: str, path: Any = None) -> dict | None:
     """The draft of the form ``key`` at this address for this tab and person, or ``None``."""
+    where = _where(state, path)
+    if not where:
+        return None
     drafts = _fresh(state)
-    named = f"{_where(state, path)}|{key}"
+    named = f"{where}|{key}"
     found = drafts.get(named)
     if not isinstance(found, dict) or not found.get("values"):
         return None

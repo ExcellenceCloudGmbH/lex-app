@@ -61,10 +61,19 @@ export function lexSaveStep(pending, event) {
   return none;
 }
 
-/* How to make a remembered move: a blocked Back or Forward (POP) is a step back in the history, a REPLACE replaces,
- * anything else is pushed. move: {path, action}. Returns ["back"] or ["path", path, {replace}]. */
+/* How far a blocked Back or Forward (POP) meant to go: the history entry it went to (React Router's idx) less the one
+ * the page was on; null when either is unknown. */
+export function lexPopDelta(fromIdx, toIdx) {
+  const ok = (n) => typeof n === "number" && Number.isFinite(n);
+  if (!ok(fromIdx) || !ok(toIdx) || toIdx === fromIdx) return null;
+  return toIdx - fromIdx;
+}
+
+/* How to make a remembered move: a blocked Back or Forward (POP) goes the same way through the history (its delta:
+ * -1 Back, +1 Forward); when the way is unknown the page stays (never the wrong way); a REPLACE replaces; anything
+ * else is pushed. move: {path, action, delta}. Returns ["go", delta], ["stay"] or ["path", path, {replace}]. */
 export function lexGoArgs(move) {
-  if (move && move.action === "POP") return ["back"];
+  if (move && move.action === "POP") return typeof move.delta === "number" && move.delta ? ["go", move.delta] : ["stay"];
   return ["path", move ? move.path : "", { replace: !!(move && move.action === "REPLACE") }];
 }
 /* [/pure] */
@@ -204,11 +213,20 @@ export function LexFormGuard(props) {
     (snapshot(formId, read) !== snap.current || !!(typeof window !== "undefined" && window.__lexDraft &&
       window.__lexDraft[lexDraftSlot(formId, here())])), [formId]);
 
-  const action = React.useRef("PUSH");             // how the blocked move was made: Back (POP), REPLACE or PUSH
+  const action = React.useRef("PUSH");             // how the blocked move was made: Back/Forward (POP), REPLACE, PUSH
+  const delta = React.useRef(null);                // a POP's way through the history: -1 Back, +1 Forward
+  const shownIdx = React.useRef(null);             // the history entry the page is on (React Router's idx)
+  const historyIdx = () => (typeof window !== "undefined" && window.history.state
+    ? window.history.state.idx : undefined);
+  useLocation();
+  React.useEffect(() => { shownIdx.current = historyIdx(); });
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => {
     const blocks = isDirty() &&
       (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search);
-    if (blocks) action.current = historyAction || "PUSH";
+    if (blocks) {
+      action.current = historyAction || "PUSH";
+      delta.current = action.current === "POP" ? lexPopDelta(shownIdx.current, historyIdx()) : null;
+    }
     return blocks;
   });
 
@@ -231,10 +249,10 @@ export function LexFormGuard(props) {
       if (form) form.requestSubmit();
     }
     if (next.go) {
-      leaving.current = true;
-      const how = lexGoArgs(next.go);
-      if (how[0] === "back") navigate(-1);
-      else navigate(how[1], how[2]);
+      const how = lexGoArgs(next.go);              // "stay": the way is unknown, so never the wrong one
+      if (how[0] !== "stay") leaving.current = true;
+      if (how[0] === "go") navigate(how[1]);       // Back or Forward, the way it was blocked
+      else if (how[0] === "path") navigate(how[1], how[2]);
     }
     setTick((n) => n + 1);
   };
@@ -273,7 +291,8 @@ export function LexFormGuard(props) {
     const to = blocker.location;
     blocker.reset();                                // nothing waits on the blocker: the page stays usable
     step({ type: "save", sent, answer, running: !!running, now: Date.now(),   // sent now, or after an earlier send
-           to: { path: to ? (to.pathname || "") + (to.search || "") + (to.hash || "") : "", action: action.current } });
+           to: { path: to ? (to.pathname || "") + (to.search || "") + (to.hash || "") : "", action: action.current,
+                 delta: delta.current } });
   };
   const open = blocker.state === "blocked";
   const footer = [h(AlertDialog.Cancel, { key: "stay" },

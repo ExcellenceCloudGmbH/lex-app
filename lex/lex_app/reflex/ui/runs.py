@@ -573,9 +573,13 @@ async def sweep(s: Any, alive: Any = None) -> int:
     boots = dict(s._ui_boots)
     gone: dict[str, bool] = {}
     held_by = [str(one).split("|") for one in [*getattr(s, "_ui_drafting", ()), *getattr(s, "_ui_holding", ())]]
+    # A raw hold (ui.hold) names the process that took it: it is judged by that process alone, never by the runs.
+    raw = {page: dict(hold) for page, hold in dict(getattr(s, "_ui_exclusive", {}) or {}).items()
+           if str(dict(hold).get("key", "")).startswith("raw|")}
 
     async def ask() -> None:
-        for boot in dict.fromkeys([*boots.values(), *(one[1] for one in held_by if len(one) == 3)]):
+        for boot in dict.fromkeys([*boots.values(), *(one[1] for one in held_by if len(one) == 3),
+                                   *(str(hold.get("boot", "")) for hold in raw.values() if hold.get("boot"))]):
             if boot == BOOT:
                 continue
             try:
@@ -603,6 +607,10 @@ async def sweep(s: Any, alive: Any = None) -> int:
     running = dict(s.ui_running)
     for page, hold in list(dict(getattr(s, "_ui_exclusive", {}) or {}).items()):
         key = dict(hold).get("key", "")
+        if page in raw:                             # a raw hold: free only when the process that took it is gone
+            if gone.get(str(raw[page].get("boot", ""))):
+                handlers._exclusive_release(s, key, page)
+            continue
         if cleared and not running.get(key):        # its process is gone: its page is free again
             handlers._exclusive_release(s, key, page)
     now = time.time()

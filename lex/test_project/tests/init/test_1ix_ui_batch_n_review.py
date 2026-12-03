@@ -643,13 +643,13 @@ class TestCluster01ix_ReviewRound2(SimpleTestCase):
                      "const s2 = lexSaveStep(s1.pending, {type: 'update', sent: 2, answer: 'a', running: false, now: 6});"
                      "const s3 = lexSaveStep(s2.pending, {type: 'update', sent: 3, answer: 'a', running: false, now: 9});"
                      "console.log(JSON.stringify([s0.submit, s1.go, s1.submit, s2.submit, s3.go, "
-                     "lexGoArgs({path: '/x', action: 'POP'}), lexGoArgs({path: '/x', action: 'REPLACE'}), "
+                     "lexGoArgs({path: '/x', action: 'POP', delta: -1}), lexGoArgs({path: '/x', action: 'REPLACE'}), "
                      "lexGoArgs({path: '/x', action: 'PUSH'})]));")
         early, early_go, early_submit, sends, leaves, back, replace, push = json.loads(said)
         self.assertEqual((early, early_go, early_submit), (False, None, False), "the earlier success is not Save's")
         self.assertTrue(sends, "Save's own send goes once the earlier one ended")
         self.assertEqual(leaves, {"path": "/next", "action": "POP"})
-        self.assertEqual(back, ["back"])
+        self.assertEqual(back, ["go", -1])
         self.assertEqual(replace, ["path", "/x", {"replace": True}])
         self.assertEqual(push, ["path", "/x", {"replace": False}])
         text = _text(note_form(guard="save").build(Build(page="t1ix_note", route="/t1ix/note")))
@@ -672,7 +672,8 @@ class TestCluster01ix_ReviewRound2(SimpleTestCase):
             await (await h.send(State, "ui_draft_ask", form=KEY, path="/app/t1ix/rec/2")).wait_all()
             return _answers(h)
 
-        mine, other = _session(steps, "/t1ix/rec/1")
+        with mock.patch.object(drafts, "base_path", return_value="/app"):     # served under /app
+            mine, other = _session(steps, "/t1ix/rec/1")
         self.assertIn("Budget review", mine)
         self.assertIn(", null, ", other)
         from lex.test_project.tests.init.test_1ix_ui_batch_n import FORMS_JS
@@ -680,3 +681,95 @@ class TestCluster01ix_ReviewRound2(SimpleTestCase):
         source = FORMS_JS.read_text()
         self.assertNotIn("useLocation().pathname", source)
         self.assertIn("const path = here();", source)
+
+
+GONE_BOOT = "0" * 32
+
+
+class TestCluster01ix_ReviewRound3(SimpleTestCase):
+    """1.2098-1.2101: the third review's N2-1..N2-4 (1.2090-1.2097 are batch P's 1iy)."""
+
+    def setUp(self) -> None:
+        SEEN.clear()
+        TICKETS.clear()
+
+    async def _reopen(self, h):
+        await h.navigate(DESK)
+        await (await h.send(State, "ui_open", page=DESK)).wait_all()      # the page opener sweeps gone processes
+
+    def test_1_2098_a_raw_hold_of_a_gone_process_is_freed_by_the_sweep(self) -> None:
+        """
+        Scenario 1.2098: a raw hold left by a process that is gone (its finally never ran), no lex.ui run in the tab
+        Given: the desk page held by a raw hold that names a gone process, and no run of that process in the tab
+        When:  the page is opened again (the sweep runs); Approve is pressed
+        Then:  the hold is freed by its own process being gone, and Approve runs
+        """
+        async def steps(h):
+            await h.set_fields(State, _ui_exclusive={DESK: {"key": "raw|left-behind", "words": "Saving the plan",
+                                                            "working": "yes", "boot": GONE_BOOT}})
+            await self._reopen(h)
+            await (await h.send(IxDesk, "approve")).wait_all()
+            return dict((await h._state(State))._ui_exclusive)
+
+        held = _session(steps, DESK)
+        self.assertEqual(held, {}, "the gone process's hold is freed")
+        self.assertEqual(SEEN.count("approve"), 1)
+
+    def test_1_2099_a_live_raw_hold_survives_the_clearing_of_an_unrelated_dead_run(self) -> None:
+        """
+        Scenario 1.2099: a raw hold of this process while the sweep clears another run of a gone process
+        Given: the raw side holds the desk page (this process); the tab also records a job run of a gone process
+        When:  the page is opened again (the sweep clears the dead run); Approve is pressed
+        Then:  the raw hold stays (Approve refused in its words); the browser never sees the hold's process
+        """
+        async def steps(h):
+            await (await h.send(IxDesk, "raw_take")).wait_all()
+            await h.set_fields(State, _ui_boots={"Other.job|": GONE_BOOT})
+            await self._reopen(h)
+            await (await h.send(IxDesk, "approve")).wait_all()
+            return _toasts(h), dict((await h.fields(State))["ui_exclusive"])
+
+        refused, shown = _session(steps, DESK)
+        self.assertTrue(any("Saving the plan is running" in one for one in refused), "the live hold survives")
+        self.assertEqual(SEEN.count("approve"), 0)
+        self.assertNotIn("boot", shown)
+
+    def test_1_2100_a_draft_path_is_bounded_and_a_base_path_is_stripped_not_matched(self) -> None:
+        """
+        Scenario 1.2100: draft paths of 3,000 characters, with a control character, and under "/" (no base path)
+        Given: the note form on a record route; the app served at the root
+        When:  a keep names a path of 3,000 characters ending with the address; an ask names one with a NUL; the
+               address "/" is compared with "/x/"; then the app is served under /app and "/app" is compared with "/"
+        Then:  the long keep is ignored and the ask answers null; "/x/" is not "/"; "/app" under /app is "/"
+        """
+        note_form(draft=True).build(Build(page="t1ix_rec", route="/t1ix/rec/[key]"))
+        long = "/x" * 1490 + "/t1ix/rec/1"
+
+        async def steps(h):
+            await (await h.send(State, "ui_draft_keep", form=KEY, values=TYPED, sent=0, path=long)).wait_all()
+            await (await h.send(State, "ui_draft_ask", form=KEY, path=long)).wait_all()
+            await (await h.send(State, "ui_draft_ask", form=KEY, path="/t1ix/rec/1\x00")).wait_all()
+            return _answers(h)
+
+        long_answer, nul_answer = _session(steps, "/t1ix/rec/1")
+        self.assertIn(", null, ", long_answer)
+        self.assertNotIn("Budget review", long_answer)
+        self.assertIn(", null, ", nul_answer)
+        self.assertFalse(drafts.same_address("/x/", "/"))
+        self.assertTrue(drafts.same_address("/", "/"))
+        with mock.patch.object(drafts, "base_path", return_value="/app"):
+            self.assertTrue(drafts.same_address("/app", "/"))
+            self.assertTrue(drafts.same_address("/app/t1ix/rec/1", "/t1ix/rec/1"))
+            self.assertFalse(drafts.same_address("/other/t1ix/rec/1", "/t1ix/rec/1"))
+
+    def test_1_2101_a_blocked_forward_is_replayed_as_forward(self) -> None:
+        """
+        Scenario 1.2101: lexPopDelta and lexGoArgs for a blocked Back, a blocked Forward and an unknown POP (node)
+        Given: history entries 4 (shown) and 3 or 5 (where Back or Forward went)
+        When:  the way is worked out and replayed
+        Then:  Back goes -1, Forward +1; a POP whose way is unknown stays (never the wrong way)
+        """
+        said = _node(pure_js() + "console.log(JSON.stringify([lexPopDelta(4, 3), lexPopDelta(4, 5), "
+                     "lexPopDelta(undefined, 5), lexGoArgs({action: 'POP', delta: lexPopDelta(4, 5)}), "
+                     "lexGoArgs({action: 'POP', delta: lexPopDelta(4, 3)}), lexGoArgs({action: 'POP', delta: null})]));")
+        self.assertEqual(json.loads(said), [-1, 1, None, ["go", 1], ["go", -1], ["stay"]])

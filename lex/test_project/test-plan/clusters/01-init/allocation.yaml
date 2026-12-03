@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2089
+max_scenario: 2105
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4092,10 +4092,10 @@ letters:
       docs site 211 pass.
   ix:
     title: 'Batch N: forms, field rows, files and small parts an internal tool needed (drafts, Save and continue, dialog rows, ui.hold)'
-    scenarios: '1.2051-1.2089'
+    scenarios: '1.2051-1.2089, 1.2098-1.2101'
     status: complete
     tests:
-      pass: 39
+      pass: 43
       skip: 0
       xfail: 0
     note: >-
@@ -4114,5 +4114,7 @@ letters:
       (1.2068-1.2085, test_1ix_ui_batch_n_review.py; review-N.md I-1..I-6 and the Minors): 35 pass in 1ix, 17 of them
       failing at 752beab9; cluster 1 1908 pass / 0 fail / 15 skipped; docs site 211 pass. Round 2
       (1.2086-1.2089, review-N-r1.md R-1..R-4; each fails at ea2bbe8b): 39 pass in 1ix; cluster 1 1912 pass / 0 fail / 15
-      skipped; docs site 211 pass. 1.2071 now pins tickets only (leaving the page no longer frees a raw hold: 1.2087).
+      skipped; docs site 211 pass. 1.2071 now pins tickets only (leaving the page no longer frees a raw hold: 1.2087). Round 3
+      (1.2098-1.2101, review-N-r2.md N2-1..N2-4; each fails at 7aeb9f89; 1.2090-1.2097 are batch P's 1iy): 43 pass in 1ix;
+      cluster 1 1916 pass / 0 fail / 15 skipped; docs site 211 pass.
       Shots: ~/.cache/lex-rigs/batchN/shots/.
