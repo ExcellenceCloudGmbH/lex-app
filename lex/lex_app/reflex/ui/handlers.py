@@ -2089,7 +2089,13 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if _keeps_tab(self, session, run):
                                 forms.mark_fields(self, receives.aside or key, receives, exc.fields,
                                                   await forms.owner_of(self, receives))
-                    if _in_place(outcome, receives, "job") and exc is not busy:
+                    # A once=True dialog's write keeps what happened in the dialog: its refusal too (BUG-O1).
+                    written = False
+                    if (receives is not None and receives.dialog and receives.marks and outcome.kind != "error"
+                            and exc is not busy):
+                        async with self:
+                            written = forms.written_by(self, key)
+                    if (_in_place(outcome, receives, "job") or written) and exc is not busy:
                         async with self:
                             if _keeps_tab(self, session, run):
                                 forms.refused(self, key, outcome.title, outcome.message)

@@ -600,6 +600,7 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui import offers
 
         offers.keep_only(self, refused)             # a refusal's button lives while it is shown: a kept form's only
+        dismissed = self._ui_dismissed()            # a dialog open on the page left is dismissed (G86)
         self._ui_drop_key()
         self._ui_close_asking()
         from lex.lex_app.reflex.ui.pages.jobparts import ReviewView
@@ -636,9 +637,9 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_reset = []
         started = await self._ui_start(page)
         opened = [*found, *await steps.follow(self, page, location, moved=False)]   # the step the address asks for
-        if not leaving and not opened:
+        if not leaving and not opened and not dismissed:
             return started
-        return [*leaving, *(started or []), *opened]
+        return [*dismissed, *leaving, *(started or []), *opened]
 
     async def _ui_start(self, page: str, again: bool = False) -> Any:
         """The loads of ``page`` to start, and its tables' reads; ``again``: the same visit reconnected."""
@@ -1143,6 +1144,15 @@ class State(rx.State, metaclass=_StateMeta):
             for event in results.to_events([results.Toast(results.message(*DIALOG_READING), "warning")]):
                 yield event                         # what it reaches is still being read: nothing is sent
             return
+        if declared.disabled is not None:           # the submit waits while the state says so (G84): read here
+            from lex.lex_app.reflex.ui import results
+            from lex.lex_app.reflex.ui.pages.parts import state_field
+
+            holder_cls, name = state_field(declared.disabled[0])
+            if getattr(await self.get_state(holder_cls), name, False):
+                for event in results.to_events([results.Toast(declared.disabled[1], "warning")]):
+                    yield event
+                return
         args = list(self._ui_dialog_args)
         given = dict(values or {}) if isinstance(values, dict) else {}
         if declared.acknowledge is not None:     # lex.ui's own box group: a name no field of the project's can take
@@ -1222,10 +1232,25 @@ class State(rx.State, metaclass=_StateMeta):
 
     @rx.event
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
-        """The open dialog was answered or dismissed."""
+        """The open dialog was answered or dismissed: its ``on_dismiss=`` runs when it was dismissed unsent (G86)."""
         if not open:
+            dismissed = self._ui_dismissed()
             self._ui_drop_key()
             self._ui_close_asking()
+            return dismissed or None
+
+    def _ui_dismissed(self) -> list:
+        """The open dialog's ``on_dismiss=`` handler as an event, when it closes unsent; ``[]`` otherwise (none open,
+        none declared, or a ``once=True`` dialog already written)."""
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        asking = str(self.ui_asking or "")
+        declared = dialogs.registered(asking) if asking else None
+        if declared is None or declared.on_dismiss is None:
+            return []
+        if declared.once and str(self.ui_dialog_written or "") == asking:
+            return []
+        return [declared.on_dismiss()]
 
 
     @rx.event

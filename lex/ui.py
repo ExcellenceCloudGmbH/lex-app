@@ -220,7 +220,10 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``load=`` reads what it is about once open (a job off the tab's lock, its
                             progress in the dialog); ``once=True`` its submit runs once per opening and
                             what happened (``ui.results``) stays in it; ``submit=`` without fields is a
-                            confirmation the server runs; ``submit_label=`` may be a state value
+                            confirmation the server runs; ``submit_label=`` may be a state value;
+                            ``disabled=(State.flag, "reason")`` holds the submit back (refused on the
+                            server too); ``cancel_label=`` Cancel's words; ``on_dismiss=`` an action run
+                            when it is dismissed unsent
 ``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
                             locked=)``, the open one in the address (``?step=``), a locked one
                             refused on the server; a sticky bar with the next action

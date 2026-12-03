@@ -6736,3 +6736,10 @@ started before the view), `begin`/`end` close the open dialog and end the tab's 
 unguarded paths. Q-5 a rule gets copied values; Q-6 a failing rule is logged once per form opening; Q-7 the lowest free
 row number is used again, starting as a new row; Q-8 file drops refused while viewing. All 7 fail at 614db6eb. Moved:
 1ja 1.2134. After round 1: cluster 1 (init, initial_data included) 1962 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+Dialogs (BUG-O1, G84-G86; 1.2144-1.2148 in `test_1ja_ui_batch_q_dialogs.py`, classes `TestCluster01ja_OnceRefusal`,
+`_DialogControls`, `_DialogDocs`; fixture `JcRooms`): a once=True dialog's job refusal is recorded as the dialog's
+refusal (`forms.written_by` in the job's refusal path), never a toast followed by "Done."; `ui.dialog(disabled=(State.flag,
+"reason"))` greys the submit and `State.ui_dialog_submit` refuses in the reason's words; `cancel_label=`; `on_dismiss=`
+run by `State.ui_ask_close(False)` and by a page opened while the dialog is open (`State._ui_dismissed`). All 5 fail at
+eb5d1aad. After the dialogs: cluster 1 (init, initial_data included) 1967 pass / 0 fail / 15 skipped; docs site 211 pass.

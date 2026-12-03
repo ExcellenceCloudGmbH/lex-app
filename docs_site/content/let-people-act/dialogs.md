@@ -580,7 +580,8 @@ OTHERS = ui.dialog("Move the other bookings too?", ui.each(Moving.reached, lambd
   progress while it runs (it no longer closes when a job starts), then the submit's `ui.results`
   lines, its refusal or its failure -- or "Done." when it said nothing -- and Close. The lines reach
   the browser and are never stored with the state. A run whose dialog was closed meanwhile shows its
-  results in the results dialog, as any run.
+  results in the results dialog, as any run. A `ui.Refuse` of a job's write is what happened too: its
+  refusal stands in the dialog, in its words, never as a toast.
 
 ## A confirmation with no fields
 
@@ -601,6 +602,23 @@ For a question with no list and no server check, a button's `confirm=` is enough
 The title and the submit's words may both be state values, so one dialog serves two flows:
 `ui.dialog(Flow.title, ..., submit_label=Flow.action)`. While the submit's value is empty, the
 button is named by its handler.
+
+## A submit that waits, Cancel's words, and a dismissal
+
+```python
+MOVE = ui.dialog("Move the booking", fields=[ui.field("room")], submit=Rooms.move, check=Rooms.may_move,
+                 disabled=(Rooms.locked, "The plan is locked by someone else."),
+                 cancel_label="Keep editing", on_dismiss=Rooms.drop_hold)
+```
+
+- **`disabled=(State.flag, "reason")`** holds the submit back while the state value holds: the button
+  is greyed and says the reason, and a send anyway is refused on the server in the same words (the
+  server reads the value at the send). The value is a field or computed var of a state.
+- **`cancel_label="Keep editing"`** is Cancel's words.
+- **`on_dismiss=State.drop_hold`** is an `@ui.action` taking nothing, run when the dialog is dismissed
+  unsent -- Cancel, its X, Escape, or the page left -- to drop what it held for its opening (a
+  reservation, a lock). It does not run after a successful send, nor after a `once=True` write. It is
+  an action like any: what it drops, it finds in the server's state.
 
 ## When to use something else
 

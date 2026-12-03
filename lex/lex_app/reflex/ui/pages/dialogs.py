@@ -33,6 +33,9 @@ class Dialog:
     load: Any = None            # read after it opened, with its values: an action, or a job off the tab's lock (G71)
     once: bool = False          # its submit runs once per opening; what happened stays in the dialog (G71)
     buttons: tuple = ()         # the buttons of its body and fields, in order: each runs with its values (G73)
+    disabled: tuple | None = None   # (a state value, the reason): the submit waits while it holds (G84)
+    cancel_label: Any = None    # Cancel's words (G85)
+    on_dismiss: Any = None      # an @ui.action run when the dialog is dismissed unsent (G86)
 
 
 #: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
@@ -209,7 +212,8 @@ def _kind(handler: Any) -> str:
 
 
 def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
-           check: Any = None, acknowledge: Any = None, load: Any = None, once: bool = False) -> Dialog:
+           check: Any = None, acknowledge: Any = None, load: Any = None, once: bool = False, disabled: Any = None,
+           cancel_label: Any = None, on_dismiss: Any = None) -> Dialog:
     """A dialog with fields, declared once and opened by a button: no open flag, no open or close handler.
 
     ::
@@ -328,7 +332,53 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
                                  "straight; put the job on a ui.button of the page, whose review asks before it runs.")
         review.guard_dialog_button(one, check)
     return Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field, load, bool(once),
-                  buttons)
+                  buttons, _disabled(title, disabled, submit), _cancel_label(title, cancel_label),
+                  _on_dismiss(title, on_dismiss))
+
+
+def _disabled(title: Any, given: Any, submit: Any) -> tuple | None:
+    """``disabled=(State.flag, "reason")`` (G84): a field or computed var of a state, which the server reads at the send,
+    and the sentence the greyed submit and the refusal say."""
+    if given is None:
+        return None
+    from lex.lex_app.reflex.ui.pages.parts import state_field
+
+    if not (isinstance(given, tuple) and len(given) == 2 and isinstance(given[0], rx.Var)
+            and state_field(given[0]) is not None and isinstance(given[1], str) and given[1].strip()):
+        raise TypeError(f"ui.dialog({title!r}, disabled=) is (a state value, the reason): the submit waits while the "
+                        f"value holds, refused on the server in the reason's words -- "
+                        f"disabled=(PlanState.locked, \"The plan is locked by someone else.\"); got {given!r}")
+    if submit is None:
+        raise TypeError(f"ui.dialog({title!r}, disabled=) holds back its submit, and it has none: give it submit=.")
+    return (given[0], given[1].strip())
+
+
+def _cancel_label(title: Any, given: Any) -> Any:
+    """``cancel_label="Keep editing"`` (G85): Cancel's words."""
+    if given is not None and not (isinstance(given, str) and given.strip()):
+        raise TypeError(f"ui.dialog({title!r}, cancel_label=) is Cancel's words, a sentence such as \"Keep editing\"; "
+                        f"got {given!r}")
+    return given.strip() if isinstance(given, str) else None
+
+
+def _on_dismiss(title: Any, given: Any) -> Any:
+    """``on_dismiss=State.drop_hold`` (G86): an @ui.action taking nothing, run when the dialog is dismissed unsent."""
+    if given is None:
+        return None
+    import inspect
+
+    body = getattr(getattr(given, "fn", None), "__ui_fn__", None)
+    takes_nothing = True
+    if body is not None:
+        try:
+            inspect.signature(body).bind(None)
+        except TypeError:
+            takes_nothing = False
+    if _kind(given) != "action" or not takes_nothing:
+        raise TypeError(f"ui.dialog({title!r}, on_dismiss=) is an @ui.action taking nothing, run when the dialog is "
+                        f"dismissed unsent (Cancel, its X, Escape, the page left): `def drop_hold(self): ...`; got "
+                        f"{called(given)}")
+    return given
 
 
 def _check_button(title: Any, button: Any) -> None:
@@ -540,7 +590,7 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         forms.built_after(ctx, runs_here)          # a dialog's button or load: its job's follow-up (O-5)
     body = _body(at, tuple(_pressing(declared.body, declared, ident)))
     resets: list = []
-    cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
+    cancel = rfds.button(say(declared.cancel_label or "Cancel"), on_click=State.ui_ask_close(False))
     if declared.submit is not None:
         handler = forms._receiver(at, declared.submit, also=_before_values(declared.submit) if follow
                                   else len(button.args))
@@ -566,9 +616,19 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         runs.name_job(handler, named if isinstance(words, rx.Var) else words)
         shown = rx.cond(words.to(str) != "", words, say(named)) if isinstance(words, rx.Var) else say(words)
         waiting: dict = {}
+        greyed: list = []
         if declared.load is not None:         # the submit waits for what the dialog reads (G71)
             reading = runs.running(declared.load) | (State.ui_dialog_reading == ident)   # from its dispatch (O-2)
-            waiting = {"disabled": reading, "disabled_reason": rx.cond(reading, say("Still checking."), None)}
+            greyed.append((reading, say("Still checking.")))
+        if declared.disabled is not None:     # ... and while the state says so (G84), refused on the server too
+            held = declared.disabled[0].to(bool)
+            greyed.append((held, say(declared.disabled[1])))
+        if greyed:
+            disabled = greyed[0][0] if len(greyed) == 1 else greyed[0][0] | greyed[1][0]
+            reason = None
+            for flag, words in reversed(greyed):
+                reason = rx.cond(flag, words, reason)
+            waiting = {"disabled": disabled, "disabled_reason": reason}
         why_not = vocab.exclusive_why_not(ctx, handler, waiting)
         send = rfds.button(shown, type="submit", intent="primary", loading=runs.running(handler), **why_not)
         above = list(body) if not declared.once else []    # a written dialog keeps its body above what happened

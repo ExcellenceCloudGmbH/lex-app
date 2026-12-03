@@ -200,3 +200,20 @@ See the batch's session file (`progress/sessions/2026-12-03-batch-q.md`) for tal
   the cap, Remove remembers the number (`lexGone`) and forgets the browser's values for it, and a number used again
   starts as a new row (verified in the demo: row 1 removed and added again starts empty and unticked); **Q-8** a file
   dropped while viewing is refused at the field.
+
+## Dialogs: BUG-O1, G84-G86 (tests 1.2144-1.2148)
+
+- **BUG-O1.** A `ui.Refuse` of a `once=True` dialog's `@ui.job` submit was classified as a toast (a job's dialog
+  closes when the job starts, so `_in_place` sent job refusals to toasts), and the written dialog then said "Done.". A
+  once dialog does not close: when the open dialog was written by this handler (`forms.written_by`), the refusal is
+  recorded as the form's (`forms.refused`) and stands in the dialog; no toast.
+- **G84 `ui.dialog(disabled=(State.flag, "reason"))`.** The submit is greyed with the reason while the state value
+  holds (combined with `load=`'s "Still checking."), and `State.ui_dialog_submit` reads the value on the server at the
+  send and refuses in the reason's words, before the check and the key. The value must be a field or computed var of a
+  state (`state_field`), and the dialog needs `submit=`; both checked when declared.
+- **G85 `cancel_label="Keep editing"`.** Cancel's words; a non-empty sentence.
+- **G86 `on_dismiss=State.drop_hold`.** An `@ui.action` taking nothing, run when the dialog is dismissed unsent:
+  `State.ui_ask_close(False)` (Cancel, the X, Escape) and a page opened while it is open (the opener closes the
+  dialog). Not after a successful send (which closes the dialog itself) nor after a `once=True` write. Chosen over
+  handing it the dialog's values: what it drops is in the server's state, and an action that takes nothing cannot be
+  pointed at another record by a browser.
