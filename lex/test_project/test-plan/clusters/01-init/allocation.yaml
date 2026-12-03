@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2018
+max_scenario: 2047
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4063,3 +4063,27 @@ letters:
       theme.py, design.py, docs theme and look.md all seven fail. 1bz (1.740-1.744) and 1bt (1.695, 1.704) moved from
       the navy-and-teal tokens to the look's, where the look intentionally changed. Before/after screenshots of a
       neutral demo with every part, light and dark, 1440 and 390 wide: ~/.cache/lex-rigs/batchT/shots/.
+  iw:
+    title: 'Batch S: what a bare lex.ui app showed the day before a showcase (grants first, dates, keys, an even look)'
+    scenarios: '1.2030-1.2047'
+    status: complete
+    tests:
+      pass: 18
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch S (roadmap decision 74; 2026-12-03). Letter "iw" and scenarios from 1.2030 as the brief asked (1.2014-1.2029
+      reserved for batch T's fix round). These tests fail when a guarded page shows itself or a refusal before the
+      server decided with the person's grants, or a person without the grant is not refused (1.2030), the overview
+      waits for resolve before drawing main() (1.2031), a date column, fact or stat shows "--" or the wrong day for a
+      date-time (1.2032), fields= drops the key (1.2033), the count or rounding note shows while the rows load
+      (1.2034), a record opened by its row's address has no parent or a run's crumb is its bare key (1.2035), a name
+      column has a fixed width (1.2036), a whole number shows decimals or a small money stat "€0.00" (1.2037), a step's
+      main action is not primary or a header danger is filled (1.2038), a calculation's form is narrow (1.2039),
+      filters lose their order (1.2040), one file is worded as several (1.2041), the header status or the figures'
+      wrap are not ruled (1.2042), a card's status leaves its corner (1.2043), help is not after the title or a
+      progress cell repeats its label (1.2044), an empty search box offers its x (1.2045), stop=False or on_end
+      without workspace= are refused (1.2046), or a refusal in place is red (1.2047). All 18 fail with the base
+      commit's source (d8687ec7). Moved: 1dy 1.940, 1es 1.1026, 1fo 1.1203 (where the behaviour intentionally
+      changed). Cluster 1: 1865 pass / 0 fail / 15 skipped; docs site 211 pass. Shots:
+      ~/.cache/lex-rigs/batchS/shots/.

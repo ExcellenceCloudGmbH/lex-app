@@ -195,4 +195,5 @@ def failure(exc: BaseException, key: str, user: str) -> Exception:
     outcome = handlers._classify(key, exc, user=user)
     error = RFDSUserError(outcome.message)
     error.lex_action = outcome.action
+    error.lex_refused = outcome.kind != "error"     # a refusal shows amber in the table, a failure red (batch S, S18)
     return error

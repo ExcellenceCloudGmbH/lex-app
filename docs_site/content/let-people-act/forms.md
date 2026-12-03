@@ -166,7 +166,8 @@ one event a form sends is its submit.
 chunks, with a progress bar, and kept on the server for this tab and this person: in a
 [workspace](/long-running-work/workspace) area, never in Reflex's upload folder, which Reflex
 serves to anyone. The field lists it with **Remove**; the submit hands your handler a
-`ui.StagedFile`.
+`ui.StagedFile`. A field taking one file (the default, `max_files=1`) is worded for one: "Drag a file here or
+choose one", "Choose a file", "One file, up to 5 MB".
 
 ```python exec
 from lex import ui

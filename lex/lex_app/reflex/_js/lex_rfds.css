@@ -114,6 +114,12 @@ html .rfds-object-layout { container-type: inline-size; }
 html .rfds-data-table tbody td.rfds-cell:not(.rfds-detail-cell, .rfds-num) { white-space: normal;
   overflow-wrap: normal; word-break: normal; }
 html .rfds-data-table tbody td.rfds-cell.rfds-num:not(.rfds-detail-cell) { white-space: nowrap; }
+/* A short column (a number, an amount, a share, a date) is as wide as its widest value or its header, never wider:
+ * the text columns take the free width, so a name stays on one line while it fits (batch S, S7). */
+html .rfds-data-table :is(th, td).rfds-num { inline-size: 1%; }
+/* The row's name (the first column) keeps room for a name on one line before the other text columns share the rest. */
+html .rfds-data-table :is(th[data-rfds-sticky="start"], .rfds-cell-identity) {
+  min-inline-size: min(12rem, 30vw); }
 
 /* A switch or a tick with one line of words (no description under them): the control on the words' centre line,
  * as every other control in its row -- a table's "Show closed", a live part's "Pause updates", a review's box. */
@@ -192,3 +198,30 @@ html .rfds-dt-card[data-lex-group-card] [data-lex-group-toggle] { font-weight: v
   color: var(--rfds-color-text-default); margin-inline-start: calc(-1 * var(--rfds-size-density-control-padding-x)); }
 html .rfds-dt-card[data-lex-group-card] [data-lex-group-toggle][aria-expanded="false"] .rfds-icon { transform: rotate(-90deg); }
 html .rfds-dt-cards > .rfds-dt-card[data-lex-group-more-card] { padding-block: var(--rfds-space-1); }
+
+/* ---- batch S: a bare app's look, made even ------------------------------------------------------------------- */
+/* Key figures (`ui.stats`) wrap evenly as their row narrows -- four figures two and two, six three and three --
+ * never one left alone on a line (S13). The wrapper says how many there are (`data-lex-stats-of`). */
+html [data-lex-stats-of] { container-type: inline-size; }
+html [data-lex-stats-of] > .rfds-metrics-bar { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 20rem) {
+  html :is([data-lex-stats-of="2"], [data-lex-stats-of="4"], [data-lex-stats-of="6"]) > .rfds-metrics-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 33rem) {
+  html :is([data-lex-stats-of="3"], [data-lex-stats-of="5"], [data-lex-stats-of="6"]) > .rfds-metrics-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 44rem) {
+  html [data-lex-stats-of="4"] > .rfds-metrics-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 55rem) {
+  html [data-lex-stats-of="5"] > .rfds-metrics-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 66rem) {
+  html [data-lex-stats-of="6"] > .rfds-metrics-bar { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* A status in the header (`ui.frame(actions=[ui.status(...)])`) gives way on a phone: the product's name, the
+ * search and the person's menu keep the line, never a word cut to "Report..." (S13). */
+@media (max-width: 519.98px) { html [data-lex-header-status] { display: none; } }
+/* A card's status stays at its top right when the title wraps; the cards of a row are as tall as the tallest (S14). */
+html .rfds-cluster[data-lex-card-top] { flex-wrap: nowrap; align-items: flex-start; }
+html [data-lex-card-top] > :first-child { flex: 1 1 auto; min-inline-size: 0; }
+html [data-lex-card-top] > :last-child { flex: none; }
+html [data-lex-card] { display: flex; }
+html [data-lex-card] > .rfds-card { flex: 1 1 auto; }

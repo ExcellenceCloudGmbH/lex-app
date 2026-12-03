@@ -138,7 +138,7 @@ def mark_finished(s: Any, key: str, arg: str, error: Any = None, in_place: bool 
         from lex.lex_app.reflex.ui import handlers
 
         told = error if isinstance(error, handlers.Outcome) else handlers.Outcome("error", "", str(error))
-        s.ui_failed = {**dict(s.ui_failed), key: told.message}
+        note_failed(s, key, told)
         # A refusal's button (ui.Refuse(action=)) where the refusal is shown in place: a load's part (``in_place``),
         # a form's refusal above its submit (kept in ``ui_refused``). A press's refusal is a toast: its toast keeps it.
         if hasattr(s, "ui_offers") and (in_place or key in dict(getattr(s, "ui_refused", {}))):
@@ -153,6 +153,24 @@ def mark_finished(s: Any, key: str, arg: str, error: Any = None, in_place: bool 
         from lex.lex_app.reflex.ui import uploads
 
         uploads.ended(s, key)
+
+
+def note_failed(s: Any, key: str, told: Any) -> None:
+    """``key``'s last run failed as ``told`` (a ``handlers.Outcome``): its sentence in ``ui_failed``, and whether it
+    was a refusal (amber in place) or an error (red, with its reference) in ``ui_failed_refused`` (batch S, S18)."""
+    s.ui_failed = {**dict(s.ui_failed), key: told.message}
+    refused = [one for one in list(getattr(s, "ui_failed_refused", None) or []) if one != key]
+    if told.kind != "error":
+        refused.append(key)
+    if hasattr(s, "ui_failed_refused") and refused != list(s.ui_failed_refused):
+        s.ui_failed_refused = refused
+
+
+def failed_refused(handler: Any) -> Any:
+    """In a view: whether the last failure of ``handler`` was a refusal, not an error."""
+    from lex.lex_app.reflex.ui.state import State
+
+    return State.ui_failed_refused.contains(key_of(handler))
 
 
 # -- the lines handlers said (ui.lines) -------------------------------------------------

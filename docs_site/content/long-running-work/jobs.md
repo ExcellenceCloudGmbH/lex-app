@@ -442,7 +442,9 @@ The way out: a `@ui.job` that loops over the rows itself and keeps their statuse
 
 A job's button, a form's submit and an export card show its progress. A job that another handler starts - a load
 that hands on (`return State.prepare`), a field's `on_change=`, a job that hands on to the next one - has no such
-place: `ui.job_progress(State.job)` puts its bar where the page wants it.
+place: `ui.job_progress(State.job)` puts its bar where the page wants it. A job that only watches other work
+(runs going on elsewhere) has nothing of the person's to stop: `ui.job_progress(State.watch, stop=False)` draws its
+bar without Stop.
 
 ```python exec
 import time

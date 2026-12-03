@@ -380,6 +380,41 @@ def wire_value(value: Any) -> Any:
     return str(value)
 
 
+def time_zone() -> str:
+    """lex-app's time zone (``settings.TIME_ZONE``, set by ``LEX_TIME_ZONE``): where a day is decided."""
+    try:
+        from django.conf import settings
+
+        return str(getattr(settings, "TIME_ZONE", "") or "UTC")
+    except Exception:  # noqa: BLE001 - outside Django (docs tooling): the instance's setting, as lex-app reads it
+        return os.getenv("LEX_TIME_ZONE") or "Europe/Berlin"
+
+
+def local_day(value: Any) -> Any:
+    """``value`` as a date column or a date fact shows it: the day, ``"YYYY-MM-DD"``.
+
+    lex-app's API answers a date-time as ISO text (``"2024-03-30T23:00:00+00:00"``): its day is the one in lex-app's
+    time zone (:func:`time_zone`) -- 23:00 UTC is already the next day in Berlin. A date-time without an offset is read
+    as written; a date stays as it is; anything else (``None``, text that is no date) is handed on unchanged.
+    """
+    if isinstance(value, datetime.datetime):
+        moment = value
+    elif isinstance(value, datetime.date):
+        return value.isoformat()
+    elif isinstance(value, str) and len(value) > 10 and value[10] in "T ":
+        try:
+            moment = datetime.datetime.fromisoformat(value.replace("Z", "+00:00") if value.endswith("Z") else value)
+        except ValueError:
+            return value
+    else:
+        return value
+    if moment.tzinfo is not None:
+        from zoneinfo import ZoneInfo
+
+        moment = moment.astimezone(ZoneInfo(time_zone()))
+    return moment.date().isoformat()
+
+
 def lex_rows(rows: Any, fields: Sequence[str] | None = None) -> list[dict]:
     """Records as wire rows (``fields`` of each), for a chart or a client-side table.
 
@@ -618,6 +653,8 @@ class ReadAgain(rx.State, mixin=True):
     refused_offer: str = ""
     #: [the offered handler's id, its values, the page, the person]: what the button runs, never named by the browser.
     _refused_offer: list = []
+    #: Whether the last failed read was a refusal (amber), not an error (red) (batch S, S18).
+    refused_read: bool = False
 
     async def _page_shown(self) -> str:
         """The page the tab shows now (lex.ui's ``State._ui_page``; '' outside lex.ui's pages)."""
@@ -839,9 +876,12 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
                 await check_page_requires(self, requires)
             except RFDSUserError as refused:        # a rule's ui.Refuse(action=): its button beside Try again
                 await self._offer(getattr(refused, "lex_action", ()))
+                self.refused_read = bool(getattr(refused, "lex_refused", False))
                 raise
             if self.refused_offer:                  # granted now: the last refusal's button goes
                 await self._offer(())
+            if self.refused_read:                   # and its colour
+                self.refused_read = False
         fields = getattr(type(self), "api_fields", ())
         params = scope_params(self.scope, fields) + filter_params(filters, fields) + LexTableState._date_params(self)
         if query and type(self).search_field:
@@ -853,7 +893,10 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
         data = await api.list(type(self).resource, page=offset // max(limit, 1) + 1, per_page=limit,
                               ordering=ordering or type(self).default_ordering or None, params=params)
         rows_read(self)
-        rows = [{k: wire_value(v) for k, v in row.items()} for row in data["results"]]
+        # A date column shows a day: a date-time is its day in lex-app's time zone (batch S, S3).
+        days = {str(spec.get("field")) for spec in getattr(type(self), "table_columns", None) or ()
+                if spec.get("kind") == "date"}
+        rows = [{k: wire_value(local_day(v) if k in days else v) for k, v in row.items()} for row in data["results"]]
         await related_labels(api, rows, getattr(type(self), "related_labels", {}) or {})
         return rows, data["count"]
 

@@ -170,9 +170,14 @@ ui.column("signed_on", label="Signed", kind="date")
 - **`kind=`** says what the values are: `text`, `number`, `money`, `percent`, `date`, `datetime`,
   `status` (a word with a tone), `tag` (one label), `tags` (a list of labels), `progress` (a share from
   0 to 1, drawn as a progress bar), `name` (a person's
-  or a company's name, given room) or `code` (a short identifier such as an order number, kept
-  narrow). There is no width argument: `name` and `code` set the room, and any other column takes
-  the room its values need.
+  or a company's name) or `code` (a short identifier such as an order number, kept
+  narrow). There is no width argument: a number, an amount, a share and a date column is as wide as its
+  values, the text columns share the rest, and the first column (the row's name) keeps room for a name on one line.
+- **A `date` column** shows a day. lex-app's API answers a date and time field as an instant
+  (`"2024-03-30T23:00:00+00:00"`); the column shows its day in lex-app's time zone (`LEX_TIME_ZONE`) - 23:00 UTC on
+  30 March is 31 March in Berlin. A `ui.fact` or a `ui.stat` of `kind="date"` does the same.
+- **A `number` column** without `digits=` shows a whole number without decimals ("4", never "4.00") and any other
+  with two, as a `ui.fact` and a `ui.stat` do.
 - **`progress`** shows `0.4` as a bar named by the column's heading ("40%"); a value outside 0 to 1 is
   cut to it (a percent written `40` shows a full bar: give the share, `0.4`), and an empty cell - or
   one that holds no number, such as "n/a" - shows the empty mark. The first column cannot be one. A group row's
@@ -397,7 +402,9 @@ all ten, one total per currency.
 ## Filters
 
 `filters=` names columns the user can filter on. lex-app picks the control from the column's kind:
-a dropdown of the values in the column, or, for a `date` or `datetime` column, a range of days.
+a dropdown of the values in the column, or, for a `date` or `datetime` column, a range of days. The toolbar shows
+the filters - columns, chips and switches - in the order `filters=` lists them. Its row count ("4 results") shows
+once the rows have arrived, as does a total's rounding note.
 
 ```python exec
 class AllFunds(ui.State):

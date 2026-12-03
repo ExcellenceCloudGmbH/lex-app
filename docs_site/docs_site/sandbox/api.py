@@ -11,7 +11,7 @@ from typing import Any
 from docs_site.sandbox.models import MODELS
 from docs_site.sandbox.store import TabData
 from lex.lex_app.reflex.data import LexApiError, is_control
-from lex.lex_app.reflex.ui.context import Api, Rows
+from lex.lex_app.reflex.ui.context import Api, Rows, record_keys
 
 
 def _matches(row: Mapping[str, Any], key: str, wanted: Any) -> bool:
@@ -68,7 +68,8 @@ class SandboxApi:
             name = key.lstrip("-")
             found.sort(key=lambda r: (r.get(name) is None, r.get(name)), reverse=key.startswith("-"))
         start = (page - 1) * per_page
-        out = Rows({k: v for k, v in r.items() if fields is None or k in fields}
+        # The record's key always comes back, named in fields= or not, as lex-app's own self.api.list does.
+        out = Rows({k: v for k, v in r.items() if fields is None or k in fields or k in record_keys(model)}
                    for r in found[start:start + per_page])
         out.count = len(found)
         return out

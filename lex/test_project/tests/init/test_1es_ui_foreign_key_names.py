@@ -74,8 +74,8 @@ class TestCluster01es_ForeignKeyNames(E2ETestCase):
                columns show the name too; `self.api.list(fields=["customer"])` keeps the name.
         """
         acme, beta = UiCustomer.objects.create(name="Acme Ltd"), UiCustomer.objects.create(name="Beta plc")
-        UiCustomerReport.objects.create(customer=acme, year=2025)
-        UiCustomerReport.objects.create(customer=beta, year=2026)
+        first = UiCustomerReport.objects.create(customer=acme, year=2025)
+        second = UiCustomerReport.objects.create(customer=beta, year=2026)
         table = ui.table(UiCustomerReport, columns=["year", ui.column("customer", label="Customer")], visible=True)
         _, module = compile_page("/customers", table.build(Build(page="reports", route="/customers",
                                                                   caption="Reports")))
@@ -98,9 +98,10 @@ class TestCluster01es_ForeignKeyNames(E2ETestCase):
         listed = _in_thread(_session(["tok"], client=ViewsClient(self.client)),
                             lambda inv: context.Api(inv).list(UiCustomerReport, fields=["customer"], ordering="year"))
         self.assertEqual([dict(row) for row in listed],
-                         [{"customer": acme.pk, "customer__short_description": "Acme Ltd"},
-                          {"customer": beta.pk, "customer__short_description": "Beta plc"}],
-                         "self.api.list(fields=[fk]) keeps the related record's name beside the id")
+                         [{"id": first.pk, "customer": acme.pk, "customer__short_description": "Acme Ltd"},
+                          {"id": second.pk, "customer": beta.pk, "customer__short_description": "Beta plc"}],
+                         "self.api.list(fields=[fk]) keeps the related record's name beside the id, and the "
+                         "record's own key (batch S, S4)")
 
     # -- 1.1027 --------------------------------------------------------
     def test_1_1027_a_calculations_history_and_run_show_the_customers_name(self) -> None:

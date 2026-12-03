@@ -30,6 +30,48 @@ def _whole(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def day_in_browser(value: rx.Var) -> rx.Var:
+    """A state or row value as a date shows it, worked out in the browser: ISO date-time text (lex-app's API answers
+    ``"2024-03-30T23:00:00+00:00"``) is its day in lex-app's time zone, ``"YYYY-MM-DD"`` -- 23:00 UTC is already the
+    next day in Berlin; a date-time without an offset is the day it says; anything else is handed on unchanged
+    (batch S, S3)."""
+    from lex.lex_app.reflex.data import time_zone
+
+    zone = json.dumps(time_zone())
+    js = ("((v) => { if (typeof v !== \"string\" || v.length <= 10 || !\"T \".includes(v[10])) return v; "
+          "if (!/([zZ]|[+-]\\d\\d:?\\d\\d)$/.test(v)) return v.slice(0, 10); "
+          "const d = new Date(v); if (isNaN(d.getTime())) return v; "
+          f"const p = Object.fromEntries(new Intl.DateTimeFormat(\"en-US\", {{timeZone: {zone}, year: \"numeric\", "
+          "month: \"2-digit\", day: \"2-digit\"}).formatToParts(d).map((x) => [x.type, x.value])); "
+          f"return p.year + \"-\" + p.month + \"-\" + p.day; }})({value!s})")
+    return rx.Var(_js_expr=js, _var_type=str, _var_data=value._get_all_var_data())
+
+
+def day_of(value: Any) -> Any:
+    """``value`` (a date, a date-time, ISO text or a state value) as the ``"YYYY-MM-DD"`` a date shows."""
+    if isinstance(value, rx.Var):
+        return day_in_browser(value)
+    from lex.lex_app.reflex.data import local_day
+
+    return local_day(value)
+
+
+def digits_of(value: Any) -> Any:
+    """The decimals a plain number shows: none for a whole number, two otherwise -- decided per value, in the browser
+    for a state value (batch S, S8: a whole number is never "14.00", in a fact, a column or a stat alike)."""
+    if isinstance(value, rx.Var):
+        if value._var_type is int:
+            return 0
+        return rx.Var(_js_expr=f"(Number.isInteger(Number({value!s})) ? 0 : 2)", _var_type=int,
+                      _var_data=value._get_all_var_data())
+    if _whole(value):
+        return 0
+    try:
+        return 0 if not isinstance(value, bool) and float(value).is_integer() else 2
+    except (TypeError, ValueError):
+        return 2
+
+
 def shape(value: Any, kind: str, currency: Any = None) -> Any:
     """``value`` shown as its ``kind``, formatted for the user's locale."""
     import rfds
@@ -47,9 +89,9 @@ def shape(value: Any, kind: str, currency: Any = None) -> Any:
     if kind == "date":
         from rfds import fmt_js
 
-        return fmt_js.date(value if isinstance(value, (str, rx.Var)) else value.isoformat())
+        return fmt_js.date(day_of(value))
     if kind == "number":
-        return rfds.number(value, digits=0 if _whole(value) else 2)
+        return rfds.number(value, digits=digits_of(value))
     if kind == "money":
         return rfds.money(value, currency)
     if kind == "percent":
@@ -703,7 +745,39 @@ class Stat(Part):
         # Marked for lex-app's stylesheet: the design's compact tile; a tone colours its value with RFDS's token.
         extra["custom_attrs"] = {"data-lex-stat": "true",
                                  **({"data-lex-stat-tone": self.tone} if self.tone is not None else {})}
-        return rfds.kpi_tile(label=say(self.label), value=self.value, kind=kind, **extra)
+        value = day_of(self.value) if self.kind == "date" else self.value      # a date-time: its day (batch S, S3)
+        tile = rfds.kpi_tile(label=say(self.label), value=value, kind=kind, **extra)
+        if self.kind == "money":
+            self._compact_below_thousand(tile)
+        return tile
+
+    def _compact_below_thousand(self, tile: rx.Component) -> None:
+        """A money figure under 1,000 in the compact style its larger neighbours have: "€0", "€512" -- never "€0.00"
+        beside "€66.8M" (batch S, S8). RFDS's tile shows such an amount with its currency's decimals."""
+        import rfds
+
+        from lex.lex_app.reflex.ui.pages import tree
+
+        value = self.value
+        small = rfds.money(value, self.currency, digits=0, class_name="rfds-value rfds-num rfds-kpi-tile-number")
+        if isinstance(value, rx.Var):
+            below = rx.Var(_js_expr=f"(Math.abs(Number({value!s})) < 1000)", _var_type=bool,
+                           _var_data=value._get_all_var_data())
+        else:
+            try:
+                below = abs(float(value)) < 1000
+            except (TypeError, ValueError):
+                return
+
+        def shown(node: Any) -> Any:
+            first = node.children[0]
+            if isinstance(below, bool):
+                node.children[0] = small if below else first
+            else:
+                node.children[0] = rx.cond(below, small, first)
+            return node
+
+        tree.replace(tile, tree.has_class("rfds-kpi-tile-value"), shown, what="a key figure's value")
 
 
 def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, help: Any = None,  # noqa: A002
@@ -742,7 +816,9 @@ def stats_bar(ctx: Build, parts: list, label: Any) -> rx.Component:
         raise ctx.fail(f"{len(parts)} key figures stand in one row, and RFDS's metrics bar holds at most "
                        f"{MAX_STATS}.",
                        "Show the most important ones; put the rest in a section of `ui.fact(...)`, or in a table.")
-    return rfds.metrics_bar(*build_all(ctx, parts), label=say(label), custom_attrs={"data-lex-stats": "true"})
+    bar = rfds.metrics_bar(*build_all(ctx, parts), label=say(label), custom_attrs={"data-lex-stats": "true"})
+    # Their count, for lex-app's stylesheet: four figures wrap two and two, never three and one (batch S, S13).
+    return rx.el.div(bar, custom_attrs={"data-lex-stats-of": str(len(parts))})
 
 
 @dataclasses.dataclass(eq=False)
@@ -896,6 +972,7 @@ class Button(Part):
     help: Any = None                    # a "?" beside it, opening this sentence
     opens: Any = None                   # the ui.dialog it opens, with ``args`` as the dialog's values
     needs: str | None = None            # "one" / "many": a table's action for its ticked rows (``ui.table(actions=)``)
+    quiet: bool = False                 # set by the kind: a danger action beside the primary, outlined (batch S, S9)
 
     @property
     def runs_handler(self) -> Any:
@@ -1079,7 +1156,25 @@ class Button(Part):
             extra["custom_attrs"] = {"aria-label": rx.cond(value != "", say("{title}: {value}", title=title,
                                                                              value=value), title),
                                      "data-lex-value-button": "true"}
-        return rfds.button(label, intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
+        drawn = rfds.button(label, intent=intent, icon=self.icon, on_click=pressed(self.click(ctx)), **extra)
+        if self.quiet and intent == "danger":
+            quiet_danger(drawn)
+        return drawn
+
+
+def quiet_danger(drawn: rx.Component) -> rx.Component:
+    """RFDS's danger button outlined instead of filled: a page's one loud action is its primary, and a danger beside
+    it ("Start over") keeps its red words and line without a second filled button (batch S, S9)."""
+    from lex.lex_app.reflex.ui.pages import tree
+
+    def outlined(node: Any) -> Any:
+        node.variant = rx.Var.create("outline")
+        return node
+
+    if "rfds-button" in tree.classes(drawn):
+        return outlined(drawn)
+    tree.replace(drawn, tree.has_class("rfds-button"), outlined, what="a danger button")
+    return drawn
 
 
 def keyed_by(ctx: Build, args: tuple) -> Any:

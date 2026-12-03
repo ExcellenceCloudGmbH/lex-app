@@ -154,8 +154,9 @@ class TestCluster01fo_FeedbackParts(SimpleTestCase):
         Given: a fact, a button, a titled section and a record page's section, each with help=; a form field with
                help=; a page whose third action has help=
         When: they are built
-        Then: each has RFDS's toggletip named "About <its label>"; the section's sits in its heading's row, the
-              record section's at its top; the field keeps its hint line under the input; the third action, which
+        Then: each has RFDS's toggletip named "About <its label>"; the section's sits right after its title, on its
+              line (batch S, S15), the record section's too; the field keeps its hint line under the input; the third
+              action, which
               RFDS shows in a menu, is refused with what to do
         """
         fact = _built(ui.fact("Vintage", Board.vintage, help="The year of the first close."))
@@ -164,7 +165,7 @@ class TestCluster01fo_FeedbackParts(SimpleTestCase):
         button = _built(ui.button("Send", Board.send, help="Sends the plan to the bank."))
         self._has(button, "rfds-toggletip", 'rfdsI18n.t("Send", "Send"', 'rfdsI18n.t("Sends the plan to the bank."')
         section = _built(ui.section("Notes", ui.text("Mine."), help="Only your own notes."))
-        self._has(section, "rfds-section-title", "rfds-section-actions", "rfds-toggletip",
+        self._has(section, "rfds-section-title", '"data-lex-titled":"true"', "rfds-toggletip",
                   'rfdsI18n.t("Only your own notes."')
         record = str(ui.record(title="Fund", sections=[ui.section("Notes", ui.text("Mine."),
                                                                   help="Only your own notes.")]).build(CTX))

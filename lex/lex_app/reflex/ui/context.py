@@ -368,6 +368,13 @@ ALL_LIMIT = 10_000
 ALL_PAGE = 1000
 
 
+def record_keys(model: Any) -> tuple[str, ...]:
+    """The names a record's key comes back under from ``list``/``all`` whatever ``fields=`` names: ``id`` (lex-app's
+    API key) and the model's own primary key's name. A stand-in for ``self.api`` keeps them too (batch S, S4)."""
+    own = getattr(getattr(model, "_meta", None), "pk", None)
+    return ("id", "pk", *((own.name,) if own is not None else ()))
+
+
 class Api:
     """lex-app's API as the signed-in user, for a handler body (synchronous)."""
 
@@ -390,7 +397,9 @@ class Api:
 
         ``search=`` matches the first plain text field the model itself declares (never the
         ``created_by`` audit field every LexModel inherits); ``filters={"<field>__icontains": text}``
-        searches another field. ``page`` and ``per_page`` are 1 or more; a filter named like one of the
+        searches another field. ``fields=`` keeps those fields of each row (a foreign key with its related record's
+        name), and always the record's key (``id``), which a table over the rows needs. ``page`` and ``per_page`` are
+        1 or more; a filter named like one of the
         list's own parameters (``page``, ``perPage``, ``ordering``, ``as_of``, ``serializer``...) is
         refused with a ``ValueError``: the API would take it as that parameter, not as a filter.
         """
@@ -409,8 +418,10 @@ class Api:
                                  f"are not searched); pass filters={{'<field>__icontains': text}} instead of search=")
             params.append((f"{field}__icontains", str(search)))
         data = self._call("list", model, page=page, per_page=per_page, ordering=ordering, params=params)
-        # A foreign key asked for keeps its related record's name beside it (`<fk>__short_description`).
-        wanted = None if fields is None else {*fields, *(f"{name}__short_description" for name in fields)}
+        # A foreign key asked for keeps its related record's name beside it (`<fk>__short_description`); the record's
+        # key always comes back, named or not: a table over the rows is keyed by it (batch S, S4).
+        wanted = None if fields is None else {*fields, *(f"{name}__short_description" for name in fields),
+                                              *record_keys(model)}
         rows = Rows({name: wire_value(value) for name, value in row.items() if wanted is None or name in wanted}
                     for row in data["results"])
         rows.count = int(data["count"])

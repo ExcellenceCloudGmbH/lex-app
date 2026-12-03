@@ -517,6 +517,7 @@ async def check_page_requires(state: Any, requires: tuple) -> None:
         outcome = _classify(type(state).__name__, failure, _user_id(session))
         error = RFDSUserError(outcome.message)
         error.lex_action = outcome.action           # a rule's ui.Refuse(action=): the table offers its button
+        error.lex_refused = outcome.kind != "error"     # amber in the table, a failure red (batch S, S18)
         raise error
 
 
@@ -1452,7 +1453,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     words of the toast it returned), failed (with the incident reference the person was shown) or
     stopped (with the sentence the body returned). ``ui.outcome(Job)`` shows the latest; a run cut
     short by a server restart shows as interrupted. ``on_end="after"`` names a ``@ui.action`` of the
-    job's state (or give another state's action itself): it runs after each recorded end with
+    job's state (or give another state's action itself): it runs after each end of a run that started --
+    recorded or, without ``workspace=``, not -- with
     ``{"status", "message", "reference", "ended"}`` (``ended`` in ISO 8601, UTC). It runs while the tab
     is open (the page sends it back; a closed tab never runs it), and its argument is the browser's
     copy of the outcome: decide nothing that matters on it, read the area or other server-side data
@@ -1931,7 +1933,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 toast = _toast_offering(self, outcome)
                         for event in results.to_events([toast]):
                             yield event
-                if started and job_workspace is not None:   # a refusal before the start is not a run: no ending
+                # A refusal before the start is not a run: no ending. With workspace= the ending is recorded in the
+                # area (ui.outcome); on_end= follows every ending, with or without one (batch S, S17).
+                if started and (job_workspace is not None or on_end is not None):
                     if ended_outcome is not None:
                         ending = workspaces.Ending("failed", ended_outcome.message, ended_outcome.reference, _utcnow())
                     elif stopped:
@@ -1940,18 +1944,19 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     else:
                         ending = workspaces.Ending("done", _done_words(returned), "", _utcnow(), items=shown_items,
                                                    file=prepared)
-                    bound = export_record(key, session)    # ui.export(record=): the record the run started for
-                    if bound is not None:
-                        ending = dataclasses.replace(ending, record=bound)
-                    if prepared is not None and ending.status != "done":
-                        # A ui.export's file handed over before the run failed or stopped is never offered: it goes.
-                        with contextlib.suppress(Exception):
-                            if prepared.area == area.ident:
-                                area.remove_file(prepared)
-                    workspaces.record_ending(area, key, ending)
-                    from lex.lex_app.reflex.ui.pages import jobparts
+                    if job_workspace is not None:
+                        bound = export_record(key, session)    # ui.export(record=): the record the run started for
+                        if bound is not None:
+                            ending = dataclasses.replace(ending, record=bound)
+                        if prepared is not None and ending.status != "done":
+                            # A ui.export's file handed over before the run failed or stopped is never offered.
+                            with contextlib.suppress(Exception):
+                                if prepared.area == area.ident:
+                                    area.remove_file(prepared)
+                        workspaces.record_ending(area, key, ending)
+                        from lex.lex_app.reflex.ui.pages import jobparts
 
-                    follow_up.append(jobparts.OutcomeView.load(key))   # a page showing ui.outcome(job) reads it
+                        follow_up.append(jobparts.OutcomeView.load(key))   # a page showing ui.outcome(job) reads it
                     follow = _on_end_handler(type(workcopy.raw(self)), on_end)
                     if follow is not None:
                         from lex.lex_app.reflex.ui import leave
@@ -2197,7 +2202,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                             for one in following:
                                 follows.start(self, one, ident, session, getattr(own, fn.__name__, None))
                     elif told is not None:
-                        self.ui_failed = {**dict(self.ui_failed), key: told.message}
+                        runs.note_failed(self, key, told)
                     # Started on mount, or optional: the failure stays in place, in ui_failed.
                     if current and outcome is not None and page_bound:
                         if _location(self) == opened_on:  # the browser is still on the page it failed for

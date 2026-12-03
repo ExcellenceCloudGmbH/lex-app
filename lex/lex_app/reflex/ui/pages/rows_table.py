@@ -330,9 +330,13 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         from rfds.errors import RFDSUserError
 
         try:
-            return await self._all_checked(query)
+            rows = await self._all_checked(query)
+            if self.refused_read:           # read: the last refusal's colour goes with it
+                self.refused_read = False
+            return rows
         except RFDSUserError as refused:    # the table's error: a refusal's button is offered beside Try again
             await self._offer(getattr(refused, "lex_action", ()))
+            self.refused_read = bool(getattr(refused, "lex_refused", False))     # amber, or red (batch S, S18)
             raise
 
     async def _all_checked(self, query: str) -> list[dict]:
@@ -406,7 +410,11 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         from lex.lex_app.reflex.data import wire_value
         from lex.lex_app.reflex.ui.pages.links import Address
 
+        from lex.lex_app.reflex.data import local_day
+
         keep = set(cls.row_fields)
+        # A date column shows a day: a date-time the API answered is its day in lex-app's time zone (batch S, S3).
+        days = {str(spec.get("field")) for spec in cls.table_columns or () if spec.get("kind") == "date"}
         out: list[dict] = []
         seen: set[str] = set()
         for index, row in enumerate(raw):
@@ -432,6 +440,8 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                     wire[name] = [str(item) for item in items]
                 elif isinstance(value, Address):
                     wire[name] = str(value)
+                elif name in days:
+                    wire[name] = wire_value(local_day(value))
                 else:
                     wire[name] = wire_value(value)
             wire["id"] = ident          # RFDS keys a row by "id"

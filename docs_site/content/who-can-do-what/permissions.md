@@ -155,7 +155,10 @@ grants under lex-app and is refused.
 
 `@ui.page(requires=...)` takes what a handler's takes: a permission, `ui.signed_in`, a rule, or a
 list of them. A user who does not meet it sees an access-denied notice instead of the page, and
-its loads do not start. A permission also leaves the page out of their navigation. How the notice
+its loads do not start. A permission also leaves the page out of their navigation. The page is decided on the
+server, from the person's grants, as it opens: until then it shows a quiet loading state - never the page, and never
+the notice to a person whose grants are still on their way - and the navigation shows a placeholder where the areas
+the person may open will be. How the notice
 is worded, and the way out it offers, is set on [Pages a user can't open](/make-it-your-app/blocked-pages#when-a-user-may-not-see-a-page).
 
 ```python

@@ -373,6 +373,15 @@ def leads_to(kind: Any) -> tuple[list, list]:
     return opens, led
 
 
+def _route_parent(route: str, listed: list) -> Any:
+    """The listed page whose route this one's extends (``/portfolio`` for ``/portfolio/[key]``), the longest such
+    route; ``None`` when none does. A record opened from a list by the address its rows carry (``open="page"``,
+    ``ui.cards(open=)``) is reached from no part lex.ui can see while it builds: its address says where it sits
+    (batch S, S6)."""
+    found = [d for d in listed if d.info.route not in ("", "/") and route.startswith(d.info.route.rstrip("/") + "/")]
+    return max(found, key=lambda d: len(d.info.route), default=None)
+
+
 def _place_pages() -> None:
     """Where each declared page sits, for its breadcrumbs: a listed page in its area; any other page
     under the first listed page whose table opens it, else whose button or link leads to it."""
@@ -389,7 +398,8 @@ def _place_pages() -> None:
             set_place(route, Place(declared.nav, title, view=view))
             continue
         parent = (next((d for d in listed if any(t is declared.fn for t in led[id(d)][0])), None)
-                  or next((d for d in listed if any(t is declared.fn for t in led[id(d)][1])), None))
+                  or next((d for d in listed if any(t is declared.fn for t in led[id(d)][1])), None)
+                  or _route_parent(route, listed))
         area = declared.nav or (parent.nav if parent is not None else None)
         if area:
             set_place(route, Place(area, title, parent.info.route if parent else None,

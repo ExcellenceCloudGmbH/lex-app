@@ -6564,3 +6564,29 @@ project colour that cannot read at 4.5:1 is used as given with one start-up warn
 view draws a group as a heading card -- tick, toggle with name and count, its actions, its own cells -- and "Show N
 more" as a card, replacing round 2's hiding; m-3 look.md says the fonts come from Google Fonts and how to self-host.
 1.2004 and 1.2007 moved with T-1 and m-2, and 1hf 1.1382 counts four review dialogs instead of three: the group action is drawn on the wide table's group row and on the narrow view's group card, each a button with its dialog. Shots: `~/.cache/lex-rigs/batchT/shots/r3before-*`, `r3after-*`, `r3-*.png`.
+
+### Batch 1iw — Batch S: what a bare lex.ui app showed the day before a showcase ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2030 – 1.2047 (1.2014 – 1.2029 reserved for batch T's fix round) |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/shell.py` (`lex_page`, `_decided`, `deciding_notice`, `_any_shown`, `header_actions`, `header_search`), `access.py` (`LexAccessState.load`), `dashboards.py` (`overview`, `dashboard_page`), `data.py` (`local_day`, `time_zone`, `_fetch_page`, `ReadAgain.refused_read`), `ui/state.py` (`_ui_start`, `ui_frame_decided`, `ui_failed_refused`), `ui/context.py` (`record_keys`, `Api.list`), `ui/runs.py` (`note_failed`), `ui/rows.py`, `ui/handlers.py` (`on_end`), `ui/pages/tree.py` (new), `tables.py`, `rows_table.py`, `cards.py`, `finds.py`, `declare.py` (`_route_parent`), `calculation.py`, `vocab.py`, `kinds.py`, `steps.py`, `forms.py`, `jobparts.py`, `_js/lex_rfds.css`, `docs_site/docs_site/sandbox/api.py`, `docs_site/content` |
+| Test file | `lex/test_project/tests/init/test_1iw_ui_batch_s.py` |
+| Test classes | `TestCluster01iw_GrantsFirst` (1.2030), `TestCluster01iw_Overview` (1.2031), `TestCluster01iw_Dates` (1.2032), `TestCluster01iw_ApiKeys` (1.2033), `TestCluster01iw_RowsArrive` (1.2034), `TestCluster01iw_Crumbs` (1.2035), `TestCluster01iw_Columns` (1.2036-1.2037), `TestCluster01iw_Actions` (1.2038), `TestCluster01iw_CalculationForm` (1.2039), `TestCluster01iw_Toolbar` (1.2040-1.2041), `TestCluster01iw_Phone` (1.2042-1.2043), `TestCluster01iw_Quiet` (1.2044-1.2045), `TestCluster01iw_Jobs` (1.2046), `TestCluster01iw_InPlace` (1.2047) |
+| Fixtures | `IwFunds` (invented funds: rows with date-times as lex-app's API answers them, a refused and a failing load and read, a watching job, a job with `on_end=`), `_ListApi` (lex-app's own `self.api` answering every field), `_conds`/`_guarded_by`/`_clear_slots` (walk the built tree), `_js` (node runs a browser expression), `FrameCase` |
+| Tests landed | **18 pass / 0 fail**; all 18 fail with the base commit's source (d8687ec7) under the new test file. Cluster 1 (init, initial_data included): 1865 pass / 0 fail / 15 skipped; docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch S (roadmap decision 74, spec `2026-12-03-lex-ui-batch-s-design.md`): the findings of a private example app
+built only with lex.ui, the day before a showcase (S1-S18). A guarded page is decided on the server once the person's
+grants are known and shows a loading state until then (RFDS's check kept inside; a person without the grant is still
+refused and sees nothing first); lex-app's overview draws `main()` with the page; date columns show the day of a
+date-time in lex-app's time zone; `fields=` keeps the key; count and rounding note wait for the rows; breadcrumbs for
+records opened by their row's address and for runs; and the look items (columns, numbers, one primary, quiet danger,
+filter order, one file, phone header and figures, cards, help, progress cells, search clear, `stop=False`, `on_end`
+without `workspace=`, amber refusals in place). S2 was not a lex.ui stall in a real browser (2 s): the screenshot rig's
+virtual time raced past the overview's extra round trip, which is gone now. Moved where the behaviour intentionally
+changed: 1dy 1.940 (a name column has no fixed width), 1es 1.1026 (`fields=` keeps `id`), 1fo 1.1203 (a section's
+"?" after its title, not in its actions). Before/after screenshots of a neutral demo (invented data, CPU-only
+sandboxed Chrome): `~/.cache/lex-rigs/batchS/shots/`.
