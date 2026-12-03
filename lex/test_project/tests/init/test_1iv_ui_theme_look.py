@@ -10,7 +10,7 @@ with ``LEX_UI_ACCENT`` (``LEX_UI_ACCENT_DARK``) and nothing else. A regression i
 (a tick, a selected row, the current page, a focus ring, a link, the primary button), a navy chrome, a colour
 written outside the token module, or a dark mode that falls back to the light values.
 
-Cluster 1iv -- scenarios 1.2000-1.2006. Type: U.
+Cluster 1iv -- scenarios 1.2000-1.2013 (round 2: 1.2007-1.2013). Type: U.
 Covers: lex/lex_app/reflex/look.py (tokens, colours, the accent override), lex/lex_app/reflex/theme.py
 (lex_theme_css, component rules), lex/lex_app/reflex/design.py (lex_head_components, brand_spec),
 docs_site/docs_site/theme.py (the docs frame's accent), docs_site/content/make-it-your-app/look.md.
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import os
 import re
+import unittest
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
@@ -355,3 +356,234 @@ class TestCluster01iv_Docs(TestCase):
             if name in ("panel", "card", "control", "table", "pill"):
                 self.assertIn(value, page, name)
         self.assertNotIn("navy", page.lower())
+
+
+# -- round 2 (1.2007-1.2013): the remaining differences from the reference ----------------------------------------
+_STATE: list = []
+
+
+def _calls_state():
+    """A grouped table's state for 1.2007, 1.2009 and 1.2010 (made-up calls), made once."""
+    if not _STATE:
+        from lex import ui
+
+        class TeeCalls(ui.State):
+            @ui.rows
+            def calls(self):
+                return [{"id": 1, "investor": "North Pension Trust", "folder": "Q4", "state": "Waiting", "kind": "Call"},
+                        {"id": 2, "investor": "Cedar Holdings", "folder": "Q3", "state": "Overdue", "kind": "Fee"}]
+
+            @ui.action
+            def remind(self, keys):
+                return None
+
+            @ui.action
+            def open_one(self, key):
+                return None
+
+        _STATE.append(TeeCalls)
+    return _STATE[0]
+
+
+def _built_table(**options) -> str:
+    from lex import ui
+    from lex.lex_app.reflex.ui.pages.parts import Build
+
+    state = _calls_state()
+    table = ui.table(state.calls, columns=["investor", ui.column("kind", kind="tag"),
+                                           ui.column("state", kind="status", tones={"Waiting": "warning"})],
+                     **options)
+    component = table.build(Build(page="calls", route="/tee-calls", caption="Calls"))
+    return str(component) + "\n".join(component._get_all_hooks())
+
+
+def _node(expression: str) -> str:
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None:
+        raise unittest.SkipTest("node is needed to run the browser's expression")
+    done = subprocess.run(["node", "-e", f"const r_rx_state_ = {{}}; console.log(JSON.stringify({expression}));"],
+                          capture_output=True, text=True, timeout=60)
+    if done.returncode:
+        raise AssertionError(f"the browser's expression threw: {done.stderr.strip().splitlines()[-1:]}")
+    return done.stdout.strip()
+
+
+class TestCluster01iv_Round2Tables(TestCase):
+    """1.2007, 1.2010: a grouped table's statuses in the narrow view; the selection toolbar."""
+
+    # -- 1.2007 --------------------------------------------------------
+    def test_2007_a_status_word_the_row_does_not_carry_draws_nothing_instead_of_throwing(self) -> None:
+        """
+        Scenario 1.2007: a grouped table with a status and a tag column, drawn narrow (a phone).
+        Given: a status column (the narrow view draws every row as a card -- its group rows too, which carry no
+               status, so the row's value is undefined there).
+        When:  the browser works out the word's tone and whether there is a word, for a row without the field.
+        Then:  it gets "neutral" and "no word" -- it never calls toLowerCase on undefined ("Cannot read properties of
+               undefined (reading 'toLowerCase')", which took the whole page down at 390px); every toLowerCase the
+               table draws reads a value made text first; and the narrow view draws no card of dashes for a group
+               row.
+        """
+        text = _built_table(group_by="folder")
+        lowered = re.findall(r"(.{0,40})\.toLowerCase\(\)", text)
+        self.assertTrue(lowered, "the status column looks its word's tone up in the browser")
+        for before in lowered:
+            self.assertTrue(before.endswith('?? "")'), f"toLowerCase on a value that may be missing: {before!r}")
+
+        import reflex as rx
+
+        from lex.lex_app.reflex.ui.pages import vocab
+
+        missing = rx.Var(_js_expr='r_rx_state_?.["state"]', _var_type=str)
+        self.assertEqual(_node(str(vocab.meant_in_browser(missing))), '"neutral"')
+        self.assertEqual(_node(str(vocab.present_in_browser(missing))), "false")
+        waiting = rx.Var(_js_expr='"Waiting"', _var_type=str)
+        self.assertEqual(_node(str(vocab.meant_in_browser(waiting))), '"warning"')
+        self.assertEqual(_node(str(vocab.present_in_browser(waiting))), "true")
+
+        # The narrow view draws no card of dashes for a group row: its key starts with the group rows' prefix.
+        from lex.lex_app.reflex._js import HERE
+
+        rows_table = (_ROOT / "lex/lex_app/reflex/ui/pages/rows_table.py").read_text(encoding="utf-8")
+        self.assertIn('"id": f"__group__', rows_table)
+        embedded = (HERE / "lex_rfds.css").read_text(encoding="utf-8")
+        self.assertIn('.rfds-dt-cards > .rfds-dt-card[data-rfds-row-id^="__group__"] { display: none; }', embedded)
+
+    # -- 1.2010 --------------------------------------------------------
+    def test_2010_the_selection_toolbar_reads_n_selected_clear_and_its_first_action_is_primary(self) -> None:
+        """
+        Scenario 1.2010: a table whose rows are ticked.
+        Given: select="many" and two actions on the ticked rows.
+        When:  the table is built.
+        Then:  the toolbar says "{count} selected · Clear" -- Clear a link-like button named "Clear selection" for a
+               screen reader -- and the first action on the ticked rows is the primary (blue) button, the second a
+               plain one; the look draws the count semibold and Clear in the accent.
+        """
+        from lex import ui
+
+        state = _calls_state()
+        text = _built_table(select="many", actions=[ui.button("Remind", state.remind, needs="many"),
+                                                    ui.button("Open", state.open_one, needs="one")])
+        flat = re.sub(r"\s+", "", text)
+        self.assertIn("Clear selection", text, "Clear keeps its full name for a screen reader")
+        for marker in ('"data-lex-selected":"clear"', '"data-lex-selected":"dot"'):
+            self.assertIn(marker, flat)
+        intents = re.findall(r'"data-rfds-intent":"(\w+)"', flat)
+        self.assertEqual(intents.count("primary"), 1, f"one primary action on the ticked rows: {intents}")
+        self.assertLess(flat.index("Remind"), flat.index("Open"))
+        rules = _css()
+        self.assertIn("font-weight: 600", _rule(rules, '[data-lex-selected="count"]'))
+        self.assertIn("color: var(--lex-accent)", _rule(rules, '[data-lex-selected="clear"]'))
+
+
+class TestCluster01iv_Round2Footers(TestCase):
+    """1.2008-1.2009: a dialog's and a form's buttons; a value refused in place."""
+
+    # -- 1.2008 --------------------------------------------------------
+    def test_2008_cancel_and_the_other_buttons_come_first_the_primary_last_on_the_right(self) -> None:
+        """
+        Scenario 1.2008: every footer lex.ui draws -- a dialog's, an ask's, a confirmation's, a review's, a results
+        dialog's, a form's and a step's fields.
+        Given: lex.ui's page modules.
+        When:  a footer is drawn.
+        Then:  it goes through forms.footer, which puts the other buttons (Cancel, Back, a form's own) first and the
+               primary last, marked as a dialog's or a form's footer; no page module calls RFDS's form_actions
+               directly (the next bar aside); a dialog's footer sits on the right and a form's primary at the right
+               end, as the reference draws them.
+        """
+        import rfds
+
+        from lex.lex_app.reflex.ui.pages import forms
+
+        drawn = re.sub(r"\s+", "", str(forms.footer(rfds.button("Save", type="submit", intent="primary"),
+                                                    rfds.button("Cancel"), dialog=True)))
+        self.assertLess(drawn.index("Cancel"), drawn.index("Save"))
+        self.assertIn('"data-lex-footer":"dialog"', drawn)
+        self.assertIn('"data-lex-footer":"form"', re.sub(r"\s+", "", str(forms.footer(rfds.button("Send")))))
+        pages = _ROOT / "lex/lex_app/reflex/ui/pages"
+        direct = {path.name: len(re.findall(r"\bform_actions\(", path.read_text(encoding="utf-8")))
+                  for path in pages.glob("*.py")}
+        self.assertEqual({name: n for name, n in direct.items() if n and name not in ("forms.py", "steps.py")}, {})
+        self.assertEqual(direct["forms.py"], 1, "forms.footer is the one place a footer is drawn")
+        for module, calls in (("dialogs.py", 3), ("jobparts.py", 2)):
+            self.assertGreaterEqual(len(re.findall(r"\bfooter\(", (pages / module).read_text(encoding="utf-8"))),
+                                    calls, module)
+        rules = _css()
+        self.assertIn("justify-content: flex-end", _rule(rules, '.rfds-form-actions[data-lex-footer="dialog"]'))
+        self.assertIn("margin-inline-start: auto", _rule(rules, '[data-lex-footer="form"] > :last-child'))
+
+    # -- 1.2009 --------------------------------------------------------
+    def test_2009_a_value_refused_in_a_form_or_dialog_is_red_a_refused_press_stays_amber(self) -> None:
+        """
+        Scenario 1.2009: a refusal shown where the person can put it right, and one that ends a press.
+        Given: a handler's last refusal in a form or a dialog.
+        When:  it is drawn.
+        Then:  it is RFDS's danger message (red, "alert"), never the warning; look.md says the rule: red for a value
+               refused inside a form or a dialog, amber for a refused press (a toast, a page).
+        """
+        from lex.lex_app.reflex.ui.pages import forms
+
+        drawn = str(forms._refusal(_calls_state().remind))
+        self.assertIn('"danger"', drawn)
+        self.assertNotIn('"warning"', drawn)
+        page = re.sub(r"\s+", " ", (_ROOT / "docs_site/content/make-it-your-app/look.md").read_text(encoding="utf-8"))
+        self.assertIn("refused inside a form or a dialog", page)
+        self.assertIn("amber", page)
+
+
+class TestCluster01iv_Round2Chrome(TestCase):
+    """1.2011-1.2013: the navigation's entries, a toast's close, the dark danger button."""
+
+    # -- 1.2011 --------------------------------------------------------
+    def test_2011_a_navigation_entry_shows_an_icon_only_when_its_page_gives_one(self) -> None:
+        """
+        Scenario 1.2011: the frame's navigation, at full width and as wide as a laptop's.
+        Given: pages declared with and without icon=.
+        When:  the navigation is drawn.
+        Then:  an entry without an icon shows no letter in its place while its words show; between 768 and 1279px
+               the navigation stays open with its words instead of RFDS's rail of letters; only a rail the person
+               collapsed keeps them.
+        """
+        rules = _css()
+        self.assertIn("display: none",
+                      _rule(rules, '.rfds-side-nav:not([data-rfds-collapsed="true"]) .rfds-side-nav-initial'))
+        medium = rules[rules.index("@media (min-width: 768px) and (max-width: 1279px)"):][:900]
+        self.assertIn("inline-size: var(--rfds-size-shell-nav-expanded)", medium)
+        self.assertIn("clip-path: none", medium)
+
+    # -- 1.2012 --------------------------------------------------------
+    def test_2012_a_toasts_close_sits_on_the_right_inside_it(self) -> None:
+        """
+        Scenario 1.2012: a long-lived toast with its close.
+        Given: RFDS's toasts (sonner), whose close is a circle at the top-left corner.
+        When:  the look's rules are read.
+        Then:  the close is a plain x in the toast's colour, on the right inside it, and the toast leaves room for it.
+        """
+        rules = _css()
+        close = _rule(rules, "[data-sonner-toast] [data-close-button]")
+        for part in ("left: auto", "right: 8px", "background: transparent", "border: 0", "color: inherit"):
+            self.assertIn(part, close)
+        self.assertIn("padding-inline-end", _rule(rules, "[data-sonner-toast]:has([data-close-button])"))
+
+    # -- 1.2013 --------------------------------------------------------
+    def test_2013_a_danger_buttons_words_read_at_4_5_to_1_in_both_modes(self) -> None:
+        """
+        Scenario 1.2013: the danger button, light and dark.
+        Given: the look's colours.
+        When:  the danger button's words are drawn on its colour.
+        Then:  their contrast is at least 4.5:1 in both modes (dark mode: dark words on the light red), and the rule
+               draws them in that colour.
+        """
+        from lex.lex_app.reflex import look
+
+        def luminance(colour: str) -> float:
+            channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        for mode in ("light", "dark"):
+            c = look.COLOURS[mode]
+            high, low = sorted((luminance(c["bad"]), luminance(c["on-bad"])), reverse=True)
+            self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5, mode)
+        self.assertIn("color: var(--lex-on-bad)", _rule(_css(), '.rt-variant-solid:is([data-accent-color="red"]'))

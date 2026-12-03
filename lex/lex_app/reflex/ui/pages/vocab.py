@@ -122,16 +122,35 @@ def toned(value: Any, tones: dict, words: dict, empty: Any = None) -> rx.Compone
         return badge(say(words.get(value, value)), tone=tones.get(value) or meant(value))
     word = value.to(str)
     known = list(dict.fromkeys([*tones, *words]))
-    # A word the page does not name: the tone its meaning has, looked up in the browser from the lower-case word
-    # with "_" and "-" as spaces -- one badge per tone, not one per word.
-    plain_word = word.lower().replace("_", " ").replace("-", " ")
-    tone = rx.Var(_js_expr=f"(({json.dumps(_MEANT)})[{plain_word}] ?? \"neutral\")", _var_type=str,
-                  _var_data=plain_word._get_all_var_data())
+    tone = meant_in_browser(value)
     plain = rx.match(tone, *[(one, badge(word, tone=one)) for one in TONES if one != "neutral"],
                      badge(word, tone="neutral"))
     drawn = rx.match(word, *[(one, badge(say(words.get(one, one)), tone=tones.get(one) or meant(one)))
                              for one in known], plain) if known else plain
-    return rx.cond(word != "", drawn, rx.fragment() if empty is None else empty)
+    return rx.cond(present_in_browser(value), drawn, rx.fragment() if empty is None else empty)
+
+
+def _text_in_browser(value: rx.Var) -> str:
+    """The value as text in the browser, ``""`` for a value the row does not carry (``null`` / ``undefined``)."""
+    return f"String(({value}) ?? \"\")"
+
+
+def present_in_browser(value: rx.Var) -> rx.Var:
+    """Whether a state or row value holds a word: not ``""``, not missing.
+
+    A table's narrow view draws every row as a card -- its group rows too, which carry no status -- so the value may
+    be ``undefined`` there, never only ``""``."""
+    return rx.Var(_js_expr=f"({_text_in_browser(value)} !== \"\")", _var_type=bool,
+                  _var_data=value._get_all_var_data())
+
+
+def meant_in_browser(value: rx.Var) -> rx.Var:
+    """The tone a state or row value's word means (:data:`MEANINGS`), worked out in the browser: the lower-case word
+    with "_" and "-" as spaces -- one badge per tone, not one per word. A missing value (a group row's) means
+    ``"neutral"``; it never reaches ``toLowerCase`` (batch T: "Cannot read properties of undefined")."""
+    plain = f"{_text_in_browser(value)}.toLowerCase().replaceAll(\"_\", \" \").replaceAll(\"-\", \" \")"
+    return rx.Var(_js_expr=f"(({json.dumps(_MEANT)})[{plain}] ?? \"neutral\")", _var_type=str,
+                  _var_data=value._get_all_var_data())
 
 
 def toned_message(body: Any, tone: Any) -> rx.Component:

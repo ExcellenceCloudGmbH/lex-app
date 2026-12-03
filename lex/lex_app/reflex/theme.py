@@ -238,6 +238,17 @@ html:root:root .rfds-side-nav .rfds-side-nav-link:hover { background-color: var(
 html:root:root .rfds-side-nav .rfds-side-nav-link[aria-current="page"] {
   background-color: var(--lex-panel); color: var(--lex-ink); font-weight: 600; box-shadow: none; }
 html:root:root .rfds-side-nav .rfds-side-nav-link[aria-current="page"] :is(svg, .rfds-side-nav-initial) { color: var(--lex-ink); }
+/* an entry's icon only when its page gives one: no letter in its place while the words show (a rail the person
+   collapsed keeps the letters, the only thing it would show); between 768 and 1279px the navigation stays open
+   with its words, as at full width, rather than RFDS's rail of letters */
+html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) .rfds-side-nav-icon:has(> .rfds-side-nav-initial),
+html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) .rfds-side-nav-initial { display: none; }
+@media (min-width: 768px) and (max-width: 1279px) {
+  html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) { inline-size: var(--rfds-size-shell-nav-expanded); }
+  html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) :is(.rfds-side-nav-label, .rfds-side-nav-badge, .rfds-side-nav-heading) {
+    position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; white-space: normal; }
+  html:root:root .rfds-side-nav:not([data-rfds-collapsed="true"]) .rfds-side-nav-link { justify-content: flex-start; padding: 0 8px; }
+}
 html:root:root .rfds-anchor-nav-link[aria-current] { color: var(--lex-ink); }
 html:root:root .rfds-breadcrumbs { color: var(--lex-muted); }
 
@@ -311,6 +322,12 @@ html:root:root .rfds-data-table td.rt-TableCell { font-size: var(--lex-font-cell
 html:root:root .rfds-data-table td.rfds-cell-date { text-align: start; }
 html:root:root .rfds-data-table .rfds-group-row > td { background-color: var(--lex-soft); font-weight: 600; }
 html:root:root .rfds-data-table :is(tr[data-selected="true"], tr[aria-selected="true"]) > td { background-color: var(--lex-info-bg); }
+/* "3 selected · Clear": the count in semibold, Clear a link in the accent */
+html:root:root [data-lex-selected="count"] { font-weight: 600; color: var(--lex-ink); }
+html:root:root [data-lex-selected="dot"] { color: var(--lex-muted); }
+html:root:root .rfds-button.rt-Button[data-lex-selected="clear"] { color: var(--lex-accent); background: transparent;
+  box-shadow: none; padding-inline: 0; min-inline-size: 0; text-decoration: underline; text-underline-offset: 2px;
+  font-weight: 400; }
 html:root:root .rfds-data-table :is(.rfds-total, .rfds-subtotal) > * { background-color: var(--lex-soft); font-weight: 600;
   box-shadow: inset 0 1px 0 var(--lex-line); }
 
@@ -375,6 +392,10 @@ html:root:root .rt-DialogContent, html:root:root .rt-AlertDialogContent { border
   box-shadow: 0 0 0 1px var(--lex-line), var(--lex-shadow-dialog); background: var(--lex-panel); }
 html:root:root :is(.rt-DialogTitle, .rt-AlertDialogTitle) { font-size: 1rem; font-weight: 600; }
 html:root:root :is(.rt-DialogContent, .rt-AlertDialogContent) .rfds-form-actions:not([data-lex-next-bar]) { justify-content: flex-end; }
+/* a footer lex.ui draws (forms.footer): Cancel and the other buttons first, the primary last -- a dialog's on the
+   right, a form's other buttons on the left and its primary at the right end */
+html:root:root .rfds-form-actions[data-lex-footer="dialog"], html:root:root .rfds-confirm-footer { justify-content: flex-end; }
+html:root:root .rfds-form-actions[data-lex-footer="form"] > :last-child:not(:only-child) { margin-inline-start: auto; }
 html:root:root :is(.rt-DialogContent, .rt-AlertDialogContent) .rfds-section-title { font-size: 0.9rem; }
 /* a review's facts: side by side, each label small and muted above its value */
 html:root:root :is(.rt-DialogContent, .rt-AlertDialogContent) .rfds-form > .rfds-key-value:first-child .rt-DataListRoot {
@@ -387,6 +408,10 @@ html:root:root :is(.rt-DialogContent, .rt-AlertDialogContent) .rfds-form > .rfds
   font-weight: 600; padding: 0; margin: 0; }
 html:root:root [data-sonner-toast] { border-radius: var(--lex-r-message); box-shadow: var(--lex-shadow-toast);
   font-size: var(--lex-font-small); font-weight: 500; border: 0; padding: 8px 12px; }
+/* a toast's close, when it has one: a plain x on the right inside it, in the toast's colour */
+html:root:root [data-sonner-toast]:has([data-close-button]) { padding-inline-end: 34px; }
+html:root:root [data-sonner-toaster] [data-sonner-toast] [data-close-button] { left: auto; right: 8px; top: 50%;
+  transform: translateY(-50%); background: transparent; border: 0; color: inherit; inline-size: 20px; block-size: 20px; }
 html:root:root [data-sonner-toaster] [data-sonner-toast] :is([data-content], [data-title], [data-description], [data-icon]) {
   color: inherit; font-size: var(--lex-font-small); }
 html:root:root [data-sonner-toast][data-type="success"] { background: var(--lex-ok-bg); color: var(--lex-ok); }

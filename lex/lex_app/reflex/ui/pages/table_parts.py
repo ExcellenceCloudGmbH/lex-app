@@ -442,11 +442,16 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
     out: list = []
     if table.select:
         count = state.selection_count
+        # "3 selected · Clear", as the look draws it: the count in semibold, Clear as a link (named in full for a
+        # screen reader).
         out.append(rx.cond(count > 0, rfds.cluster(
             rx.el.span(say("{count, number} selected", count=count), class_name="rfds-bulk-bar-count",
                        custom_attrs={"data-lex-selected": "count"}),
-            rfds.button(say("Clear selection"), intent="tertiary", icon="x", on_click=state.clear_selection),
-            gap="2")))
+            rx.el.span("·", custom_attrs={"aria-hidden": "true", "data-lex-selected": "dot"}),
+            rfds.button(say("Clear"), intent="tertiary", on_click=state.clear_selection,
+                        custom_attrs={"aria-label": say("Clear selection"), "data-lex-selected": "clear"}),
+            gap="1")))
+    first = True
     for one in table.actions:
         if isinstance(one, vocab.Button) and one.needs:
             many = one.needs == "many"
@@ -455,7 +460,10 @@ def toolbar_actions(ctx: Build, table: Any, state: Any) -> list:
                 reason = rx.cond(state.selection_count == 0, say("Choose a row in the table first."), "")
             else:
                 reason = rx.cond(state.selection_count != 1, say("Choose one row."), "")
-            out.append(dataclasses.replace(one, args=(token,), disabled=reason.to(str)).build(held))
+            # The first action on the ticked rows is the toolbar's primary one (blue), as the look draws it.
+            out.append(dataclasses.replace(one, args=(token,), disabled=reason.to(str),
+                                           primary=first and one.tone != "danger").build(held))
+            first = False
             continue
         out.append(one.build(at))
     return [*out, *_job_progress(table)]

@@ -361,7 +361,7 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     ``ui.open_dialog`` (``overlays=``), whose values a handler gives when it opens the dialog.
     """
     import rfds
-    from rfds.components.inputs import form_actions, form_scope
+    from rfds.components.inputs import form_scope
 
     from lex.lex_app.reflex.ui.pages import forms, kinds
     from lex.lex_app.reflex.ui.state import State
@@ -415,17 +415,17 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         why_not = exclusive_reason(ctx, handler)
         send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
         if live is None:
-            content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel), id=ident,
+            content = rfds.form(*body, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True), id=ident,
                                 on_submit=lambda data: State.ui_dialog_submit(ident, data))
         else:
-            content = rfds.form(*body, *controls, forms._refusal(handler), form_actions(send, cancel),
+            content = rfds.form(*body, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
                                 *live.watchers(), id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data),
                                 custom_attrs={"onInput": live.on_input()})
         if resets:      # the dialog's content mounts when it opens: each field starts from its value as it is now
             content = rx.fragment(content, on_mount=list(resets))
     else:
         close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
-        content = rfds.stack(*body, form_actions(close))
+        content = rfds.stack(*body, forms.footer(close, dialog=True))
     shown = kinds._rfds(at, lambda: rfds.dialog(content, open=is_open, on_open_change=State.ui_ask_close,
                                                 title=_title(declared)))
     ctx.overlays.append(shown)

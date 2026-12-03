@@ -1137,7 +1137,7 @@ class Fields(Part):
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
-        from rfds.components.inputs import form_actions, form_scope, required_legend
+        from rfds.components.inputs import form_scope, required_legend
 
         from lex.lex_app.reflex.ui.pages import steps as page_steps
 
@@ -1169,7 +1169,7 @@ class Fields(Part):
         parts.extend([*controls, _refusal(handler)])
         if self.missing:
             parts.append(missing_line(handler, found))
-        parts.append(form_actions(send, *aside(ctx, handler, self.buttons, receives, form_id)))
+        parts.append(footer(send, *aside(ctx, handler, self.buttons, receives, form_id)))
         attrs: dict = {"data-lex-fields": key}
         if live is not None:
             parts.extend(live.watchers())
@@ -1532,6 +1532,19 @@ def missing_line(handler: Any, fields: list) -> rx.Component:
                                         custom_attrs={"data-lex-missing": key}))
 
 
+def footer(primary: Any, *others: Any, dialog: bool = False) -> rx.Component:
+    """A form's or a dialog's buttons, as the look draws them: the others first (Cancel, Back, a form's own
+    buttons), the primary action last, on the right (batch T).
+
+    The bar says which it is (``data-lex-footer``): a dialog's sits on the right, a form's keeps its other buttons on
+    the left and puts the primary at the right end. Cancel is a plain button (``type="button"``), so Enter still
+    sends the form through its one submit button.
+    """
+    from rfds.components.inputs import form_actions
+
+    return form_actions(*others, primary, custom_attrs={"data-lex-footer": "dialog" if dialog else "form"})
+
+
 def _refusal(handler: Any) -> rx.Component:
     """The form's last refusal, above its submit button: RFDS's inline message, headed by its title."""
     import rfds
@@ -1540,10 +1553,11 @@ def _refusal(handler: Any) -> rx.Component:
 
     refusal = State.ui_refused.get(runs.key_of(handler), {})
     title, message = refusal.get("title", "").to(str), refusal.get("message", "").to(str)
-    # A warning, as the toast it replaces; "alert": it is new, and the form did not do what was asked.
+    # Red: a value the form or dialog holds was refused, and it stays open to put it right (batch T; a refused
+    # press -- a toast, a page -- stays amber). "alert": it is new, and the form did not do what was asked.
     return rx.cond(message != "", rx.cond(
-        title != "", rfds.inline_message(message, title=title, tone="warning", role="alert"),
-        rfds.inline_message(message, tone="warning", role="alert")))
+        title != "", rfds.inline_message(message, title=title, tone="danger", role="alert"),
+        rfds.inline_message(message, tone="danger", role="alert")))
 
 
 def job_progress(handler: Any, *, named: bool = False, label: Any = None) -> rx.Component:
@@ -1688,7 +1702,7 @@ class Form(kinds.Kind):
 
     def _page(self, ctx: Build) -> rx.Component:
         import rfds
-        from rfds.components.inputs import form_actions, form_scope, required_legend
+        from rfds.components.inputs import form_scope, required_legend
         from rfds.components.navigation import StepSpec, stepper
 
         from lex.lex_app.reflex.ui.state import State
@@ -1752,10 +1766,10 @@ class Form(kinds.Kind):
             buttons.append(rx.cond(at > 0, rfds.button(say("Back"), intent="tertiary", on_click=State.ui_step_back(key))))
         buttons.extend(aside(ctx.at("buttons"), handler, self.buttons, receives, form_id))
         if live is None:
-            form = rfds.form(*body, _refusal(handler), form_actions(*buttons), id=form_id, on_submit=handler)
+            form = rfds.form(*body, _refusal(handler), footer(*buttons), id=form_id, on_submit=handler)
         else:
             missing = [missing_line(handler, every)] if self.missing else []
-            form = rfds.form(*body, _refusal(handler), *missing, form_actions(*buttons), *live.watchers(), id=form_id,
+            form = rfds.form(*body, _refusal(handler), *missing, footer(*buttons), *live.watchers(), id=form_id,
                              on_submit=handler, custom_attrs={"onInput": live.on_input()})
         if self.guard:
             form = rx.fragment(form, _guard(form_id, handler))
@@ -1940,7 +1954,7 @@ def dialog(ctx: Build, button: Any) -> Any:
     are kept with the open dialog and passed on when it is answered.
     """
     import rfds
-    from rfds.components.inputs import form_actions, form_scope
+    from rfds.components.inputs import form_scope
 
     from lex.lex_app.reflex.ui.state import State
 
@@ -1993,7 +2007,7 @@ def dialog(ctx: Build, button: Any) -> Any:
         send = rfds.button(say(button.label), type="submit", loading=runs.running(handler),
                            intent="danger" if danger else "primary", **vocab.exclusive_why_not(ctx, handler, {}))
         body = rfds.form(*explained, *controls, _refusal(handler),
-                         form_actions(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))),
+                         footer(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False)), dialog=True),
                          id=ident, on_submit=lambda data: handler(*passed, data))
         shown_dialog = kinds._rfds(ctx, lambda: rfds.dialog(body, open=is_open, on_open_change=State.ui_ask_close,
                                                             title=say(button.label), description=question))
@@ -2069,7 +2083,7 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
     counts them on the server and only then hands on the button's handler with the values held for the
     dialog."""
     import rfds
-    from rfds.components.inputs import form_actions, form_scope
+    from rfds.components.inputs import form_scope
 
     from lex.lex_app.reflex.ui.state import State
 
@@ -2086,7 +2100,7 @@ def _acknowledged(ctx: Build, button: Any, richer: Any, ident: str, is_open: Any
     send = rfds.button(say(button.label), type="submit", intent="danger" if danger else "primary",
                        loading=runs.running(handler), **vocab.exclusive_why_not(ctx, handler, {}))
     body = rfds.form(*explained, *controls,
-                     form_actions(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))),
+                     footer(send, rfds.button(say("Cancel"), on_click=State.ui_ask_close(False)), dialog=True),
                      id=ident, on_submit=lambda data: State.ui_confirm(ident, data))
     shown_dialog = kinds._rfds(ctx, lambda: rfds.dialog(body, open=is_open, on_open_change=State.ui_ask_close,
                                                         title=question))

@@ -19,7 +19,7 @@ variable cannot express; no other module writes a colour. The names follow the d
 ``accent-ink``  text on the accent
 ``ok`` / ``warn`` / ``bad``  a status's words, with ``*-bg`` its tint
 ``info-bg``  the accent's tint: an info notice, a selected row, the accent's soft badge
-``on-bad``  text on a danger button; ``thumb`` a switch's knob
+``on-bad``  text on a danger button (dark text in dark mode: 4.5:1 at least); ``thumb`` a switch's knob
 ========== =====================================================================================
 
 A project changes the accent with ``LEX_UI_ACCENT`` (the light mode's, a ``#rrggbb`` colour) and
@@ -45,7 +45,7 @@ DARK: dict[str, str] = {
     "bg": "#11151b", "panel": "#181e26", "ink": "#e7ebf0", "muted": "#9aa5b4", "line": "#2a323d", "soft": "#1f262f",
     "accent": "#7d9cf0", "accent-ink": "#0d1320", "accent-hover": "#9bb3f4",
     "ok": "#5fcf98", "ok-bg": "#16352a", "warn": "#f0b35a", "warn-bg": "#3a2c14",
-    "bad": "#f2887d", "bad-bg": "#3d1c19", "on-bad": "#ffffff", "info-bg": "#1c2640", "thumb": "#ffffff",
+    "bad": "#f2887d", "bad-bg": "#3d1c19", "on-bad": "#11151b", "info-bg": "#1c2640", "thumb": "#ffffff",
 }
 
 COLOURS: dict[str, dict[str, str]] = {"light": LIGHT, "dark": DARK}
