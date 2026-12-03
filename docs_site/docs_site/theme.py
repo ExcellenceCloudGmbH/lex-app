@@ -1,9 +1,9 @@
 """The site's colours: one token set per colour mode, the only place a colour value is written.
 
-The values are the approved design's palette. ``VARS`` turns them into CSS custom properties on the
-frame (``--docs-<token>``), the light set by default and the dark one under Reflex's ``.dark`` class
+The values are the approved design's palette, its accent the blue of lex.ui's look
+(``lex/lex_app/reflex/look.py``). ``VARS`` turns them into CSS custom properties on the frame (``--docs-<token>``), the light set by default and the dark one under Reflex's ``.dark`` class
 on ``<html>``, so every rule in the frame says ``var(--docs-...)`` and follows the colour mode by
-itself. Everything a lex.ui demo draws keeps RFDS's own (Radix) tokens.
+itself. Everything a lex.ui demo draws takes lex.ui's look.
 
 Callout and status tones meet 4.5:1 for their text on their background in both modes.
 """
@@ -12,13 +12,13 @@ LIGHT: dict[str, str] = {
     "bg": "#FFFFFF", "side": "#FAFBFC", "header": "rgba(255,255,255,0.86)", "surface": "#FFFFFF",
     "sunk": "#F7F9FB", "hover": "#EEF2F6",
     "ink": "#1F2630", "muted": "#5B6475", "item-ink": "#3D4757", "border": "#E3E8EE",
-    "link": "#0B7F7F", "link-hover": "#095F5F", "accent": "#14B4B4", "on-accent": "#FFFFFF",
-    "pill-bg": "#E6F6F6", "pill-ink": "#0A6B6B",
+    "link": "#2F5BD3", "link-hover": "#2649B0", "accent": "#2F5BD3", "on-accent": "#FFFFFF",
+    "pill-bg": "#E8EEFC", "pill-ink": "#2649B0",
     "code-bg": "#F7F9FB", "code-ink": "#24292F", "kw": "#8250DF", "fn": "#0550AE", "str": "#0A6B4F",
     "on-bg": "#FFFFFF", "on-ink": "#1F2630",
     # callouts and status messages: info, success, warning, danger
     "info-bg": "#EEF6FA", "info-border": "#C9E2EE", "info-ink": "#134A63",
-    "success-bg": "#E8F7F5", "success-border": "#B5E3DD", "success-ink": "#0A5F57",
+    "success-bg": "#E3F4EB", "success-border": "#BFE3CF", "success-ink": "#1A6942",
     "warning-bg": "#FDF5E1", "warning-border": "#F0DCA6", "warning-ink": "#6E4A00",
     "danger-bg": "#FDECEC", "danger-border": "#F2C4C4", "danger-ink": "#8A1F1F",
 }
@@ -27,12 +27,12 @@ DARK: dict[str, str] = {
     "bg": "#0E141B", "side": "#0C1218", "header": "rgba(14,20,27,0.86)", "surface": "#151E28",
     "sunk": "#111922", "hover": "#1C2734",
     "ink": "#E6EDF3", "muted": "#9AA7B5", "item-ink": "#C3CDD8", "border": "#243243",
-    "link": "#4FD1D1", "link-hover": "#86E3E3", "accent": "#14B4B4", "on-accent": "#FFFFFF",
-    "pill-bg": "#12343A", "pill-ink": "#86E3E3",
+    "link": "#7D9CF0", "link-hover": "#9BB3F4", "accent": "#7D9CF0", "on-accent": "#0D1320",
+    "pill-bg": "#1C2640", "pill-ink": "#9BB3F4",
     "code-bg": "#0B1117", "code-ink": "#D6DEE6", "kw": "#C9A7FF", "fn": "#7CC4FF", "str": "#86E3A6",
     "on-bg": "#243243", "on-ink": "#E6EDF3",
     "info-bg": "#0F2430", "info-border": "#1E4659", "info-ink": "#B7DDEE",
-    "success-bg": "#0F2E2B", "success-border": "#1D5550", "success-ink": "#8BE3D4",
+    "success-bg": "#16352A", "success-border": "#24533F", "success-ink": "#7ED9A4",
     "warning-bg": "#2E2412", "warning-border": "#5A4818", "warning-ink": "#F2D58A",
     "danger-bg": "#331A1C", "danger-border": "#5C2B2F", "danger-ink": "#F2B8BC",
 }

@@ -1,25 +1,25 @@
-"""The LEX look for Reflex dashboards: RFDS's components in lex-app's design, generated from the tokens.
+"""The look for Reflex dashboards: RFDS's components in lex.ui's look, generated from its tokens.
 
 Intent: a Reflex dashboard is part of lex-app -- opened from its Analytics tab, framed beside its
-own screens -- so it has to look like lex-app, not like RFDS's stock theme (decision E13). Every
-colour, the type, the radii and the chrome come from lex-app's design tokens
-(``lex/lex_app/design_system/lex_tokens.py``), for the light and the dark mode; the header and
-side navigation are lex-app's navy gradients, cards its 16 px soft-elevation cards, the primary
-button its navy (light) or teal (dark) one; pages open in light mode, as lex-app does, and never
-follow the operating system. A regression is a dashboard that reads as another product: RFDS's
-slate canvas and indigo-cyan accent, square bordered cards, a different font -- which is what
-the first cut shipped, because RFDS's brand sheet outranked lex-app's overrides.
+own screens -- so it has to look like one product, not like RFDS's stock theme. Every colour, the
+type, the radii and the chrome come from one token module, for the light and the dark mode. Since
+batch T (decision 73) that module is lex.ui's look (``lex/lex_app/reflex/look.py``): a light
+canvas, white panels, one blue accent, a white header and a light navigation band with a white
+pill; before it, decision E13 dressed RFDS in lex-app's navy-and-teal tokens. Pages open in light
+mode, as lex-app does, and never follow the operating system. A regression is a dashboard that
+reads as another product -- RFDS's slate canvas and indigo-cyan accent, a different font -- which is
+what the first cut shipped, because RFDS's brand sheet outranked the overrides.
 
-Cluster 1bz -- scenarios 1.740-1.744. Type: U.
-Covers: lex/lex_app/reflex/theme.py, lex/lex_app/reflex/design.py (lex_head_components,
-brand_spec), lex/lex_app/reflex/config.py (default_color_mode), lex/lex_app/reflex/_js/lex_rfds.css.
+Cluster 1bz -- scenarios 1.740-1.744 (moved to the new look by batch T; 1iv covers the look's parts). Type: U.
+Covers: lex/lex_app/reflex/theme.py, lex/lex_app/reflex/look.py, lex/lex_app/reflex/design.py
+(lex_head_components, brand_spec), lex/lex_app/reflex/config.py (default_color_mode),
+lex/lex_app/reflex/_js/lex_rfds.css.
 Run: python -m lex pytest lex/test_project/tests/init/test_1bz_reflex_lex_look.py -v
 """
 
 from __future__ import annotations
 
 import ast
-import copy
 import re
 from pathlib import Path
 from unittest import TestCase
@@ -27,8 +27,7 @@ from unittest.mock import patch
 
 import pytest
 
-from lex.lex_app.design_system import lex_tokens
-from lex.lex_app.reflex import theme
+from lex.lex_app.reflex import look, theme
 
 pytestmark = pytest.mark.init
 
@@ -62,52 +61,49 @@ def _rfds_css() -> str:
 
 
 class TestCluster01bz_Tokens(TestCase):
-    """1.740: every value is lex-app's token, in both modes."""
+    """1.740: every value is the look's token, in both modes."""
 
     # -- 1.740 ---------------------------------------------------------
-    def test_1_740_every_colour_type_and_radius_is_a_lex_token(self) -> None:
+    def test_1_740_every_colour_type_and_radius_is_a_look_token(self) -> None:
         """
-        Scenario 1.740: the dashboards' design is lex-app's tokens, light and dark.
-        Given: lex-app's design tokens.
+        Scenario 1.740: the dashboards' design is the look's tokens, light and dark.
+        Given: the look's tokens (lex/lex_app/reflex/look.py).
         When:  the theme's variables are built for each mode.
         Then:  the canvas, surfaces, text, lines, accent, statuses, chrome, table header, font
-               and radii are the tokens' values for that mode; the module types no colour
+               and radii are the tokens' values for that mode; the theme module types no colour
                itself; and a changed token changes the stylesheet with no other edit.
         """
         for mode in theme.MODES:
-            t = lex_tokens.TOKENS[mode]
-            c = t["color"]
+            c = look.COLOURS[mode]
             v = theme.rfds_variables(mode)
             expected = {
-                "--rfds-color-bg-canvas": c["bg"]["canvas"],
-                "--rfds-color-surface-panel": c["bg"]["surface"],
-                "--rfds-color-text-default": c["text"]["primary"],
-                "--rfds-color-text-muted": c["text"]["muted"],
-                "--rfds-color-text-link": c["text"]["link"],
-                "--rfds-color-border-default": c["border"]["line"],
-                "--rfds-color-accent-solid": c["teal"]["500"],
-                "--rfds-color-focus-ring": c["teal"]["500"],
-                "--rfds-color-status-danger-fg": c["tag"]["error"]["fg"],
-                "--rfds-color-status-success-bg": c["tag"]["success"]["bg"],
-                "--rfds-color-chrome-bg": c["navy"]["700"],
-                "--rfds-color-chrome-fg": t["headerbar"]["fg"],
-                "--rfds-component-table-header-bg": t["table"]["headBg"],
-                "--rfds-font-family-sans": t["fontFamily"]["sans"],
-                "--rfds-radius-lg": t["radius"]["control"],
+                "--rfds-color-bg-canvas": c["bg"],
+                "--rfds-color-surface-panel": c["panel"],
+                "--rfds-color-text-default": c["ink"],
+                "--rfds-color-text-muted": c["muted"],
+                "--rfds-color-text-link": c["accent"],
+                "--rfds-color-border-default": c["line"],
+                "--rfds-color-accent-solid": c["accent"],
+                "--rfds-color-focus-ring": c["accent"],
+                "--rfds-color-status-danger-fg": c["bad"],
+                "--rfds-color-status-success-bg": c["ok-bg"],
+                "--rfds-color-chrome-bg": c["panel"],
+                "--rfds-color-chrome-fg": c["ink"],
+                "--rfds-component-table-header-bg": c["soft"],
+                "--rfds-font-family-sans": look.TYPE["sans"],
+                "--rfds-radius-lg": look.SHAPE["table"],
             }
             for name, value in expected.items():
-                self.assertEqual(v[name], value, f"{mode}: {name} is not lex-app's token")
-            self.assertEqual(theme.lex_variables(mode)["--lex-card-radius"], t["card"]["radius"])
+                self.assertEqual(v[name], value, f"{mode}: {name} is not the look's token")
+            self.assertEqual(theme.lex_variables(mode)["--lex-r-card"], look.SHAPE["card"])
         self.assertNotEqual(theme.rfds_variables("light")["--rfds-color-bg-canvas"],
                             theme.rfds_variables("dark")["--rfds-color-bg-canvas"], "each mode has its own canvas")
         self.assertIn("Inter", theme.rfds_variables("light")["--rfds-font-family-sans"])
 
         self.assertEqual(_hex_literals_in_code(Path(theme.__file__)), [], "colours come from the tokens only")
 
-        changed = copy.deepcopy(lex_tokens.TOKENS)
-        changed["light"]["color"]["bg"]["canvas"] = "#ABCDEF"
-        with patch.object(lex_tokens, "TOKENS", changed):
-            self.assertIn("--rfds-color-bg-canvas: #ABCDEF;", theme.lex_theme_css())
+        with patch.dict(look.LIGHT, {"bg": "#abcdef"}):
+            self.assertIn("--rfds-color-bg-canvas: #abcdef;", theme.lex_theme_css())
 
 
 class TestCluster01bz_Precedence(TestCase):
@@ -116,11 +112,11 @@ class TestCluster01bz_Precedence(TestCase):
     # -- 1.741 ---------------------------------------------------------
     def test_1_741_lex_values_outrank_rfds_and_reach_every_radix_element(self) -> None:
         """
-        Scenario 1.741: lex-app's values apply over RFDS's, in either load order.
+        Scenario 1.741: the look's values apply over RFDS's, in either load order.
         Given: RFDS's stylesheet (``:root`` / ``.light`` / ``.dark``), its brand sheet
                (``:root:root``), and its re-declaration of the accent variables on every Radix
                theme element.
-        When:  the LEX stylesheet is generated.
+        When:  the stylesheet is generated.
         Then:  each mode's block starts at ``html:root:root`` (outranking ``:root:root``) and also
                covers regions forced into that mode; every variable RFDS re-declares on Radix
                elements that the theme gives a value of its own is forwarded there from a
@@ -154,7 +150,7 @@ class TestCluster01bz_Precedence(TestCase):
         ours = theme.rfds_variables("light")
         for name, value in _DECLARATION.findall(match.group(1)):
             if name in ours:  # a value of our own: RFDS's re-declaration would hide it unless forwarded
-                self.assertIn(name, theme.REDECLARED, f"RFDS re-declares {name}; forward lex-app's value")
+                self.assertIn(name, theme.REDECLARED, f"RFDS re-declares {name}; forward the look's value")
                 continue
             used = re.findall(r"var\((--[\w-]+)\)", value)
             self.assertTrue(used and all(u in scale_steps for u in used),
@@ -162,77 +158,69 @@ class TestCluster01bz_Precedence(TestCase):
 
 
 class TestCluster01bz_Accent(TestCase):
-    """1.742: the accent is lex-app's teal itself."""
+    """1.742: the accent is the look's accent itself."""
 
     # -- 1.742 ---------------------------------------------------------
-    def test_1_742_the_accent_scale_is_the_lex_teal_not_rfds_adjusted_brand(self) -> None:
+    def test_1_742_the_accent_scale_is_the_look_accent_not_rfds_adjusted_brand(self) -> None:
         """
-        Scenario 1.742: RFDS's accent reads lex-app's teal, not its gate-adjusted version.
+        Scenario 1.742: RFDS's accent reads the look's accent, not its gate-adjusted version.
         Given: RFDS's brand sheet, which rebuilds Radix's indigo scale from the brand colour and
-               nudges it to pass its contrast gates (#14B4B4 becomes a cyan).
+               nudges it to pass its contrast gates.
         When:  the accent scale is built for each mode.
-        Then:  the solid is TEAL 500 exactly, its hover the next step, the accent text a dark
-               (light mode) or light (dark mode) teal, selection washes lex-app's teal alphas,
-               text on a solid lex-app's on-teal colour, and the page and panel backgrounds the
-               tokens' canvas and surface; the brand passed to RFDS is the same teal.
+        Then:  the solid is the mode's accent exactly, its hover the accent's hover, the accent
+               text the accent, text on a solid the accent's ink, and Radix's page, panel and
+               surface backgrounds the tokens' canvas and panel; the brand passed to RFDS is
+               the light accent.
         """
         from lex.lex_app.reflex.design import brand_spec
 
-        teal = lex_tokens.TOKENS["light"]["color"]["teal"]
-        light, dark = theme.accent_scale("light"), theme.accent_scale("dark")
-        self.assertEqual((light["--indigo-9"], dark["--indigo-9"]), (teal["500"], teal["500"]))
-        self.assertEqual((light["--indigo-10"], dark["--indigo-10"]), (teal["600"], teal["400"]))
-        self.assertEqual((light["--indigo-11"], dark["--indigo-11"]), (teal["700"], teal["light"]))
-        alpha = lex_tokens.TOKENS["light"]["color"]["alpha"]
-        self.assertEqual((light["--indigo-a3"], light["--indigo-a4"]), (alpha["tealSelectedSoft"], alpha["tealSelected"]))
-        self.assertEqual(light["--indigo-contrast"], lex_tokens.TOKENS["light"]["color"]["text"]["onCta"])
-        for mode, scale in (("light", light), ("dark", dark)):
-            bg = lex_tokens.TOKENS[mode]["color"]["bg"]
-            self.assertEqual((scale["--color-background"], scale["--color-panel-solid"]), (bg["canvas"], bg["surface"]))
-        self.assertEqual(brand_spec().primary.upper(), teal["500"].upper())
-        self.assertEqual(theme.mode_variables("light")["--indigo-9"], teal["500"], "the scale is in the mode block")
+        for mode in theme.MODES:
+            c = look.COLOURS[mode]
+            scale = theme.accent_scale(mode)
+            self.assertEqual((scale["--indigo-9"], scale["--indigo-10"], scale["--indigo-11"]),
+                             (c["accent"], c["accent-hover"], c["accent"]), mode)
+            self.assertEqual(scale["--indigo-contrast"], c["accent-ink"], mode)
+            self.assertEqual((scale["--color-background"], scale["--color-panel-solid"], scale["--color-surface"]),
+                             (c["bg"], c["panel"], c["panel"]), mode)
+            self.assertIn(c["accent"], scale["--indigo-a3"], f"{mode}: the selection wash is the accent's tint")
+        self.assertEqual(brand_spec().primary.lower(), look.LIGHT["accent"])
+        self.assertEqual(theme.mode_variables("light")["--indigo-9"], look.LIGHT["accent"], "the scale is in the mode block")
 
 
 class TestCluster01bz_Components(TestCase):
-    """1.743: lex-app's chrome, cards and buttons."""
+    """1.743: the chrome, cards and buttons of the look."""
 
     # -- 1.743 ---------------------------------------------------------
-    def test_1_743_header_navigation_cards_and_buttons_are_lex_apps(self) -> None:
+    def test_1_743_header_navigation_cards_and_buttons_are_the_looks(self) -> None:
         """
-        Scenario 1.743: the rules variables cannot express are lex-app's components.
-        Given: lex-app's header bar, side navigation, cards and buttons (tokens and
-               process-admin-general-client's theme).
+        Scenario 1.743: the rules variables cannot express draw the look's parts.
+        Given: the look's header, side navigation, cards and buttons.
         When:  the component rules are generated.
-        Then:  the header is the navy gradient with its teal glow and no RFDS stripe; the side
-               navigation the navy gradient, its current page a teal wash with a teal bar; cards
-               and KPI tiles 16 px with soft elevation instead of a border; buttons 8 px, weight
-               600, never uppercase, lifting on hover (not with reduced motion); the primary
-               button the navy gradient with white text in light, the teal gradient with dark
-               text in dark; focus a soft teal ring, and the page title no dashed outline.
+        Then:  the header is the panel colour with a line under it and no RFDS stripe; the side
+               navigation the soft band with muted items, its current page a white pill in ink,
+               semibold, without RFDS's bar; cards and key-figure tiles bordered with a 1px line,
+               without elevation; buttons 7 px, medium weight, never uppercase, never lifting on
+               hover; the primary button the accent with its ink; focus the accent, and the page
+               title no outline.
         """
         rules = theme.component_rules()
-        self.assertIn("html:root:root .rfds-header { background: var(--lex-header-bg); box-shadow: var(--lex-header-shadow); }", rules)
-        self.assertIn("html:root:root .rfds-side-nav { background: var(--lex-sidenav-bg);", rules)
-        self.assertRegex(rules, r'\[aria-current="page"\] \{\s*background-color: var\(--lex-sidenav-active-bg\);'
-                                r'[^}]*inset 3px 0 0 var\(--lex-sidenav-accent\)')
-        self.assertIn("--base-card-surface-box-shadow: var(--lex-card-shadow);", rules)
-        self.assertIn("border-radius: var(--lex-card-radius);", rules)
-        self.assertRegex(rules, r"\.rfds-button\.rt-Button \{[^}]*font-weight: var\(--lex-button-weight\);[^}]*text-transform: none;")
-        self.assertIn("transform: translateY(-1px)", rules)
-        self.assertRegex(rules, r"prefers-reduced-motion: reduce\) \{[^}]*transition: none;")
-        self.assertRegex(rules, r'rt-variant-solid\[data-accent-color="indigo"\] \{\s*background: var\(--lex-button-primary-bg\);')
+        self.assertRegex(rules, r"\.rfds-header \{ background: var\(--lex-panel\);[^}]*inset 0 -1px 0 var\(--lex-line\)")
+        self.assertRegex(rules, r"\.rfds-side-nav \{ background: var\(--lex-soft\);")
+        self.assertRegex(rules, r'\.rfds-side-nav-link\[aria-current="page"\] \{\s*background-color: var\(--lex-panel\);'
+                                r'[^}]*color: var\(--lex-ink\);[^}]*font-weight: 600;[^}]*box-shadow: none;')
+        self.assertIn("--base-card-surface-box-shadow: 0 0 0 1px var(--lex-line);", rules)
+        self.assertIn("border-radius: var(--lex-r-card);", rules)
+        self.assertRegex(rules, r"\.rfds-button\.rt-Button \{ border-radius: var\(--lex-r-control\); font-weight: 500; "
+                                r"text-transform: none;[^}]*transform: none;")
+        self.assertNotIn("translateY(-1px)", rules)
+        self.assertRegex(rules, r"\.rt-variant-solid \{\s*background: var\(--lex-accent\); color: var\(--lex-accent-ink\);")
+        self.assertRegex(rules, r":focus-visible \{\s*outline: 2px solid var\(--lex-accent\);")
         self.assertIn(":is(.rfds-page-title, #rfds-page-title):focus-visible { outline: none; }", rules)
 
-        t = lex_tokens.TOKENS
         light, dark = theme.lex_variables("light"), theme.lex_variables("dark")
-        self.assertEqual(light["--lex-header-bg"], t["light"]["headerbar"]["bg"])
-        self.assertEqual(light["--lex-sidenav-bg"], t["light"]["sidenav"]["bg"])
-        self.assertEqual((light["--lex-button-primary-bg"], light["--lex-button-primary-fg"]),
-                         (t["light"]["gradient"]["header"], t["light"]["color"]["text"]["onAction"]))
-        self.assertEqual((dark["--lex-button-primary-bg"], dark["--lex-button-primary-fg"]),
-                         (t["dark"]["gradient"]["cta"], t["dark"]["color"]["text"]["onCta"]))
-        self.assertEqual((light["--lex-card-radius"], light["--lex-button-radius"], light["--lex-button-weight"]),
-                         ("16px", "8px", "600"))
+        self.assertEqual((light["--lex-panel"], light["--lex-accent"]), (look.LIGHT["panel"], look.LIGHT["accent"]))
+        self.assertEqual((dark["--lex-panel"], dark["--lex-accent"]), (look.DARK["panel"], look.DARK["accent"]))
+        self.assertEqual((light["--lex-r-card"], light["--lex-r-control"]), ("10px", "7px"))
         self.assertEqual(theme.rfds_variables("light")["--rfds-color-chrome-stripe"], "transparent")
 
 
@@ -240,14 +228,14 @@ class TestCluster01bz_Pages(TestCase):
     """1.744: every page carries the look and opens light."""
 
     # -- 1.744 ---------------------------------------------------------
-    def test_1_744_pages_load_inter_and_the_theme_and_open_in_light_mode(self) -> None:
+    def test_1_744_pages_load_the_fonts_and_the_theme_and_open_in_light_mode(self) -> None:
         """
         Scenario 1.744: the look is on every page, and the mode is lex-app's.
         Given: a project's Reflex config and app built by lex-app.
         When:  the config is read and the head components are built.
-        Then:  pages open in light mode (not the operating system's); the head loads Inter from
-               Google Fonts and inlines the generated theme followed by the embedded layout;
-               the embedded layout file no longer carries colours of its own.
+        Then:  pages open in light mode (not the operating system's); the head loads Inter (and
+               IBM Plex Mono) from Google Fonts and inlines the generated theme followed by the
+               embedded layout; the embedded layout file carries no colours of its own.
         """
         from lex.lex_app.reflex.config import lex_config
         from lex.lex_app.reflex.design import lex_head_components
@@ -256,7 +244,7 @@ class TestCluster01bz_Pages(TestCase):
 
         heads = lex_head_components()
         rendered = [str(h.render()) for h in heads]
-        self.assertTrue(any(theme.INTER_STYLESHEET in r for r in rendered), "Inter is loaded")
+        self.assertTrue(any(theme.INTER_STYLESHEET in r for r in rendered), "the fonts are loaded")
         self.assertIn("family=Inter", theme.INTER_STYLESHEET)
         style = heads[-1]
         css = "".join(str(child.render()) for child in style.children)

@@ -72,14 +72,14 @@ class TestCluster01bt_DesignSystemConfig(SimpleTestCase):
         Then:  the plugins are Radix with RFDS's root theme and RFDSPlugin --
                Radix before RFDS, so RFDS's stylesheets win (no sign-in plugin:
                sign-in is lex-app's own);
-               RFDS's brand is the LEX teal; the badge is off; and RFDS's own
-               configuration check finds nothing to refuse.
+               RFDS's brand is lex.ui's accent (batch T, 1iv: the blue of the look);
+               the badge is off; and RFDS's own configuration check finds nothing to refuse.
         """
         from rfds import RFDSPlugin
         from rfds.bootstrap import validate_config
 
-        from lex.lex_app.design_system.lex_tokens import TEAL
         from lex.lex_app.reflex.config import lex_config
+        from lex.lex_app.reflex.look import LIGHT
 
         with patch.dict(os.environ, _NO_LEX_ENV):
             config = lex_config()
@@ -88,7 +88,7 @@ class TestCluster01bt_DesignSystemConfig(SimpleTestCase):
                          "RFDS must follow Radix, or rfds.install() refuses to start (FW-09)")
         rfds_plugin = config.plugins[1]
         self.assertIsInstance(rfds_plugin, RFDSPlugin)
-        self.assertEqual(rfds_plugin.brand.primary, TEAL, "the brand is lex-app's teal, not RFDS's indigo")
+        self.assertEqual(rfds_plugin.brand.primary, LIGHT["accent"], "the brand is lex.ui's accent, not RFDS's indigo")
         self.assertIs(config.show_built_with_reflex, False)
         self.assertIs(config.telemetry_enabled, False)
         with patch("reflex_base.config.get_config", return_value=config):
@@ -406,9 +406,11 @@ class TestCluster01bt_Chrome(SimpleTestCase):
             self.assertIn(expected, rendered, f"the chrome must carry {expected!r}")
         css = (JS_DIR / "lex_rfds.css").read_text()
         self.assertIn(f'.{shell.EMBEDDED_CLASS} [data-rfds-shell="header"]', css)
-        from lex.lex_app.reflex.theme import lex_theme_css  # the colours moved to the token theme (1bz)
+        from lex.lex_app.reflex.look import LIGHT
+        from lex.lex_app.reflex.theme import lex_theme_css  # the colours moved to the token theme (1bz, 1iv)
 
-        self.assertIn("--rfds-color-chrome-bg: #283c50", lex_theme_css().lower(), "the chrome is lex-app's navy")
+        self.assertIn(f"--rfds-color-chrome-bg: {LIGHT['panel']}", lex_theme_css().lower(),
+                      "the chrome is lex.ui's white header (batch T), no dark band")
 
 
 _HARNESS = r"""
