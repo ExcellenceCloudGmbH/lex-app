@@ -289,7 +289,7 @@ html:root:root .rfds-icon-button.rt-IconButton { border-radius: var(--lex-r-cont
 html:root:root :is(.rt-TextFieldRoot, .rt-TextAreaRoot, .rt-SelectTrigger) { border-radius: var(--lex-r-control);
   background-color: var(--lex-panel); box-shadow: inset 0 0 0 1px var(--lex-line); --text-field-focus-color: var(--lex-accent); }
 html:root:root :is(.rt-TextFieldRoot, .rt-TextAreaRoot):focus-within,
-html:root:root .rt-SelectTrigger:focus-visible { outline: 2px solid var(--lex-info-bg); outline-offset: 0;
+html:root:root .rt-SelectTrigger:focus-visible { outline: 2px solid var(--lex-accent); outline-offset: 1px;
   box-shadow: inset 0 0 0 1px var(--lex-accent); }
 html:root:root :is(.rt-TextFieldInput, .rt-TextAreaInput) { font-size: var(--lex-font-small); }
 html:root:root .rfds-upload-zone { border: 1.5px dashed var(--lex-line); border-radius: var(--lex-r-card);
@@ -381,7 +381,11 @@ html:root:root .rfds-stepper-step[data-rfds-status="complete"] { color: var(--le
 html:root:root .rfds-stepper-step[data-rfds-status="complete"] :is(svg, .rfds-stepper-label, .rfds-stepper-button) { color: var(--lex-ok); }
 html:root:root .rfds-stepper-step[data-rfds-status="current"] { border-color: var(--lex-accent); color: var(--lex-accent); font-weight: 600; }
 html:root:root .rfds-stepper-step[data-rfds-status="current"] :is(svg, .rfds-stepper-label, .rfds-stepper-button) { color: var(--lex-accent); }
-html:root:root .rfds-stepper-step[data-rfds-status="locked"] { color: var(--lex-muted); opacity: 0.7; }
+/* a locked step: muted words (5.8:1 light, 6.7:1 dark) with its lock; never faded below 4.5:1 -- it stays pressable
+   to say why it is locked */
+html:root:root .rfds-stepper-step[data-rfds-status="locked"] { color: var(--lex-muted); }
+html:root:root .rfds-stepper-step[data-rfds-status="locked"] :is(.rfds-stepper-label, .rfds-stepper-button, .rfds-stepper-marker) {
+  color: var(--lex-muted); }
 
 /* the next bar: a line above it, its sentence and its button on one line, no band of its own */
 html:root:root .rfds-form-actions[data-lex-next-bar] { background: var(--lex-bg); box-shadow: none;

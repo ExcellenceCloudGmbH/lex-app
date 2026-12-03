@@ -10,7 +10,7 @@ with ``LEX_UI_ACCENT`` (``LEX_UI_ACCENT_DARK``) and nothing else. A regression i
 (a tick, a selected row, the current page, a focus ring, a link, the primary button), a navy chrome, a colour
 written outside the token module, or a dark mode that falls back to the light values.
 
-Cluster 1iv -- scenarios 1.2000-1.2013 (round 2: 1.2007-1.2013). Type: U.
+Cluster 1iv -- scenarios 1.2000-1.2018 (round 2: 1.2007-1.2013; round 3, the review: 1.2014-1.2018). Type: U.
 Covers: lex/lex_app/reflex/look.py (tokens, colours, the accent override), lex/lex_app/reflex/theme.py
 (lex_theme_css, component rules), lex/lex_app/reflex/design.py (lex_head_components, brand_spec),
 docs_site/docs_site/theme.py (the docs frame's accent), docs_site/content/make-it-your-app/look.md.
@@ -260,8 +260,8 @@ class TestCluster01iv_Parts(TestCase):
         When:  the rules for notices, badges, steps, the next bar, switches, progress, facts, dialogs and toasts
                are read.
         Then:  a notice and a badge are the tone's words on its tint (info: the accent on its tint); steps are
-               boxes with a line, done in the ok colour, the current one in the accent, locked ones faint; the next
-               bar is a line above its sentence and button, no band; a switch is 28x16, the accent when on, the
+               boxes with a line, done in the ok colour, the current one in the accent, locked ones muted
+               (1.2014); the next bar is a line above its sentence and button, no band; a switch is 28x16, the accent when on, the
                line's grey when off; progress a 6px soft track filled by the accent; a fact's label sits small and
                muted above its value; a dialog has 12px corners and a soft shadow; a toast the tone's tint.
         """
@@ -275,7 +275,7 @@ class TestCluster01iv_Parts(TestCase):
         self.assertIn("border: 1px solid var(--lex-line)", _rule(rules, ".rfds-stepper-step {"))
         self.assertIn("color: var(--lex-ok)", _rule(rules, '.rfds-stepper-step[data-rfds-status="complete"] {'))
         self.assertIn("border-color: var(--lex-accent)", _rule(rules, '.rfds-stepper-step[data-rfds-status="current"] {'))
-        self.assertIn("opacity: 0.7", _rule(rules, '.rfds-stepper-step[data-rfds-status="locked"] {'))
+        self.assertIn("color: var(--lex-muted)", _rule(rules, '.rfds-stepper-step[data-rfds-status="locked"] {'))
         bar = _rule(rules, ".rfds-form-actions[data-lex-next-bar] {")
         self.assertIn("border-block-start: 1px solid var(--lex-line)", bar)
         self.assertIn("box-shadow: none", bar)
@@ -302,9 +302,10 @@ class TestCluster01iv_Override(TestCase):
         Scenario 1.2005: ``LEX_UI_ACCENT`` (and ``LEX_UI_ACCENT_DARK``) change the accent, and only it.
         Given: a project that sets ``LEX_UI_ACCENT=#7a3ed6`` (and in a second run also ``LEX_UI_ACCENT_DARK``).
         When:  the stylesheet and RFDS's brand are built.
-        Then:  the accent, its hover and its tint (selected rows, the info notice) follow the project's colour in
-               both modes (the dark mode the dark one when given), the brand handed to RFDS is it, and every other
-               colour stays the reference's; a value that is no #rrggbb colour is refused with the way to write it.
+        Then:  the accent, its hover and its tint (selected rows, the info notice) follow the project's colour (the
+               dark mode the dark one when given, else one worked out from it: 1.2015), the brand handed to RFDS is
+               it, and every other colour stays the reference's; a value that is no #rrggbb colour is refused with
+               the way to write it.
         """
         from lex.lex_app.reflex.design import brand_spec
 
@@ -312,7 +313,8 @@ class TestCluster01iv_Override(TestCase):
             css = _css()
             brand = brand_spec().primary.lower()
         light, dark = _mode_block(css, "light"), _mode_block(css, "dark")
-        self.assertEqual((light["--rfds-color-accent-solid"], dark["--rfds-color-accent-solid"]), ("#7a3ed6", "#7a3ed6"))
+        self.assertEqual(light["--rfds-color-accent-solid"], "#7a3ed6")
+        self.assertNotEqual(dark["--rfds-color-accent-solid"], REFERENCE["dark"]["accent"], "the dark accent follows it")
         self.assertEqual(brand, "#7a3ed6")
         self.assertIn("#7a3ed6", light["--rfds-color-selection-bg"])
         self.assertIn("#7a3ed6", light["--rfds-color-accent-solid-hover"])
@@ -370,11 +372,17 @@ def _calls_state():
         class TeeCalls(ui.State):
             @ui.rows
             def calls(self):
-                return [{"id": 1, "investor": "North Pension Trust", "folder": "Q4", "state": "Waiting", "kind": "Call"},
-                        {"id": 2, "investor": "Cedar Holdings", "folder": "Q3", "state": "Overdue", "kind": "Fee"}]
+                return [{"id": 1, "investor": "North Pension Trust", "folder": "Q4", "state": "Waiting", "kind": "Call",
+                         "amount": 250000},
+                        {"id": 2, "investor": "Cedar Holdings", "folder": "Q3", "state": "Overdue", "kind": "Fee",
+                         "amount": 45000}]
 
             @ui.action
             def remind(self, keys):
+                return None
+
+            @ui.action
+            def remind_group(self, group):
                 return None
 
             @ui.action
@@ -422,8 +430,8 @@ class TestCluster01iv_Round2Tables(TestCase):
         When:  the browser works out the word's tone and whether there is a word, for a row without the field.
         Then:  it gets "neutral" and "no word" -- it never calls toLowerCase on undefined ("Cannot read properties of
                undefined (reading 'toLowerCase')", which took the whole page down at 390px); every toLowerCase the
-               table draws reads a value made text first; and the narrow view draws no card of dashes for a group
-               row.
+               table draws reads a value made text first; and the narrow view draws a group row as the group's own
+               card, not a card of dashes (its heading card: 1.2017).
         """
         text = _built_table(group_by="folder")
         lowered = re.findall(r"(.{0,40})\.toLowerCase\(\)", text)
@@ -442,13 +450,8 @@ class TestCluster01iv_Round2Tables(TestCase):
         self.assertEqual(_node(str(vocab.meant_in_browser(waiting))), '"warning"')
         self.assertEqual(_node(str(vocab.present_in_browser(waiting))), "true")
 
-        # The narrow view draws no card of dashes for a group row: its key starts with the group rows' prefix.
-        from lex.lex_app.reflex._js import HERE
-
-        rows_table = (_ROOT / "lex/lex_app/reflex/ui/pages/rows_table.py").read_text(encoding="utf-8")
-        self.assertIn('"id": f"__group__', rows_table)
-        embedded = (HERE / "lex_rfds.css").read_text(encoding="utf-8")
-        self.assertIn('.rfds-dt-cards > .rfds-dt-card[data-rfds-row-id^="__group__"] { display: none; }', embedded)
+        # The narrow view draws a group row as the group's own card (1.2017), never RFDS's card of dashes.
+        self.assertIn('"data-lex-group-card"', re.sub(r"\s+", "", text))
 
     # -- 1.2010 --------------------------------------------------------
     def test_2010_the_selection_toolbar_reads_n_selected_clear_and_its_first_action_is_primary(self) -> None:
@@ -587,3 +590,155 @@ class TestCluster01iv_Round2Chrome(TestCase):
             high, low = sorted((luminance(c["bad"]), luminance(c["on-bad"])), reverse=True)
             self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5, mode)
         self.assertIn("color: var(--lex-on-bad)", _rule(_css(), '.rt-variant-solid:is([data-accent-color="red"]'))
+
+
+# -- round 3 (1.2014-1.2018): the review's findings (review-T: T-1, T-2, m-1, m-2, m-3) -------------------------------
+class TestCluster01iv_Round3Contrast(TestCase):
+    """1.2014-1.2016: a locked step's words, a project's accent in both modes, an input's focus."""
+
+    # -- 1.2014 --------------------------------------------------------
+    def test_2014_a_locked_steps_words_read_at_4_5_to_1_with_its_lock(self) -> None:
+        """
+        Scenario 1.2014: a locked step (review T-1).
+        Given: the look's colours, light and dark.
+        When:  a locked step is drawn.
+        Then:  its words are the muted colour at full strength -- no opacity fading them under 4.5:1 (it stays
+               pressable, to say why it is locked) -- reading at 4.5:1 or more on the panel in both modes, and its lock
+               is drawn in that colour.
+        """
+        from lex.lex_app.reflex import look
+
+        rules = _css()
+        locked = _rule(rules, '.rfds-stepper-step[data-rfds-status="locked"] {')
+        self.assertIn("color: var(--lex-muted)", locked)
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", rules, flags=re.S)):
+            if 'data-rfds-status="locked"' in selector:
+                self.assertNotIn("opacity", body, selector)
+        self.assertIn(".rfds-stepper-marker", rules[rules.index('[data-rfds-status="locked"] :is('):][:200])
+        for mode in ("light", "dark"):
+            c = look.COLOURS[mode]
+            self.assertGreaterEqual(look.contrast(c["muted"], c["panel"]), 4.5, mode)
+
+    # -- 1.2015 --------------------------------------------------------
+    def test_2015_a_project_accent_reads_at_4_5_to_1_in_both_modes_or_the_log_says_so(self) -> None:
+        """
+        Scenario 1.2015: a project's accent (review T-2).
+        Given: LEX_UI_ACCENT=#7a3ed6 alone; then a very light accent (#c9dcff); then a too-dark LEX_UI_ACCENT_DARK.
+        When:  the stylesheet is built.
+        Then:  for #7a3ed6 the dark accent is worked out (lightened until 4.5:1 on the dark panel and canvas) and every
+               button's words are white or ink, whichever reads at 4.5:1, in both modes -- nothing is logged; a light
+               accent gets ink words and is used as given, with one warning naming LEX_UI_ACCENT and its ratio, and the
+               stylesheet is still built; a too-dark LEX_UI_ACCENT_DARK is named the same way; look.md says exactly
+               this.
+        """
+        from lex.lex_app.reflex import look
+
+        look._WARNED.clear()
+        with patch.dict(os.environ, {"LEX_UI_ACCENT": "#7a3ed6", "LEX_UI_ACCENT_DARK": ""}):
+            with self.assertNoLogs("lex.ui.look", level="WARNING"):
+                css = _css()
+                modes = {mode: look.colours(mode) for mode in ("light", "dark")}
+        self.assertNotEqual(modes["dark"]["accent"], "#7a3ed6")
+        for mode, c in modes.items():
+            self.assertGreaterEqual(look.contrast(c["accent"], c["panel"]), 4.5, mode)
+            self.assertGreaterEqual(look.contrast(c["accent"], c["bg"]), 4.5, mode)
+            self.assertIn(c["accent-ink"], (look.LIGHT["accent-ink"], look.LIGHT["ink"]))
+            self.assertGreaterEqual(look.contrast(c["accent-ink"], c["accent"]), 4.5, mode)
+            block = _mode_block(css, mode)
+            self.assertEqual((block["--rfds-color-accent-solid"], block["--rfds-color-accent-on-solid"]),
+                             (c["accent"], c["accent-ink"]), mode)
+
+        look._WARNED.clear()
+        with patch.dict(os.environ, {"LEX_UI_ACCENT": "#c9dcff", "LEX_UI_ACCENT_DARK": ""}):
+            with self.assertLogs("lex.ui.look", level="WARNING") as said:
+                css = _css()
+            light = look.colours("light")
+        self.assertEqual(light["accent"], "#c9dcff", "used as given")
+        self.assertEqual(light["accent-ink"], look.LIGHT["ink"], "ink reads better on a light accent")
+        warned = [line for line in said.output if "LEX_UI_ACCENT=#c9dcff" in line]
+        self.assertEqual(len(warned), 1, said.output)
+        self.assertRegex(warned[0], r"reads at 1\.\d\d:1 on the light panel; text needs 4\.5:1")
+        self.assertIn("--rfds-color-accent-solid: #c9dcff;", css)
+
+        look._WARNED.clear()
+        with patch.dict(os.environ, {"LEX_UI_ACCENT": "#7a3ed6", "LEX_UI_ACCENT_DARK": "#2f2a6e"}):
+            with self.assertLogs("lex.ui.look", level="WARNING") as said:
+                _css()
+        self.assertTrue(any("LEX_UI_ACCENT_DARK=#2f2a6e" in line and "on the dark panel" in line
+                            for line in said.output), said.output)
+        look._WARNED.clear()
+
+        page = re.sub(r"\s+", " ", (_ROOT / "docs_site/content/make-it-your-app/look.md").read_text(encoding="utf-8"))
+        for words in ("Without `LEX_UI_ACCENT_DARK`", "until it reads at 4.5:1 on the dark panel",
+                      "white or the look's ink, whichever reads better", "one warning to its log when it starts",
+                      "The app still starts"):
+            self.assertIn(words, page)
+
+    # -- 1.2016 --------------------------------------------------------
+    def test_2016_an_inputs_focus_is_a_2px_accent_outline_at_3_to_1(self) -> None:
+        """
+        Scenario 1.2016: a focused field (review m-1).
+        Given: a text field, a text area and a choice.
+        When:  one has the focus.
+        Then:  a 2px outline in the accent shows it, as a button's focus does, and the accent reads at 3:1 or more
+               against the panel in both modes (the old ring was the accent's tint, 1.16:1).
+        """
+        from lex.lex_app.reflex import look
+
+        focus = _rule(_css(), ".rt-SelectTrigger:focus-visible {")
+        self.assertIn("outline: 2px solid var(--lex-accent)", focus)
+        self.assertNotIn("info-bg", focus)
+        for mode in ("light", "dark"):
+            c = look.COLOURS[mode]
+            self.assertGreaterEqual(look.contrast(c["accent"], c["panel"]), 3, mode)
+
+
+class TestCluster01iv_Round3Narrow(TestCase):
+    """1.2017-1.2018: a grouped table on a phone; where the fonts come from."""
+
+    # -- 1.2017 --------------------------------------------------------
+    def test_2017_a_group_is_a_heading_card_in_the_narrow_view_with_its_toggle_cells_and_actions(self) -> None:
+        """
+        Scenario 1.2017: a grouped table drawn as cards (a phone; review m-2).
+        Given: group_by=, group_cells= (a sum), group_tick=True and a group action.
+        When:  the table is built.
+        Then:  the narrow view draws each group row as a heading card -- its tick, its toggle with the group's name and
+               count (so a closed group can be opened), its action and its own cell -- and "Show N more" as a card of
+               its own; no rule hides a group row's card any more.
+        """
+        from lex import ui
+        from lex.lex_app.reflex._js import HERE
+        from lex.lex_app.reflex.ui.pages.parts import Build
+
+        state = _calls_state()
+        table = ui.table(state.calls, columns=["investor", ui.column("amount", kind="number"),
+                                               ui.column("state", kind="status")],
+                         group_by="folder", group_cells={"amount": "sum"}, select="many", group_tick=True,
+                         group_actions=[ui.button("Remind the group", state.remind_group)])
+        component = table.build(Build(page="calls", route="/tee-calls-grouped", caption="Calls"))
+        text = re.sub(r"\s+", "", str(component) + "\n".join(component._get_all_hooks()))
+        cards = text[text.index("rfds-dt-cards"):]
+        for marker, why in (('"data-lex-group-card"', "the heading card"),
+                            ('"data-lex-group-toggle"', "its toggle"),
+                            ('"data-lex-group-tick"', "its tick"),
+                            ('"data-lex-group-cell"', "its own cell"),
+                            ("Remindthegroup", "its action"),
+                            ('"data-lex-group-more-card"', "Show N more")):
+            with self.subTest(why=why):
+                self.assertIn(marker, cards)
+        embedded = (HERE / "lex_rfds.css").read_text(encoding="utf-8")
+        self.assertNotRegex(embedded, r"__group__[^{}]*\{[^}]*display:\s*none")
+
+    # -- 1.2018 --------------------------------------------------------
+    def test_2018_look_md_says_where_the_fonts_come_from_and_how_to_self_host(self) -> None:
+        """
+        Scenario 1.2018: the fonts' origin (review m-3, documented only).
+        Given: "Your app's look".
+        When:  it is read.
+        Then:  it says the fonts load from Google Fonts and how a deployment that must not contact Google serves them
+               itself.
+        """
+        page = re.sub(r"\s+", " ", (_ROOT / "docs_site/content/make-it-your-app/look.md").read_text(encoding="utf-8"))
+        self.assertIn("loaded from Google Fonts (fonts.googleapis.com)", page)
+        self.assertIn("Self-hosting is not a setting yet", page)
+        self.assertIn("@font-face", page)

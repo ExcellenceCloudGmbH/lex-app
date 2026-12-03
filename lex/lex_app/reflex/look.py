@@ -22,13 +22,17 @@ variable cannot express; no other module writes a colour. The names follow the d
 ``on-bad``  text on a danger button (dark text in dark mode: 4.5:1 at least); ``thumb`` a switch's knob
 ========== =====================================================================================
 
-A project changes the accent with ``LEX_UI_ACCENT`` (the light mode's, a ``#rrggbb`` colour) and
-``LEX_UI_ACCENT_DARK`` (the dark mode's; without it the light one is used): the accent's tint and hover then
-follow from it. Everything else is the design's and stays.
+A project changes the accent with ``LEX_UI_ACCENT`` (the light mode's, a ``#rrggbb`` colour) and, optionally,
+``LEX_UI_ACCENT_DARK`` (the dark mode's). Without the dark one, the dark accent is worked out from the light one:
+lightened in steps until it reads at 4.5:1 on the dark panel. In each mode the words on the accent (a primary
+button's) are white or ink, whichever reads better; the tint and hover follow from the accent. A colour a project
+names that cannot read at 4.5:1 as text (on its mode's panel) is used as given, with one warning in the log when the
+app starts, naming the setting and its ratio. Everything else is the design's and stays.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 
@@ -87,19 +91,88 @@ def _accent_from_env(name: str) -> str | None:
     return value.lower()
 
 
+#: The contrast text needs (WCAG AA, normal text): a link, the accent's words, a primary button's words.
+TEXT_CONTRAST = 4.5
+
+_log = logging.getLogger("lex.ui.look")
+_WARNED: set[tuple[str, str, str]] = set()
+
+
+def luminance(colour: str) -> float:
+    """WCAG's relative luminance of a ``#rrggbb`` colour."""
+    channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG's contrast ratio of two ``#rrggbb`` colours (1 to 21)."""
+    high, low = sorted((luminance(one), luminance(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _towards_white(colour: str, share: float) -> str:
+    channels = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * share):02x}" for c in channels)
+
+
+def dark_accent_from(light: str) -> str:
+    """The dark mode's accent worked out from the light one: lightened in steps of 5% towards white until it reads
+    at 4.5:1 on the dark panel and canvas, as links and the accent's words need, and a primary button's words (white
+    or ink, :func:`ink_on`) read at 4.5:1 on it."""
+    for step in range(21):
+        candidate = _towards_white(light, step / 20)
+        if (min(contrast(candidate, DARK["panel"]), contrast(candidate, DARK["bg"])) >= TEXT_CONTRAST
+                and contrast(ink_on(candidate), candidate) >= TEXT_CONTRAST):
+            return candidate
+    return "#ffffff"
+
+
+def ink_on(accent: str) -> str:
+    """The words on the accent (a primary button's): white or ink, whichever reads better."""
+    white, ink = LIGHT["accent-ink"], LIGHT["ink"]
+    return white if contrast(white, accent) >= contrast(ink, accent) else ink
+
+
+def _warn_once(setting: str, colour: str, what: str, ratio: float) -> None:
+    """One warning per setting, colour and finding for the process: when the app starts, not on every page."""
+    if (setting, colour, what) in _WARNED:
+        return
+    _WARNED.add((setting, colour, what))
+    _log.warning("%s=%s reads at %.2f:1 %s; text needs %.1f:1. lex.ui uses it as given.",
+                 setting, colour, ratio, what, TEXT_CONTRAST)
+
+
 def colours(mode: str) -> dict[str, str]:
-    """The colours of ``mode`` (``"light"`` or ``"dark"``), with a project's accent (``LEX_UI_ACCENT``) applied."""
+    """The colours of ``mode`` (``"light"`` or ``"dark"``), with a project's accent (``LEX_UI_ACCENT``,
+    ``LEX_UI_ACCENT_DARK``) applied as the module's docstring says."""
     out = dict(COLOURS[mode])
     light = _accent_from_env("LEX_UI_ACCENT")
-    accent = (_accent_from_env("LEX_UI_ACCENT_DARK") or light) if mode == "dark" else light
+    if mode == "light":
+        accent, setting = light, "LEX_UI_ACCENT"
+    else:
+        named = _accent_from_env("LEX_UI_ACCENT_DARK")
+        if named:
+            accent, setting = named, "LEX_UI_ACCENT_DARK"
+        else:
+            accent, setting = (dark_accent_from(light) if light else None), None
     if accent:
+        words = ink_on(accent)
+        if setting is not None:
+            on_panel = contrast(accent, out["panel"])
+            if on_panel < TEXT_CONTRAST:
+                _warn_once(setting, accent, f"on the {mode} panel", on_panel)
+            if contrast(words, accent) < TEXT_CONTRAST:
+                _warn_once(setting, accent, "under a primary button's words", contrast(words, accent))
         mix = "black" if mode == "light" else "white"
         out.update({
             "accent": accent,
+            "accent-ink": words,
             "accent-hover": f"color-mix(in srgb, {accent} 82%, {mix})",
             "info-bg": f"color-mix(in srgb, {accent} {12 if mode == 'light' else 22}%, {out['panel']})",
         })
     return out
 
 
-__all__ = ["COLOURS", "DARK", "FONTS_STYLESHEET", "LIGHT", "SHADOW", "SHAPE", "TYPE", "colours"]
+__all__ = ["COLOURS", "DARK", "FONTS_STYLESHEET", "LIGHT", "SHADOW", "SHAPE", "TEXT_CONTRAST", "TYPE", "colours",
+           "contrast", "dark_accent_from", "ink_on", "luminance"]

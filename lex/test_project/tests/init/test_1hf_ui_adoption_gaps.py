@@ -170,7 +170,10 @@ class TestCluster01hf_AdoptionGaps(SimpleTestCase):
               the server (ReviewView.open); a ui.dialog's submit with the same job is still refused
         """
         text, state = _built()
-        self.assertEqual(text.count("-review-"), 3, "one review dialog for each of the three buttons")
+        # Four since batch T (1.2017): the group action is drawn twice -- on the wide table's group row and on the
+        # narrow view's group card (a phone) -- and each place's button has its review dialog.
+        self.assertEqual(text.count("-review-"), 4, "one review dialog for each button as drawn: 2 toolbar, 2 group")
+        self.assertIn('"data-lex-group-card"', text.replace('": "', '":"'), "the narrow view's group card")
         self.assertIn(_token(state), text, "the click names the table")
         with self.assertRaises(TypeError) as caught:
             ui.dialog("Pay", fields=[ui.field("note")], submit=SendState.pay)
