@@ -109,6 +109,15 @@ If the body raises, the state's fields go back to what the browser last saw, and
   shown, the server runs the handler it noted with the refusal, and the handler asks its own `requires=`. A page's
   load that is refused goes to the error page, which shows the sentence and **Try again** and leaves the button
   out: the error page is not the page the button belongs to.
+
+  The button lives only while its refusal is shown there. The server runs it **once**: the press takes it, and a
+  second press runs nothing. It runs only on the page it was offered on and for the person it was offered to. Opening
+  another page - or the same one anew - takes every button of the last page, except that of a form declared
+  `ui.form(keep=True)`, whose refusal stays with it. A new run of the part's load, a table's read that succeeds, the
+  form sent again and a page whose rule now grants take the button of that place. A toast's button lives as long
+  as its toast, one at a time: closing the toast takes it, and so do the next press on the page (any action or job
+  starting) and the next refusal shown as a toast. A toast closed without a word to the server (the tab closed) leaves
+  it until one of those, or the next page opened - and still at most once.
 - If lex-app's API refuses a call because the request is wrong (a 4xx answer), the API's reason
   is shown; if it refuses for lack of permission, the user is told they are not permitted to do
   this, and when their sign-in has ended (a 401), that it has ended and to sign in again. An answer

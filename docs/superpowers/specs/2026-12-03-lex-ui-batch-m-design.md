@@ -63,3 +63,20 @@ keeps the browser from naming handlers or values. Chosen over keeping the call i
   (`Following.nothing_found` empties the grid's slot while the page is built).
 
 Screenshots (neutral demo, invented data, CPU-only sandboxed Chrome, 1440 px): `~/.cache/lex-rigs/batchM/shots/`.
+
+## Review round 1 (review M; tests 1iu, 1.1975-1.1977)
+
+- **M-1 (Important): an offer lives only while its refusal is shown there** (the coordinator's ruling). Every offer
+  is noted with the page the tab shows and the person (`context.user_id_of`, the resolver the rest of lex.ui uses):
+  `[id, values, page, person]`. A press takes it (`offers.take`): a second press runs nothing, as a place never
+  offered; a press on another page, by another person, or on `page:<route>` for another route runs nothing. A new
+  visit (`ui_open`) keeps only the offers of kept forms' refusals (`offers.keep_only`). A press's refusal is no offer
+  in place any more: `mark_finished` notes one only for a load's part (`in_place=True`) or a form's refusal kept in
+  `ui_refused`. A toast's button now sends only its place, `toast:<n>` (`offers.toast_place`), one at a time: the
+  toast's `on_dismiss` drops it (`State.ui_offer_drop`), the next press (`mark_started(press=True)`, an action or a
+  job; a load is no press) and the next refusal shown as a toast replace it. A toast closed with no word to the server
+  keeps it until one of those or the next visit, still at most once: clicks.md says so.
+- **m-1:** 1dj, 1dl, 1dn assert the form page's exact events: the submit and exactly one `ui_offered` (the form's
+  refusal draws its button once, under its message).
+- **m-2:** a table's offer carries its page and person; `run_offer` takes it on every press and runs it only for the
+  same person on the same page, so a person signed in through a project's own resolver cannot press the last one's.
