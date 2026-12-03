@@ -308,6 +308,8 @@ class Field(Part):
 
             start = drafts.started(drafting, self.key, start,
                                    "bool" if kind == "bool" else "list" if kind == "choices" else "text")
+        if _ROWS_LOOP:          # a row number used again after a Remove starts as a new row, never as the removed one
+            start = _ROWS_LOOP[-1].fresh(self.key, start)
         follows = live is not None and isinstance(self.value, rx.Var)
         common: dict[str, Any] = {
             "name": self.key, "label": self.words(), "required": bool(self.required),
@@ -864,6 +866,13 @@ def _takes_two(fn: Any) -> bool:
 _UNSET = object()
 
 
+def _new_row_start(field: Any) -> Any:
+    """What a field of a new row starts as: its own fixed ``value=``, else empty for its kind."""
+    if field.value is not None and not isinstance(field.value, rx.Var):
+        return field._start()
+    return False if field.is_a == "bool" else [] if field.is_a == "choices" else ""
+
+
 class _RowLoop:
     """A ``ui.repeat`` row being built once for all its rows: the row's number (the browser's loop variable), and a
     store per field whose value the browser holds (a choice, a box, a date) -- ``{row number: value}`` -- with the
@@ -872,11 +881,40 @@ class _RowLoop:
     def __init__(self) -> None:
         self.number: Any = None
         self.resets: list = []
+        self.stores: list = []
+        self.gone: Any = None               # the numbers removed since the rows started (Q-7): used again, fresh
+        self.defaults: dict = {}            # a row field's name -> its start as a new row (its own value=, else empty)
 
     def held(self, start: Any) -> "_RowHeld":
         store = held_in_browser("lexRowField", {})
         self.resets.append(store.set_value({}))
+        self.stores.append(store)
         return _RowHeld(store, self.number, start)
+
+    def fresh(self, name: str, start: Any) -> Any:
+        """``start`` of the field ``name`` for the row being drawn -- unless the row's number was removed and is used
+        again: then the field's start as a new row."""
+        if self.gone is None or name not in self.defaults:
+            return start
+        given = start if isinstance(start, rx.Var) else rx.Var.create(start)
+        new = self.defaults[name]
+        new_var = new if isinstance(new, rx.Var) else rx.Var.create(new)
+        data = rx.vars.VarData.merge(given._get_all_var_data(), new_var._get_all_var_data(),
+                                     self.gone.value._get_all_var_data())
+        return rx.Var(_js_expr=f"((({self.gone.value}) || []).includes({self.number}) ? ({new_var}) : ({given}))",
+                      _var_type=given._var_type, _var_data=data)
+
+    def cleared(self, number: Any) -> list:
+        """The events that forget what the browser held for row ``number`` (its Remove): a number used again starts
+        empty."""
+        out = []
+        for store in self.stores:
+            now = f"refs[{json.dumps('_client_state_' + store._getter_name)}]"
+            out.append(store.set_value(rx.Var(
+                _js_expr=f"((m) => {{ const k = String({number}); if (!m || !(k in m)) return m ?? {{}}; "
+                         f"const left = {{...m}}; delete left[k]; return left; }})({now})",
+                _var_type=dict, _var_data=store.value._get_all_var_data())))
+        return out
 
 
 class _RowHeld:
@@ -1093,10 +1131,14 @@ class Repeat(Part):
 
             first, count = drafts.rows_started(drafting, self.key, first, count, ROW_NUMBERS)
         shown = held_in_browser("lexRows", first)
-        after = held_in_browser("lexNext", count)
-        listed = shown.value._get_all_var_data()
+        gone = held_in_browser("lexGone", [])
+        listed = rx.vars.VarData.merge(shown.value._get_all_var_data(), gone.value._get_all_var_data())
         bump = [live.bumped()] if live is not None else []
         loop = _RowLoop()
+        loop.gone = gone
+        # The next row takes the lowest number no shown row holds (Q-7): numbers never run out below the cap, and a
+        # number used again starts as a new row (``gone``), never with what the removed row held.
+        free = f"((rows) => {{ let n = 0; while (rows.includes(n)) n++; return n; }})(({shown.value}) || [])"
 
         def row(number: rx.Var) -> rx.Component:
             loop.number = number
@@ -1105,6 +1147,7 @@ class Repeat(Part):
             _ROWS_LOOP.append(loop)
             try:
                 for one in self.fields:
+                    loop.defaults[f"{self.key}.{ROW_SLOT}.{one.key}"] = _new_row_start(one)
                     named = dataclasses.replace(
                         one, key=f"{self.key}.{ROW_SLOT}.{one.key}",
                         label=one.label if one.label is not None else one.key.replace("_", " ").capitalize(),
@@ -1120,36 +1163,35 @@ class Repeat(Part):
             # Screen readers hear which row: its place among the rows shown (rows are numbered as they are added).
             place = rx.Var(_js_expr=f"((({shown.value}) || []).indexOf({number}) + 1)", _var_type=int,
                            _var_data=listed)
+            gone_too = rx.Var(_js_expr=f"[...(({gone.value}) || []).filter((one) => one !== {number}), {number}]",
+                              _var_type=list[int], _var_data=gone.value._get_all_var_data())
             remove = rx.cond(many, rfds.button(say("Remove"), intent="tertiary", size="sm",
-                                               on_click=[shown.set_value(take_out), *bump],
+                                               on_click=[shown.set_value(take_out), gone.set_value(gone_too),
+                                                         *loop.cleared(number), *bump],
                                                custom_attrs={"data-lex-remove-row": number.to(str),
                                                              "aria-label": say("Remove row {number}", number=place)}))
             attrs: dict = {"data-lex-row": number.to(str), "role": "group",
                            "aria-label": say("Row {number}", number=place)}
             if self.grow:       # typing into the last row adds an empty one under it
                 attrs["onInput"] = js_handler(
-                    f"(() => {{ const rows = ({shown.value}) || []; const next = {after.value}; "
-                    f"if (rows[rows.length - 1] === {number} && rows.length < {self.most} && next < {ROW_NUMBERS}) "
-                    f"{{ ({shown.set})([...rows, next]); ({after.set})(next + 1); }} }})",
-                    shown.value, after.value, shown.set, after.set)
+                    f"(() => {{ const rows = ({shown.value}) || []; "
+                    f"if (rows[rows.length - 1] === {number} && rows.length < {self.most}) "
+                    f"{{ ({shown.set})([...rows, {free}]); }} }})",
+                    shown.value, shown.set, gone.value)
             return _Numbered.numbered(rx.el.div(rfds.cluster(*controls, remove, gap="3", align="end"),
                                                 custom_attrs=attrs), number)
 
         rows = rx.foreach(shown.value.to(list[int]), row)
         # Back to the start (a dialog opening again, the state value it follows, a draft): the rows, and every value
         # the browser held for them.
-        again = [shown.set_value(first), after.set_value(count), *loop.resets]
+        again = [shown.set_value(first), gone.set_value([]), *loop.resets]
         if resets is not None:
             resets.extend(again)
-        add = rx.Var(_js_expr=f"[...(({shown.value}) || []), {after.value}]", _var_type=list[int],
-                     _var_data=rx.vars.VarData.merge(listed, after.value._get_all_var_data()))
-        count = rx.Var(_js_expr=f"({after.value}) + 1", _var_type=int, _var_data=after.value._get_all_var_data())
-        # Full: as many rows as the app allows; or the row numbers used up (a thousand rows added and removed).
-        full = rx.Var(_js_expr=f"(((({shown.value}) || []).length >= {self.most}) "
-                               f"|| (({after.value}) >= {ROW_NUMBERS}))",
-                      _var_type=bool, _var_data=rx.vars.VarData.merge(listed, after.value._get_all_var_data()))
+        add = rx.Var(_js_expr=f"[...(({shown.value}) || []), {free}]", _var_type=list[int], _var_data=listed)
+        # Full: as many rows shown as the app allows -- the only reason Add stops (numbers are used again).
+        full = rx.Var(_js_expr=f"((({shown.value}) || []).length >= {self.most})", _var_type=bool, _var_data=listed)
         adding = rfds.button(say(self.add_label) if self.add_label is not None else say("Add a row"), intent="secondary",
-                             size="sm", icon="plus", on_click=[shown.set_value(add), after.set_value(count), *bump],
+                             size="sm", icon="plus", on_click=[shown.set_value(add), *bump],
                              disabled=full, custom_attrs={"data-lex-add-row": self.key})
         problem = State.ui_invalid.get(f"{runs.key_of(handler)}|{self.key}", "").to(str)
         heading = [rx.el.legend(self.words(), class_name="rfds-field-label")]
@@ -1631,7 +1673,8 @@ def check(words: str, holds: Any, *, fields: Any) -> rules.Check:
     without guarding against ``None``. ``words`` say what is missing while it is not kept: the press marks them at the
     first of ``fields=`` (the handler does not run), and ``ui.form(missing=True)`` lists them in its "Still missing:"
     line as the person types, after the empty fields. A button beside the submit with ``needs=`` judges only the rules
-    whose fields it all needs. A rule that raises is the project's mistake: logged, and the form is not taken.
+    whose fields it all needs. A rule gets a copy of the values: changing them changes nothing the handler
+    receives. A rule that raises is the project's mistake: logged once per form opening, and the form is not taken.
     """
     if not isinstance(words, str) or not words.strip():
         raise TypeError(f"ui.check(words, holds, fields=) takes first what is missing while the rule is not kept, such "

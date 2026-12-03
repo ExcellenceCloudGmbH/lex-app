@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2136
+max_scenario: 2143
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4181,10 +4181,10 @@ letters:
       one row order (1.2125, O-r1-2). Both fail at a03751d5. After round 2: cluster 1 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
   ja:
     title: 'Batch Q: a job''s own words, rules across fields, a repeat drawn once, viewing as someone'
-    scenarios: '1.2126-1.2136'
+    scenarios: '1.2126-1.2143'
     status: complete
     tests:
-      pass: 11
+      pass: 18
       skip: 0
       xfail: 0
     note: >-
@@ -4202,3 +4202,12 @@ letters:
       docs do not say it (1.2132, 1.2136). All 11 fail with the base commit's source (db012ec6): the test module cannot
       be collected there. Moved: 1cm 1.783, 1gd 1.1260, 1id 1.1590, 1if 1.1639 (the repeat's row drawn once).
       Cluster 1 (lex/test_project/tests/init, initial_data included): 1955 pass / 0 fail / 15 skipped; 1ja 11 pass (all fail at the base commit db012ec6); docs site 211 pass
+      Review round 1 (review-Q.md: 1 Critical, 2 Important, 5 Minor; test_1ja_ui_batch_q_review.py, 1.2137-1.2143):
+      these fail when a write runs while a view is lost from a process's memory, unreadable, past its times, no longer
+      granted or out of reach, or the banner keeps claiming an ended view (1.2137, 1.2138; Q-1, Q-3, Q-4), a
+      dialog's check or load or a field's on_change is refused while viewing, a job started before the view
+      writes after it began, or a dialog opened as one person stays open for the view (1.2139; Q-2), a file drop is
+      staged while viewing (1.2140; Q-8), a rule changes the handler's values or a failing rule is logged at every
+      live send (1.2141; Q-5, Q-6), Add runs out of row numbers below its cap or a reused number keeps the removed
+      row's input (1.2142; Q-7), or the docs leave out the unguarded paths (1.2143; Q-2). All 7 fail at 614db6eb.
+      Moved: 1ja 1.2134 (a view no longer granted now says it ended). After round 1: cluster 1 (init, initial_data included) 1962 pass / 0 fail / 15 skipped; docs site 211 pass.

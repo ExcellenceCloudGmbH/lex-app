@@ -486,6 +486,13 @@ async def rule_refusal(session: context.Session, rules: tuple) -> str | None:
     return None
 
 
+def _reads_for_dialog(fn: Any) -> bool:
+    """Whether ``fn`` is a ``ui.dialog``'s ``check=`` or ``load=``: a read, which runs while viewing as someone."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return dialogs.reads(fn)
+
+
 async def _session(state: Any, requirements: tuple | None,
                    writes: bool = False) -> tuple[context.Session | None, Exception | None]:
     """Who is acting, and the failure that stops the run (``requires=`` not met, or none).
@@ -1234,8 +1241,9 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
     ``exclusive=True``: while it runs, the page's other buttons wait, as for ``@ui.job(exclusive=True)``.
     ``words="Saving the plan"`` is what the hold, the page's working line and the refusals say it is, as for
     ``@ui.job(words=)``. ``while_viewing=True``: it runs while the tab views the app as someone (``ui.view_as``),
-    which refuses every other action and job -- the way back (``ui.view_as.end(self)``); ``self.api`` still refuses
-    its writes unless the project allows them.
+    which refuses every other action and job that is no read of lex.ui's -- the way back (``ui.view_as.end(self)``).
+    Its body may change state and the database: only ``self.api`` writes are refused there. Mark only handlers that
+    change nothing.
     """
     if not isinstance(exclusive, bool):
         raise TypeError(f"@ui.action(exclusive=) is True or False; got {exclusive!r}")
@@ -1253,7 +1261,10 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
         async def run(self, *args: Any, **kwargs: Any):
             receives = forms.of(fn)                  # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""
-            session, failure = await _session(self, requirements, writes=not while_viewing)  # who, may they
+            # While viewing as someone, lex.ui's reads run (a dialog's check or load, a field's on_change=); every
+            # other action is a write, refused unless declared while_viewing=True.
+            reads = (receives is not None and receives.live) or _reads_for_dialog(fn)
+            session, failure = await _session(self, requirements, writes=not (while_viewing or reads))
             busy = None                              # refused about the press, not what was entered: a toast
             if failure is None:                      # guarded by a dialog or a confirmation: its key, spent now
                 verdict = _spend_guard(fn, key, session, args, kwargs)
@@ -1810,7 +1821,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             try:
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
-                    session, failure = await _session(self, requirements, writes=True)
+                    session, failure = await _session(self, requirements, writes=not _reads_for_dialog(fn))
                     # confirm=: from here on, any refusal before the start ends the review (its key and snapshot)
                     review_pending = bool(review_key)
                     if failure is None and again:         # Confirm for a run already going with these values

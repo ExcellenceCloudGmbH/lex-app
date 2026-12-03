@@ -101,10 +101,38 @@ def _unfilled(value: Any) -> bool:
     return value is None or value == "" or value == [] or value == {}
 
 
-def failing(receives: "Receives", values: dict, problems: dict) -> list[int]:
+#: (tab, visit, form, rule) of the failing rules already logged: once per form opening (bounded).
+_LOGGED: "dict[tuple, None]" = {}
+LOGGED_MOST = 1000
+
+
+def _copied(value: Any) -> Any:
+    """``value`` with every dict, list and tuple copied (the values a rule gets): a rule changing them changes nothing
+    the handler receives. Other values -- numbers, dates, files -- are the same objects (none of them is changed in
+    place)."""
+    if isinstance(value, dict):
+        return {key: _copied(one) for key, one in value.items()}
+    if isinstance(value, list):
+        return [_copied(one) for one in value]
+    if isinstance(value, tuple):
+        return tuple(_copied(one) for one in value)
+    return value
+
+
+def opening_of(state: Any) -> tuple:
+    """The form opening ``state``'s event belongs to: (the tab, its visit). ``()`` without a tab."""
+    try:
+        tab = str(getattr(state, "__wrapped__", state).router.session.client_token or "")
+    except Exception:  # noqa: BLE001 - no router data: no opening known
+        return ()
+    return (tab, str(getattr(state, "ui_visit", "") or ""))
+
+
+def failing(receives: "Receives", values: dict, problems: dict, opening: tuple = ()) -> list[int]:
     """The places in ``receives.checks`` of the rules that do not hold for ``values`` (as :func:`check` read them):
-    a rule is judged only when none of its fields has a problem of its own and each holds a value. A rule that raises
-    is the project's mistake: logged, and counted as not kept -- the server never takes a value it could not judge."""
+    a rule is judged only when none of its fields has a problem of its own and each holds a value; it gets a copy of
+    the values. A rule that raises is the project's mistake: logged once per form opening (``opening``), and counted
+    as not kept -- the server never takes a value it could not judge."""
     if not receives.checks:
         return []
     wrong = {str(name).split(".", 1)[0] for name in problems}
@@ -113,23 +141,29 @@ def failing(receives: "Receives", values: dict, problems: dict) -> list[int]:
         if any(key in wrong or _unfilled(values.get(key)) for key in one.fields):
             continue
         try:
-            kept = bool(one.holds(dict(values)))
+            kept = bool(one.holds(_copied(values)))
         except Exception:  # noqa: BLE001 - a project's rule failing is logged; the form is not taken
-            import logging
+            seen = (*opening, receives.where, index) if opening else None
+            if seen is None or seen not in _LOGGED:
+                import logging
 
-            logging.getLogger(__name__).exception("lex.ui: the rule %r of %s failed; the form is not taken",
-                                                  one.words, receives.where or "a form")
+                logging.getLogger(__name__).exception("lex.ui: the rule %r of %s failed; the form is not taken",
+                                                      one.words, receives.where or "a form")
+                if seen is not None:
+                    _LOGGED[seen] = None
+                    while len(_LOGGED) > LOGGED_MOST:
+                        _LOGGED.pop(next(iter(_LOGGED)))
             kept = False
         if not kept:
             out.append(index)
     return out
 
 
-def crossed(receives: "Receives", values: dict, problems: dict) -> dict[str, str]:
+def crossed(receives: "Receives", values: dict, problems: dict, opening: tuple = ()) -> dict[str, str]:
     """The rules that do not hold, as problems: each one's words at its first field (a field's own problem, or an
     earlier rule's there, stays)."""
     out: dict[str, str] = {}
-    for index in failing(receives, values, problems):
+    for index in failing(receives, values, problems, opening):
         one = receives.checks[index]
         if one.fields[0] not in problems and one.fields[0] not in out:
             out[one.fields[0]] = one.words
@@ -1126,7 +1160,7 @@ def _missing(receives: Receives, given: dict, state: Any, key: str, owner: Any =
     # The rules across fields that do not hold (G79): after the empty fields, each under ``check.<n>``, the line's words
     # its own; in a wizard only a rule all of whose fields are in the steps reached.
     shown = {one.key for one in receives.fields} - hidden
-    for index in failing(receives, values, problems):
+    for index in failing(receives, values, problems, opening_of(state)):
         fields = receives.checks[index].fields
         if all(key in shown and (reached is None or key in reached) for key in fields):
             missing.append(f"check.{index}")
@@ -1351,7 +1385,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
         return (place, emptied), "", True
     if receives.live:                   # a field's on_change: the person is still filling the form in
         return (*others, _emptied(receives, values, problems)), arg, True
-    problems = {**problems, **crossed(receives, values, problems)}     # the rules across fields (G79)
+    problems = {**problems, **crossed(receives, values, problems, opening_of(state))}  # rules across fields (G79)
     if receives.aside:                  # a button beside the submit: checked as the submit, marks nothing else
         _set_invalid(state, receives.aside, problems)
         return (*others, values), arg, not problems

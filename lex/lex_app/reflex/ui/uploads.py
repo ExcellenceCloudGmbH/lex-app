@@ -186,7 +186,7 @@ async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str |
     from lex.lex_app.reflex.ui import handlers
     from lex.lex_app.reflex.ui import state as ui_state
 
-    session, failure = await handlers._session(state, field.requires)
+    session, failure = await handlers._session(state, field.requires, writes=True)  # staged: refused while viewing
     if failure is None:
         entry = handlers.page_of(page) if page else None
         if entry is not None and not await ui_state._page_permitted(state, entry.requires):

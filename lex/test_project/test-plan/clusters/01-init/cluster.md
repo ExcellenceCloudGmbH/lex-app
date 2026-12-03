@@ -3975,5 +3975,12 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2134 | The acting person never widens anything | `may=` refuses in its words; viewing as yourself refused; another tab acts for nobody; another person signing in finds no view; a revoked rule: reads act for nobody, writes refused until the end; wrong declarations refused |
 | 1.2135 | The user menu opens a dialog; the banner holds a button | `ui.button(opens=)` in `user_menu=` and its dialog in the page; a guarded entry decided by its handler's `requires=`; `banner_action=` and `ui.view_as.said` drawn; wrong parts refused |
 | 1.2136 | The docs name G81-G83 | lex.ui's docstring; navigation.md (`ui.view_as(`, `while_viewing=True`, `banner_action=`, a menu button opening a dialog) |
+| 1.2137 | A lost view never lets a write through | emptied process memory: the view (in the tab's state) still refuses the write; an unreadable record ends it: the write refused "has ended", the banner cleared, reads act for nobody, the next write runs |
+| 1.2138 | An expired, refused or unreachable view fails closed | past its idle time the write is refused and the banner clears; `may=` no longer granting clears the banner at the next event and the write is told; an unreachable record refuses writes ("cannot be checked"), reads run with nobody acting |
+| 1.2139 | Reads run while viewing; nothing crosses a switch | a dialog's `check=` and `load=` and a field's `on_change=` run while viewing; a job started before the view has its `self.api` write refused; `begin` closes a dialog opened before |
+| 1.2140 | A file drop is refused while viewing | the second drop not staged, refused at the field in words |
+| 1.2141 | A rule copies the values and is logged once | a rule appending to the rows leaves the handler's rows; a raising rule logged once over three live sends |
+| 1.2142 | Add takes the lowest free number; a reused row starts new | the lowest number no shown row holds; Add greyed by rows shown only; Remove remembers the number and forgets the browser's values; a reused number starts as a new row |
+| 1.2143 | The docs list what is not guarded | navigation.md: the ORM, `@ui.custom`, raw Reflex handlers, `LexApi`, `self.api._call`, "has ended", a file dropped, "fails closed"; `while_viewing=`'s docstring |
 
-**Scenario range:** 1.2126 – 1.2136. **Test file:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ja](batches.md).
+**Scenario range:** 1.2126 – 1.2143 (1.2137 – 1.2143: review round 1). **Test files:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`, `test_1ja_ui_batch_q_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ja](batches.md).

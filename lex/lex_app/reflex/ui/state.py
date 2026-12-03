@@ -337,6 +337,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: The name of the person the tab views the app as (``ui.view_as``), for the browser; ``""`` when not viewing. Only
     #: lex.ui sets it, from the acting person kept on the server; it decides nothing.
     ui_viewing: str = ""
+    #: The tab's view record (``ui.view_as``): who it views the app as, for which signed-in person and sign-in, since
+    #: when -- or a view that ended and is still to be told. Stored with the state, never sent to the browser.
+    _ui_view: dict = {}
     #: Live form id -> a digest of each field's value the last time the tab sent the form: what changed is decided here.
     _ui_live_seen: dict[str, dict[str, str]] = {}
     #: Searched field id -> the matches the user may choose from now: ``{"value", "label"}``, a page of them.

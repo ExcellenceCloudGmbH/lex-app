@@ -675,7 +675,9 @@ Press **Plan meeting** anyway: the words are at **Replies by** and nothing is pl
   reached, and marked at its first field's step.
 - **A button beside the submit** judges the rules as the submit does; with `needs=` only the
   rules whose fields it all needs (a draft is saved whatever order the dates are in).
-- **A rule that raises** is your mistake: it is logged, and the form is not taken.
+- **A rule gets a copy of the values**: changing them changes nothing the handler receives.
+- **A rule that raises** is your mistake: it is logged (once per opening of the form), and the form
+  is not taken.
 - `ui.fields(checks=)` takes them too. A [`ui.dialog`](/let-people-act/dialogs) judges itself
   with its `check=` handler.
 

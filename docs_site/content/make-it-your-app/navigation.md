@@ -399,19 +399,31 @@ ui.frame(banner=ui.message(ui.view_as.said), banner_action=ui.button("Exit", Sup
   view never reaches anything the signed-in person could not.
 - **Only a handler begins a view.** `ui.view_as.begin(self, person)` runs in an `@ui.action`, after
   `may=` (asked on the server with the signed-in user, as a `@ui.rule` is) allowed it; nothing a
-  browser sends names the acting person. Viewing as yourself is refused.
-- **`may=` is asked again at every event.** Once it no longer allows the view, a read runs with
-  nobody acting (the signed-in person's own view) and every write is refused until the view is
-  ended.
+  browser sends names the acting person. Viewing as yourself is refused. `begin` and `end` close
+  the tab's open dialog and end its one-time keys (a dialog's, a review's): nothing opened as one
+  person is confirmed as the other.
 - **Read-only.** While viewing, every `@ui.action` and `@ui.job` is refused on the server in
-  words ("You are viewing the app as Anna Berg: nothing can be changed."), and so is every write
-  through `self.api` -- except an action declared `@ui.action(while_viewing=True)`, which runs
-  (the way back; its `self.api` writes are still refused). `ui.view_as(may=..., writes=True)`
-  allows writes while viewing; the signed-in person's permissions still decide them. Code that
-  writes to the database directly is the project's to guard: read `ui.view_as.person()`.
-- **The view belongs to the tab and the signed-in person**: kept as a `ui.private` value (an hour
-  unused, eight hours at most), never in the state Reflex stores. Another tab views as the
-  signed-in person; another person signing in on the tab finds no view. The tab's private values,
+  words ("You are viewing the app as Anna Berg: nothing can be changed."), and so is a file
+  dropped on a file field and every write through `self.api` -- also from a job that started
+  before the view began. lex.ui's reads still run: loads, `@ui.rows` tables and searches, a
+  dialog's `check=` and `load=`, a field's `on_change=`. `@ui.action(while_viewing=True)` runs
+  too, for the way back (`ui.view_as.end(self)`): **its body may change state and the database --
+  only its `self.api` writes are refused**, so mark only handlers that change nothing.
+  `ui.view_as(may=..., writes=True)` allows writes while viewing; the signed-in person's
+  permissions still decide them.
+- **What lex.ui does not guard.** These write as the signed-in person while viewing, unrefused: the
+  ORM (Django models, raw SQL) in any handler; `@ui.custom` and any raw Reflex event handler; lex-app's
+  API client used directly (`lex.lex_app.reflex.data.LexApi`) and `self.api._call(...)`. Code there
+  that must not write while viewing asks `ui.view_as.person()` itself.
+- **It fails closed.** The view's record is kept in the tab's own stored state, never sent to the
+  browser, so it outlasts a reconnect to another server process; it ends after an hour unused or
+  eight hours. `may=` is asked again at every event. A view that cannot be resolved -- past its
+  times, `may=` no longer granting or failing, the record unreadable -- ends: reads run with nobody
+  acting (the signed-in person's own view), the banner clears, and the person's next write is
+  refused once: "Viewing the app as Anna Berg has ended: nothing was changed." When the record
+  cannot be reached at all, every write is refused.
+- **The view belongs to the tab and the signed-in person.** Another tab views as the signed-in
+  person; another person, or a new sign-in, on the tab finds no view. The tab's private values,
   drafts and runs stay the signed-in person's.
 - `ui.view_as.shown` is the acting person's name in the browser (`""` when not viewing) and
   `ui.view_as.said` "Viewing the app as Anna Berg", for the banner or a raw component; they decide

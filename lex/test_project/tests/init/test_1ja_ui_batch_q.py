@@ -647,7 +647,8 @@ class TestCluster01ja_ViewAs(SimpleTestCase):
         self.assertEqual(shown_ben, "")
         self.assertEqual(SEEN[2], ("read", "ben", [], None), "the person signing in on the tab finds no view")
         self.assertEqual(SEEN[3], ("read", "sam", ["support"], None), "revoked: a read acts for nobody")
-        self.assertTrue(any("no longer view" in one for one in revoked), revoked)
+        # Review Q, Q-1/Q-4: a view no longer granted ends -- the write is told so (was "no longer view").
+        self.assertTrue(any("has ended" in one for one in revoked), revoked)
         self.assertEqual(SEEN[4:], ["rename"], "the write ran only after the view ended")
         with self.assertRaises(TypeError):
             ui.Person("", "Nobody")

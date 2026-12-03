@@ -478,7 +478,7 @@ class Api:
         """A write while viewing as someone (``ui.view_as``) is refused, unless the project allows writes."""
         from lex.lex_app.reflex.ui import viewing
 
-        viewing.refuse_write(self._inv.session)
+        viewing.refuse_write(self._inv)
 
     def create(self, model: Any, data: Mapping[str, Any]) -> dict:
         self._writes()
@@ -514,8 +514,8 @@ def api_of(inv: Invocation) -> Any:
     """``self.api``: the session's stand-in when it has one, else lex-app's API."""
     if inv.session.api is None:
         return Api(inv)
-    if getattr(inv.session, "acting", None) is not None:      # viewing as someone: a stand-in's writes refused too
-        from lex.lex_app.reflex.ui import viewing
+    from lex.lex_app.reflex.ui import viewing
 
-        return viewing._ReadOnlyApi(inv.session.api, inv.session)
+    if viewing._DECLARED is not None:           # views may be: a stand-in's writes are refused while viewing too
+        return viewing._ReadOnlyApi(inv.session.api, inv)
     return inv.session.api

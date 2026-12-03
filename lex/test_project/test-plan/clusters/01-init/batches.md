@@ -6724,3 +6724,15 @@ read-only while viewing (G81). A user-menu entry may be a button opening a dialo
 (G83). The browser side of G80 was driven in CPU-only headless Chrome on a neutral demo (`~/.cache/lex-rigs/batchQ/qdemo`):
 rows added, typed, picked, ticked, removed in the middle (the others keep their input), refused per row and drawn again
 from a draft after a reload; no console error from the rows.
+
+Review round 1 (`~/.cache/lex-rigs/review-final/review-Q.md`, 1 Critical, 2 Important, 5 Minor; 1.2137-1.2143 in
+`test_1ja_ui_batch_q_review.py`, classes `TestCluster01ja_ReviewLostView`, `_ReviewReadsWhileViewing`,
+`_ReviewUploads`, `_ReviewRules`, `_ReviewRowNumbers`, `_ReviewDocs`): Q-1/Q-3/Q-4 the view's record moved from a
+process's private store to the tab's own stored state (`State._ui_view`, bound to the person and their sign-in, an hour
+idle and eight hours at most); a view that cannot be resolved ends -- writes refused once in words, reads with nobody
+acting, the banner cleared -- and an unreachable record refuses every write. Q-2 lex.ui's reads run while viewing (a
+dialog's check and load, a field's on_change), `self.api` writes are asked of the tab's record at the write (a job
+started before the view), `begin`/`end` close the open dialog and end the tab's one-time keys, the docs list the
+unguarded paths. Q-5 a rule gets copied values; Q-6 a failing rule is logged once per form opening; Q-7 the lowest free
+row number is used again, starting as a new row; Q-8 file drops refused while viewing. All 7 fail at 614db6eb. Moved:
+1ja 1.2134. After round 1: cluster 1 (init, initial_data included) 1962 pass / 0 fail / 15 skipped; docs site 211 pass.

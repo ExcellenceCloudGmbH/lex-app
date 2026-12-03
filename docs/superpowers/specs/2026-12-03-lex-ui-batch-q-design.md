@@ -174,3 +174,29 @@ Neither touches what this batch changed; the server-side tests cover the live li
 ## Verification
 
 See the batch's session file (`progress/sessions/2026-12-03-batch-q.md`) for tallies.
+
+## Review round 1 (review-Q.md: 1 Critical, 2 Important, 5 Minor; tests 1.2137-1.2143)
+
+- **Q-1 (Critical), Q-3, Q-4: a view fails closed.** The view's record moved from one process's private store to the
+  tab's own stored state (`State._ui_view`: a backend field, stored with the state, never sent to the browser), so it
+  survives a reconnect to another worker. It holds the person, the signed-in person's id, their sign-in (binding) and
+  when the view began and was last used; an hour idle and eight hours at most, judged from it. Another person's record
+  is dropped. A record that cannot be resolved -- past its times, unreadable, `may=` no longer
+  granting or failing, another sign-in -- ends the view: it becomes an "ended" mark, reads run with nobody acting, the
+  banner clears at once, and the person's next write is refused once in words ("Viewing the app as Anna Berg has
+  ended: nothing was changed. Try again to act as yourself."); the way back still runs. A record that cannot be
+  reached at all, or a tab whose signed-in person is unknown, refuses every write ("cannot be checked") and runs reads
+  with nobody acting. The reviewer's probe (the process's private store and keys emptied mid-view) now finds the view
+  intact: the write is refused and the banner rightly stays, since the view is still in force; the banner clears when
+  the view itself is lost (1.2137, 1.2138).
+- **Q-2.** While viewing, lex.ui's reads run: a dialog's `check=` and `load=` (`dialogs.reads`), a field's
+  `on_change=`, loads, tables and searches; every other action and job is refused unless `while_viewing=True`, whose
+  docstring now says its body may change state and the database and only `self.api` writes are refused. `self.api`
+  writes ask the tab's record at the write, so a job started before the view is refused once it began. `begin` and
+  `end` close the open dialog and end every one-time key of the tab (`review.forget_tab`). navigation.md lists what is
+  not guarded: the ORM, `@ui.custom` and raw Reflex handlers, `LexApi` used directly, `self.api._call`.
+- **Q-5** a rule gets copies of the values' dicts, lists and tuples; **Q-6** a failing rule is logged once per form
+  opening (tab and visit, bounded); **Q-7** Add and `grow=` take the lowest number no shown row holds, Add stops only at
+  the cap, Remove remembers the number (`lexGone`) and forgets the browser's values for it, and a number used again
+  starts as a new row (verified in the demo: row 1 removed and added again starts empty and unticked); **Q-8** a file
+  dropped while viewing is refused at the field.

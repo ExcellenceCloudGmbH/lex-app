@@ -8,8 +8,10 @@ read-only: while it lasts every ``@ui.action`` and ``@ui.job`` is refused on the
 ``ui.view_as(..., writes=True)``. Nothing a browser sends names the acting person: only a handler's body begins it,
 after the project's ``may=`` rule answered on the server, and that rule is asked again at every event.
 
-The acting person is kept as a ``ui.private`` value is -- in this process's memory, bound to the tab and to the
-signed-in person (another person signing in on the tab finds nothing), gone after an hour unused or eight hours.
+The view's record is kept in the tab's own stored state (``State._ui_view``, a backend field: stored with the state,
+never sent to the browser), so it survives a reconnect to another server process; it is bound to the signed-in person
+and their sign-in (another person, or a new sign-in, finds nothing), and ends after an hour unused or eight hours. A
+view that cannot be resolved fails closed (:func:`settle`).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import logging
 import sys
 from typing import Any, Callable
 
-from lex.lex_app.reflex.ui import private, results
+from lex.lex_app.reflex.ui import results
 
 logger = logging.getLogger(__name__)
 
@@ -58,13 +60,21 @@ class Declared:
 #: The project's declaration, or ``None`` (viewing as someone is then impossible).
 _DECLARED: Declared | None = None
 
-#: Where the acting person is kept: lex.ui's own state, for the tab and the signed-in person, across pages.
-_FIELD = private.Private(idle_minutes=60, max_hours=8, keep=True)
-_FIELD.name = "_ui_view_as"
+#: How long a view lasts without an event, and at most, in seconds.
+IDLE_SECONDS = 3600
+MOST_SECONDS = 8 * 3600
+#: How often the record's last use is written again, in seconds (not at every event).
+TOUCH_SECONDS = 60
 
 
 def _words(key: str, default: str, **values: Any) -> str:
     return results.message(f"lex.ui.view_as.{key}", default, **values)
+
+
+def _now() -> float:
+    import time
+
+    return time.time()
 
 
 def _ui(state: Any) -> Any:
@@ -73,25 +83,123 @@ def _ui(state: Any) -> Any:
     return drafts._ui(state)
 
 
-def kept(state: Any) -> Person | None:
-    """The acting person kept for ``state``'s tab and its signed-in person, or ``None``."""
-    found = private.peek(_ui(state), _FIELD)
-    return found if isinstance(found, Person) else None
+def _binding(state: Any) -> str:
+    """The sign-in the tab belongs to now (lex-app's session binding; ``""`` without one): a new sign-in is a new one."""
+    try:
+        from lex.lex_app.reflex import session
+
+        return session.binding_digest(getattr(state, "__wrapped__", state))
+    except Exception:  # noqa: BLE001 - no binding known: none
+        return ""
 
 
-async def _kept_for(state: Any) -> Person | None:
-    """:func:`kept` for any state of the tab: one under lex.ui's own state directly, another (lex.ui's own views) by
-    asking Reflex for lex.ui's state of the same tab."""
+def _proxied(state: Any) -> bool:
+    """Whether ``state`` is a background handler's proxy outside its ``async with``: lex.ui's state is reached through
+    it under the tab's lock."""
+    try:
+        from reflex.istate.proxy import StateProxy
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(state, StateProxy) and not state._is_mutable()
+
+
+async def _with_ui(state: Any, change: Callable[[Any], Any]) -> Any:
+    """``change(ui)`` on lex.ui's own state of ``state``'s tab -- under the tab's lock when ``state`` is a background
+    proxy -- and what it returns. Raises when the state cannot be reached."""
     from lex.lex_app.reflex.ui.state import State
 
+    if _proxied(state):
+        async with state:
+            return change(await state.get_state(State))
     target = _ui(state)
     if not isinstance(getattr(target, "__wrapped__", target), State):
-        try:
-            target = await state.get_state(State)
-        except Exception:  # noqa: BLE001 - no lex.ui state reachable: its handlers ask again with their own state
-            return None
-    found = private.peek(target, _FIELD)
-    return found if isinstance(found, Person) else None
+        target = await state.get_state(State)
+    return change(target)
+
+
+async def _peek(state: Any, read: Callable[[Any], Any]) -> Any:
+    """``read(ui)`` of lex.ui's own state of the tab, changing nothing: a background handler's proxy is read as it was
+    loaded, without taking the tab's lock (which would send the browser the state before the handler's own first
+    change); any other state, or a proxy whose lex.ui state is not at hand, as :func:`_with_ui` does."""
+    from lex.lex_app.reflex.ui.state import State
+
+    if _proxied(state):
+        target = _ui(state)
+        if isinstance(getattr(target, "__wrapped__", target), State):
+            return read(target)
+    return await _with_ui(state, read)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Found:
+    """What the tab's view record says now, for the person signed in: viewing (``person``), a view that ended and
+    has not been told yet (``ended``, the name), or nothing."""
+
+    person: Person | None = None
+    ended: str | None = None
+
+
+def _read(ui: Any, owner: str, binding: str, now: float) -> tuple[_Found, dict | None]:
+    """The record of ``ui`` (lex.ui's state) judged for ``owner`` and ``binding``: what it says, and the record to
+    write instead (``None``: unchanged). Another person's or another sign-in's record is dropped; one past its times
+    or unreadable becomes an ended view, to be told."""
+    record = getattr(ui, "_ui_view", None)
+    if not record:
+        return _Found(), None
+    if not owner:                               # nobody known as signed in: the record cannot be judged
+        raise LookupError("the person signed in on the tab is not known")
+    if not isinstance(record, dict) or record.get("owner") != owner:
+        return _Found(), {}                     # another person's (or nobody's): not this person's view
+    kept_binding = record.get("binding", "")
+    if binding and kept_binding and kept_binding != binding:
+        # Another sign-in of the same person: the view does not carry over -- it ends, said at the next write. An
+        # event that names no sign-in (``""``) judges nothing by it.
+        name = record.get("name") if isinstance(record.get("name"), str) else ""
+        if "ended" in record:
+            return _Found(ended=str(record.get("ended") or "")), None
+        return _Found(ended=name), _ended(owner, binding, name)
+    if "ended" in record:
+        return _Found(ended=str(record.get("ended") or "")), None
+    try:
+        fields = [record["id"], record["name"], record.get("username", ""), record.get("email", "")]
+        times = [record["began"], record["used"]]
+        if not all(isinstance(one, str) for one in fields) or not all(
+                isinstance(one, (int, float)) and not isinstance(one, bool) for one in times):
+            raise TypeError("a view record of the wrong shape")
+        person = Person(*fields)
+        began, used = float(times[0]), float(times[1])
+    except Exception:  # noqa: BLE001 - an unreadable record: the view has ended
+        name = record.get("name") if isinstance(record.get("name"), str) else ""
+        return _Found(ended=name), _ended(owner, binding, name)
+    if now - used > IDLE_SECONDS or now - began > MOST_SECONDS:
+        return _Found(ended=person.name), _ended(owner, binding, person.name)
+    if now - used > TOUCH_SECONDS:
+        return _Found(person=person), {**record, "used": now}
+    return _Found(person=person), None
+
+
+def _ended(owner: str, binding: str, name: str) -> dict:
+    return {"owner": owner, "binding": binding, "ended": name}
+
+
+def _write(ui: Any, record: dict) -> None:
+    ui._ui_view = record
+    shown = "" if not record or "ended" in record else str(record.get("name") or "")
+    if ui.ui_viewing != shown:
+        ui.ui_viewing = shown
+
+
+def _ended_refusal(name: str) -> results.Refuse:
+    if name:
+        return results.Refuse(_words("ended", "Viewing the app as {name} has ended: nothing was changed. Try again "
+                                              "to act as yourself.", name=name))
+    return results.Refuse(_words("ended_someone", "Viewing the app as someone else has ended: nothing was changed. "
+                                                  "Try again to act as yourself."))
+
+
+def _unchecked() -> results.Refuse:
+    return results.Refuse(_words("unchecked", "Whether this tab views the app as someone else cannot be checked now: "
+                                              "nothing was changed. Reload the page."))
 
 
 def _ask(declared: Declared, user: Any, person: Person) -> str | None:
@@ -112,62 +220,116 @@ def _ask(declared: Declared, user: Any, person: Person) -> str | None:
 
 
 async def settle(state: Any, session: Any, writes: bool) -> Exception | None:
-    """Before a handler runs (``handlers._session``): the acting person of the tab, asked of the project's rule again
-    (``session.acting``), and the refusal that stops the handler: a write while viewing, or once the view is no longer
-    granted (a read then runs with nobody acting).
-    ``writes``: the handler is an action or a job not declared ``while_viewing=True``."""
-    person = await _kept_for(state)
-    session.acting = person
-    declared = _DECLARED
-    session.viewing_writes = bool(declared is not None and declared.writes)
-    if person is None:
-        return None
-    if declared is None:                         # the declaration went (a reload): no view is granted any more
-        return results.Refuse(_words("ended", "Viewing as {name} has ended. Reload the page.", name=person.name))
+    """Before a handler runs (``handlers._session``): who the tab views the app as (``session.acting``), and the
+    refusal that stops the handler. ``writes``: an action or a job that is no read of lex.ui's (a dialog's check or
+    load, a field's ``on_change=``) and not declared ``while_viewing=True``; a file dropped.
+
+    It fails closed. The view's record lives in the tab's own stored state (``State._ui_view``, never sent to the
+    browser), bound to the signed-in person and their sign-in. A view that cannot be resolved -- past its times, the
+    record unreadable, ``may=`` no longer granting or failing -- ends: reads run with nobody acting,
+    the banner clears, and the person's next write is refused once in words ("... has ended: nothing was changed"). A
+    record that cannot be reached at all refuses every write and runs reads with nobody acting."""
     from lex.lex_app.reflex.ui import context
 
-    user = await context.with_permissions(session)
-    refusal = await asyncio.to_thread(_ask, declared, user, person)
-    if refusal is not None:
-        # No longer granted: nobody is acting for a read (the signed-in person's own view, never another's), and no
-        # write runs until the view is ended -- the way back (``while_viewing=True``) still does.
-        session.acting, session.viewing_writes = None, False
-        if writes:
-            return results.Refuse(_words("no_longer", "You may no longer view the app as {name}. End the view to go "
-                                                      "on.", name=person.name))
+    session.acting = None
+    declared = _DECLARED
+    session.viewing_writes = bool(declared is not None and declared.writes)
+    if declared is None:            # no project views as anyone in this process: there is no view to judge
         return None
-    if writes and not declared.writes:
+    owner, binding, now = context.user_id_of(state), _binding(state), _now()
+    try:
+        found, rewrite = await _peek(state, lambda ui: _read(ui, owner, binding, now))
+    except Exception:  # noqa: BLE001 - the record cannot be reached: nothing may be written meanwhile
+        logger.warning("lex.ui: the view record of a tab could not be read; its writes are refused", exc_info=True)
+        session.viewing_writes = False
+        return _unchecked() if writes else None
+    person, ended = found.person, found.ended
+    if person is not None:
+        user = await context.with_permissions(session)
+        verdict = await asyncio.to_thread(_ask, declared, user, person)
+        if verdict is not None:             # no longer granted (or failing): the view ends, said at the next write
+            person, ended, rewrite = None, person.name, _ended(owner, binding, person.name)
+    if ended is not None and writes:        # the person is told once, and nothing is written
+        rewrite = {}
+    if rewrite is not None:
+        try:
+            await _with_ui(state, lambda ui: _write(ui, rewrite))
+        except Exception:  # noqa: BLE001 - not written: the next event judges the record again
+            logger.warning("lex.ui: the view record of a tab could not be written", exc_info=True)
+    if ended is not None:
+        session.viewing_writes = False
+        return _ended_refusal(ended) if writes else None
+    session.acting = person
+    if person is not None and writes and not declared.writes:
         return results.Refuse(_words("read_only", "You are viewing the app as {name}: nothing can be changed.",
                                      name=person.name))
     return None
 
 
-def refuse_write(session: Any) -> None:
-    """``self.api``'s writes while viewing as someone: refused unless the project allows writes."""
+def refuse_write(inv: Any) -> None:
+    """A write through ``self.api`` while the tab views the app as someone: refused unless the project allows writes.
+    Asked of the tab's record at the write, so a job that started before the view began is refused once it has."""
+    session = inv.session
     person = getattr(session, "acting", None)
-    if person is not None and not getattr(session, "viewing_writes", False):
+    declared = _DECLARED
+    if person is None and declared is not None:
+        from lex.lex_app.reflex.ui import context
+
+        owner, binding, now = context.user_id_of(inv.live), _binding(inv.live), _now()
+        try:
+            found = inv.on_loop(_with_ui(inv.live, lambda ui: _read(ui, owner, binding, now)[0]))
+        except Exception:  # noqa: BLE001 - the record cannot be reached: fail closed
+            raise _unchecked() from None
+        if found.ended is not None:
+            raise _ended_refusal(found.ended)
+        person = found.person
+    if person is not None and not (declared is not None and declared.writes):
         raise results.Refuse(_words("read_only", "You are viewing the app as {name}: nothing can be changed.",
                                     name=person.name))
 
 
 class _ReadOnlyApi:
-    """A stand-in ``self.api`` (tests) while viewing as someone: its reads as they are, its writes refused."""
+    """A stand-in ``self.api`` (tests) where views may be: its reads as they are, its writes refused while viewing."""
 
     _WRITES = ("create", "update", "delete", "calculate")
 
-    def __init__(self, api: Any, session: Any) -> None:
-        self._api, self._session = api, session
+    def __init__(self, api: Any, inv: Any) -> None:
+        self._api, self._inv = api, inv
 
     def __getattr__(self, name: str) -> Any:
         if name in self._WRITES:
-            refuse_write(self._session)
+            refuse_write(self._inv)
         return getattr(self._api, name)
 
 
 def name_of(state: Any) -> str:
-    """The acting person's name for the browser (``State.ui_viewing``): ``""`` when not viewing."""
-    person = kept(state)
-    return person.name if person is not None else ""
+    """The acting person's name for the browser (``State.ui_viewing``), read from the tab's record when a page opens
+    (holding the tab's lock): ``""`` when not viewing. Another person's or another sign-in's record is dropped here."""
+    from lex.lex_app.reflex.ui import context
+
+    ui = _ui(state)
+    if _DECLARED is None:                       # no view exists without the declaration: none is shown
+        if getattr(ui, "_ui_view", None):
+            ui._ui_view = {}
+        return ""
+    try:
+        found, rewrite = _read(ui, context.user_id_of(state), _binding(state), _now())
+    except LookupError:                         # nobody known: no view is shown (its writes are refused meanwhile)
+        return ""
+    if rewrite is not None:
+        ui._ui_view = rewrite
+    return found.person.name if found.person is not None else ""
+
+
+def _closed_for_switch(ui: Any, tab: str) -> None:
+    """Nothing opened under one identity is confirmed under the other: the tab's open dialog closes, and every
+    one-time key of the tab (a dialog's, a review's) ends."""
+    from lex.lex_app.reflex.ui import review
+
+    ui._ui_drop_key()
+    ui._ui_close_asking()
+    if tab:
+        review.forget_tab(tab)
 
 
 class ViewAs:
@@ -216,8 +378,13 @@ class ViewAs:
         refusal = _ask(declared, user, person)
         if refusal is not None:
             raise results.Refuse(refusal)
-        private.put(_ui(inv.live), _FIELD, person)
-        _ui(inv.live).ui_viewing = person.name
+        from lex.lex_app.reflex.ui import context as ctx
+
+        ui, now = _ui(inv.live), _now()
+        _write(ui, {"owner": ctx.user_id_of(inv.live), "binding": _binding(inv.live), "id": person.id,
+                    "name": person.name, "username": person.username, "email": person.email, "began": now,
+                    "used": now})
+        _closed_for_switch(ui, inv.session.tab)
 
     def end(self, state: Any) -> None:
         """In an ``@ui.action``'s body (declared ``while_viewing=True``): view the app as the signed-in person again."""
@@ -226,8 +393,9 @@ class ViewAs:
         inv = context.current()
         if inv.kind != "action":
             raise TypeError("ui.view_as.end(self) runs in an @ui.action's body")
-        private.put(_ui(inv.live), _FIELD, None)
-        _ui(inv.live).ui_viewing = ""
+        ui = _ui(inv.live)
+        _write(ui, {})
+        _closed_for_switch(ui, inv.session.tab)
 
     def person(self) -> Person | None:
         """In a handler's body: who the tab views the app as (a :class:`Person`), or ``None``. The signed-in person is

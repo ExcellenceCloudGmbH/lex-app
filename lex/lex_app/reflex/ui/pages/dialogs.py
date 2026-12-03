@@ -189,6 +189,16 @@ def item_list(ident: str) -> Any:
     return _ITEMS.get(str(ident or ""))
 
 
+def reads(handler: Any) -> bool:
+    """Whether ``handler`` is the ``check=`` or ``load=`` of a dialog a page built: a read of lex.ui's, which runs
+    while the tab views the app as someone (``ui.view_as``)."""
+    from lex.lex_app.reflex.ui import forms
+
+    target = forms.ident(handler)
+    return any(forms.ident(one) == target for dialog in list(_OPENED.values())
+               for one in (dialog.check, dialog.load) if one is not None)
+
+
 def registered(ident: str) -> Dialog | None:
     """The dialog a page built under ``ident``; ``None`` for an id no page built."""
     return _OPENED.get(str(ident or ""))
