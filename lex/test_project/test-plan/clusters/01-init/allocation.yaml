@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1977
+max_scenario: 2013
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4025,3 +4025,33 @@ letters:
       page; a press's refusal kept an offer at its key and its toast carried the handler itself; a table's offer
       ran for another person (a project's own resolver) and from another page. 1dj 1.842, 1dl 1.853 and 1dn 1.860
       now assert the submit plus exactly one ui_offered event (they fail at c7aeb33b, which drew it twice).
+  iv:
+    title: 'Batch T: the reference design as lex.ui''s default look (tokens in one module, light and dark, one blue accent)'
+    scenarios: '1.2000-1.2013'
+    status: complete
+    tests:
+      pass: 14
+      skip: 0
+      xfail: 0
+    note: >-
+      Round 2 (1.2007-1.2013; the remaining differences from the reference): these fail when a grouped table's status
+      column calls toLowerCase on a group row's missing word (the 390px page crash, "Cannot read properties of
+      undefined") or the narrow view draws a card of dashes for a group row (1.2007), a footer is drawn outside
+      forms.footer or puts the primary before Cancel or the other buttons (1.2008), a value refused inside a form or
+      dialog is drawn amber or look.md stops saying the rule (1.2009), the selection toolbar loses "N selected · Clear"
+      or its first action on the ticked rows is not the one primary (1.2010), a navigation entry without an icon shows
+      a letter or the 768-1279px navigation falls back to RFDS's rail of letters (1.2011), a toast's close leaves the
+      right inside the toast (1.2012), or a danger button's words fall under 4.5:1 in either mode (1.2013); all seven
+      fail at round 1's code (b7c488d9). Round 1: lex.ui batch T (roadmap decision 73; 2026-12-03). Letter "iv" and scenarios from 1.2000 as the brief asked (batch
+      M, built in parallel, takes the letters before it). These tests fail when a page's stylesheet carries another
+      value than the reference's light or dark tokens or a colour is written outside lex/lex_app/reflex/look.py
+      (1.2000), a teal value or a non-accent tick, selected row, chip, progress or primary button is drawn, or the docs
+      frame keeps its teal (1.2001), Inter / IBM Plex Mono or the 15px/1.55 body and the tabular, semibold 0.75rem
+      table header are lost (1.2002), the frame, cards, buttons, inputs, tables or badges leave the reference's shapes
+      -- a navy band, a bar on the current page, elevation, a lift, square chips (1.2003), notices, steps, the next
+      bar, switches, progress, facts, dialogs or toasts leave it (1.2004), LEX_UI_ACCENT stops changing the accent, its
+      tint and the brand, changes anything else, or takes a value that is no #rrggbb colour (1.2005), or look.md stops
+      listing the tokens, the fonts, the shapes, the dark mode and the override (1.2006). At the base commit's
+      theme.py, design.py, docs theme and look.md all seven fail. 1bz (1.740-1.744) and 1bt (1.695, 1.704) moved from
+      the navy-and-teal tokens to the look's, where the look intentionally changed. Before/after screenshots of a
+      neutral demo with every part, light and dark, 1440 and 390 wide: ~/.cache/lex-rigs/batchT/shots/.

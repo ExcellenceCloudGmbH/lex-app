@@ -51,17 +51,18 @@ LOCAL_FRAMERS = ("http://localhost:*", "http://127.0.0.1:*")
 
 
 def brand_spec():
-    """RFDS's ``BrandSpec`` for lex-app: the LEX teal.
+    """RFDS's ``BrandSpec`` for lex-app: lex.ui's accent (:mod:`lex.lex_app.reflex.look`, light mode).
 
     RFDS derives its accent scales from it and checks it against its contrast
-    gates when the app compiles; the navy chrome lex-app's own sidebar uses is
-    set by :mod:`lex.lex_app.reflex.theme`, which also pins the accent to this exact teal.
+    gates when the app compiles; :mod:`lex.lex_app.reflex.theme` then pins the
+    steps the look reads to this exact accent. A project's ``LEX_UI_ACCENT``
+    changes both.
     """
     from rfds import BrandSpec
 
-    from lex.lex_app.design_system.lex_tokens import TEAL
+    from lex.lex_app.reflex.look import colours
 
-    return BrandSpec(primary=TEAL)
+    return BrandSpec(primary=colours("light")["accent"])
 
 
 def conformance_level() -> str:
@@ -188,8 +189,9 @@ def framing_policy_transformer(origins: list[str] | None = None):
 
 
 def lex_head_components() -> list:
-    """lex-app's look over RFDS's, in every page's head: the Inter font, the LEX theme generated
-    from the design tokens (:mod:`lex.lex_app.reflex.theme`), and the embedded layout.
+    """lex.ui's look over RFDS's, in every page's head: the Inter and IBM Plex Mono fonts, the theme
+    generated from the look's tokens (:mod:`lex.lex_app.reflex.theme`, :mod:`lex.lex_app.reflex.look`),
+    and the embedded layout.
 
     Inline rather than an app stylesheet, so they need no asset linked into the
     project; their ``html:root:root`` selectors outrank RFDS's own, so where in the

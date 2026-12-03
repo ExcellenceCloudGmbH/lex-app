@@ -183,3 +183,7 @@ html .rfds-field:has(~ [data-lex-files]) .rfds-upload-zone { border-style: dashe
 /* A card's picture (`ui.cards(picture=)`): as wide as the card, never taller than a third of it. */
 [data-lex-card-picture] { display: block; width: 100%; max-height: 10rem; object-fit: cover;
   border-radius: var(--rfds-radius-sm, 4px); }
+
+/* A grouped table drawn narrow (a phone): RFDS's card view draws every row as a card, a group row too -- a card of
+ * dashes with an empty tick. The group rows are the wide table's bands; the narrow view shows the rows themselves. */
+html .rfds-dt-cards > .rfds-dt-card[data-rfds-row-id^="__group__"] { display: none; }

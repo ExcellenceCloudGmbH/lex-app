@@ -374,13 +374,13 @@ class ResultsView(RowsNotStored, rx.State):
 def results_dialog() -> rx.Component:
     """The page's one dialog for a run's ``ui.results`` (in lex-app's chrome, as the calculation-log dialog)."""
     import rfds
-    from rfds.components.inputs import form_actions
+    from lex.lex_app.reflex.ui.pages.forms import footer
 
     from lex.lex_app.reflex.ui.pages.parts import say
     from lex.lex_app.reflex.ui.pages.tables import restorer
 
     close = rfds.button(say("Close"), intent="primary", on_click=ResultsView.close(False))
-    body = rfds.stack(result_lines(ResultsView.items), form_actions(close))
+    body = rfds.stack(result_lines(ResultsView.items), footer(close, dialog=True))
     return rx.fragment(rfds.dialog(body, open=ResultsView.asking, on_open_change=ResultsView.close,
                                    title=ResultsView.title),
                        rx.cond(ResultsView.asking, restorer(ResultsView)))   # only while a result is shown
@@ -839,7 +839,7 @@ def review_dialog(ctx: Build, button: Any) -> list:
     One dialog per button as written, as :func:`forms.dialog` builds a button's question.
     """
     import rfds
-    from rfds.components.inputs import form_actions
+    from lex.lex_app.reflex.ui.pages.forms import footer
 
     from lex.lex_app.reflex.ui import handlers, runs
     from lex.lex_app.reflex.ui.pages import kinds
@@ -881,7 +881,7 @@ def review_dialog(ctx: Build, button: Any) -> list:
                                   required=bool(note.required), error=ReviewView.note_error,
                                   hint=say(note.help) if note.help is not None else None))
     body = rfds.form(facts, *more, boxes, word,
-                     form_actions(send, rfds.button(say("Cancel"), on_click=ReviewView.cancel(False))),
+                     footer(send, rfds.button(say("Cancel"), on_click=ReviewView.cancel(False)), dialog=True),
                      id=ident, on_submit=lambda values: ReviewView.confirm(values))
     shown = kinds._rfds(ctx, lambda: rfds.dialog(body, open=ReviewView.asking == ident,
                                                  on_open_change=ReviewView.cancel, title=ReviewView.title))

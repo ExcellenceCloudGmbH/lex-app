@@ -3813,3 +3813,24 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1977 | A table's offer runs once for its person on its page | two presses run once; another person (`context.set_user_id_of`) runs nothing and the offer drops; another page runs nothing |
 
 **Scenario range:** 1.1966 – 1.1977. **Test file:** `lex/test_project/tests/init/test_1iu_ui_batch_m.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iu](batches.md).
+
+### 1iv. Batch T: the reference design as lex.ui's default look ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2000 | The stylesheet carries the reference tokens, light and dark | each mode's block: canvas, panels, ink, muted, line, soft, accent, its ink, link, focus, selection, the statuses and tints, the table header = the reference's values; `--lex-*` copies of every token; no colour in theme.py, lex_rfds.css or lex.ui's page modules |
+| 1.2001 | No teal accent anywhere lex.ui draws | no LEX teal / RFDS cyan in the stylesheet or the embedded layout; ticks, selected rows, chips, progress, primary button, focus, indicator and track read the accent; RFDS's brand is the accent; the docs frame's accent is the blue, no teal |
+| 1.2002 | Inter and IBM Plex Mono at the reference's sizes | Google Fonts stylesheet (Inter 400-700, IBM Plex Mono) in every page's head; RFDS and Radix families; body 15px/1.55; tabular numbers; table header 0.75rem semibold |
+| 1.2003 | Frame, cards, buttons, inputs, tables and badges take the reference's shapes | white header; soft navigation with a white semibold pill (no bar); 1px line, 10px, no elevation; buttons 7px, 11px, 0.84rem 500, white with a line, 45% greyed; inputs 7px with a line; tables 8px, group rows soft semibold; round chips; the shape tokens |
+| 1.2004 | Notices, steps, switches, progress, dialogs and toasts take the reference's look | the tone's words on its tint (notice, badge); step boxes (ok, accent, faint); the next bar a line, no band; switch 28x16 accent/line; progress 6px; a fact's label above its value; dialog 12px with the shadow; toast tint |
+| 1.2005 | LEX_UI_ACCENT changes the accent and nothing else | accent, hover and tint follow `#7a3ed6` in both modes (dark: `LEX_UI_ACCENT_DARK` when given); the brand too; other tokens the reference's; `purple` refused with the way to write it |
+| 1.2006 | look.md documents the tokens, dark mode and the override | the token module's path; every token with its light and dark value; Inter, IBM Plex Mono, 15px; the shapes; LEX_UI_ACCENT(_DARK); no navy |
+| 1.2007 | A status word a row does not carry draws nothing instead of throwing | the browser's tone lookup and "is there a word" on an undefined value (node): "neutral", false, no throw; every toLowerCase a grouped status/tag table draws reads `String(... ?? "")`; no card of dashes for a group row in the narrow view |
+| 1.2008 | Cancel and the other buttons first, the primary last, on the right | `forms.footer`: others before the primary, `data-lex-footer` dialog/form; no page module calls `form_actions` directly (next bar aside); dialog footer right-aligned, a form's primary at the right end |
+| 1.2009 | A value refused in a form or dialog is red, a refused press stays amber | the form/dialog refusal is RFDS's danger message, never warning; look.md says the rule |
+| 1.2010 | The selection toolbar reads "N selected · Clear", its first action primary | Clear named "Clear selection" for a screen reader, the dot; one primary action on the ticked rows, the first; count semibold, Clear in the accent |
+| 1.2011 | A navigation entry shows an icon only when its page gives one | no letter while the words show; 768-1279px the navigation stays open with its words |
+| 1.2012 | A toast's close sits on the right inside it | a plain x in the toast's colour, right: 8px, room left for it |
+| 1.2013 | A danger button's words read at 4.5:1 in both modes | WCAG contrast of `on-bad` on `bad`, light and dark; the rule draws them so |
+
+**Scenario range:** 1.2000 – 1.2013. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03; round 2 the same day). Batch: [1iv](batches.md).

@@ -6518,3 +6518,39 @@ Review round 1 (review M, 2026-12-03): M-1 an offer lives only while its refusal
 person; a new visit keeps only a kept form's; a press's refusal keeps its offer with its toast only (`toast:<n>`, one
 at a time, dropped by the toast's close, the next press and the next refusal toast); m-2 a table's offer is checked
 against the person through lex.ui's resolver. Tests 1.1975-1.1977. Screenshots: `~/.cache/lex-rigs/batchM/shots/`.
+
+### Batch 1iv — Batch T: the reference design as lex.ui's default look ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2000 – 1.2013 (round 2: 1.2007 – 1.2013) |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/look.py` (new: the tokens, `colours()`, `LEX_UI_ACCENT`), `lex/lex_app/reflex/theme.py` (variables from the look, the parts' rules), `lex/lex_app/reflex/design.py` (`brand_spec`, `lex_head_components`), `docs_site/docs_site/theme.py` (the docs frame's accent), `docs_site/content/make-it-your-app/look.md`; round 2: `ui/pages/vocab.py` (`meant_in_browser`, `present_in_browser`), `ui/pages/forms.py` (`footer`, `_refusal`), `dialogs.py`, `jobparts.py`, `table_parts.py` (the selection toolbar), `_js/lex_rfds.css` (group rows in the narrow view) |
+| Test file | `lex/test_project/tests/init/test_1iv_ui_theme_look.py` |
+| Test classes | `TestCluster01iv_Tokens` (1.2000-1.2001), `TestCluster01iv_Type` (1.2002), `TestCluster01iv_Parts` (1.2003-1.2004), `TestCluster01iv_Override` (1.2005), `TestCluster01iv_Docs` (1.2006); round 2: `TestCluster01iv_Round2Tables` (1.2007, 1.2010), `TestCluster01iv_Round2Footers` (1.2008-1.2009), `TestCluster01iv_Round2Chrome` (1.2011-1.2013) |
+| Fixtures | `REFERENCE` (the explainer's light and dark tokens), `TEALS`; `_mode_block`, `_rule` read the generated stylesheet; `TeeCalls` (a grouped table with a status and a tag column, two actions on the ticked rows), `_node` (the browser's expression run under node) |
+| Tests landed | **14 pass / 0 fail**; 1.2000-1.2006 fail at the base commit's theme.py, design.py, docs theme and look.md; 1.2007-1.2013 fail at round 1's code (b7c488d9) |
+| Status | ✅ Complete |
+
+Batch T (roadmap decision 73, spec `2026-12-03-lex-ui-batch-t-design.md`): the explainer's reference design became
+lex.ui's default look -- the tokens in one module, the frame light with a white pill, one blue accent, no teal, Inter
+and IBM Plex Mono, the reference's shapes for every part, light and dark, and `LEX_UI_ACCENT` for a project's accent.
+Moved where the look intentionally changed: 1bz 1.740-1.744 (now the look's tokens: a white header, a soft
+navigation, bordered cards, 7px buttons, the accent scale) and 1bt 1.695 (the brand is the accent), 1.704 (the chrome
+is the white header). Before/after screenshots of a neutral demo with every part (made-up data, CPU-only sandboxed
+Chrome), light and dark, 1440x1000 and 390 wide, beside the reference rendered the same way:
+`~/.cache/lex-rigs/batchT/shots/`. Found, not fixed (layout, not look): a status column in a grouped table crashes
+the narrow view on its group rows (present at the base commit; fixed in round 2). Letter "iv", scenarios from
+1.2000, as the brief asked.
+
+Round 2 (the lead's review of the comparison shots; 1.2007-1.2013, each test written first and failing at round 1):
+the 390px crash of a grouped table with a status column -- the browser's tone lookup called `toLowerCase` on a group
+row's missing word, the same error as the "reading 'toLowerCase'" frontend exception in the server log -- is fixed in
+`vocab.toned` (`meant_in_browser`, `present_in_browser` make the value text first), and the narrow view no longer
+draws a card of dashes for a group row; every dialog and form footer goes through `forms.footer`: Cancel and the
+other buttons first, the primary last, on the right; a value refused inside a form or dialog is red, a refused press
+stays amber (look.md says so); the selection toolbar reads "N selected · Clear" with its first action primary; a
+navigation entry shows an icon only when its page gives one (no letter), and the 768-1279px navigation stays open;
+a toast's close is a plain x on the right inside it; the dark danger button's words are dark (7.5:1). The duplicated
+"Fund Alpha"/"Fund Beta" in the navigation were the demo's own pages (titled alike), not lex.ui. Shots:
+`~/.cache/lex-rigs/batchT/shots/r2before-*`, `r2after-*`, and `r2-*.png` side by side.
