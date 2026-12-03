@@ -1,12 +1,13 @@
 ---
 title: "Your app's look"
-description: "How the dashboards take lex-app's design, and what you leave to it."
+description: "The look every lex.ui page has, its tokens, and the one thing a project changes: the accent."
 ---
 
-A dashboard looks like lex-app without any work from you. Its components come from RFDS, a
-design system for Reflex, and lex-app dresses every one of them in its own design: its colours,
-its Inter type, its navy header and side navigation, its rounded cards and its buttons, in light
-and in dark. You say what is on a page; lex-app decides how it looks.
+A dashboard has its look without any work from you. Its components come from RFDS, a design
+system for Reflex, and lex.ui dresses every one of them in one quiet look: a near-white canvas,
+white panels with a thin line, dark ink text, one blue accent for whatever marks, selects or
+leads, and soft tinted words for statuses and notices. You say what is on a page; lex.ui decides
+how it looks, in light and in dark.
 
 ## What you get
 
@@ -26,23 +27,80 @@ ui.section(
 ```
 
 Nothing in this code chooses a colour, a font or a spacing. The badge's tone, the money and
-percentage formats and the notice's colour all come from lex-app.
+percentage formats and the notice's colour all come from lex.ui.
+
+Every part follows the same few rules:
+
+- **The frame.** A white header with a line under it, and a light navigation band beside the page:
+  its items are muted, the page you are on is a white pill in dark, semibold text.
+- **Panels and cards.** White, a 1px line, no shadow: 12px corners for dialogs, 10px for cards and
+  key figures, 8px for tables and notices.
+- **Buttons and inputs.** 7px corners, 5px by 11px inner space, 0.84rem medium text. The primary
+  button is the accent with white text; every other button is white with a line; a greyed one is
+  the same button, faint. A danger button is red.
+- **Tables.** A line around them; the header soft grey, its labels small, muted and semibold;
+  group rows soft and semibold; a ticked row in the accent's light tint; figures in tabular
+  numbers, so columns of amounts line up.
+- **Statuses, notices and toasts.** The tone's words on the tone's tint: green for done, amber for
+  waiting, red for failed, blue for information. Badges and chips are round; a chosen chip is the
+  accent.
+- **Steps, switches and progress.** Steps are small boxes: done in green with a tick, the current
+  one in the accent, locked ones faint with a lock. A switch is the accent when on and grey when
+  off. Progress is a thin grey track filled by the accent.
 
 ## Where the look comes from
 
-lex-app keeps its design as tokens: named values for every colour, radius, shadow and font, for
-the light and the dark mode. When the dashboards are compiled, lex-app turns those tokens into the
-stylesheet every page carries, which sets each of RFDS's own style variables to lex-app's value.
+The look is written in one place, `lex/lex_app/reflex/look.py`: its colours for the light and the
+dark mode, its type and its shapes. When the dashboards are compiled, lex-app turns those tokens
+into the stylesheet every page carries, which sets each of RFDS's own style variables to the
+look's value and draws the few shapes a variable cannot say. No other part of lex.ui writes a
+colour.
 
-- **One source.** A new release of lex-app's tokens restyles the dashboards with no change to
-  your code.
-- **Both modes.** Every value exists for light and for dark. Inside lex-app, a dashboard follows
+| Token | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `bg` | #f6f7f9 | #11151b | the page's canvas |
+| `panel` | #ffffff | #181e26 | cards, tables, dialogs, the header |
+| `ink` | #18202b | #e7ebf0 | text |
+| `muted` | #5b6675 | #9aa5b4 | labels, hints, the navigation's items, table headers |
+| `line` | #dde2e9 | #2a323d | borders and row separators |
+| `soft` | #eef1f5 | #1f262f | the navigation band, table headers, group rows, tracks |
+| `accent` | #2f5bd3 | #7d9cf0 | the primary button, ticks, the current step, links, focus |
+| `accent-ink` | #ffffff | #0d1320 | text on the accent |
+| `ok` | #1f7a4d | #5fcf98 | done, sent, approved |
+| `ok-bg` | #e3f4eb | #16352a | its tint |
+| `warn` | #9a5b00 | #f0b35a | waiting, needs a look |
+| `warn-bg` | #fdf1dc | #3a2c14 | its tint |
+| `bad` | #b42318 | #f2887d | failed, overdue, danger |
+| `bad-bg` | #fde8e6 | #3d1c19 | its tint |
+| `info-bg` | #e8eefc | #1c2640 | information, a ticked row, the accent's tint |
+
+- **Type.** Inter (400, 500, 600 and 700) at 15px with a 1.55 line height; IBM Plex Mono for code.
+  Both are loaded from Google Fonts, the way lex-app loads Inter.
+- **Shapes.** 12px panels and dialogs, 10px cards, 8px tables and notices, 7px buttons and inputs,
+  999px (round) badges and chips.
+- **Both modes.** Every colour exists for light and for dark. Inside lex-app, a dashboard follows
   lex-app's mode, and changes with it when the user switches. On its own (`ui.frame`, opened
   outside lex-app) a page opens in light mode, as lex-app itself does: the browser's or the
   system's dark preference is not consulted, so the frame stays light until lex-app's own switch
   says dark.
 - **Charts** keep RFDS's own colour palette, which is chosen to stay readable for colour-blind
   readers.
+
+## Your own accent
+
+The accent is the one thing a project changes. Set it as an environment variable of the app, a
+`#rrggbb` colour:
+
+```bash
+LEX_UI_ACCENT=#7a3ed6         # the light mode's accent
+LEX_UI_ACCENT_DARK=#b79cf5    # the dark mode's; without it, the light one is used
+```
+
+The primary buttons, ticks, the current step, links, focus rings, chosen chips, progress and the
+tint of a ticked row and of an information notice all follow it, and RFDS's brand is set to it.
+Every other colour stays the look's. Pick a colour dark enough for white text on it (4.5:1) in
+light mode, and light enough to read on the dark canvas in dark mode. Anything that is not a
+`#rrggbb` colour stops the app when it is compiled, with the way to write it.
 
 ## How values are written
 
@@ -69,12 +127,13 @@ See [Navigation, header and menu](/make-it-your-app/navigation).
 
 - **`ui.*` components take no styling arguments**: no colours, sizes or margins. Where a part
   sits is decided by the page kind - [`ui.record`](/show-your-data/one-record), [`ui.list`](/show-your-data/list) - and
-  how it looks by lex-app. To say something about meaning, use the words lex.ui has: a `tone=` on
+  how it looks by lex.ui. To say something about meaning, use the words lex.ui has: a `tone=` on
   a status or a message, a `kind=` on a fact or a column.
-- **No stylesheets or colours of your own.** They would drift from lex-app's design with its next
-  release, and would be wrong in one of the two modes.
+- **No stylesheets or colours of your own.** They would drift from the look with its next
+  release, and would be wrong in one of the two modes. The accent is the one exception, and it is
+  a setting, not a stylesheet.
 - **A component lex.ui does not have** goes in a `ui.custom_block`, with a sentence saying why;
-  build it from RFDS's components, which take lex-app's look like everything else. See
+  build it from RFDS's components, which take the look like everything else. See
   [Mix in your own Reflex](/make-it-your-app/your-own-reflex).
 
 RFDS checks a dashboard's pages when they are compiled - that they use its components and its

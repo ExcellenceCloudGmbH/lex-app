@@ -6491,3 +6491,26 @@ from an effect's; every client state goes through `held_in_browser` (a setter bo
 its var data in Reflex: a component reading the state only that way declares it, pinned too). m-1 a masked field or a failing `related=` function keeps
 the record's name; m-2 an unreadable related record keeps its name, tested; m-3 sort and search keep to the key and
 the model's own text columns, documented. Letter "it", scenarios from 1.1962, as the brief asked.
+
+### Batch 1iv — Batch T: the reference design as lex.ui's default look ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2000 – 1.2006 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/look.py` (new: the tokens, `colours()`, `LEX_UI_ACCENT`), `lex/lex_app/reflex/theme.py` (variables from the look, the parts' rules), `lex/lex_app/reflex/design.py` (`brand_spec`, `lex_head_components`), `docs_site/docs_site/theme.py` (the docs frame's accent), `docs_site/content/make-it-your-app/look.md` |
+| Test file | `lex/test_project/tests/init/test_1iv_ui_theme_look.py` |
+| Test classes | `TestCluster01iv_Tokens` (1.2000-1.2001), `TestCluster01iv_Type` (1.2002), `TestCluster01iv_Parts` (1.2003-1.2004), `TestCluster01iv_Override` (1.2005), `TestCluster01iv_Docs` (1.2006) |
+| Fixtures | `REFERENCE` (the explainer's light and dark tokens), `TEALS`; `_mode_block`, `_rule` read the generated stylesheet |
+| Tests landed | **7 pass / 0 fail**; all seven fail at the base commit's theme.py, design.py, docs theme and look.md |
+| Status | ✅ Complete |
+
+Batch T (roadmap decision 73, spec `2026-12-03-lex-ui-batch-t-design.md`): the explainer's reference design became
+lex.ui's default look -- the tokens in one module, the frame light with a white pill, one blue accent, no teal, Inter
+and IBM Plex Mono, the reference's shapes for every part, light and dark, and `LEX_UI_ACCENT` for a project's accent.
+Moved where the look intentionally changed: 1bz 1.740-1.744 (now the look's tokens: a white header, a soft
+navigation, bordered cards, 7px buttons, the accent scale) and 1bt 1.695 (the brand is the accent), 1.704 (the chrome
+is the white header). Before/after screenshots of a neutral demo with every part (made-up data, CPU-only sandboxed
+Chrome), light and dark, 1440x1000 and 390 wide, beside the reference rendered the same way:
+`~/.cache/lex-rigs/batchT/shots/`. Found, not fixed (layout, not look): a status column in a grouped table crashes
+the narrow view on its group rows (present at the base commit). Letter "iv", scenarios from 1.2000, as the brief asked.

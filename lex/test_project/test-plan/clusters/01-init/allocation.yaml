@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1965
+max_scenario: 2006
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3999,3 +3999,25 @@ letters:
       logs no error): the detector (1ir's undeclared) now tells a render-time read from a mount effect's. 1.1963 fails
       at 60dea513's data.py (a masked field showed blank, a failing function failed the read); 1.1964 fails when an
       unread related record is blanked (a mutation); 1.1965 fails at 60dea513's tables.md (sort and search unsaid).
+  iv:
+    title: 'Batch T: the reference design as lex.ui''s default look (tokens in one module, light and dark, one blue accent)'
+    scenarios: '1.2000-1.2006'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui batch T (roadmap decision 73; 2026-12-03). Letter "iv" and scenarios from 1.2000 as the brief asked (batch
+      M, built in parallel, takes the letters before it). These tests fail when a page's stylesheet carries another
+      value than the reference's light or dark tokens or a colour is written outside lex/lex_app/reflex/look.py
+      (1.2000), a teal value or a non-accent tick, selected row, chip, progress or primary button is drawn, or the docs
+      frame keeps its teal (1.2001), Inter / IBM Plex Mono or the 15px/1.55 body and the tabular, semibold 0.75rem
+      table header are lost (1.2002), the frame, cards, buttons, inputs, tables or badges leave the reference's shapes
+      -- a navy band, a bar on the current page, elevation, a lift, square chips (1.2003), notices, steps, the next
+      bar, switches, progress, facts, dialogs or toasts leave it (1.2004), LEX_UI_ACCENT stops changing the accent, its
+      tint and the brand, changes anything else, or takes a value that is no #rrggbb colour (1.2005), or look.md stops
+      listing the tokens, the fonts, the shapes, the dark mode and the override (1.2006). At the base commit's
+      theme.py, design.py, docs theme and look.md all seven fail. 1bz (1.740-1.744) and 1bt (1.695, 1.704) moved from
+      the navy-and-teal tokens to the look's, where the look intentionally changed. Before/after screenshots of a
+      neutral demo with every part, light and dark, 1440 and 390 wide: ~/.cache/lex-rigs/batchT/shots/.

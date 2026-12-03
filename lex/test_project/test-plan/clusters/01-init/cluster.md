@@ -3794,3 +3794,17 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1965 | Sort and search stay the key's and the model's own text, and the docs say so | search_field `note`; "OPN" finds 0, "order 2" finds 1; sorted by the key; tables.md's sentence |
 
 **Scenario range:** 1.1962 – 1.1965. **Test file:** `lex/test_project/tests/init/test_1it_ui_batch_l_review.py`. **Type:** U (1.1962), E (1.1963-1.1965). **Status:** ✅ Complete (2026-12-02). Batch: [1it](batches.md).
+
+### 1iv. Batch T: the reference design as lex.ui's default look ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2000 | The stylesheet carries the reference tokens, light and dark | each mode's block: canvas, panels, ink, muted, line, soft, accent, its ink, link, focus, selection, the statuses and tints, the table header = the reference's values; `--lex-*` copies of every token; no colour in theme.py, lex_rfds.css or lex.ui's page modules |
+| 1.2001 | No teal accent anywhere lex.ui draws | no LEX teal / RFDS cyan in the stylesheet or the embedded layout; ticks, selected rows, chips, progress, primary button, focus, indicator and track read the accent; RFDS's brand is the accent; the docs frame's accent is the blue, no teal |
+| 1.2002 | Inter and IBM Plex Mono at the reference's sizes | Google Fonts stylesheet (Inter 400-700, IBM Plex Mono) in every page's head; RFDS and Radix families; body 15px/1.55; tabular numbers; table header 0.75rem semibold |
+| 1.2003 | Frame, cards, buttons, inputs, tables and badges take the reference's shapes | white header; soft navigation with a white semibold pill (no bar); 1px line, 10px, no elevation; buttons 7px, 11px, 0.84rem 500, white with a line, 45% greyed; inputs 7px with a line; tables 8px, group rows soft semibold; round chips; the shape tokens |
+| 1.2004 | Notices, steps, switches, progress, dialogs and toasts take the reference's look | the tone's words on its tint (notice, badge); step boxes (ok, accent, faint); the next bar a line, no band; switch 28x16 accent/line; progress 6px; a fact's label above its value; dialog 12px with the shadow; toast tint |
+| 1.2005 | LEX_UI_ACCENT changes the accent and nothing else | accent, hover and tint follow `#7a3ed6` in both modes (dark: `LEX_UI_ACCENT_DARK` when given); the brand too; other tokens the reference's; `purple` refused with the way to write it |
+| 1.2006 | look.md documents the tokens, dark mode and the override | the token module's path; every token with its light and dark value; Inter, IBM Plex Mono, 15px; the shapes; LEX_UI_ACCENT(_DARK); no navy |
+
+**Scenario range:** 1.2000 – 1.2006. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iv](batches.md).
