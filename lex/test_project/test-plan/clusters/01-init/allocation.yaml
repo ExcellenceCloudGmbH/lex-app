@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2123
+max_scenario: 2125
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4143,10 +4143,10 @@ letters:
       row in light). After P-1: cluster 1 1881 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.
   iz:
     title: 'Batch O: a dialog''s buttons and second write, a searched choice that speaks, a small reviewed value, a job''s own follow-up'
-    scenarios: '1.2106-1.2123'
+    scenarios: '1.2106-1.2125'
     status: complete
     tests:
-      pass: 18
+      pass: 20
       skip: 0
       xfail: 0
     note: >-
@@ -4175,4 +4175,7 @@ letters:
       opens_after= is not built for a form's or a dialog's submit or a dialog's button (1.2121, O-5), the process-wide
       snapshot cap drops the wrong value (1.2122, O-6: a guard, passing at e5e017a7), or a value past the limit is
       pickled whole (1.2123, O-7). Six of the seven fail at e5e017a7 (1.2122 is a guard). After round 1: cluster 1
-      1942 pass / 0 fail / 15 skipped; docs site 211 pass.
+      1942 pass / 0 fail / 15 skipped; docs site 211 pass. Review round 2 (review-O-r1.md, two Minors;
+      test_1iz_ui_batch_o_review_2.py): these fail when the sweep clears a dead load's run and the dialog keeps
+      reading (1.2124, O-r1-1), or typed text with a label shared by a disabled and an enabled option is accepted in
+      one row order (1.2125, O-r1-2). Both fail at a03751d5. After round 2: cluster 1 1944 pass / 0 fail / 15 skipped; docs site 211 pass.

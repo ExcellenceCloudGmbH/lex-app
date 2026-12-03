@@ -600,6 +600,9 @@ async def sweep(s: Any, alive: Any = None) -> int:
             mark_finished(s, key, arg)
             while arg in dict(s.ui_running).get(key, []):   # every run under this record
                 mark_finished(s, key, arg)
+            from lex.lex_app.reflex.ui import forms
+
+            forms.read_ended(s, key)                        # a dialog's load= gone with its process (O-r1-1)
             if key in handlers._JOB_WORKSPACE:             # ui.outcome shows it; no process saw the end: no on_end
                 s.ui_interrupted = {**dict(s.ui_interrupted), key: results.message(
                     "lex.ui.job.interrupted", "This run was interrupted when the server restarted.")}

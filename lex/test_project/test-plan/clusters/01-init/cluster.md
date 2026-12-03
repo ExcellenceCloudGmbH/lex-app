@@ -3955,5 +3955,7 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2121 | A job's follow-up is built wherever it runs | a form's submit, a dialog's submit and a dialog's button each build their job's `opens_after=` dialog; the form's job opens it; job-options.md says so |
 | 1.2122 | The process cap drops the oldest kept value | past `SNAPSHOT_PROCESS_BYTES` the oldest value in the process goes, others stay, a key without a value is kept (a guard) |
 | 1.2123 | A value past the limit is not pickled whole | ValueError naming `workspace=`; the pickling stops long before the last part |
+| 1.2124 | A load whose process is gone ends the reading | the sweep clears the dead run and the dialog's `ui_dialog_reading`; a live process's run and reading stay |
+| 1.2125 | A label shared with a disabled option is refused as typed text | in either row order the typed label is refused in the reason's words; the enabled option picked is taken |
 
-**Scenario range:** 1.2106 – 1.2123 (1.2117 – 1.2123: review round 1). **Test files:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).
+**Scenario range:** 1.2106 – 1.2125 (1.2117 – 1.2123: review round 1; 1.2124 – 1.2125: round 2). **Test files:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py`, `test_1iz_ui_batch_o_review_2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).

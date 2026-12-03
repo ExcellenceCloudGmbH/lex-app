@@ -393,7 +393,9 @@ async def _search_once(state: Any, field: str, number: int) -> None:
         now = {}
         for value, (_, label, how) in offered.items():
             for text in (value, label):
-                now[_unpickable_digest(field, text)] = how["description"] if how["disabled"] else None
+                digest = _unpickable_digest(field, text)
+                if now.get(digest) is None:     # a disabled option's text wins whatever the rows' order (O-r1-2)
+                    now[digest] = how["description"] if how["disabled"] else None
         reasons = {**dict(dict(state._ui_unpickable_why).get(field) or {})}
         digests = [one for one in list(dict(state._ui_unpickable).get(field) or []) if now.get(one, "") is not None]
         for digest, why in now.items():

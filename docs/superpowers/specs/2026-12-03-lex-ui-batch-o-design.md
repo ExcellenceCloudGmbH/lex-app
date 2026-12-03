@@ -135,3 +135,11 @@ light outside lex-app, as lex-app's rule says (batch T); no dark shot was taken.
   dialog's submit (`forms._receiver` -> `built_after`), a dialog's button or load (`dialogs.opened`) (1.2121).
 - **O-6.** The process-wide cap is pinned by 1.2122 (a guard). **O-7.** The value is pickled into a writer that stops
   at `SNAPSHOT_BYTES` (`review._pickled`), so a large value is never pickled whole (1.2123).
+
+## Review round 2 (review-O-r1.md: approved, two Minors; tests 1.2124-1.2125)
+
+- **O-r1-1.** A load whose backend process is gone was cleared by the sweep (`runs.sweep`) but left the dialog
+  reading ("Still checking.") until it was closed; the sweep now ends the reading too (`forms.read_ended`) (1.2124).
+- **O-r1-2.** Two options sharing a label, one disabled, shared one label digest whose verdict followed the rows'
+  order; a disabled option's digest now always wins, so the label typed as text is refused either way -- the safer
+  reading; the enabled option is still picked by its value (1.2125).

@@ -563,7 +563,8 @@ OTHERS = ui.dialog("Move the other bookings too?", ui.each(Moving.reached, lambd
 
 - **`load=`** is an `@ui.action` or an `@ui.job` taking the dialog's values, run by the server once
   the dialog has opened (after its check). The dialog is "reading" from the moment the server hands
-  the load on -- before it has started -- until it ends, however it ends: the submit is greyed
+  the load on -- before it has started -- until it ends, however it ends (a load whose server process
+  is gone ends when lex.ui clears its run, at the next page open): the submit is greyed
   ("Still checking."), and a send that arrives anyway is refused in those words. A job runs off the
   tab's lock, its progress shown in the dialog. A button with the same handler reads again without
   closing. Until the load has written, the body shows what the state holds: when an earlier

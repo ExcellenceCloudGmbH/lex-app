@@ -6662,13 +6662,13 @@ from look.py's tokens and checks that 71% would not hold. look.md says it.
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2106 – 1.2116; review round 1: 1.2117 – 1.2123 |
+| Scenario range | 1.2106 – 1.2116; review round 1: 1.2117 – 1.2123; round 2: 1.2124 – 1.2125 |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/ui/pages/dialogs.py` (`dialog(load=, once=)`, buttons and parts among fields, `_pressing`, `_outcome`, the field-less confirmation and `once=True` refused without `check=`, `submit_label` as a value), `ui/state.py` (`ui_dialog_press`, `_ui_arm_guarded`, `ui_dialog_written`, `ui_dialog_results`, `ui_matches_said`, `_ui_unpickable`, the load after opening, a send while it reads), `ui/forms.py` (`writes_once`, `written_by`, `_offer` with groups, notes and disabled options, the reason at the field), `ui/rows.py` (`ui.matches`), `ui/pages/forms.py` (`grouped`, the line under a searched choice), `ui/review.py` (`issue(value=)`, `reviewed_of`, the snapshot bounds, `guard_dialog_button`, `dialog_button`), `ui/handlers.py` (`opens_after=`, `reviewed=` without a workspace, results kept in the dialog), `ui/pages/jobparts.py` (the review's value in its key), `ui/pages/vocab.py` (the follow-up built beside a job's button; a dialog's handler refused on a page), `_js/lex_rfds.css`, `lex/ui.py`, `docs_site/content/let-people-act/dialogs.md`, `forms.md`, `long-running-work/job-options.md`, `docs_site/docs_site/reference.py` |
-| Test file | `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py` |
+| Test file | `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py`, `test_1iz_ui_batch_o_review_2.py` |
 | Test classes | `TestCluster01iz_DialogButtons` (1.2106-1.2107), `TestCluster01iz_SecondWrite` (1.2108-1.2110), `TestCluster01iz_SearchedChoice` (1.2111), `TestCluster01iz_ReviewedValue` (1.2112), `TestCluster01iz_OpensAfter` (1.2113), `TestCluster01iz_ConfirmAndWords` (1.2114-1.2115), `TestCluster01iz_Docs` (1.2116) |
 | Fixtures | `IzRooms`, `IzMove`, `IzSlow`, `IzPick`, `IzReview`, `IzBook`/`IzAfter`, `IzCancel` (invented events, rooms, bookings and guests); `testing.Harness`; `GO` (a slow read held until set) |
-| Tests landed | **18 pass / 0 fail** (11 + 7 of review round 1); the first 11 fail with the base commit's source (ce020901), six of the seven at e5e017a7. Moved: 1cm 1.783, 1fk 1.1183, 1fr 1.1216. Cluster 1 (init, initial_data included): 1935 pass / 0 fail / 15 skipped; docs site 211 pass |
+| Tests landed | **20 pass / 0 fail** (11 + 7 of review round 1 + 2 of round 2); the first 11 fail with the base commit's source (ce020901), six of the seven at e5e017a7. Moved: 1cm 1.783, 1fk 1.1183, 1fr 1.1216. Cluster 1 (init, initial_data included): 1935 pass / 0 fail / 15 skipped; docs site 211 pass |
 | Status | ✅ Complete |
 
 Batch O (roadmap decision 77): what an internal tool still kept raw around dialogs and choices (G71-G77). A dialog's
@@ -6694,3 +6694,9 @@ their reasons never (`_ui_unpickable_why`); O-5 `opens_after=` is built for a fo
 button and its load (`forms.built_after`); O-6 the process cap is pinned (1.2122, a guard); O-7 a reviewed value is
 pickled into a capped writer that stops at the limit. Six of the seven fail at e5e017a7. Cluster 1 after round 1:
 1942 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+Review round 2 (`review-O-r1.md`, two Minors; 1.2124-1.2125 in `test_1iz_ui_batch_o_review_2.py`, classes
+`TestCluster01iz_ReviewDeadLoad`, `TestCluster01iz_ReviewSharedLabel`): O-r1-1 the sweep that clears a dead run ends a
+dialog's reading when the run was its load (`runs.sweep` -> `forms.read_ended`); O-r1-2 a label shared by a disabled
+and an enabled option is refused as typed text whatever the rows' order (a disabled option's digest wins). Both fail
+at a03751d5. Cluster 1 after round 2: 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
