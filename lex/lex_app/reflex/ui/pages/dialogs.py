@@ -30,6 +30,9 @@ class Dialog:
     check: Any = None
     acknowledge: Any = None     # a state value holding the sentences to tick, worked out by the check as it opens
     ack_field: tuple | None = None      # (the state class, the field's name) the boxes are read from on the server
+    load: Any = None            # read after it opened, with its values: an action, or a job off the tab's lock (G71)
+    once: bool = False          # its submit runs once per opening; what happened stays in the dialog (G71)
+    buttons: tuple = ()         # the buttons of its body and fields, in order: each runs with its values (G73)
 
 
 #: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
@@ -67,7 +70,8 @@ def name_of(declared: Dialog) -> str:
     keys = tuple(str(getattr(one, "key", type(one).__name__)) for one in declared.fields)
     ticks = ".".join(str(one) for one in declared.ack_field or ()) if declared.ack_field else ""
     return digest("dialog", declared.title, declared.body, _named(declared.submit), _named(declared.check),
-                  "" if declared.submit_label is None else str(declared.submit_label), keys, ticks)
+                  "" if declared.submit_label is None else str(declared.submit_label), keys, ticks,
+                  _named(declared.load), "once" if declared.once else "")
 
 
 def on_page(name: str, page: str) -> tuple[str, Dialog] | None:
@@ -195,7 +199,7 @@ def _kind(handler: Any) -> str:
 
 
 def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
-           check: Any = None, acknowledge: Any = None) -> Dialog:
+           check: Any = None, acknowledge: Any = None, load: Any = None, once: bool = False) -> Dialog:
     """A dialog with fields, declared once and opened by a button: no open flag, no open or close handler.
 
     ::
@@ -241,11 +245,42 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
     Use it for a change that needs a few values; a whole page of input is a ``ui.form``, a question before a
     handler runs is ``ui.button(confirm=...)``. Cancel, Esc and the focus going back come from RFDS. A dialog
     drawn otherwise is ``rfds.dialog(...)`` in a ``ui.custom_block``, opened by a ``@ui.custom`` handler.
+
+    **Buttons inside it.** The body and ``fields=`` may hold ``ui.button("Read again", State.read_rooms)``: an
+    ``@ui.action`` or ``@ui.job`` taking the dialog's values, as its check does. Pressed, it runs without sending
+    the dialog: the browser names the dialog and the button's place only (``State.ui_dialog_press``); the server runs
+    it while that dialog is open, for its person, after its check runs once more, with the values it holds -- by a one-time
+    key, so its event sent straight runs nothing. It takes no values of its own and no ``confirm=``/``ask=``/
+    ``opens=``/``to=``. ``fields=`` may also hold notes, texts, facts and messages, drawn where they are written.
+
+    ``load=State.read_rooms`` (an ``@ui.action``, or an ``@ui.job`` that runs off the tab's lock with its progress in
+    the dialog) reads what the dialog is about once it has opened, with its values; the submit waits for it ("Still
+    checking."). ``once=True`` (with ``check=``, or a dialog only ``ui.open_dialog`` opens): the submit runs once per
+    opening -- a second send runs nothing -- and the dialog then shows what happened (a job's progress, the submit's
+    ``ui.results``, its refusal) with Close. With ``submit=`` and no fields it is a confirmation the server runs (it
+    needs ``check=`` or ``ui.open_dialog``); its body may list what it reaches. ``submit_label`` may be a state value.
     """
     if not (isinstance(title, rx.Var) or (isinstance(title, str) and title.strip())):
         raise ValueError(f"ui.dialog() takes its title first, a sentence or a state value: ui.dialog(\"Change the "
                          f"deadline\", ...); got {title!r}")
     given = tuple(fields) if isinstance(fields, (list, tuple)) else (fields,)
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    inputs = tuple(one for one in given if _is_input(one))
+    buttons = tuple(one for one in (*body, *given) if isinstance(one, vocab.Button))
+    for one in buttons:
+        _check_button(title, one)
+    if not isinstance(once, bool):
+        raise TypeError(f"ui.dialog({title!r}, once=) is True or False; got {once!r}")
+    if once and submit is None:
+        raise TypeError(f"ui.dialog({title!r}, once=True) runs its submit once per opening: give it submit=.")
+    if load is not None and _kind(load) not in ("action", "job"):
+        raise TypeError(f"ui.dialog({title!r}, load=) is an @ui.action or @ui.job taking the dialog's values, run once "
+                        f"it has opened; got {called(load)}")
+    if not (submit_label is None or isinstance(submit_label, rx.Var) or
+            (isinstance(submit_label, str) and submit_label.strip())):
+        raise TypeError(f"ui.dialog({title!r}, submit_label=) is the submit's words, a sentence or a state value; "
+                        f"got {submit_label!r}")
     ack_field = None
     if acknowledge is not None:
         from lex.lex_app.reflex.ui.pages.parts import state_field
@@ -259,12 +294,9 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
         if check is None or submit is None:
             raise TypeError(f"ui.dialog({title!r}, acknowledge=) needs check= (it works the list out as the dialog "
                             f"opens, and runs again when it is sent) and submit= (what runs once each box is ticked).")
-    if given and submit is None:
+    if inputs and submit is None:
         raise TypeError(f"ui.dialog({title!r}) has fields and no submit=: name the handler that receives what was "
                         f"entered: submit=OrderState.set_deadline.")
-    if submit is not None and not given and acknowledge is None:
-        raise TypeError(f"ui.dialog({title!r}) has submit= and no fields: a dialog without fields is information "
-                        f"with one Close. To ask before a handler runs, write ui.button(..., confirm=\"...?\").")
     if submit is not None and _kind(submit) not in ("action", "job"):
         raise TypeError(f"ui.dialog({title!r}, submit=) is an @ui.action or @ui.job; got {called(submit)}")
     if check is not None and _kind(check) != "action":
@@ -279,7 +311,27 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
         review.guard(submit, "dialog", check)
     elif submit is not None:                        # a page listing it in overlays= guards it (guard_follow_up)
         review.plain_dialog(submit, _plain_use(title))
-    return Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field)
+    # Its buttons and its load run only from this dialog, with the values the server holds for it (G71, G73).
+    for one in {id(handler): handler for handler in (load, *(one.handler for one in buttons))
+                if handler is not None}.values():
+        review.refuse_unreviewed(one, f"a dialog's button or load= (ui.dialog({title!r}))", "A dialog's button runs its handler "
+                                 "straight; put the job on a ui.button of the page, whose review asks before it runs.")
+        review.guard_dialog_button(one, check)
+    return Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field, load, bool(once),
+                  buttons)
+
+
+def _check_button(title: Any, button: Any) -> None:
+    """A button in a dialog (G73): it runs an action or a job with the dialog's values, and nothing else."""
+    wrong = ("values of its own" if button.args else "to=" if button.to is not None else
+             "confirm=" if button.confirm is not None else "ask=" if button.ask else
+             "opens=" if button.opens is not None else "needs=" if button.needs is not None else
+             "no handler" if _kind(button.handler) not in ("action", "job") else "")
+    if wrong:
+        raise TypeError(f"ui.dialog({title!r}) holds the button `{button.label}` with {wrong}: a dialog's button runs "
+                        f"an @ui.action or @ui.job with the dialog's values, as its check does -- "
+                        f"`ui.button(\"Read again\", State.read_rooms)` and `def read_rooms(self, key)`. A link "
+                        f"is `ui.link`; a question before it runs is the dialog itself.")
 
 
 def _body(ctx: Build, parts: tuple) -> list:
@@ -287,10 +339,83 @@ def _body(ctx: Build, parts: tuple) -> list:
     from lex.lex_app.reflex.ui.pages import kinds, tables, vocab
 
     allowed = tuple(kind for kind in vocab.CONTENT if kind not in (vocab.Button, vocab.Menu, vocab.Reveal, vocab.Steps))
-    found = take(ctx, list(parts), (*allowed, tables.Table),
+    found = take(ctx, list(parts), (*allowed, tables.Table, _pressed_class()),
                  "a dialog's body shows what a section holds -- `ui.note`, `ui.text`, `ui.fact`, `ui.message`, a "
                  "table, `ui.custom_block(...)` -- and never a button: its buttons are its submit and Cancel.")
     return kinds._stacked(ctx, found)
+
+
+def _pressed_class() -> type:
+    """The class of a dialog's button as built (G73), made once: vocab is imported only when a dialog is built."""
+    if _PRESSED:
+        return _PRESSED[0]
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    @dataclasses.dataclass(eq=False)
+    class Pressed(vocab.Button):
+        """A button of a dialog (G73), as built: pressing it names the dialog and its place, nothing else."""
+
+        dialog: str = ""
+        number: int = 0
+
+        def click(self, ctx: Build) -> Any:
+            from lex.lex_app.reflex.ui.state import State
+
+            return State.ui_dialog_press(self.dialog, self.number)
+
+    _PRESSED.append(Pressed)
+    return Pressed
+
+
+_PRESSED: list = []  # the class, made once vocab is importable
+
+
+def _pressing(parts: tuple, declared: Dialog, ident: str) -> list:
+    """``parts`` with each of the dialog's buttons as built for the dialog ``ident`` (its place, by number)."""
+    from lex.lex_app.reflex.ui.pages import vocab
+
+    places = {id(one): number for number, one in enumerate(declared.buttons)}
+    out = []
+    for one in parts:
+        if isinstance(one, vocab.Button) and id(one) in places:
+            given = {f.name: getattr(one, f.name) for f in dataclasses.fields(one) if f.init}
+            if declared.once and given.get("visible") is None:     # written, its buttons run nothing: not shown
+                from lex.lex_app.reflex.ui.state import State
+
+                given["visible"] = State.ui_dialog_written != ident
+            one = _pressed_class()(**given, dialog=ident, number=places[id(one)])
+        out.append(one)
+    return out
+
+
+def _is_input(one: Any) -> bool:
+    from lex.lex_app.reflex.ui.pages import forms as page_forms
+
+    return isinstance(one, (page_forms.Field, page_forms.Repeat, page_forms.FieldRows))
+
+
+def _outcome(handler: Any, close: Any) -> rx.Component:
+    """What a written ``once=True`` dialog shows instead of its fields (G71): a job's progress while it runs, the
+    submit's refusal or failure, its ``ui.results`` lines (``State.ui_dialog_results``), or "Done." when it said
+    nothing; Close."""
+    import rfds
+
+    from lex.lex_app.reflex.ui.pages import forms, jobparts
+    from lex.lex_app.reflex.ui.state import State
+
+    lines = State.ui_dialog_results
+    failed = runs.failed(handler).to(str)
+    refused = State.ui_refused.get(runs.key_of(handler), {}).get("message", "").to(str)
+    quiet = ~runs.running(handler) & (failed == "") & (refused == "") & (lines.length() == 0)
+    parts: list = []
+    if _kind(handler) == "job":
+        parts.append(forms.job_progress(handler))
+    parts.extend([forms._refusal(handler),
+                  rx.cond(failed != "", rfds.inline_message(failed, tone="danger", role="alert")),
+                  rx.cond(lines.length() > 0, jobparts.result_lines(lines)),
+                  rx.cond(quiet, rfds.inline_message(say("Done."), tone="success")),
+                  forms.footer(close, dialog=True)])
+    return rfds.stack(*parts, custom_attrs={"data-lex-dialog-written": "true"})
 
 
 @dataclasses.dataclass(frozen=True)
@@ -383,6 +508,14 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     is_open = State.ui_asking == ident
     if declared.check is not None and not follow:
         _check_takes(at, declared, button)
+    if declared.check is None and declared.submit is not None and not follow and (
+            declared.once or not any(_is_input(one) for one in declared.fields)):
+        why = "once=True" if declared.once else "submit= and no fields (a confirmation)"
+        raise at.fail(f"the dialog `{declared.title}` has {why} and no check=, and the button `{button.label}` opens "
+                      f"it: its submit would run on an opening the browser chose.",
+                      "Give the dialog a check= -- it runs on the server before the dialog opens and again when it "
+                      "is sent, and its opening issues the one-time key the submit spends -- or open it only with "
+                      "ui.open_dialog (a page's overlays=, or @ui.job(opens_after=)).")
     if declared.check is None and declared.submit is not None and not follow:
         from lex.lex_app.reflex.ui import table_actions
 
@@ -393,39 +526,59 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         _BUTTONS.setdefault(name_of(declared), {})[table_actions.where(ctx)] = named if picks else ""
         if not picks:
             _PINNED[ident] = tuple(button.args)
-    body = _body(at, declared.body)
+    body = _body(at, tuple(_pressing(declared.body, declared, ident)))
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
     if declared.submit is not None:
         handler = forms._receiver(at, declared.submit, also=_before_values(declared.submit) if follow
                                   else len(button.args))
-        asked = forms._fields(at.at(f"{at.slot}.fields"), list(declared.fields))
+        items = _pressing(declared.fields, declared, ident)
+        asked = forms._fields(at.at(f"{at.slot}.fields"), [one for one in items if _is_input(one)])
         receives = rules.Receives(fields=tuple(one.expect(at, handler) for one in asked),
                                   where=f"the dialog `{declared.title}` on page `{ctx.page}`", dialog=True)
         forms._register(at, handler, receives)
         live = forms.live_of(at, handler, receives, ident, asked,
                              dialog=_before_values(declared.submit) if follow else len(button.args))
         with form_scope(ident):
-            controls = forms._controls(at, handler, asked, resets, live=live)
+            built = iter(forms._controls(at, handler, asked, resets, live=live))
+        controls = []
+        for one in items:           # notes, facts and buttons between and below the fields, where written (G73)
+            if _is_input(one):
+                controls.append(next(built))
+            else:
+                controls.extend(_body(at.at(f"{at.slot}.fields"), (one,)))
         if declared.acknowledge is not None:
             controls.append(_ticks(handler, resets))
-        words = declared.submit_label if declared.submit_label is not None else \
-            handler.fn.__name__.replace("_", " ").capitalize()
-        runs.name_job(handler, words)
-        why_not = exclusive_reason(ctx, handler)
-        send = rfds.button(say(words), type="submit", intent="primary", loading=runs.running(handler), **why_not)
+        named = handler.fn.__name__.replace("_", " ").capitalize()
+        words = declared.submit_label if declared.submit_label is not None else named
+        runs.name_job(handler, named if isinstance(words, rx.Var) else words)
+        shown = rx.cond(words.to(str) != "", words, say(named)) if isinstance(words, rx.Var) else say(words)
+        waiting: dict = {}
+        if declared.load is not None:         # the submit waits for what the dialog reads (G71)
+            reading = runs.running(declared.load)
+            waiting = {"disabled": reading, "disabled_reason": rx.cond(reading, say("Still checking."), None)}
+        why_not = vocab.exclusive_why_not(ctx, handler, waiting)
+        send = rfds.button(shown, type="submit", intent="primary", loading=runs.running(handler), **why_not)
+        above = list(body) if not declared.once else []    # a written dialog keeps its body above what happened
+        if declared.load is not None and _kind(declared.load) == "job":
+            above.append(forms.job_progress(declared.load, stop=False))    # the read's progress (G71)
         if live is None:
-            content = rfds.form(*body, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True), id=ident,
-                                on_submit=lambda data: State.ui_dialog_submit(ident, data))
+            content = rfds.form(*above, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
+                                id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data))
         else:
-            content = rfds.form(*body, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
+            content = rfds.form(*above, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
                                 *live.watchers(), id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data),
                                 custom_attrs={"onInput": live.on_input()})
+        if declared.once:
+            close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
+            content = rfds.stack(*body, rx.cond(State.ui_dialog_written == ident, _outcome(handler, close), content))
         if resets:      # the dialog's content mounts when it opens: each field starts from its value as it is now
             content = rx.fragment(content, on_mount=list(resets))
     else:
         close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
-        content = rfds.stack(*body, forms.footer(close, dialog=True))
+        reading = [forms.job_progress(declared.load, stop=False)] if declared.load is not None and \
+            _kind(declared.load) == "job" else []
+        content = rfds.stack(*body, *reading, forms.footer(close, dialog=True))
     shown = kinds._rfds(at, lambda: rfds.dialog(content, open=is_open, on_open_change=State.ui_ask_close,
                                                 title=_title(declared)))
     ctx.overlays.append(shown)
@@ -446,7 +599,10 @@ def _title(declared: Dialog) -> Any:
     the dialog is named by its submit's words, so it always has an accessible name."""
     if not isinstance(declared.title, rx.Var):
         return say(declared.title)
-    if declared.submit_label is not None:
+    if isinstance(declared.submit_label, rx.Var) and declared.submit is not None:
+        named = say(declared.submit.fn.__name__.replace("_", " ").capitalize())
+        fallback = rx.cond(declared.submit_label.to(str) != "", declared.submit_label, named)
+    elif declared.submit_label is not None:
         fallback = say(declared.submit_label)
     elif declared.submit is not None:
         fallback = say(declared.submit.fn.__name__.replace("_", " ").capitalize())

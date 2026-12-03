@@ -617,9 +617,11 @@ class ReviewView(RowsNotStored, rx.State):
                      if isinstance(one, Fact)]
             items = _summary_items(job, [one for one in parts if not isinstance(one, Fact)])
             call = review_call(body, given_args, given_kwargs, sent_from, convert=not held)
+            # Without workspace= the key keeps the reviewed value itself, bounded (G74).
+            kept = {"value": answer.value} if wanted.snapshot and options.get("workspace") is None else {}
             key = reviews.issue(tab=session.tab, owner=session.user.id, job=job, call=call,
-                                boxes=len(boxes), word=wanted.type_word)
-            if wanted.snapshot:
+                                boxes=len(boxes), word=wanted.type_word, **kept)
+            if wanted.snapshot and not kept:
                 area = workspace.reach_for(options["workspace"], tab=session.tab, owner=session.user.id)
                 area[("review", key)] = answer.value
         except Exception as exc:  # noqa: BLE001 - told as a toast; the dialog stays closed

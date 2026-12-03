@@ -218,7 +218,6 @@ class TestCluster01fr_Dialog(SimpleTestCase):
         for call, words in (
                 (lambda: ui.dialog("", ui.text("x")), "ui.dialog() takes its title first"),
                 (lambda: ui.dialog("Edit", fields=[ui.field("a")]), "has fields and no submit="),
-                (lambda: ui.dialog("Edit", submit=DeadlineState.set_deadline), "has submit= and no fields"),
                 (lambda: ui.dialog("Edit", fields=[ui.field("a")], submit=DeadlineState.rebuild,
                                    check=DeadlineState.checked_job), "check=) is a @ui.action"),
                 (lambda: ui.button("Edit", opens=EDIT, to=CTX), "opens= opens a dialog"),
@@ -228,9 +227,14 @@ class TestCluster01fr_Dialog(SimpleTestCase):
                 with self.assertRaises((TypeError, ValueError)) as caught:
                     call()
                 self.assertIn(words, str(caught.exception))
-        with self.assertRaises(PageError) as nested:
-            _embedded(ui.button("Open", opens=ui.dialog("Nested", ui.button("Again", DeadlineState.no_values, 1))))
-        self.assertIn("a dialog's body shows", str(nested.exception))
+        # Moved by batch O (1iz, 1.2106/1.2114): a dialog's body may hold a button running with the dialog's values,
+        # never one with values of its own; a dialog with submit= and no fields is a confirmation that needs check=.
+        with self.assertRaises(TypeError) as nested:
+            ui.dialog("Nested", ui.button("Again", DeadlineState.no_values, 1))
+        self.assertIn("values of its own", str(nested.exception))
+        with self.assertRaises(PageError) as unchecked:
+            _embedded(ui.button("Edit", opens=ui.dialog("Edit", submit=DeadlineState.set_deadline)))
+        self.assertIn("check=", str(unchecked.exception))
         with self.assertRaises(PageError) as no_values:
             _embedded(ui.button("Edit", 1, opens=ui.dialog("Edit", fields=[ui.field("a")],
                                                            submit=DeadlineState.no_values)))

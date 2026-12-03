@@ -180,6 +180,15 @@ class _Key:
     state: str = "open"                 # open, armed, spent
     note: str = ""                      # the note confirmed with the review (``note=``)
     armed: float = 0.0                  # when it was armed: an armed key lives :data:`ARMED_SECONDS`
+    value: bytes = b""                  # the reviewed value, pickled (``snapshot=True`` without ``workspace=``, G74)
+
+
+#: The largest reviewed value a key keeps itself (``ui.review(snapshot=True)`` without ``workspace=``), pickled.
+SNAPSHOT_BYTES = 64 * 1024
+#: The most reviewed-value bytes one person's keys hold together, and the whole process's: past either, the oldest
+#: kept values go first (the person's own first), and their reviews are no longer current.
+SNAPSHOT_PERSON_BYTES = 4 * 1024 * 1024
+SNAPSHOT_PROCESS_BYTES = 64 * 1024 * 1024
 
 
 #: The most keys this process keeps; past it the oldest go first (each is small, but a page sending reviews in a
@@ -198,8 +207,17 @@ _BY_OWNER: dict[str, set[str]] = {}
 _LOCK = threading.Lock()
 
 
+#: Bytes of reviewed values held: by person, and the process's total under ``""``.
+_VALUE_BYTES: dict[str, int] = {}
+
+
 def _drop(key: str) -> None:
     held = _KEYS.pop(key, None)
+    if held is not None and held.value:
+        for at in (held.owner, ""):
+            _VALUE_BYTES[at] = _VALUE_BYTES.get(at, 0) - len(held.value)
+            if _VALUE_BYTES[at] <= 0:
+                _VALUE_BYTES.pop(at, None)
     if held is not None:
         for index, at in ((_BY_TAB, (held.tab, held.owner)), (_BY_OWNER, held.owner)):
             mine = index.get(at)
@@ -225,17 +243,73 @@ def _add(key: str, held: _Key) -> None:
     while theirs and len(theirs) >= MOST_KEYS_PER_PERSON:     # their own oldest first, never another person's
         _drop(min(theirs, key=lambda one: _KEYS[one].issued))
         theirs = _BY_OWNER.get(held.owner)
+    if held.value:                                            # bounded: the person's oldest first, then anyone's
+        size = len(held.value)
+        while _VALUE_BYTES.get(held.owner, 0) + size > SNAPSHOT_PERSON_BYTES:
+            valued = [one for one in _BY_OWNER.get(held.owner, ()) if _KEYS[one].value]
+            if not valued:
+                break
+            _drop(min(valued, key=lambda one: _KEYS[one].issued))
+        while _VALUE_BYTES.get("", 0) + size > SNAPSHOT_PROCESS_BYTES:
+            oldest = next((one for one, kept in _KEYS.items() if kept.value), None)
+            if oldest is None:
+                break
+            _drop(oldest)
+        for at in (held.owner, ""):
+            _VALUE_BYTES[at] = _VALUE_BYTES.get(at, 0) + size
     _KEYS[key] = held
     _BY_TAB.setdefault((held.tab, held.owner), set()).add(key)
     _BY_OWNER.setdefault(held.owner, set()).add(key)
 
 
-def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: str | None = None) -> str:
-    """A new key for the review of ``job`` called with ``call`` (``runs.call_key``), on ``tab``, for ``owner``."""
+_NOTHING = object()
+
+
+def _pickled(value: Any) -> bytes:
+    """``value`` as the bytes a key keeps (G74): a ``TypeError`` or ``ValueError`` in words when it cannot be kept."""
+    import pickle
+
+    try:
+        kept = pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
+    except Exception as exc:  # noqa: BLE001 - said in words: the summary's failure
+        raise TypeError(f"ui.review(snapshot=True): the reviewed value cannot be kept without workspace= "
+                        f"({type(exc).__name__}). Give the job @ui.job(workspace=...) to keep it in its area.") from None
+    if len(kept) > SNAPSHOT_BYTES:
+        raise ValueError(f"ui.review(snapshot=True): the reviewed value is {len(kept) // 1024 + 1} KB; without "
+                         f"workspace= it may be at most {SNAPSHOT_BYTES // 1024} KB. Give the job "
+                         f"@ui.job(workspace=...) to keep a larger one in its area.")
+    return kept
+
+
+def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: str | None = None,
+          value: Any = _NOTHING) -> str:
+    """A new key for the review of ``job`` called with ``call`` (``runs.call_key``), on ``tab``, for ``owner``.
+
+    ``value``: the reviewed value the key keeps itself (``snapshot=True`` without ``workspace=``), pickled, at most
+    :data:`SNAPSHOT_BYTES`; the job receives a copy of it once the key is spent (:func:`reviewed_of`)."""
+    kept = b"" if value is _NOTHING else _pickled(value)
     key = secrets.token_urlsafe(32)
     with _LOCK:
-        _add(key, _Key(tab, owner, job, call, _now(), (boxes, word)))
+        _add(key, _Key(tab, owner, job, call, _now(), (boxes, word), value=kept))
     return key
+
+
+def reviewed_of(key: str | None, *, tab: str, owner: str) -> Any:
+    """The reviewed value the key ``key`` of ``tab`` and ``owner`` kept, as a fresh copy, taken once (the key keeps
+    no more of it); ``LookupError`` when it holds none (gone, another tab's or person's, already taken)."""
+    import pickle
+
+    with _LOCK:
+        held = _KEYS.get(key or "") if isinstance(key, str) else None
+        if held is None or (held.tab, held.owner) != (tab, owner) or not held.value:
+            raise LookupError("no reviewed value is kept for this review")
+        kept, size = held.value, len(held.value)
+        held.value = b""
+        for at in (held.owner, ""):
+            _VALUE_BYTES[at] = _VALUE_BYTES.get(at, 0) - size
+            if _VALUE_BYTES[at] <= 0:
+                _VALUE_BYTES.pop(at, None)
+    return pickle.loads(kept)  # noqa: S301 - bytes this process pickled itself from the job's own summary
 
 
 def arm(key: str, *, tab: str, owner: str, ticked: int, typed: str, note: str = "") -> bool:
@@ -333,6 +407,8 @@ def plain(handler: Any, where: str) -> None:
     check or a confirmation's ticks guard it."""
     ident, name = _ident(handler)
     known = _GUARDED.get(ident)
+    if known is not None and where == BUTTON_USE and ident in _DIALOG_BUTTONS:
+        return              # a dialog's button (G73) as ui.button makes it; one placed on a page is refused there
     if known is not None:
         dialog = known[0] == "dialog"
         guarded_by = "its dialog (ui.dialog(check=...))" if dialog else "its confirmation (ui.confirm(acknowledge=...))"
@@ -346,6 +422,38 @@ def plain(handler: Any, where: str) -> None:
     from lex.lex_app.reflex.ui import leave
 
     leave.seen(handler)
+
+
+#: What a plain ``ui.button`` notes as its use (:func:`plain`). A dialog's own button (G73) is made by ``ui.button``
+#: too, before the dialog takes it: that use is the dialog's (:func:`guard_dialog_button`), and a ``ui.button`` of
+#: such a handler placed on a page is refused when the page is built (:func:`dialog_button`).
+BUTTON_USE = "a ui.button"
+#: The handlers a dialog's button or ``load=`` runs: guarded by their dialog.
+_DIALOG_BUTTONS: set[str] = set()
+
+
+def guard_dialog_button(handler: Any, check: Any = None) -> None:
+    """``handler`` runs from a dialog's button or is its ``load=`` (G71, G73): it runs only from that dialog, with
+    the values the server holds for it. The plain use its ``ui.button`` noted is the dialog's; any other plain use (a
+    form's submit, a toast's action) is refused."""
+    ident, name = _ident(handler)
+    others = sorted(_USES.get(ident, set()) - {BUTTON_USE})
+    if others:
+        raise TypeError(f"{name} runs from a dialog's button or load=, and also from {others[0]}: a dialog's handler "
+                        f"runs only from its dialog, with the values the server holds for it. Give the other use a "
+                        f"handler of its own (both may call a method of the state, self._{name.split('.')[-1]}(...)).")
+    if _PLAIN.get(ident) == BUTTON_USE:
+        _PLAIN.pop(ident, None)
+    _USES.pop(ident, None)
+    guard(handler, "dialog", check)
+    _DIALOG_BUTTONS.add(ident)
+
+
+def dialog_button(handler: Any) -> bool:
+    """Whether ``handler`` runs only from a dialog's button or load= (a page's ``ui.button`` of it is refused)."""
+    if getattr(getattr(handler, "fn", None), "__ui_fn__", None) is None:
+        return False                    # not a lex.ui handler as written (a call with its values, a raw event)
+    return _ident(handler)[0] in _DIALOG_BUTTONS
 
 
 #: What guards the submit of a dialog without ``check=`` that a page lists in ``overlays=`` for ``ui.open_dialog``.
@@ -498,6 +606,7 @@ def forget_tab(tab: str) -> int:
 
 def clear() -> None:
     with _LOCK:
+        _VALUE_BYTES.clear()
         _KEYS.clear()
         _BY_TAB.clear()
         _BY_OWNER.clear()

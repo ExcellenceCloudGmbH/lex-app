@@ -796,7 +796,9 @@ async def _shown(state: Any, key: str, found: list) -> tuple[list, Any]:
             rest.append(State.ui_dialog_next())
         else:
             rest.append(item)
-    if last is not None:
+    if last is not None and forms.written_by(state, key):     # a once=True dialog's write: kept in it (G71)
+        state.ui_dialog_results = [dict(one) for one in last.items]
+    elif last is not None:
         from lex.lex_app.reflex.ui.pages import jobparts
 
         (await state.get_state(jobparts.ResultsView))._show(last)
@@ -1502,8 +1504,12 @@ def _stale_review() -> str:
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
         limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
         wait: float = 0, confirm: Any = None, on_end: Any = None, exclusive: bool = False,
-        latest: bool = False) -> Any:
+        latest: bool = False, opens_after: Any = None) -> Any:
     """Long work, written as a plain function; the user keeps working while it runs.
+
+    ``opens_after=NEXT`` (a ``ui.dialog``, or a list of them): the dialog the job opens after it with
+    ``ui.open_dialog(NEXT, ...)``. Every page that builds a button running the job builds the dialog beside it, as a
+    page's ``overlays=[NEXT]`` would: it opens only from the job's run, with values only the server holds.
 
     The body works on a copy of the state. Only what it changed is written back, at each
     ``yield`` and at the end; after a ``yield`` it sees what the user changed meanwhile. One run
@@ -1622,9 +1628,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     if confirm is not None and not isinstance(confirm, reviews.Review):
         raise TypeError("@ui.job(confirm=) takes ui.review(...): a job's review is enforced on the server. "
                         "A plain question belongs on its button: ui.button(..., confirm=\"Send it?\").")
-    if confirm is not None and confirm.snapshot and workspace is None:
-        raise TypeError("@ui.job(confirm=ui.review(..., snapshot=True)) needs workspace=: the reviewed value is "
-                        "kept in the job's area until it runs.")
+    after = _opens_after(opens_after)
     job_workspace = workspace
 
     def decorate(fn: Callable[..., Any]) -> Any:
@@ -1893,6 +1897,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             return                        # another press spent it meanwhile: ignored
                         if verdict == "stale":
                             failure = results.Refuse(_stale_review())
+                        elif confirm.snapshot and job_workspace is None:    # kept in the review's own key (G74)
+                            try:
+                                kwargs = {**kwargs, "reviewed": reviews.reviewed_of(review_key, tab=session.tab,
+                                                                                    owner=session.user.id)}
+                            except LookupError:
+                                failure = results.Refuse(_stale_review())
                         elif confirm.snapshot:            # what was reviewed is what runs
                             try:
                                 kwargs = {**kwargs, "reviewed": area[("review", review_key)]}
@@ -2096,14 +2106,32 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             wrapper.__signature__ = signature.replace(parameters=params)
         _mark(wrapper, fn, "job", requires=requirements, stop_on_leave=stop_on_leave, limit=limit,
               workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time, wait=wait, confirm=confirm,
-              on_end=on_end, exclusive=exclusive, latest=latest)
+              on_end=on_end, exclusive=exclusive, latest=latest, opens_after=after)
         wrapper.__ui_again__ = functools.partial(job, requires=requires, stop_on_leave=stop_on_leave, limit=limit,
                                                  workspace=job_workspace, claim=claim, one_at_a_time=one_at_a_time,
                                                  wait=wait, confirm=confirm, on_end=on_end, exclusive=exclusive,
-                                                 latest=latest)
+                                                 latest=latest, opens_after=opens_after)
         return rx.event(wrapper, background=True)
 
     return decorate(fn) if fn is not None else decorate
+
+
+def _opens_after(given: Any) -> tuple:
+    """``@ui.job(opens_after=)`` as the dialogs it names (G75); a ``TypeError`` for anything else."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    if given is None:
+        return ()
+    listed = tuple(given) if isinstance(given, (list, tuple)) else (given,)
+    if not listed or not all(isinstance(one, dialogs.Dialog) for one in listed):
+        raise TypeError(f"@ui.job(opens_after=) is the ui.dialog(...) the job opens after it with ui.open_dialog, or "
+                        f"a list of them: `@ui.job(opens_after=NEXT)`; got {given!r}")
+    return listed
+
+
+def opens_after(handler: Any) -> tuple:
+    """The dialogs a job opens after it (``@ui.job(opens_after=)``): a page building its button builds them too."""
+    return tuple((getattr(getattr(handler, "fn", None), "__ui_options__", None) or {}).get("opens_after") or ())
 
 
 def job_handler(key: str) -> tuple[Any, Any]:

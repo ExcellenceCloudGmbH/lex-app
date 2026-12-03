@@ -365,13 +365,12 @@ class TestCluster01fk_Review(SimpleTestCase):
               without reviewed; ui.review(summary=PlanState.send_other); @ui.job(confirm="Send it?");
               a page with ui.button("Send", PlanState.send, "P-7", confirm="Send it?"); the same page without
               the button's confirm=
-        Then: TypeError naming workspace=; TypeError naming reviewed=; TypeError asking for the method's name;
+        Then: (moved by batch O, 1.2112: a small reviewed value is kept in the review's own key) the job is declared;
+              TypeError naming reviewed=; TypeError asking for the method's name;
               TypeError naming ui.review; PageError naming the button and ui.review;
               the page builds, the button opens the review (ReviewView.open) and the review dialog is on the page
         """
-        with self.assertRaises(TypeError) as raised:
-            ui.job(confirm=ui.review("Send the plan", summary="_plan_summary", snapshot=True))
-        self.assertIn("workspace=", str(raised.exception))
+        ui.job(confirm=ui.review("Send the plan", summary="_plan_summary", snapshot=True))   # no TypeError (G74)
 
         def body(self, plan_id: str):
             return None

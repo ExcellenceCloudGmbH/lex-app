@@ -1528,6 +1528,33 @@ receives the investor's `id`, a number, and lists their commitments.
   the page is built.
 - It works in a form, in a wizard's step and in a button's `ask=`, like every field.
 
+### A line about the list, groups, and an option that cannot be picked
+
+The rows handler may say something about the list it searched, and shape each option:
+
+```python
+class Booking(ui.State):
+    @ui.rows
+    def rooms(self, search):
+        found = [{"id": room.id, "label": room.name, "group": room.wing,
+                  "note": f"{room.seats} seats",
+                  "disabled": "Booked all day." if room.booked else ""}
+                 for room in rooms_of(self.params["site"], search)]
+        return ui.matches(found[:50], note=f"Showing {min(len(found), 50)} of {len(found)} rooms.")
+```
+
+- **`ui.matches(rows, note=...)`**: the note is shown under the field until its next search, as the
+  server worked it out. A table's rows handler returns a plain list; `ui.matches` there is refused.
+- **`"group"`**: a heading over the rows that follow with the same group, in the order given (sort
+  them by group). Screen readers hear the group with each option.
+- **`"note"`**: a second line under the option's label.
+- **`"disabled"`**: the reason the option cannot be picked, a sentence. It is drawn disabled, with the
+  reason as its second line, and the server never accepts it: it is left out of what the form takes,
+  an earlier offer of the same value is withdrawn, and a form sending it is refused at the field in
+  the reason's words.
+- Each text is at most 300 characters; a reason that is not text is the handler's mistake (the
+  field says the search failed, and the log says why).
+
 ## When something is wrong in the page
 
 A form is checked when the page is built, and a mistake stops the app with a sentence that says

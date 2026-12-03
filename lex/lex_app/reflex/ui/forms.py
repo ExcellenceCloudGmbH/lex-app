@@ -167,8 +167,24 @@ def searched(field: str, source: Any, invalid: str, receives: str = "") -> str:
     return ""
 
 
-def _offer(key: str, raw: Any, text: str) -> dict[str, tuple[Any, str]]:
-    """A page of the rows ``raw`` as matches: the value as text -> (the row's own id, its label).
+def _row_text(key: str, row: dict, name: str, index: int) -> str:
+    """A row's ``"group"``, ``"note"`` or ``"disabled"`` (G72) as the text shown, at most ``rows.SAID_CHARS``; ``""``
+    when it is not there. Anything but text (or nothing) is the rows handler's mistake."""
+    from lex.lex_app.reflex.ui import rows
+
+    found = row.get(name)
+    if found in (None, "", False):
+        return ""
+    if not isinstance(found, str):
+        raise rows.RowsError(f"{key}: row {index} has {name}={found!r}; a choice's row gives \"{name}\" as a "
+                             f"sentence" + (" -- the reason it cannot be picked: "
+                                            "`\"disabled\": \"Booked all day.\"`." if name == "disabled" else "."))
+    return " ".join(found.split())[:rows.SAID_CHARS]
+
+
+def _offer(key: str, raw: Any, text: str) -> dict[str, tuple[Any, str, dict]]:
+    """A page of the rows ``raw`` as matches: the value as text -> (the row's own id, its label, how it is shown:
+    ``{"description", "disabled", "group"}``).
 
     ``text`` is what the user typed when the rows handler does not search itself: its words are
     then matched against the labels, folded as RFDS's browser filter folds them.
@@ -190,7 +206,10 @@ def _offer(key: str, raw: Any, text: str) -> dict[str, tuple[Any, str]]:
         value = str(ident)
         if value in found:
             raise rows.RowsError(f"{key}: two rows have the id {value!r}; `id` is different on every row.")
-        found[value] = (ident, label)       # the handler receives the row's own id: an int stays an int
+        reason, note = _row_text(key, row, "disabled", index), _row_text(key, row, "note", index)
+        shown = {"description": reason or note, "disabled": "true" if reason else "",
+                 "group": _row_text(key, row, "group", index)}
+        found[value] = (ident, label, shown)    # the handler receives the row's own id: an int stays an int
         if len(found) == MATCHES:
             break
     return found
@@ -206,11 +225,11 @@ def forget_offers(state: Any, *, visit: bool = False) -> None:
 
     user = context.user_id_of(state)
     if str(state._ui_offered_to or "") != user:
-        if state._ui_offered or state.ui_matches:
-            state._ui_offered, state.ui_matches = {}, {}
+        if state._ui_offered or state.ui_matches or state._ui_unpickable or state.ui_matches_said:
+            state._ui_offered, state.ui_matches, state._ui_unpickable, state.ui_matches_said = {}, {}, {}, {}
         state._ui_offered_to = user
-    elif visit and state.ui_matches:
-        state.ui_matches = {}
+    elif visit and (state.ui_matches or state.ui_matches_said):
+        state.ui_matches, state.ui_matches_said = {}, {}
 
 
 def ask(state: Any, field: str, text: Any, values: Any = None) -> Any:
@@ -317,8 +336,8 @@ async def _search_once(state: Any, field: str, number: int) -> None:
     offered: dict = {}
     if failure is None:
         try:
-            raw = await rows.read(source, owner, search=text, draft=draft, values=given)
-            offered = _offer(key, raw, "" if rows.takes_search(source) else text)
+            raw = await rows.read(source, owner, search=text, draft=draft, values=given, said=True)
+            offered = _offer(key, raw.rows, "" if rows.takes_search(source) else text)
         except Exception as exc:  # noqa: BLE001 - as a table: logged with a reference, never the exception's text
             failure = exc
     async with state:
@@ -327,13 +346,29 @@ async def _search_once(state: Any, field: str, number: int) -> None:
         if failure is not None:
             state.ui_invalid = {**dict(state.ui_invalid), found.invalid: rows.describe(failure, key, "")}
             state.ui_matches = {**dict(state.ui_matches), field: []}
+            state.ui_matches_said = {name: one for name, one in dict(state.ui_matches_said).items() if name != field}
             return
-        state.ui_matches = {**dict(state.ui_matches),
-                            field: [{"value": value, "label": label} for value, (_, label) in offered.items()]}
-        kept = {**dict(dict(state._ui_offered).get(field) or {}), **{value: one for value, (one, _) in offered.items()}}
+        shown, group = [], None
+        for value, (_, label, how) in offered.items():
+            heading = how["group"] if how["group"] and how["group"] != group else ""
+            group = how["group"]                    # a heading over the rows that follow with the same group (G72)
+            shown.append({"value": value, "label": label, "description": how["description"],
+                          "disabled": how["disabled"], "heading": heading, "group": how["group"]})
+        state.ui_matches = {**dict(state.ui_matches), field: shown}
+        state.ui_matches_said = {**{name: one for name, one in dict(state.ui_matches_said).items() if name != field},
+                                 **({field: raw.note} if raw.note else {})}
+        # A disabled option is never accepted: not offered, an earlier offer of it withdrawn, its reason kept.
+        refused = {value: how["description"] for value, (_, _, how) in offered.items() if how["disabled"]}
+        kept = {**dict(dict(state._ui_offered).get(field) or {}),
+                **{value: one for value, (one, _, how) in offered.items() if not how["disabled"]}}
         if len(kept) > OFFERED:
-            kept = {value: one for value, (one, _) in offered.items()}
+            kept = {value: one for value, (one, _, how) in offered.items() if not how["disabled"]}
+        kept = {value: one for value, one in kept.items() if value not in refused}
         state._ui_offered = {**dict(state._ui_offered), field: kept}
+        reasons = {value: why for value, why in dict(dict(state._ui_unpickable).get(field) or {}).items()
+                   if value not in kept}
+        reasons = dict(list({**reasons, **refused}.items())[-OFFERED:])
+        state._ui_unpickable = {**dict(state._ui_unpickable), field: reasons}
 
 
 #: Handler key -> its state class, for the forms declared ``keep=True``: their result stays across visits.
@@ -841,6 +876,12 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
             options = dict(dict(held or {}).get(expect.search) or {})
             if expect.new and str(given.get(f"{expect.key}__new") or "") in ("true", "1"):
                 options = {}                        # the user's own text, though it reads like an offered id
+            else:                                   # an option offered disabled: refused in its reason's words (G72)
+                unpickable = dict(dict(getattr(state, "_ui_unpickable", None) or {}).get(expect.search) or {})
+                reason = unpickable.get(str(given.get(expect.key) or ""))
+                if reason and str(given.get(expect.key) or "") not in options:
+                    values[expect.key], problems[expect.key] = None, str(reason)
+                    continue
         values[expect.key], problem = clean(expect, given.get(expect.key), options)
         if problem:
             problems[expect.key] = problem
@@ -1228,7 +1269,10 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     _set_invalid(state, key, problems)
     state.ui_done = {**dict(state.ui_done), key: False}         # the last result leaves: it was for other input
     state.ui_refused = {name: one for name, one in dict(state.ui_refused).items() if name != key}
-    if go and kind == "job" and state.ui_asking:                # the dialog that asked closes
+    written = go and writes_once(state, fn)
+    if written:                     # once=True: this opening's write has started; the dialog shows what happens (G71)
+        state.ui_dialog_written, state.ui_dialog_results = str(state.ui_asking), []
+    if go and kind == "job" and state.ui_asking and not written:    # the dialog that asked closes
         state._ui_close_asking()
     if go:
         sent = files_in(receives, values)
@@ -1237,6 +1281,25 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
 
             uploads.sending(state, key, sent, run=run)
     return (*others, values), arg, go
+
+
+def writes_once(state: Any, fn: Any) -> bool:
+    """Whether ``fn`` is the submit of the open ``ui.dialog(once=True)`` of ``state``'s tab (G71)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    opened = dialogs.registered(str(state.ui_asking or ""))
+    return opened is not None and opened.once and opened.submit is not None and ident(opened.submit) == ident(fn)
+
+
+def written_by(state: Any, key: str) -> bool:
+    """Whether the handler ``key`` (``runs.key_of``) wrote the open, written ``once=True`` dialog: its ``ui.results``
+    stay in that dialog (G71)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    asking = str(state.ui_asking or "")
+    opened = dialogs.registered(asking)
+    return opened is not None and opened.once and opened.submit is not None and bool(asking) and \
+        str(state.ui_dialog_written or "") == asking and runs.key_of(opened.submit) == key
 
 
 def accepted(state: Any, key: str) -> None:
@@ -1268,8 +1331,8 @@ def done(state: Any, key: str, *, close: bool = False, run: str | None = None) -
     state.ui_done = {**dict(state.ui_done), key: True}
     state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
     _drop_draft(state, key)
-    if close and state.ui_asking:
-        state._ui_close_asking()
+    if close and state.ui_asking and str(state.ui_dialog_written or "") != str(state.ui_asking):
+        state._ui_close_asking()                    # a written once=True dialog stays, showing what happened
     from lex.lex_app.reflex.ui import uploads
 
     uploads.sent(state, key, run=run)               # the files the form sent leave their fields

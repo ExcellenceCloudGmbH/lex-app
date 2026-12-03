@@ -477,6 +477,125 @@ message goes with that fund's key.
 - For a question before the work, give the button `confirm=` or `opens=`; for a dialog opened by
   raw code, `ui.opens(DIALOG, ...)` in a [raw component](/make-it-your-app/your-own-reflex).
 
+## Buttons inside a dialog, and notes between its fields
+
+A dialog's body and its `fields=` may hold buttons that do something without sending the dialog --
+read again, try again, enter a value by hand -- and notes, texts, facts and messages between or
+below the fields, drawn where they are written.
+
+```python
+class Rooms(ui.State):
+    free: list[str] = []
+    by_hand: bool = False
+
+    @ui.action
+    def may_move(self, booking_id: int):
+        if self.api.get(Booking, booking_id)["status"] == "closed":
+            raise ui.Refuse("This booking is closed.")
+
+    @ui.action
+    def read_rooms(self, booking_id: int):
+        self.free = free_rooms_for(booking_id)
+
+    @ui.action
+    def enter_by_hand(self, booking_id: int):
+        self.by_hand = True
+
+    @ui.action
+    def move(self, booking_id: int, values):
+        self.api.update(Booking, booking_id, {"room": values["room"]})
+
+
+MOVE = ui.dialog("Move the booking", ui.each(Rooms.free, lambda room: ui.text(room)),
+                 ui.button("Read again", Rooms.read_rooms),
+                 fields=[ui.field("room", required=True), ui.note("The guests are told by mail."),
+                         ui.button("Enter by hand", Rooms.enter_by_hand)],
+                 submit=Rooms.move, check=Rooms.may_move)
+```
+
+- **A button in a dialog runs with the dialog's values**, as its check does: `read_rooms` takes
+  `booking_id`, the value the dialog was opened with. It takes no values of its own, and no
+  `confirm=`, `ask=`, `opens=` or `to=` (refused when the dialog is declared); it may return what any
+  handler returns -- `ui.goto(...)` leaves the page, `ui.toast(...)` says something, a state value
+  the body shows changes. What was typed into the fields stays.
+- **The server decides.** The browser sends only the dialog and the button's place
+  (`State.ui_dialog_press`); the server runs the button only while that dialog is open, for the
+  person it was opened for, runs the dialog's check once more first (a refusal closes it, as a send's
+  does) and hands the handler the values it holds. The handler runs only by spending a one-time key
+  the press armed: its event sent straight runs nothing. It belongs to its dialog: a page's
+  `ui.button` of the same handler is refused when the page is built.
+
+## A second write: read what it reaches, write once, say what happened
+
+A first write may ask a second question ("Move the other bookings too?") whose answer is a second
+write. `load=` reads what it would reach once the dialog has opened, a button reads it again,
+`once=True` writes once per opening, and what happened to each item stays in the dialog.
+
+```python
+class Moving(ui.State):
+    reached: list[str] = []
+
+    @ui.action
+    def save(self, booking_id: int, values):
+        self.api.update(Booking, booking_id, {"room": values["room"]})
+        return ui.open_dialog(OTHERS, booking_id)
+
+    @ui.action
+    def may_move_others(self, booking_id: int):
+        return None
+
+    @ui.job
+    def read_others(self, booking_id: int):
+        yield ui.progress(0, "Reading the other bookings")
+        self.reached = [row["title"] for row in same_event_bookings(booking_id)]
+
+    @ui.action
+    def move_others(self, booking_id: int, values):
+        return ui.results([{"label": title, "tone": tone, "text": text}
+                           for title, tone, text in move_with(booking_id)], title="Other bookings")
+
+
+OTHERS = ui.dialog("Move the other bookings too?", ui.each(Moving.reached, lambda one: ui.text(one)),
+                   ui.button("Read again", Moving.read_others),
+                   submit=Moving.move_others, check=Moving.may_move_others, load=Moving.read_others,
+                   once=True, submit_label="Move them")
+```
+
+- **`load=`** is an `@ui.action` or an `@ui.job` taking the dialog's values, run by the server once
+  the dialog has opened (after its check). A job runs off the tab's lock: its progress shows in the
+  dialog, and the submit is greyed while it runs ("Still checking."); a send that arrives anyway is
+  refused in those words. A button with the same handler reads again without closing.
+- **`once=True`**: the submit runs once per opening. The opening's one-time key is the write's
+  idempotent key: once the submit's body has started (its fields passed), a second send -- a double
+  click, an event sent again -- runs nothing, and neither do the dialog's buttons. It needs
+  `check=`, or a dialog only `ui.open_dialog` opens (a button opening it without a check is refused
+  when the page is built).
+- **What happened stays in the dialog.** Once written, the dialog shows, under its body, a job's
+  progress while it runs (it no longer closes when a job starts), then the submit's `ui.results`
+  lines, its refusal or its failure -- or "Done." when it said nothing -- and Close. The lines reach
+  the browser and are never stored with the state. A run whose dialog was closed meanwhile shows its
+  results in the results dialog, as any run.
+
+## A confirmation with no fields
+
+A dialog with `submit=` and no fields is a confirmation the server runs: its body may list what it
+will reach (a table, `ui.each`, facts), its submit is keyed as a dialog's -- the check runs again at
+the send, then a one-time key -- and receives `values`, an empty dict.
+
+```python
+CANCEL = ui.dialog("Cancel these bookings?", ui.each(Bookings.reached, lambda one: ui.text(one)),
+                   submit=Bookings.cancel_all, check=Bookings.may_cancel, submit_label="Cancel them")
+```
+
+It needs `check=` (which works out `reached` as it opens), or a dialog only `ui.open_dialog` opens.
+For a question with no list and no server check, a button's `confirm=` is enough.
+
+## Words that follow the state
+
+The title and the submit's words may both be state values, so one dialog serves two flows:
+`ui.dialog(Flow.title, ..., submit_label=Flow.action)`. While the submit's value is empty, the
+button is named by its handler.
+
 ## When to use something else
 
 - A whole page of input, or input in steps: [`ui.form`](/let-people-act/forms).

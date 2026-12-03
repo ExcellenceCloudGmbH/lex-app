@@ -147,8 +147,13 @@ cannot open there.", with what to write instead. A table's ticked-rows action (`
   example) ends that review - its key and its snapshot - and says so: press the button again to review again. That
   includes Confirm for a run of the job that is already going with the same values: "Send the plan is running.
   Open the review again when it has finished." (without a review such a repeat is ignored).
-- With `snapshot=True` (which needs `workspace=`), the summary returns `ui.summary(*facts, value=...)`, and the
-  job receives that value as `reviewed=`. What the person looked at is exactly what runs.
+- With `snapshot=True`, the summary returns `ui.summary(*facts, value=...)`, and the
+  job receives that value as `reviewed=`. What the person looked at is exactly what runs. With `workspace=` the
+  value waits in the job's area; without it, the review's own one-time key keeps it, in the memory of the process
+  that issued the key: pickled when the review opens, at most 64 KB (larger, or a value that cannot be pickled, is
+  the summary's failure, naming `workspace=`), at most 4 MB for one person's open reviews and 64 MB for the
+  process -- past those the oldest kept values go first, the person's own first, and their reviews are no longer
+  current. The job receives a fresh copy once its key is spent; a cancelled or stale review drops it.
 
 ### More than facts: a warning, figures, what is left out, a note
 
@@ -183,6 +188,29 @@ happened to it. A dialog lists them, one line each, once the run is over. With `
 recorded with the run's outcome, and `ui.outcome` lists them under its status. They reach the browser and are
 never stored with the state. For a sentence or two about the whole run, return
 [`ui.lines`](/long-running-work/jobs#saying-how-it-went) instead.
+
+## `opens_after=`: the dialog a job opens after it
+
+A job that asks a follow-up question at its end (`return ui.open_dialog(NEXT, key)`) declares that
+dialog with itself, so every page that builds a button running the job builds the dialog beside
+it -- no page needs `overlays=[NEXT]`:
+
+```python
+NEXT = ui.dialog("Rooms booked", ui.text("The rooms are booked."),
+                 ui.button("Open the rooms", Booking.go_to_rooms))
+
+
+class Booking(ui.State):
+    @ui.job(opens_after=NEXT)
+    def book_all(self):
+        book_every_room(self.params["event"])
+        return ui.open_dialog(NEXT, self.params["event"])
+```
+
+The dialog follows the rules of a [dialog after the work](/let-people-act/dialogs#a-dialog-after-the-work):
+it opens only from the job's run, with values only the server holds. Its buttons
+([inside a dialog](/let-people-act/dialogs#buttons-inside-a-dialog-and-notes-between-its-fields))
+may lead elsewhere: `go_to_rooms` returns `ui.goto(...)`.
 
 ## `ui.Stopped`: stopping between units
 

@@ -465,7 +465,11 @@ class Field(Part):
 
         box = rfds.combobox(options=matches, on_search=ask, value=words.value, on_change=pick,
                             allow_custom=self.allow_new, **{**common, "name": f"{self.key}__shown"})
-        parts: list = [box, rx.el.input(type="hidden", name=self.key, value=chosen.value)]
+        grouped(box)
+        said = State.ui_matches_said.get(ident, "").to(str)
+        parts: list = [box, rx.el.input(type="hidden", name=self.key, value=chosen.value),
+                       rx.cond(said != "", rx.el.p(said, class_name="rfds-field-hint lex-choice-said",
+                                                   custom_attrs={"aria-live": "polite", "data-lex-choice-said": ""}))]
         if fresh is not None:
             parts.append(rx.el.input(type="hidden", name=f"{self.key}__new",
                                      value=rx.cond(fresh.value, "true", "")))
@@ -532,6 +536,32 @@ class Field(Part):
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"field `{self.key}` stands outside a form.",
                        "A field goes in `ui.form(fields=[...])`, a `ui.step(..., fields=[...])` or a button's `ask=[...]`.")
+
+
+def grouped(box: rx.Component) -> rx.Component:
+    """A searched choice's options under their groups' headings (G72): before the first option of each group the
+    server marked (``"heading"``), a heading line -- hidden from screen readers, which read the group on each option
+    instead (RFDS's ``rfds-sr-only``). RFDS's server-searched combobox draws its options with one foreach; it is
+    found and drawn again around RFDS's own option."""
+    from reflex_components_core.core.foreach import Foreach
+
+    from lex.lex_app.reflex.ui.pages import tree
+
+    def again(node: Any) -> Any:
+        option = node.render_fn
+
+        def render(match: rx.Var) -> rx.Component:
+            heading, group = match["heading"].to(str), match["group"].to(str)
+            drawn = option(match)
+            drawn.custom_attrs = {**(drawn.custom_attrs or {}), "data-lex-choice": ""}     # its note a second line
+            drawn.children.append(rx.cond(group != "", rx.el.span(", ", group, class_name="rfds-sr-only")))
+            return rx.fragment(rx.cond(heading != "", rx.el.div(heading, class_name="lex-choice-heading",
+                                                                custom_attrs={"aria-hidden": "true"})), drawn)
+
+        return Foreach.create(node.iterable, render)
+
+    tree.replace(box, lambda node: isinstance(node, Foreach), again, what="a searched choice's options")
+    return box
 
 
 def limits_said(zone: rx.Component, words: Any) -> rx.Component:

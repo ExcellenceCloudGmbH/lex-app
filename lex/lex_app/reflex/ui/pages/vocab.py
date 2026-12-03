@@ -1117,6 +1117,19 @@ class Button(Part):
         # a locked step's handler, a keyed list's handler, sit nowhere else
         steps.placed(ctx, self.handler, keyed=self.keyed(ctx) if self.runs_handler is not None else None)
         self.takes_values(ctx)
+        from lex.lex_app.reflex.ui import handlers as ui_handlers
+        from lex.lex_app.reflex.ui import review as reviews
+
+        if self.opens is None and reviews.dialog_button(self.handler):
+            raise ctx.fail(f"the button `{self.label}` runs `{getattr(self.handler.fn, '__qualname__', '')}`, which "
+                           f"a dialog's button or load= runs with the values the server holds for that dialog.",
+                           "Give this button a handler of its own (both may call a method of the state, "
+                           "self._...(...)), or place it inside the dialog.")
+
+        for after in ui_handlers.opens_after(self.runs_handler):     # @ui.job(opens_after=): built beside it (G75)
+            from lex.lex_app.reflex.ui.pages import dialogs
+
+            dialogs.follow_up(ctx, after)
         if self.opens is not None:
             from lex.lex_app.reflex.ui.pages import dialogs
 

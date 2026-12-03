@@ -14,6 +14,8 @@ from lex.lex_app.reflex.ui.workspace import reach as _reach_workspace
 ERROR_ROUTE = "/ui-error"
 #: What a guarded handler says when started without the key its dialog arms (``ui.dialog(check=)``, ``ui.confirm``).
 DIALOG_STALE = ("lex.ui.dialog.stale", "This dialog is no longer current. Open it again.")
+#: A dialog sent while what it reaches is still being read (``ui.dialog(load=)``, G71).
+DIALOG_READING = ("lex.ui.dialog.reading", "Still checking.")
 
 #: The shortest time between two decisions of the frame for one tab and user, in seconds: the frame's
 #: decision runs the project's rules and functions on the shared ``interactive`` pool, and its event can
@@ -316,6 +318,12 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_dialog_args: list = []
     #: The person the open ``ui.dialog`` was opened for (its live handlers run only for them).
     _ui_dialog_for: str = ""
+    #: The open ``ui.dialog(once=True)`` whose submit has started for this opening ('' while it has not): a second
+    #: send and its buttons run nothing; it shows what happened instead of its fields (G71).
+    ui_dialog_written: str = ""
+    #: What the written dialog's submit said happened to each item (its ``ui.results``): ``{"label", "tone", "text"}``.
+    #: Data: it reaches the browser and is never stored with the state (:meth:`__getstate__`).
+    ui_dialog_results: list[dict[str, str]] = []
     #: The dialog a handler opens as its follow-up (``ui.open_dialog``): ``[its name, its values, the person's id]``
     #: until ``ui_dialog_next`` takes them back, once, for that person. Kept here, so the values never cross the
     #: browser.
@@ -329,6 +337,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: Data (a label may come from a ``ui.private`` value): it reaches the browser and is never stored with
     #: the state (:meth:`__getstate__`); ``_ui_offered``, the ids only, is what a form is checked against.
     ui_matches: dict[str, list[dict[str, str]]] = {}
+    #: Searched field id -> what its rows handler said about the list it searched (``ui.matches(rows, note=)``), shown
+    #: under the field until its next search. Data, never stored with the state.
+    ui_matches_said: dict[str, str] = {}
     #: Page route -> what its rules (``@ui.rule``) answered at its last opening: ``{"granted": "yes"|"no",
     #: "message": the refusal's sentence}``. A page with rules shows its content only on "yes".
     ui_access: dict[str, dict[str, str]] = {}
@@ -399,6 +410,9 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_offered: dict[str, dict] = {}
     #: The signed-in user the offers and the matches were for: another user of the tab starts without them.
     _ui_offered_to: str = ""
+    #: Searched field id -> the values offered disabled (a row's ``"disabled"``) -> the reason: never accepted, and a
+    #: form sending one is refused at the field in the reason's words.
+    _ui_unpickable: dict[str, dict] = {}
     #: Where a guarded form's successful submit sends the person, ``[path, replace]``, until the browser has re-taken
     #: the form's snapshot and asks for it (:meth:`ui_go`); ``[]`` when nothing waits.
     _ui_going: list = []
@@ -449,9 +463,11 @@ class State(rx.State, metaclass=_StateMeta):
         """The state as Reflex stores it (Redis, disk): without the matches a searched field shows, nor the lines a
         handler said."""
         stored = super().__getstate__()
-        for name in ("ui_matches", "ui_lines", "ui_uploads"):
+        for name in ("ui_matches", "ui_lines", "ui_uploads", "ui_matches_said"):
             if stored.get(name):
                 stored[name] = {}
+        if stored.get("ui_dialog_results"):
+            stored["ui_dialog_results"] = []
         return stored
 
     user = property(lambda self: context.current().session.user)
@@ -907,6 +923,8 @@ class State(rx.State, metaclass=_StateMeta):
             self._ui_dialog_for = ""
         if self.ui_asking_ticks:
             self.ui_asking_ticks = []
+        if self.ui_dialog_written or self.ui_dialog_results:
+            self.ui_dialog_written, self.ui_dialog_results = "", []
 
     def _ui_drop_key(self) -> None:
         from lex.lex_app.reflex.ui import review
@@ -978,8 +996,58 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_dialog_for = context.user_id_of(self)
         self.ui_asking_ticks = ticks
         self.ui_invalid, self.ui_refused = {}, {}
+        self.ui_dialog_written, self.ui_dialog_results = "", []
         if dialogs.keyed(declared):
             await self._ui_issue_key(declared.submit, values)
+        if declared.load is not None and await self._ui_arm_guarded(declared.load, values, dialogs.keyed(declared)):
+            yield declared.load(*values)            # what the dialog is about, read now it is open (G71)
+
+    async def _ui_arm_guarded(self, handler: Any, values: list, keyed: bool) -> bool:
+        """Arm a key for a handler the open dialog guards (its load, a button of it) with the dialog's values: through
+        the dialog's own key when it has one (``False`` when that is no longer current), else at once."""
+        from lex.lex_app.reflex.ui import handlers, review
+
+        if keyed:
+            return await self._ui_arm_run(handler, values)
+        session = await context.resolve(self)
+        review.arm_for(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
+                       call=_guarded_call(handler, values))
+        return True
+
+    @rx.event
+    async def ui_dialog_press(self, dialog: str, number: int):
+        """A button inside the open ``ui.dialog`` was pressed (G73): its handler runs with the dialog's values.
+
+        Only the dialog's id and the button's place come from the browser: the handler is the one the dialog was
+        declared with, the values those the server holds for the open dialog. It runs only while that dialog is open,
+        for the person it was opened for, and not once a ``once=True`` dialog was written; the dialog's check runs
+        again first (a refusal closes it, as a send's does), and the handler starts only by spending the key armed
+        here -- its event sent straight runs nothing. The dialog stays open: nothing is sent.
+        """
+        from lex.lex_app.reflex.ui import forms, handlers
+        from lex.lex_app.reflex.ui.pages import dialogs
+
+        declared = dialogs.registered(dialog)
+        place = forms.whole(number, 1000)
+        if declared is None or self.ui_asking != dialog or place is None or place >= len(declared.buttons):
+            return
+        if str(self._ui_dialog_for or "") != context.user_id_of(self) or self.ui_dialog_written == dialog:
+            return
+        args = list(self._ui_dialog_args)
+        if declared.check is not None:
+            events, passed = await handlers.run_check(self, declared.check, args)
+            for event in events:
+                yield event
+            if not passed:
+                self._ui_drop_key()
+                self._ui_close_asking()
+                return
+        handler = declared.buttons[place].handler
+        if not await self._ui_arm_guarded(handler, args, dialogs.keyed(declared)):
+            for event in self._ui_no_longer_current():
+                yield event
+            return
+        yield handler(*args)
 
     @rx.event
     async def ui_dialog_next(self):
@@ -1042,6 +1110,14 @@ class State(rx.State, metaclass=_StateMeta):
 
         declared = dialogs.registered(dialog)
         if declared is None or declared.submit is None or self.ui_asking != dialog:
+            return
+        if declared.once and self.ui_dialog_written == dialog:
+            return                                  # written once for this opening: a second send runs nothing
+        if declared.load is not None and dict(self.ui_running).get(runs.key_of(declared.load)):
+            from lex.lex_app.reflex.ui import results
+
+            for event in results.to_events([results.Toast(results.message(*DIALOG_READING), "warning")]):
+                yield event                         # what it reaches is still being read: nothing is sent
             return
         args = list(self._ui_dialog_args)
         given = dict(values or {}) if isinstance(values, dict) else {}

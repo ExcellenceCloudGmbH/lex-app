@@ -170,7 +170,10 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             state and its tables' states hold stays across visits
 ``ui.field/step``           a form's inputs, and a wizard's steps; the handler gets ``values``.
                             ``options=`` a ``@ui.rows`` handler searches on the server as the user
-                            types (taking ``values``, narrowed by the form's choices).
+                            types (taking ``values``, narrowed by the form's choices); it may return
+                            ``ui.matches(rows, note="Showing 3 of 40.")`` (a line under the field), its
+                            rows ``"group"`` (headings), ``"note"`` (a second line) and ``"disabled"``
+                            (the reason: drawn disabled, refused on the server in those words).
                             ``ui.button(confirm=, ask=)`` asks before its handler runs.
                             ``kind="file"`` (``accept=``, ``max_mb=``, ``max_files=``, ``check=``):
                             sent in chunks into a workspace area, the handler gets ``ui.StagedFile``;
@@ -203,7 +206,13 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a
                             ``check=`` run on the server first; ``ui.button(..., opens=EDIT)``; its
                             title a state value; ``acknowledge=State.findings`` boxes the check works out;
-                            ``ui.button(item["region"], item["id"], opens=CHOOSE)`` a value as its button
+                            ``ui.button(item["region"], item["id"], opens=CHOOSE)`` a value as its button.
+                            Its body and ``fields=`` may hold ``ui.button("Read again", State.read)``
+                            (runs with the dialog's values, without sending it) and notes between fields;
+                            ``load=`` reads what it is about once open (a job off the tab's lock, its
+                            progress in the dialog); ``once=True`` its submit runs once per opening and
+                            what happened (``ui.results``) stays in it; ``submit=`` without fields is a
+                            confirmation the server runs; ``submit_label=`` may be a state value
 ``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
                             locked=)``, the open one in the address (``?step=``), a locked one
                             refused on the server; a sticky bar with the next action
@@ -246,7 +255,8 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             user may hold both); a further press is refused. ``exclusive=True``
                             (also on an action): one at a time on its page, the other buttons
                             greyed "... is running."; ``latest=True``: a new start
-                            stops the running one, and only the newest writes
+                            stops the running one, and only the newest writes; ``opens_after=NEXT``
+                            the ``ui.dialog`` it opens after it, built beside every button running it
 ``ui.progress``             what a job yields
 ``ui.job_progress``         a job's bar (its message, Stop) where the page places it: for a job another
                             handler starts (a load handing on, a field's ``on_change=``);
@@ -259,7 +269,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             exactly once, with ``reviewed=`` what was shown; nothing starts it
                             without a confirmed review. ``summary=`` is the name of a method of the
                             job's own state, or a plain function; never a handler. It may return
-                            any value parts and ``skipped=``; ``note=ui.field(...)`` asks a note
+                            any value parts and ``skipped=``; ``note=ui.field(...)`` asks a note.
+                            ``snapshot=True`` without ``workspace=``: a value up to 64 KB kept with the
+                            review's own key
 ``@ui.queue``               one function run for each row of a ``@ui.rows`` source, a row at a time,
                             each row's status kept (Waiting, Running, Done, Failed in words, Stopped)
                             outside the stored state; ``ui.queue_table`` shows them with Start, Stop and
@@ -344,7 +356,7 @@ from lex.lex_app.reflex.ui.queues import queue
 from lex.lex_app.reflex.ui.results import (NotFound, Refuse, download, follow, goto, line, lines, open_dialog, progress,
                                           refresh, results, script, scroll_to, toast)
 from lex.lex_app.reflex.ui.review import review, summary
-from lex.lex_app.reflex.ui.rows import rows
+from lex.lex_app.reflex.ui.rows import matches, rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
 from lex.lex_app.reflex.ui.state import State
 from lex.lex_app.reflex.ui.workspace import StagedFile, area_for_request, area_of, workspace
@@ -354,7 +366,7 @@ __all__ = [
     "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
     "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
     "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "hold", "job",
-    "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "menu", "message",
+    "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "matches", "menu", "message",
     "messages", "next_bar", "note",
     "open_dialog", "opens", "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of",
     "queue", "queue_table", "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal",

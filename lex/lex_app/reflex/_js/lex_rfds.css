@@ -242,3 +242,10 @@ html [data-lex-card-top] > :first-child { flex: 1 1 auto; min-inline-size: 0; }
 html [data-lex-card-top] > :last-child { flex: none; }
 html [data-lex-card] { display: flex; }
 html [data-lex-card] > .rfds-card { flex: 1 1 auto; }
+/* A searched choice (batch O, G72): its group headings a quiet caption line, not an option; an option's note a second line. */
+html .lex-choice-heading { padding: var(--rfds-space-2) var(--rfds-space-2) var(--rfds-space-1);
+  font-size: var(--rfds-text-caption-font-size); font-weight: 600; color: var(--lex-muted); }
+html .lex-choice-said { margin-block-start: var(--rfds-space-1); }
+html [cmdk-item][data-lex-choice] { flex-wrap: wrap; row-gap: 0; padding-block: var(--rfds-space-1); }
+html [cmdk-item][data-lex-choice] .rfds-cmdk-description { flex: none; margin-inline-start: calc(1rem + var(--rfds-space-2));
+  inline-size: calc(100% - 1rem - var(--rfds-space-2)); }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import inspect
 from typing import Any, Callable
@@ -15,6 +16,32 @@ from lex.lex_app.reflex.ui import context, guard, workcopy
 
 class RowsError(Exception):
     """A rows handler returned something a table cannot show. The message says what to write."""
+
+
+#: The longest line a searched choice's rows handler says about its list, or gives a row (a note, a group, a reason).
+SAID_CHARS = 300
+
+
+@dataclasses.dataclass(frozen=True)
+class Matches:
+    """What ``ui.matches`` returns: a searched choice's rows and a line about the list they came from."""
+
+    rows: Any
+    note: str = ""
+
+
+def matches(rows: Any, *, note: str = "") -> Matches:
+    """What a searched choice's rows handler returns to say something about the list it searched (G72):
+    ``return ui.matches(found, note=f"Showing {len(found)} of {total} rooms.")``.
+
+    The note is shown under the field until its next search, as the server worked it out. Each row may also carry
+    ``"group"`` (a heading over the rows that follow with the same group), ``"note"`` (a second line) and
+    ``"disabled"`` (the reason it cannot be picked, a sentence: the option is drawn disabled, never accepted on the
+    server, and a form sending it is refused at the field in those words). A table's rows are a plain list.
+    """
+    if not isinstance(note, str):
+        raise TypeError(f"ui.matches(note=) is a sentence about the list searched; got {note!r}")
+    return Matches(rows, note[:SAID_CHARS])
 
 
 class ReadOnly(workcopy.Draft):
@@ -122,7 +149,7 @@ def copy_of(owner: Any) -> ReadOnly:
 
 
 async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | None = None,
-               values: dict | None = None, view: dict | None = None, key: Any = None) -> list:
+               values: dict | None = None, view: dict | None = None, key: Any = None, said: bool = False) -> Any:
     """Run the rows handler of ``owner`` (the live state) as the user and return what it returned.
 
     ``draft``: the copy to read, taken earlier under the user's lock (a read that runs without it).
@@ -157,6 +184,13 @@ async def read(handler: Any, owner: Any, *, search: str = "", draft: ReadOnly | 
     async with contextlib.aclosing(handlers._drive(inv, "interactive", fn, draft, (), named)) as steps:
         async for step in steps:
             value = step.value
+    if said:                                # a searched choice: its rows, and what the handler said about them
+        if isinstance(value, Matches):
+            return Matches(checked(ui_key, value.rows), value.note)
+        return Matches(checked(ui_key, value))
+    if isinstance(value, Matches):
+        raise RowsError(f"{ui_key} returned ui.matches(...), which a searched choice's options return; a table's "
+                        "rows are a list of dicts.")
     return checked(ui_key, value)
 
 
