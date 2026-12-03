@@ -126,3 +126,37 @@ without the new arguments) and after, CPU-only and sandboxed (`~/.cache/lex-rigs
 Nothing of G52-G70 and R1 (G68 was not given to this batch). Known limits, documented: a reload or a closed tab gets the browser's own leave question
 (two answers); a draft keeps no files and no searched choice; a repeat's rows are drawn in the page, so its cap
 weighs on the page's size.
+
+## Review round 1 (review-N.md: 0 Critical, 6 Important, 14 Minor; tests 1.2068-1.2085)
+
+- **I-1 A draft belongs to one address, in the browser too.** Every ask is answered (`State.ui_draft_ask(form,
+  path)`): the address's draft, or `null`, which empties the browser's slot. The slot is keyed by the form and the
+  page's path (`lexDraftSlot`), the fields read the slot of the path shown, the keeper asks again on every move
+  (`useLocation`) and forgets its slot when unmounted. Two records of one route never share a draft.
+- **I-2 A late keep is ignored.** A keep carries the form's sends and its address; the server drops one older than
+  the last send (`ui_sent`) or of another address. The keeper stops its timer on submit and on a send, and a timer
+  that fires after a move is dropped in the browser too.
+- **I-3 Save and continue never hangs.** The blocked move is let go at once (`blocker.reset()`) and remembered; the
+  form is sent; the page leaves for it only when `ui_sent` moves (`useNavigate`). Any other answer, the person
+  typing, a new block, or 15 s (a real timer) forget it -- nothing waits on the blocker, so no click is swallowed.
+  The decisions are `lexSaveStep`, run by node. Chosen over a server nonce: the browser never depends on an answer
+  it might not get (a busy refusal is a toast and changes nothing in the form).
+- **I-4 `ui.hold` tickets.** `take` returns `{"page", "key"}` (a uuid in the key) or `None`; `release(state,
+  ticket)` frees that hold on that page only; the tab opening another page drops raw holds of the others
+  (`handlers.raw_holds_left`); the tab's end ends them with its state. `async with ui.hold(self, words) as ticket`
+  takes and gives back under the tab's lock itself in a background handler (`StateProxy`), so the documented form
+  works there; the docs show it, and the two halves across `async with self` sections with `finally`.
+- **I-5** The job, dialog and side-button paths of `ui.Refuse(fields=)`, sign-out, ten drafts a tab, a following
+  limit's ceiling, `check_file` refusing mid-drop and the Save-and-continue machine have tests.
+- **I-6** Only a `ui.Refuse` marks a field (`isinstance`); `mark_fields` reads a dict of texts only.
+- Minors: each draft has its own times -- an hour since last kept or drawn from, eight hours since first kept
+  (M-2); a following limit that is no finite positive number takes no file, "No file can be added now." (M-3);
+  `max_mb=(State.value, ceiling)` names the ceiling, which also sizes the area (M-4); a check cut off removes its
+  file (M-5); `one_by_one` refuses the bad file and the ones after it, documented (M-6); a dialog row's button
+  opens only for a row of that kind and name (`picks.Held.where`, M-7); no control or invisible format character
+  in an e-mail (M-8); only `- ` first on a line is a list item, as documented (M-9); a draft reads the form as its
+  submit does (`rfdsFormEntries`) and skips `draft=False` names in the browser (M-10); 5,000 names a draft, a
+  repeat at its cap included (M-11); input typed before a draft arrives wins (M-12); the repeat's stale comment
+  gone, its default (20) and ceiling (500) documented -- R1's default stays 20 by choice (page weight), to confirm
+  with the requester (M-13); `ui.stat(note=)` checked when declared (M-14); the rows' legend spaced from the first
+  row (M-15).

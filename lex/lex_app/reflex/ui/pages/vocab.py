@@ -489,7 +489,7 @@ BLOCKS_JS = r"""((text) => {
       continue;
     }
     if (line.trim() === '```') { pre = []; continue; }
-    const item = /^\s*[-*] (.*)$/.exec(line);
+    const item = /^- (.*)$/.exec(line);
     if (item) {
       const last = out[out.length - 1];
       if (last && last.k === 'ul') last.i.push(item[1]); else out.push({k: 'ul', t: '', i: [item[1]]});
@@ -503,7 +503,7 @@ BLOCKS_JS = r"""((text) => {
   return out;
 })"""
 
-_ITEM = re.compile(r"^\s*[-*] (.*)$")
+_ITEM = re.compile(r"^- (.*)$")
 _CAPTION = re.compile(r"^_([^_].*)_$")
 
 
@@ -625,7 +625,8 @@ def messages(lines: Any, *, visible: Any = None, marked: bool = False) -> Messag
     ``marked=True`` draws ``**bold**`` and `` `code` `` in each line, as ``ui.text`` draws a written sentence (the
     same two marks; every other character stays text, never markup). Use it for lines whose marks the handler wrote
     on purpose: a line holding someone's data could be emphasised by that data. Without it a line is plain text.
-    A marked line may also hold a tool's blocks, one per line of its text: lines starting with ``- `` are a list's
+    A marked line may also hold a tool's blocks, one per line of its text: lines starting with ``- `` (first on the
+    line; ``* `` stays text) are a list's
     items, a line written ``_like this_`` is a caption (small and muted), and the lines between two lines of
     ```` ``` ```` are preformatted (as written, in the mono font). That small set is all: no links, no HTML -- every
     other character is text.
@@ -921,6 +922,8 @@ def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, 
                          f"got {tone!r}")
     if not isinstance(wide, bool):
         raise TypeError(f"ui.stat(wide=) is True or False; got {wide!r}")
+    if note is not None and not isinstance(note, rx.Var) and not (isinstance(note, str) and note.strip()):
+        raise TypeError(f"ui.stat(note=) is a sentence under the figure, or a state value holding one; got {note!r}")
     return Stat(label, value, kind, currency, help, visible, tone, note, wide)
 
 
@@ -1302,7 +1305,8 @@ def keyed_by(ctx: Build, args: tuple) -> Any:
     item's key (``item["id"]``); else ``None``."""
     if not ctx.each or not args:
         return None
-    owner, field, key_name, item = ctx.each
+    owner, field, key_name, *rest = ctx.each
+    item, where = rest[-1], (rest[0] if len(rest) == 2 else ())     # where: what else the item must hold
     # A table's cell (no field): the row's key is its own key field, and also "id", which holds that same key in the
     # browser (``rows_table._wire``) -- either names the row.
     names = {str(item[key_name])} | ({str(item["id"])} if not field else set())
@@ -1310,7 +1314,7 @@ def keyed_by(ctx: Build, args: tuple) -> Any:
         return None
     from lex.lex_app.reflex.ui import picks
 
-    return picks.Held(owner.get_full_name(), field, key_name, None)
+    return picks.Held(owner.get_full_name(), field, key_name, None, tuple(where))
 
 
 def pressed(events: Any) -> Any:
@@ -1826,7 +1830,8 @@ class Pick(Part):
             raise ctx.fail(f"`ui.pick({self.label!r}, ...)` is outside a keyed `ui.each`.",
                            "A pick sends its handler the item's key: put it in `ui.each(State.items, render, "
                            "key=\"id\")`'s render function.")
-        owner, field, key_name, item = ctx.each
+        owner, field, key_name, *rest = ctx.each
+        item = rest[-1]
         review.plain(self.handler, "a ui.pick")             # shown by this build; never a guarded handler
         picks.hold(self.handler, picks.Held(owner.get_full_name(), field, key_name,
                                             None if self.options is None else tuple(k for k, _ in self.options)),

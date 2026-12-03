@@ -216,14 +216,14 @@ class Field(Part):
             from lex.lex_app.reflex.ui import uploads
 
             limit: tuple = ()
-            if isinstance(self.max_mb, rx.Var):     # the limit follows a value the server holds (G61)
-                source = state_field(self.max_mb)
+            if isinstance(self.max_mb, tuple):      # the limit follows a value the server holds (G61), to a ceiling
+                source = state_field(self.max_mb[0])
                 if source is None or source[0].get_full_name() != handler.state_full_name:
-                    raise ctx.fail(f"file field `{self.key}` takes its `max_mb=` from {called(self.max_mb)}.",
+                    raise ctx.fail(f"file field `{self.key}` takes its `max_mb=` from {called(self.max_mb[0])}.",
                                    "A limit that follows a value is a field of the state whose handler receives "
                                    "the form (`max_mb=State.limit_mb`): the server reads it there.")
                 limit = (source[0].get_full_name(), source[1])
-                mb = float(uploads.FOLLOWING_MB)
+                mb = float(self.max_mb[1])          # the area and the drop zone are sized for the ceiling
             else:
                 mb = float(self.max_mb if self.max_mb is not None else uploads.DEFAULT_MB)
             found = uploads.FileField(
@@ -503,7 +503,7 @@ class Field(Part):
                                 show_progress=False, mode=rx.cond(busy, "disabled", "edit"),
                                 width="full", **common)     # a drop zone is as wide as the form, its words on one line
         # A limit that follows a state value says the value (G61); RFDS's zone checks only the ceiling.
-        size = self.max_mb.to(str) if field.limit else None
+        size = self.max_mb[0].to(str) if field.limit else None
         if field.max_files == 1:
             one_file(zone, field.max_bytes, size)
         elif size is not None:
@@ -696,7 +696,8 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     ``max_mb=State.limit_mb`` makes the limit follow a value the server holds -- a field of the
     receiving handler's state, which another field's ``on_change=`` sets -- read on the server when a
     drop starts and again when the form is sent (a file larger than the limit then is refused at the
-    field); at most 200 MB. ``check_file(file, held)`` runs once a whole file has arrived (the size
+    field), at most a ceiling: 200 MB, or the one given as ``max_mb=(State.limit_mb, 20)``, which also
+    sizes the field's area. ``check_file(file, held)`` runs once a whole file has arrived (the size
     limit stops a larger one before more is read): ``file`` is the ``ui.StagedFile``, with
     ``.sha256`` worked out as its bytes arrived, and ``held`` the files the field holds already (this
     drop's earlier ones included); it returns ``None`` to take it, a sentence or a ``ui.Refuse`` to
@@ -705,7 +706,7 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     ``one_by_one=True`` (with ``max_files=`` above 1) makes each file of a drop the field's as soon as
     it has arrived -- listed at once, and a field's ``on_change=`` runs with the files held so far
     while the next one arrives (a job started there reads one while more come) -- instead of the drop
-    as a whole; a later file's problem refuses that file only.
+    as a whole; a later file's problem refuses that file and the ones after it (the drop stops there).
 
     ``draft=False`` keeps the field out of a form's draft (``ui.form(draft=True)``): for anything as
     sensitive as a ``ui.private`` value, such as a one-time code.
@@ -755,7 +756,16 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
             raise TypeError(f"ui.field({key!r}, accept=) is the endings the file field takes: accept=[\".pdf\"]; "
                             f"got {accept!r}")
         endings = tuple(dict.fromkeys("." + one.strip().lower().lstrip(".") for one in given))
-    if max_mb is not None and not isinstance(max_mb, rx.Var) and (
+    if isinstance(max_mb, rx.Var):
+        from lex.lex_app.reflex.ui import uploads
+
+        max_mb = (max_mb, uploads.FOLLOWING_MB)
+    if isinstance(max_mb, tuple) and not (
+            len(max_mb) == 2 and isinstance(max_mb[0], rx.Var) and not isinstance(max_mb[1], bool)
+            and isinstance(max_mb[1], (int, float)) and 0 < max_mb[1] < float("inf")):
+        raise TypeError(f"ui.field({key!r}, max_mb=) follows a state value with a ceiling as (State.limit_mb, 20): the "
+                        f"value, then the most it may say in MB; got {max_mb!r}")
+    if max_mb is not None and not isinstance(max_mb, tuple) and (
             isinstance(max_mb, bool) or not isinstance(max_mb, (int, float)) or max_mb <= 0):
         raise TypeError(f"ui.field({key!r}, max_mb=) is the largest file in MB, a number above 0, or a field of the "
                         f"receiving handler's state holding it (max_mb=State.limit_mb); got {max_mb!r}")
@@ -1219,7 +1229,8 @@ class FieldRows(Part):
                                  _var_data=rx.vars.VarData.merge(invalid._get_all_var_data(),
                                                                  index._get_all_var_data()))
                 button = vocab.item_parts(at, vocab.button(words, row["key"], opens=declared), row,
-                                          (owner, field, "key"), "ui.field_rows(opens=)")
+                                          (owner, field, "key", (("kind", "dialog"),) if single else
+                                           (("kind", "dialog"), ("dialog", name))), "ui.field_rows(opens=)")
                 return rx.el.div(rx.el.p(label, class_name="rfds-field-label"), button,
                                  rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
                                  rx.cond(problem != "", rx.el.p(problem, class_name="rfds-field-error",
@@ -2027,7 +2038,7 @@ class Form(kinds.Kind):
             form = rfds.form(*body, _refusal(handler), *missing, footer(*buttons), *live.watchers(), id=form_id,
                              on_submit=handler, custom_attrs={"onInput": live.on_input(), **attrs})
         if self.draft:
-            form = _drafted(form, form_id, handler)
+            form = _drafted(form, form_id, handler, [one.key for one in every if one.key not in drafts._FORMS[key][1]])
         if self.guard == "save":
             form = rx.fragment(form, _save_guard(form_id, handler, self.draft))
         elif self.guard:
@@ -2109,8 +2120,11 @@ def _form_parts() -> dict[str, type]:
         tag = "LexFormDraft"
         form_id: rx.Var[str] = prop(doc="The form's DOM id.")
         sent: rx.Var[int] = prop(doc="How often the form was sent with success: a new value forgets the draft.")
-        on_keep: rx.EventHandler[lambda values: [values]] = prop(doc="What the form holds, 800 ms after a change.")
-        on_ask: rx.EventHandler[lambda: []] = prop(doc="The form was drawn: the server hands its draft over.")
+        skip: rx.Var[list[str]] = prop(doc="The fields a draft never holds, not even on its way to the server.")
+        read: rx.Var[Any] = prop(doc="How the form is read: as its submit reads it (RFDS's rfdsFormEntries).")
+        on_keep: rx.EventHandler[lambda values, sent, path: [values, sent, path]] = prop(
+            doc="What the form holds 800 ms after a change, with its sends and its address.")
+        on_ask: rx.EventHandler[lambda path: [path]] = prop(doc="Drawn, or moved: the server answers the address.")
 
     class LexFormGuard(rx.Component):
         """A form's leave question with Save and continue (``ui.form(guard="save")``)."""
@@ -2127,6 +2141,7 @@ def _form_parts() -> dict[str, type]:
         stay_label: rx.Var[str] = prop(doc="Back to editing.")
         leave_label: rx.Var[str] = prop(doc="Discard.")
         save_label: rx.Var[str] = prop(doc="Save and continue.")
+        read: rx.Var[Any] = prop(doc="How the form is read: as its submit reads it (RFDS's rfdsFormEntries).")
         on_discard: rx.EventHandler[lambda: []] = prop(doc="Runs before the page is left without sending.")
 
     for component in (LexFormDraft, LexFormGuard):
@@ -2134,14 +2149,25 @@ def _form_parts() -> dict[str, type]:
     return {"draft": LexFormDraft, "guard": LexFormGuard}
 
 
-def _drafted(form: rx.Component, form_id: str, handler: Any) -> rx.Component:
+def _drafted(form: rx.Component, form_id: str, handler: Any, skipped: Any = ()) -> rx.Component:
     """``form`` keeping its draft on the server (G60): asked for once drawn, sent 800 ms after a change."""
     from lex.lex_app.reflex.ui.state import State
 
     key = runs.key_of(handler)
     return _form_parts()["draft"].create(form, form_id=form_id, sent=State.ui_sent.get(key, 0).to(int),
-                                         on_keep=lambda values: State.ui_draft_keep(key, values),
-                                         on_ask=State.ui_draft_ask(key))
+                                         skip=sorted(skipped), read=_form_reader(),
+                                         on_keep=lambda values, sent, path: State.ui_draft_keep(key, values, sent,
+                                                                                               path),
+                                         on_ask=lambda path: State.ui_draft_ask(key, path))
+
+
+def _form_reader() -> rx.Var:
+    """RFDS's ``rfdsFormEntries``, the function a form's submit reads it with, as a value a component takes."""
+    from reflex_base.utils.imports import ImportVar
+    from rfds._vendor.wrappers.form_root import _form_js
+
+    return rx.Var(_js_expr="rfdsFormEntries", _var_type=Any,
+                  _var_data=rx.vars.VarData(imports={_form_js(): [ImportVar(tag="rfdsFormEntries")]}))
 
 
 def _save_guard(form_id: str, handler: Any, draft: bool) -> rx.Component:
@@ -2164,7 +2190,7 @@ def _save_guard(form_id: str, handler: Any, draft: bool) -> rx.Component:
                              f"{json.dumps(key + '|')})), (({State.ui_failed}) || {{}})[{named}] ?? ''])",
                     _var_type=str, _var_data=said)
     return _form_parts()["guard"].create(
-        form_id=form_id, snapshot_key=snapshot, sent=done.to(int), answer=answer, offer_save=True,
+        form_id=form_id, snapshot_key=snapshot, sent=done.to(int), answer=answer, offer_save=True, read=_form_reader(),
         title=say("Leave without sending?"),
         description=say("What you entered has not been sent. Send it now, or leave it behind."),
         stay_label=say("Back to editing"), leave_label=say("Discard"), save_label=say("Save and continue"),

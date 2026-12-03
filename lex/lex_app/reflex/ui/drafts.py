@@ -22,8 +22,11 @@ from lex.lex_app.reflex.ui import private
 DRAFTS_PER_TAB = 10
 #: The most one draft may hold, as JSON text, in bytes; a larger one is not kept (the last one kept stays).
 DRAFT_BYTES = 256 * 1024
-#: The most names one draft may hold.
-DRAFT_NAMES = 1000
+#: The most names one draft may hold: a repeat at its cap (500 rows) of ten fields; the bytes above bound it too.
+DRAFT_NAMES = 5000
+#: Each draft goes an hour after it was last kept or asked for, and eight hours after it was first kept.
+IDLE_SECONDS = 3600
+MOST_SECONDS = 8 * 3600
 
 #: The private value every draft of a tab lives in: kept across visits, an hour idle, eight hours at most.
 _FIELD = private.Private(idle_minutes=60, max_hours=8, keep=True)
@@ -100,16 +103,46 @@ def cleaned(key: str, values: Any) -> dict | None:
     return kept
 
 
-def keep(state: Any, key: str, values: Any) -> bool:
-    """Keep what the form ``key`` holds as its draft for this tab, person and address; whether it was kept."""
+def _fresh(state: Any) -> dict:
+    """The tab's drafts still within their own times: each goes an hour after it was last kept or asked for, and
+    eight hours after it was first kept (the private value holding them all has the same limits besides)."""
+    now = _now()
+    drafts = _all(state)
+    fresh = {name: one for name, one in drafts.items() if isinstance(one, dict)
+             and now - float(one.get("used", 0)) <= IDLE_SECONDS and now - float(one.get("written", 0)) <= MOST_SECONDS}
+    if fresh != drafts:
+        _store(state, fresh)
+    return fresh
+
+
+def _now() -> float:
+    import time
+
+    return time.time()
+
+
+def keep(state: Any, key: str, values: Any, sent: Any = None, path: Any = None) -> bool:
+    """Keep what the form ``key`` holds as its draft for this tab, person and address; whether it was kept.
+
+    ``sent``: how often the form had been sent with success when the browser took these values; older than the
+    server's count (a keep that left after a send), it is ignored. ``path``: the address they were typed at; another
+    address than the tab's now (a move between two records of one route), it is ignored."""
     found = cleaned(key, values)
     address = _address(state)
-    if found is None or not address:
+    if found is None or not address or (path is not None and str(path) != address):
         return False
-    drafts = _all(state)
+    done = int(dict(_ui(state).ui_sent).get(key, 0))
+    try:
+        given = int(sent) if sent is not None else done
+    except (TypeError, ValueError):
+        return False
+    if given < done:
+        return False
+    drafts = _fresh(state)
     named = f"{address}|{key}"
-    drafts.pop(named, None)
-    drafts[named] = found
+    now = _now()
+    first = drafts.pop(named, None)
+    drafts[named] = {"values": found, "written": float(first["written"]) if first else now, "used": now}
     while len(drafts) > DRAFTS_PER_TAB:
         drafts.pop(next(iter(drafts)))
     _store(state, drafts)
@@ -118,8 +151,14 @@ def keep(state: Any, key: str, values: Any) -> bool:
 
 def of(state: Any, key: str) -> dict | None:
     """The draft of the form ``key`` at this address for this tab and person, or ``None``."""
-    found = _all(state).get(f"{_address(state)}|{key}")
-    return dict(found) if isinstance(found, dict) and found else None
+    drafts = _fresh(state)
+    named = f"{_address(state)}|{key}"
+    found = drafts.get(named)
+    if not isinstance(found, dict) or not found.get("values"):
+        return None
+    drafts[named] = {**found, "used": _now()}
+    _store(state, drafts)
+    return dict(found["values"])
 
 
 def drop(state: Any, key: str) -> None:
@@ -130,13 +169,17 @@ def drop(state: Any, key: str) -> None:
         _store(state, left)
 
 
-def fill_script(key: str, values: dict) -> str:
-    """The script that hands the browser a draft: the form is drawn again from it (``_js/lex_forms.jsx``)."""
-    return f"window.lexDraftFill && window.lexDraftFill({json.dumps(form_id(key))}, {json.dumps(values)})"
+def fill_script(key: str, values: dict | None, path: str) -> str:
+    """The script that answers an ask (``_js/lex_forms.jsx``): the address's draft, from which the form is drawn
+    again, or ``null`` -- the browser then forgets any draft it holds for that form at that address."""
+    return (f"window.lexDraftFill && window.lexDraftFill({json.dumps(form_id(key))}, "
+            f"{json.dumps(values) if values else 'null'}, {json.dumps(str(path))})")
 
 
 def _held(form: str) -> str:
-    return f"((typeof window !== 'undefined' && window.__lexDraft) ? window.__lexDraft[{json.dumps(form)}] : null)"
+    """The browser's draft of the form ``form`` for the page's address now (``lexDraftSlot``), or null."""
+    return (f"((typeof window !== 'undefined' && window.__lexDraft) ? "
+            f"window.__lexDraft[{json.dumps(form + '|')} + window.location.pathname] : null)")
 
 
 def rows_started(form: str, key: str, first: Any, count: Any, most: int) -> tuple[Any, Any]:

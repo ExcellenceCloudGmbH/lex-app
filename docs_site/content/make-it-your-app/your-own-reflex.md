@@ -390,12 +390,15 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
   handler, `await ui.area_for_request(SYNC, request)` in a raw route, and `ui.private.read(state, "_field")`.
   See [Keep a tool's working data](/long-running-work/workspace#from-raw-reflex).
 - **One operation at a time**, raw and lex.ui together: `ui.hold` takes, sees and gives back lex.ui's per-page
-  hold - the one an `exclusive=True` run takes. In a raw handler (a background one inside `async with self`):
-  `async with ui.hold(self, "Saving the plan") as taken:` - `taken` is False while anything holds the page, and
-  while the hold is on, every lex.ui handler pressed on that page is refused in its words ("Saving the plan is
-  running. Try again when it has finished."). `await ui.hold.take(self, words)` / `await ui.hold.release(self)` are
-  the two halves, `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui run's words
-  too), and a raw component reads `ui.hold.shown`, the same words in the browser
+  hold - the one an `exclusive=True` run takes. In a raw background handler (`@ui.custom(background=True)`),
+  around work done outside the tab's lock: `async with ui.hold(self, "Saving the plan") as ticket:` - `ticket` is
+  `None` while anything holds the page; the hold is taken and given back under the tab's lock however the block
+  ends, and while it is on, every lex.ui handler pressed on that page is refused in its words ("Saving the plan is
+  running. Try again when it has finished."). For a hold that spans several events: `ticket = await
+  ui.hold.take(self, words)` and `await ui.hold.release(self, ticket)` - in a background handler each inside
+  `async with self`, the release in a `finally`. A ticket frees its own hold only, on the page it was taken on;
+  leaving that page frees it too. `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui
+  run's words too), and a raw component reads `ui.hold.shown`, the same words in the browser
   (`disabled=ui.hold.shown != ""`).
 
 ## A raw component inside a lex.ui page

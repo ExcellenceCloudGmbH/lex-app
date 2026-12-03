@@ -282,7 +282,9 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
 - **A limit that follows a value:** `max_mb=Minutes.limit_mb` reads the limit from a field of the
   receiving handler's state - which another field's `on_change=` sets - on the server, when a drop
   starts and again when the form is sent (a file larger than the limit then is marked at the field);
-  the hint shows the value; at most 200 MB.
+  the hint shows the value; at most 200 MB, or the ceiling given as `max_mb=(Minutes.limit_mb, 20)`,
+  which also sizes the field's area. A value that is no positive number takes no file ("No file can be added
+  now.").
 - **A check of the whole file:** `check_file=no_twice` runs `no_twice(file, held)` once a file has
   arrived whole - the size limit stops a larger one before more is read. `file` is the
   `ui.StagedFile`, with `.sha256` worked out as its bytes arrived (nothing is read again, nothing is
@@ -293,7 +295,8 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
 - **Each file as it arrives:** `one_by_one=True` (with `max_files=` above 1) makes each file of a
   drop the field's as soon as it has arrived: it is listed at once, and the field's `on_change=` runs
   with the files held so far while the next one arrives - a job started there reads one file while
-  more come. A later file's problem refuses that file only; the ones before it stay.
+  more come. A later file's problem refuses that file and the ones after it (the drop stops reading there);
+  the ones before it stay.
 - **A draft keeps no file:** a form with `draft=True` starts its file fields empty after a reload
   ([A draft that survives a reload](#a-draft-that-survives-a-reload)).
 
@@ -1100,7 +1103,11 @@ never in the state Reflex stores, never in the browser's storage - for this tab,
 this page's address (another record's page is another address). When the page is opened again in
 the tab - a reload included - the form is drawn from the draft. It goes when the form is sent with
 success, on the guard's **Discard**, when the person signs out or another person signs in on the
-tab, after an hour without use, and eight hours after it was written. The submit checks restored
+tab, an hour after it was last kept or drawn from, and eight hours after it was first kept -- each draft
+by itself. A tab keeps the drafts of ten forms (the oldest goes first), each of at most 5,000 names and
+256 KB: a larger one is not kept. Input typed before the draft arrives wins: the form is then not redrawn.
+In the browser it lives only while the page shows that address; moving to another record of the same
+page asks again, and a form with no draft there starts from its own values. The submit checks restored
 values as any input.
 
 Some things are never kept: **files** (a file field starts empty - the person drops them again), a

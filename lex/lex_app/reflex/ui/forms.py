@@ -404,10 +404,12 @@ _MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{
                      r"(?:Z|[+-][0-9]{2}:[0-9]{2})?")
 _YEAR = re.compile(r"[0-9]{4}")
 #: An e-mail address's shape: a local part, "@", a domain of two labels or more; no spaces, one "@" (RFC 5321's lengths).
-_EMAIL = re.compile(r"[^\s@]{1,64}@(?=.{1,253}$)[^\s@.]+(?:\.[^\s@.]+)+")
-#: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): a repeat has at most 500 rows.
+#: Neither part takes control or invisible format characters (a NUL, a zero-width space, a direction mark).
+_UNSEEN = r"\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060\ufeff"
+_EMAIL = re.compile(rf"[^\s@{_UNSEEN}]{{1,64}}@(?=.{{1,253}}$)[^\s@.{_UNSEEN}]+(?:\.[^\s@.{_UNSEEN}]+)+")
+#: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): rows are numbered below 1000.
 _ROW = re.compile(r"[0-9]{1,3}")
-#: The highest place a row handler's ``row`` is read as (a repeat has at most 50 rows): anything else is no row.
+#: The highest place a row handler's ``row`` is read as: anything else is no row (a repeat draws at most 500).
 REPEAT_PLACES = 1000
 
 
@@ -824,12 +826,12 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
             if expect.required and not files:
                 problems[expect.key] = _say("file", "Choose a file.")
             if expect.options_field and state is not None:  # a limit that follows a state value: as it is now
-                most = uploads.bytes_within(getattr(state, expect.options_field, None),
-                                            uploads.FOLLOWING_MB * 1_000_000)
+                field = uploads._FIELDS.get(expect.files)
+                ceiling = field.max_bytes if field is not None else uploads.FOLLOWING_MB * 1_000_000
+                most = uploads.bytes_within(getattr(state, expect.options_field, None), ceiling)
                 over = [one for one in files if one.size > most]
                 if over:
-                    problems[expect.key] = uploads._say("large", "{name} is larger than {mb} MB.", name=over[0].name,
-                                                        mb=f"{most / 1_000_000:g}")
+                    problems[expect.key] = uploads.too_large(over[0].name, most)
             continue
         options = getattr(state, expect.options_field, None) if expect.options_field and state is not None else None
         if expect.search:
@@ -1129,9 +1131,13 @@ def mark_fields(state: Any, key: str, receives: Receives, named: dict, owner: An
     submit's state, holds now). A name the form does not hold is logged and dropped: nothing else is marked."""
     import logging
 
+    if not isinstance(named, dict):             # only ui.Refuse(fields=) reaches here, checked when raised
+        return
     known = {one.key: one for one in receives.fields}
     problems: dict[str, str] = {}
     for name, text in named.items():
+        if not isinstance(name, str) or not isinstance(text, str):
+            continue
         head, _, rest = str(name).partition(".")
         one = known.get(head)
         if one is not None and not rest:

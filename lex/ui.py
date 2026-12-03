@@ -290,7 +290,7 @@ area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`
 ==========================  =====================================================
 ``@ui.custom``              a raw Reflex handler, marked for review
 ``ui.hold``                 raw code takes, sees and gives back lex.ui's per-page hold (``exclusive=True``'s):
-                            ``async with ui.hold(self, "Saving") as taken``; ``ui.hold.shown`` in the browser
+                            ``async with ui.hold(self, "Saving") as ticket``; ``ui.hold.shown`` in the browser
 ``ui.custom_block``         a raw component, marked for review with its reason
 ``ui.reflex_page``          a page written in raw Reflex, as somewhere a link may lead;
                             ``nav=``, ``title=`` list it in an area of the navigation, ``visible=``

@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+import math
 import mimetypes
 import pathlib
 import uuid
@@ -89,13 +90,21 @@ async def limit_of(state: Any, field: FileField) -> int:
     return bytes_within(getattr(owner, name, None), field.max_bytes)
 
 
+def too_large(name: str, limit: int) -> str:
+    """The refusal of a file over ``limit`` bytes: its size limit in MB, or -- a limit of nothing -- that no file is
+    taken now."""
+    if limit <= 0:
+        return _say("none_now", "No file can be added now.")
+    return _say("large", "{name} is larger than {mb} MB.", name=name, mb=f"{limit / 1_000_000:g}")
+
+
 def bytes_within(mb: Any, ceiling: int) -> int:
     """``mb`` megabytes as bytes, at most ``ceiling``; 0 for anything that is no positive number."""
     try:
         wanted = float(mb)
     except (TypeError, ValueError):
         return 0
-    if wanted != wanted or wanted <= 0:         # NaN or nothing
+    if not math.isfinite(wanted) or wanted <= 0:     # NaN, infinite or nothing: no file is taken
         return 0
     return min(int(wanted * 1_000_000), ceiling)
 
@@ -374,7 +383,11 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
         writing.abort()
         writing = None
         if field.check_file is not None:            # the whole file arrived: the project's check of it (G62)
-            said = await finish_file(handle)
+            try:
+                said = await finish_file(handle)
+            except BaseException:               # cancelled while checking (the browser went): nothing stays
+                _remove(area, [handle])
+                raise
             if said is not None:
                 _remove(area, [handle])
                 return said
@@ -452,7 +465,7 @@ async def receive(state: Any, chunks: Any, ident: str, visit: int) -> None:
                     writing = area.begin(name, stored=f"{STORED}{uuid.uuid4().hex}")
                 data = bytes(chunk.data or b"")
                 if writing.written + len(data) > limit:      # before the part is written or hashed
-                    problem = _say("large", "{name} is larger than {mb} MB.", name=name, mb=f"{limit / 1_000_000:g}")
+                    problem = too_large(name, limit)
                     break
                 writing.write(data)
                 if not checked and len(head) < HEAD_BYTES:

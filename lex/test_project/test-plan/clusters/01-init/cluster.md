@@ -3889,5 +3889,23 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2065 | Each file of a drop is the field's as it arrives | `one_by_one=True`: the browser told 1, 2, 3 files as they arrive; a wrong fourth refused, the three stay; without it the drop is refused whole; one file refused |
 | 1.2066 | A dialog's check refuses and offers a reload | `ui.dialog(check=)` raising `ui.Refuse(action=ui.button("Reload page", ...))`: the dialog stays closed, the toast offers the button by its place (`ui_offered`), the server runs the handler, the next opening opens |
 | 1.2067 | An e-mail field takes an address and refuses anything else | `kind="email"`: the browser's e-mail input (type, inputmode, autocomplete); the address saved trimmed; four wrong shapes marked in the kinds' words; empty and required "Enter a value." |
+| 1.2068 | Every draft ask is answered; a draft stays at its address | between two records of one route: the first ask hands the draft with its address, the second null with its own; node: a slot of another path is not read; null empties the slot; typed input wins |
+| 1.2069 | A keep after a send or from another address is ignored | `ui_draft_keep(form, values, sent, path)`: a keep older than the last send and one of another address are ignored, a fresh one kept; the keeper stops its timer on submit |
+| 1.2070 | Save and continue never hangs | node: `lexSaveStep` waits for the same answer only until `LEX_SAVE_WAIT`, lets go on typing or a new block, leaves on sent; the component resets the blocker before it sends |
+| 1.2071 | A hold is freed by its ticket or by leaving its page | `ui.hold.take` returns a ticket; leaving the page frees it; a stranger's ticket frees nothing; its own does; `release` takes only a ticket |
+| 1.2072 | `async with ui.hold` around a background handler's work | a `@ui.custom(background=True)` handler holds the page while it works: lex.ui refused in its words, run once it ends |
+| 1.2073 | A job's refusal marks its field | `@ui.job` submit raising `ui.Refuse(fields=)` |
+| 1.2074 | A dialog's submit refusal marks its field | `ui.dialog` submit raising `ui.Refuse(fields=)` |
+| 1.2075 | A side button's refusal marks the form's field | `buttons=` handler raising `ui.Refuse(fields=)`, marked under the submit's key |
+| 1.2076 | Only a `ui.Refuse` marks a field | an ordinary exception with a dict or a list `fields` marks nothing, leaks nothing, breaks nothing; a toast tells it |
+| 1.2077 | Ten drafts a tab, each for its own time, none after sign-out | eleven addresses: the oldest gone; an hour without use: gone, a newer one kept; `LexUser.sign_out`: gone |
+| 1.2078 | A following limit stops at its ceiling | `max_mb=(State.limit_mb, 0.002)`: a larger state value is held to the ceiling; infinity and 0 take no file ("No file can be added now."); a bad ceiling refused |
+| 1.2079 | A check refusing a file mid-drop keeps the earlier ones | `one_by_one=True` + `check_file`: the first file stays, the duplicate refused, the one after it not taken |
+| 1.2080 | A check cut off leaves no file | `check_file` cancelled: nothing stays in the area |
+| 1.2081 | A dialog row's button opens only its own dialog | the dialog opened for a text row's key opens nothing; for the dialog row it opens |
+| 1.2082 | An e-mail address holds no invisible characters | a NUL, a zero-width space, a direction mark: refused; a plain address taken |
+| 1.2083 | Only dash lines are a list | `* ` and indented `- ` lines stay text, on the server and in node |
+| 1.2084 | A draft skips draft=False fields and reads as the submit | the keeper is told to skip them and reads with `rfdsFormEntries`; node: no `draft=False` or file names; 1,500 names kept |
+| 1.2085 | Declarations are checked; rows stand apart | `ui.stat(note=12)` refused; the rows' legend spaced by a token; infinity takes no bytes |
 
-**Scenario range:** 1.2051 – 1.2067 (1.2068 – 1.2089 left free in the letter's range; 1iy takes 1.2090 on). **Test file:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).
+**Scenario range:** 1.2051 – 1.2085 (1.2068 – 1.2085: review round 1; 1.2086 – 1.2089 free; 1iy takes 1.2090 on). **Test files:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`, `test_1ix_ui_batch_n_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).

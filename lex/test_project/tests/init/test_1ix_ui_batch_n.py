@@ -48,6 +48,7 @@ pytestmark = pytest.mark.init
 SAVED: list = []
 SEEN: list = []
 GO = threading.Event()
+TICKETS: list = []
 
 
 def _text(component) -> str:
@@ -393,11 +394,25 @@ class IxDesk(ui.State):
 
     @ui.custom
     async def raw_take(self):
-        SEEN.append(("take", await ui.hold.take(self, "Saving the plan")))
+        ticket = await ui.hold.take(self, "Saving the plan")
+        if ticket:
+            TICKETS.append(ticket)
+        SEEN.append(("take", ticket is not None))
 
     @ui.custom
     async def raw_release(self):
-        await ui.hold.release(self)
+        await ui.hold.release(self, TICKETS.pop() if TICKETS else None)
+
+    @ui.custom
+    async def raw_release_other(self):
+        await ui.hold.release(self, {"page": "/t1ix/desk", "key": "raw|not-the-ticket"})
+
+    @ui.custom(background=True)
+    async def raw_save(self):
+        async with ui.hold(self, "Saving the plan") as ticket:
+            SEEN.append(("saving", ticket is not None))
+            await asyncio.to_thread(GO.wait, 5)
+        SEEN.append("saved")
 
     @ui.custom
     async def raw_peek(self):
@@ -422,6 +437,7 @@ class TestCluster01ix_Hold(SimpleTestCase):
     def setUp(self) -> None:
         SEEN.clear()
         GO.clear()
+        TICKETS.clear()
 
     def test_1_2059_raw_code_and_lex_ui_run_one_at_a_time(self) -> None:
         """
@@ -665,6 +681,12 @@ NOTE = "/t1ix/note"
 FORMS_JS = __import__("pathlib").Path(vocab.__file__).resolve().parents[2] / "_js" / "lex_forms.jsx"
 
 
+def pure_js() -> str:
+    """lex_forms.jsx's pure decisions (between its ``[pure]`` marks), runnable by node."""
+    source = FORMS_JS.read_text()
+    return source.split("/* [pure]")[1].split("/* [/pure] */")[0].split("*/", 1)[1].replace("export ", "")
+
+
 def note_form(**extra):
     return ui.form(title="Note", submit=IxNote.file_note, fields=[
         ui.field("title", required=True), ui.field("code", draft=False), ui.field("urgent", kind="bool"),
@@ -691,13 +713,14 @@ class TestCluster01ix_Leaving(SimpleTestCase):
         for words in ("LexFormGuard", "Save and continue", "Discard", "Back to editing"):
             self.assertIn(words, text)
         self.assertIn("IxNote.file_note|", text, "the answer is the form's own problems")
-        source = FORMS_JS.read_text()
-        verdict = source.split("/* [verdict]")[1].split("/* [/verdict] */")[0].split("*/", 1)[1]
-        verdict = verdict.replace("export function", "function")
-        said = _node(verdict + "const s = {sent: 1, answer: 'a', at: 0};"
-                     "console.log(JSON.stringify([lexSaveVerdict(s, 2, 'a', 10), lexSaveVerdict(s, 1, 'b', 10), "
-                     "lexSaveVerdict(s, 1, 'a', 30001), lexSaveVerdict(s, 1, 'a', 10), lexSaveVerdict(null, 2, 'b', 1)]));")
-        self.assertEqual(json.loads(said), ["leave", "stay", "stay", "wait", "wait"])
+        said = _node(pure_js() + "const s = {sent: 1, answer: 'a', at: 0, to: '/x'};"
+                     "const go = (e) => { const r = lexSaveStep(s, e); return r.go ? 'leave' : r.pending ? 'wait' "
+                     ": 'stay'; };"
+                     "console.log(JSON.stringify([go({type: 'update', sent: 2, answer: 'a', now: 10}), "
+                     "go({type: 'update', sent: 1, answer: 'b', now: 10}), "
+                     "go({type: 'update', sent: 1, answer: 'a', now: LEX_SAVE_WAIT}), "
+                     "go({type: 'update', sent: 1, answer: 'a', now: 10})]));")
+        self.assertEqual(json.loads(said), ["leave", "stay", "stay", "wait"])
         with self.assertRaisesRegex(PageError, "guard"):
             ui.form(title="Long", submit=IxNote.long_note, fields=[ui.field("title")], guard="save").build(
                 Build(page="t1ix_long", route="/t1ix/long"))
@@ -720,8 +743,9 @@ class TestCluster01ix_Leaving(SimpleTestCase):
         typed = {"title": "Budget review", "code": "481 516", "urgent": "on", "doc__files": "f1", "stranger": "x",
                  "points.0.what": "Costs", "points.1.what": "Hiring"}
 
-        def handed(tab) -> list:
-            return [one.payload for one in tab.events if "call_script" in one.name]
+        def handed(tab) -> list:          # the answers that hand a draft over (no draft: an answer of null)
+            return [one.payload for one in tab.events if "call_script" in one.name
+                    and "lexDraftFill" in json.dumps(one.payload) and ", null, " not in json.dumps(one.payload)]
 
         async def steps(h):
             await (await h.send(State, "ui_draft_keep", form="IxNote.file_note", values=typed)).wait_all()
@@ -782,11 +806,11 @@ class TestCluster01ix_Leaving(SimpleTestCase):
                  *drafts.rows_started("f", "points", [0], 1, 20),
                  drafts.started("f", "steps.0", "x", "text", row_key="'venue'")]
         shown = ", ".join(str(one) for one in parts)
-        drawn = _node("const window = {__lexDraft: {f: {title: 'Kept', 'points.0.what': 'a', 'points.3.what': 'b', "
+        drawn = _node("const window = {location: {pathname: '/p'}, __lexDraft: {'f|/p': {title: 'Kept', 'points.0.what': 'a', 'points.3.what': 'b', "
                       "'steps.0': 'Hall C', 'steps.0.__key': 'seats'}}};"
                       f"console.log(JSON.stringify([{shown}]));")
         self.assertEqual(json.loads(drawn), ["Kept", False, [0, 3], 4, "x"], "a row's draft counts for its key only")
-        fresh = _node(f"const window = {{}}; console.log(JSON.stringify([{shown}]));")
+        fresh = _node(f"const window = {{location: {{pathname: '/p'}}}}; console.log(JSON.stringify([{shown}]));")
         self.assertEqual(json.loads(fresh), ["", True, [0], 1, "x"])
 
 
