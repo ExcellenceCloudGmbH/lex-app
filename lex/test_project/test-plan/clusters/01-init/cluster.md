@@ -3834,3 +3834,28 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2013 | A danger button's words read at 4.5:1 in both modes | WCAG contrast of `on-bad` on `bad`, light and dark; the rule draws them so |
 
 **Scenario range:** 1.2000 – 1.2013. **Test file:** `lex/test_project/tests/init/test_1iv_ui_theme_look.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03; round 2 the same day). Batch: [1iv](batches.md).
+
+### 1iw. Batch S: what a bare lex.ui app showed the day before a showcase ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2030 | A guarded page waits for the server's decision and still refuses | until the opener answered: a loading state, neither the page nor the notice; RFDS's check inside; yes for a person with the grant (her load ran), no without (no load); another page's answer dropped; the navigation's placeholder until `ui_frame_decided` |
+| 1.2031 | The overview draws the project's dashboard without a round trip | `main()` under `LexDashboardState.overview` (no model in the address, false before the address is known); its load on mount; a model's view still waits for resolve |
+| 1.2032 | A date-time shows its day in lex-app's time zone | a date column's cells (offset text, aware datetime, no offset, a date) are days, 23:00 UTC is the next day in Berlin; UTC; the browser's day (node); a fact and a stat |
+| 1.2033 | `fields=` keeps the record's key | `self.api.list/all(fields=["name"])` keep `id`; a table keyed on id reads them |
+| 1.2034 | No count and no rounding note while the rows load | the toolbar's count and RFDS's footnote drawn only once `loaded_at` is set |
+| 1.2035 | A record opened from cards has its parent, a run its name | `open="page"` cards' record under the list its route extends; the run's crumb: lex-app's name, the first past-runs column, "Run {run}" |
+| 1.2036 | Text columns take the free width, short ones their content | no fixed width for a name; `rfds-num` cells 1%; the row's name keeps a least width; a code stays narrow |
+| 1.2037 | Whole numbers show no decimals; a small money stat reads compact | `digits_of` per value (node); a number column and a fact; `digits=` wins; a money stat under 1,000 whole |
+| 1.2038 | A step's main action is primary; a danger beside the primary is quiet | the step's first button primary (a copy); a step's form keeps one primary; the header's danger outlined |
+| 1.2039 | A calculation's form stands in line with its past runs | no narrow form column on a calculation page; a plain form stays narrow |
+| 1.2040 | The toolbar keeps the order filters were written in | chips, then the dropdown, then the switch |
+| 1.2041 | A field taking one file is worded for one | "Drag a file here or choose one", "Choose a file", "One file, up to {size} MB"; several keep the plural |
+| 1.2042 | The header status gives way on a phone; figures wrap evenly | `data-lex-header-status` hidden below 520 px; `data-lex-stats-of` and the container rules (4, 2+2, 1) |
+| 1.2043 | A card's status stays top right; cards in a row are even | `data-lex-card-top` no-wrap row, the status kept at its size, each card fills its row |
+| 1.2044 | A section's help stands after its title; a progress cell has no label | `data-lex-titled` (record and alone); no `rfds-progress-bar-label` in a cell, the bar keeps its name |
+| 1.2045 | An empty search box offers nothing to clear | the clear slot drawn only while the box holds text (a box, a table's) |
+| 1.2046 | A watching job's bar hides Stop; on_end runs without a workspace | `stop=False` no Stop; `stop=` takes True/False; `on_end` ran with "done" |
+| 1.2047 | A refusal in place is amber, a failure red | `ui_failed_refused`; a section's warning and danger branches; a table's `refused_read` true for a refusal, false for a failure |
+
+**Scenario range:** 1.2030 – 1.2047. **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).
