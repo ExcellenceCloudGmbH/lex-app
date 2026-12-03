@@ -327,15 +327,24 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         filter, a search among the rows -- the rows it gave are read from this process's memory
         (:data:`_KEPT`), until :data:`ROWS_IDLE` seconds unused.
         """
-        import time
-
         from rfds.errors import RFDSUserError
+
+        try:
+            return await self._all_checked(query)
+        except RFDSUserError as refused:    # the table's error: a refusal's button is offered beside Try again
+            self._offer(getattr(refused, "lex_action", ()))
+            raise
+
+    async def _all_checked(self, query: str) -> list[dict]:
+        import time
 
         cls = type(self)
         if cls.requires:                    # the page's: asked before the kept rows are shown too
             from lex.lex_app.reflex.ui.handlers import check_page_requires
 
             await check_page_requires(self, cls.requires)
+        if self.refused_offer:              # read again: the last refusal and its button are gone
+            self._offer(())
         key, now = _kept_key(self, query), time.monotonic()
         _prune(now)
         kept = _KEPT.get(key)
@@ -372,7 +381,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
                 raise rows_mod.RowsError(f"{handler.fn.__ui_key__} returned {len(raw)} rows; the table's total_row= "
                                          "handler returns its one total row.")
         except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
-            raise RFDSUserError(rows_mod.describe(exc, handler.fn.__ui_key__, "")) from None
+            raise rows_mod.failure(exc, handler.fn.__ui_key__, "") from None
         if not raw:
             return None
         keep = set(cls.row_fields)
@@ -390,7 +399,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             raw = await rows_mod.read(handler, owner, search=query if cls.takes_search else "", view=self._view())
             return self._wire(handler.fn.__ui_key__, raw)
         except Exception as exc:  # noqa: BLE001 - the table's error slot, never the exception's text
-            raise RFDSUserError(rows_mod.describe(exc, handler.fn.__ui_key__, "")) from None
+            raise rows_mod.failure(exc, handler.fn.__ui_key__, "") from None
 
     @classmethod
     def _wire(cls, key: str, raw: list) -> list[dict]:

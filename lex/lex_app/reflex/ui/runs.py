@@ -60,6 +60,10 @@ def mark_started(s: Any, key: str, arg: str) -> None:
     failed = dict(s.ui_failed)
     failed.pop(key, None)
     s.ui_failed = failed
+    if key in getattr(s, "ui_offers", {}):              # a new run: the button the last one's refusal offered goes
+        from lex.lex_app.reflex.ui import offers
+
+        offers.note(s, key, ())
     busy = getattr(s, "_ui_busy", ())
     if key in busy:
         s._ui_busy = [one for one in busy if one != key]
@@ -131,6 +135,10 @@ def mark_finished(s: Any, key: str, arg: str, error: Any = None) -> None:
 
         told = error if isinstance(error, handlers.Outcome) else handlers.Outcome("error", "", str(error))
         s.ui_failed = {**dict(s.ui_failed), key: told.message}
+        if hasattr(s, "ui_offers"):                     # a refusal's button (ui.Refuse(action=)), shown in its place
+            from lex.lex_app.reflex.ui import offers
+
+            offers.note(s, key, told.action)
     if arg not in left:                     # another run with this key and argument keeps the record
         boots = dict(s._ui_boots)
         boots.pop(f"{key}|{arg}", None)

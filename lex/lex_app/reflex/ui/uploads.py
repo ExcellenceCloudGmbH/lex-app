@@ -145,7 +145,9 @@ async def _refusal(state: Any, field: FileField, page: str, owner: str) -> str |
             failure = handlers._NotPermitted()
         elif entry is not None and entry.rules:
             said = await ui_state._page_refusal(state, entry.rules)
-            if said is not None:
+            if isinstance(said, results.Refuse):        # the rule's own refusal, as a handler's requires= gives it
+                failure = said
+            elif said is not None:
                 failure = results.Refuse(said or results.message(
                     "lex.ui.denied", "You are not permitted to do this."))
     if failure is None:                         # a field of a step's form (ui.fields): the step's gate, as its submit's

@@ -72,7 +72,11 @@ def states(ctx: Build, load: Any, content: rx.Component, shape: str, live: int |
     again = load if ctx.mounts else State.ui_retry(handlers.load_id(load))
     problem = runs.failed(load)
     slow = rx.cond(State.ui_slow.get(runs.key_of(load), False), slow_notice(again))
-    waiting = rx.cond(problem != "", vocab.notice(problem, tone="danger", actions=[try_again(again)]),
+    from lex.lex_app.reflex.ui import offers
+
+    # A refusal's own button (ui.Refuse(action=)) beside Try again: the server runs the handler it noted.
+    offered = offers.place_button(runs.key_of(load))
+    waiting = rx.cond(problem != "", vocab.notice(problem, tone="danger", actions=[try_again(again), offered]),
                       rx.fragment(rfds.skeleton(loading=True, variant=shape), slow))
     if live:
         from lex.lex_app.reflex.ui.pages import live as lv
@@ -376,6 +380,34 @@ def _rfds(ctx: Build, build: Callable[[], Any]) -> Any:
     except (ValueError, TypeError) as wrong:
         raise ctx.fail(f"RFDS's page layout refuses this page: {wrong}",
                        "The sentence above is RFDS's own: it names the limit the page goes over.") from wrong
+
+
+def without_section_nav(ctx: Build, component: Any) -> Any:
+    """RFDS's object page without its "On this page" list: a record of one section has nowhere else to go, and the
+    list's column (200 px beside the section from 1024 px) would only narrow the section and its tables.
+
+    Reads how RFDS builds the page (the list is a ``nav`` of class ``rfds-object-nav`` in ``rfds-object-main``), as
+    :func:`hide_tabs` does; when RFDS builds it otherwise the build stops with a sentence."""
+
+    def classes(node: Any) -> str:
+        return str(getattr(node, "class_name", "") or "").strip('"')
+
+    def walk(node: Any) -> bool:
+        children = getattr(node, "children", None)
+        if not isinstance(children, list):
+            return False
+        for index, child in enumerate(children):
+            if "rfds-object-nav" in classes(child).split():
+                del children[index]
+                return True
+            if walk(child):
+                return True
+        return False
+
+    if not walk(component):
+        raise ctx.fail("RFDS's record page no longer draws its \"On this page\" list where lex.ui looks for it.",
+                       "Update lex.ui's `without_section_nav` to the RFDS version in use.")
+    return component
 
 
 def hide_tabs(component: Any, shown: dict) -> Any:
@@ -864,6 +896,8 @@ class Record(Kind):
             navigation="tabs" if self.tabs and len(sections) > 1 else "anchor", actions=actions))
         page = hide_tabs(page, self._shown_tabs)
         page = placed_sections(page, self._shown_sections, self._section_actions)
+        if len(sections) == 1:                      # "On this page" with one entry: no column, the section is wide
+            page = without_section_nav(ctx, page)
         # In RFDS's page margins, as a form and a calculation are: the title, the facts and the sections stand off the
         # navigation and the window's edge, in line with the breadcrumbs above them.
         return states(ctx, self.load, page, "rect", page=True)

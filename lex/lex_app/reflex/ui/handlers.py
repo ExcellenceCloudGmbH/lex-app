@@ -45,6 +45,8 @@ class Outcome:
     title: str
     message: str
     reference: str = ""
+    #: The button a refusal offers (``ui.Refuse(action=)``): (its words, the handler, its values), or ``()``.
+    action: tuple = ()
 
     def __post_init__(self) -> None:
         if not str(self.message or "").strip():           # a refusal without words: its title is its sentence
@@ -143,11 +145,16 @@ def _went_on() -> RuntimeError:
 
 
 class _NotPermitted(Exception):
-    """``requires=`` was not met; ``sentence`` is a rule's own refusal ('' for lex-app's)."""
+    """``requires=`` was not met; ``sentence`` is a rule's own refusal ('' for lex-app's), ``title`` and ``action``
+    those of a ``ui.Refuse`` the rule answered with."""
 
-    def __init__(self, sentence: str = ""):
+    def __init__(self, sentence: Any = ""):
+        refusal = sentence if isinstance(sentence, results.Refuse) else None
+        sentence = said(refusal) if refusal is not None else sentence
         super().__init__(sentence)
         self.sentence = sentence
+        self.title = refusal.title if refusal is not None else ""
+        self.action = refusal.action if refusal is not None else ()
 
 
 class _Step:
@@ -351,9 +358,9 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
 
     denied = results.message("lex.ui.denied", "You are not permitted to do this.")
     if isinstance(exc, results.NotFound):           # what the page is about is not there: the not-found page
-        outcome = Outcome("missing", exc.title, exc.message)
+        outcome = Outcome("missing", exc.title, exc.message, action=exc.action)
     elif isinstance(exc, results.Refuse):
-        outcome = Outcome("refused", exc.title, exc.message)
+        outcome = Outcome("refused", exc.title, exc.message, action=exc.action)
     elif isinstance(exc, LexApiError) and exc.status == 401:        # the sign-in ended (the token expired)
         logger.warning("lex.ui handler %s: lex-app's API no longer took the sign-in of user %s", key,
                        user or "(unknown)")
@@ -361,7 +368,8 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
             "lex.ui.api.signed_out", "Your sign-in has ended. Sign in again, then try once more."))
     elif isinstance(exc, _NotPermitted) or (isinstance(exc, LexApiError) and exc.denied):
         logger.warning("lex.ui handler %s was not permitted for user %s", key, user or "(unknown)")
-        outcome = Outcome("denied", "", getattr(exc, "sentence", "") or denied)
+        outcome = Outcome("denied", getattr(exc, "title", ""), getattr(exc, "sentence", "") or denied,
+                          action=getattr(exc, "action", ()))
     elif isinstance(exc, LexApiError) and 400 <= exc.status < 500 and exc.detail is None:
         # Not lex-app's own words (a proxy's page): the status, said for people; the page itself only in the log.
         import http
@@ -400,9 +408,11 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
 
 
 def _toast(outcome: Outcome) -> results.Toast:
-    if outcome.kind in ("refused", "missing") and outcome.title:     # the title heads it, the sentence under it
-        return results.Toast(outcome.title, "warning", outcome.message)
-    return results.Toast(outcome.message, "warning" if outcome.kind in ("refused", "missing") else "error")
+    """A failure as a toast; a refusal's button (``ui.Refuse(action=)``) is the toast's."""
+    if outcome.kind in ("refused", "missing", "denied") and outcome.title:  # the title heads it, the sentence under it
+        return results.Toast(outcome.title, "warning", outcome.message, action=outcome.action)
+    return results.Toast(outcome.message, "warning" if outcome.kind in ("refused", "missing") else "error",
+                         action=outcome.action)
 
 
 def _in_place(outcome: Outcome, receives: Any, kind: str) -> bool:
@@ -430,15 +440,20 @@ async def _refusal(session: context.Session, requirements: tuple | None) -> str 
 
 
 def _ask(rule: guard.Rule, user: context.User, params: context.Params) -> Any:
-    """One rule's answer: True, or the refusal's sentence ('' for lex-app's). Anything else raises."""
-    answer = rule.fn(user, params)
+    """One rule's answer: True, or the refusal's sentence ('' for lex-app's), or the ``ui.Refuse`` it returned or
+    raised (its words and the button it offers). Anything else raises."""
+    try:
+        answer = rule.fn(user, params)
+    except results.Refuse as refused:               # raised as in a handler: the refusal, not a failure
+        return refused
     if answer is True:
         return True
     if answer is False or answer is None:
         return ""
-    if isinstance(answer, str):
+    if isinstance(answer, (str, results.Refuse)):
         return answer
-    raise TypeError(f"{rule!r} answered {answer!r}; a rule returns True, False or the sentence the user is refused with.")
+    raise TypeError(f"{rule!r} answered {answer!r}; a rule returns True, False, the sentence the user is refused with, "
+                    f"or a ui.Refuse.")
 
 
 async def rule_refusal(session: context.Session, rules: tuple) -> str | None:
@@ -485,7 +500,10 @@ async def check_page_requires(state: Any, requires: tuple) -> None:
     if failure is not None:
         from rfds.errors import RFDSUserError
 
-        raise RFDSUserError(_classify(type(state).__name__, failure, _user_id(session)).message)
+        outcome = _classify(type(state).__name__, failure, _user_id(session))
+        error = RFDSUserError(outcome.message)
+        error.lex_action = outcome.action           # a rule's ui.Refuse(action=): the table offers its button
+        raise error
 
 
 def _user_id(session: context.Session | None) -> str:
@@ -1967,6 +1985,12 @@ def job_handler(key: str) -> tuple[Any, Any]:
 
     Found among the states, not kept from the decorator: the decorator sees the function before its class exists.
     """
+    return declared_handler(key, kinds=("job",))
+
+
+def declared_handler(key: str, kinds: tuple = ("action", "job")) -> tuple[Any, Any]:
+    """The state class and Reflex's handler of the lex.ui handler ``key`` (its :func:`load_id`) of one of ``kinds``
+    -- an ``@ui.action`` or ``@ui.job`` by default; ``LookupError`` if none."""
     from lex.lex_app.reflex.ui.state import State
 
     stack, seen = [State], set()
@@ -1978,9 +2002,9 @@ def job_handler(key: str) -> tuple[Any, Any]:
         stack.extend(cls.get_substates())
         for handler in getattr(cls, "event_handlers", {}).values():
             fn = getattr(handler, "fn", None)
-            if getattr(fn, "__ui_kind__", "") == "job" and load_id(handler) == key:
+            if getattr(fn, "__ui_kind__", "") in kinds and load_id(handler) == key:
                 return cls, handler
-    raise LookupError(f"no @ui.job {key}")
+    raise LookupError(f"no @ui.{'/'.join(kinds)} {key}")
 
 
 def load_id(handler: Any) -> str:

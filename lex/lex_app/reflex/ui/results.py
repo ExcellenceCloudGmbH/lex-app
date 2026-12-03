@@ -19,14 +19,23 @@ class Refuse(Exception):
     its submit button, until the form is sent again; elsewhere it is a toast, headed by the title.
     It refuses whatever its words: without a message its title is the sentence, and without either
     (``ui.Refuse(self.reason)`` with an empty reason) lex-app's standard sentence, "This cannot be done.".
+
+    ``action=`` offers one button with the refusal, written as a toast's is:
+    ``ui.Refuse("Your session has ended.", action=ui.button("Reload page", Desk.reload))``. It is drawn wherever the
+    refusal shows -- in the toast of a press, in a table whose read it refused, in a section or part whose load it
+    refused, and on a page a rule refused (a ``@ui.rule`` may return or raise it) -- and runs as its button would:
+    the handler's own ``requires=`` and refusals, on the server. It asks nothing first (no ``confirm=``, ``ask=``,
+    ``opens=``), and its values are plain (text, numbers, true/false).
     """
 
-    def __init__(self, message: str, *, title: str = ""):
+    def __init__(self, message: str, *, title: str = "", action: Any = None):
         if not isinstance(title, str):
             raise TypeError(f"ui.Refuse(title=) is a short text, such as title=\"Nothing to export\"; got {title!r}")
         super().__init__(message)
         self.message = str(message)
         self.title = title
+        #: (its words, the handler, the values passed to it), or ``()``: the button the refusal offers.
+        self.action = _toast_action(action, "ui.Refuse(action=)", plain=True) if action is not None else ()
 
 
 class NotFound(Refuse):
@@ -313,33 +322,42 @@ def toast(message: str, *, tone: str = "info", description: str = "", link: Any 
                  _toast_action(action) if action is not None else ())
 
 
-def _toast_action(button: Any) -> tuple:
-    """A ``ui.button`` as (its words, its handler, its values), checked now: a handler it runs, asking nothing."""
+def _toast_action(button: Any, where: str = "ui.toast(action=)", *, plain: bool = False) -> tuple:
+    """A ``ui.button`` as (its words, its handler, its values), checked now: a handler it runs, asking nothing.
+
+    ``where`` names the argument in a refusal (``ui.toast(action=)``, ``ui.Refuse(action=)``); ``plain``: its values
+    are kept on the server for the press (a refusal's), so each is text, a number, true/false or nothing."""
     from lex.lex_app.reflex.ui.pages import vocab
 
     if not isinstance(button, vocab.Button):
         got = f"a ui.{type(button).__name__.lower()}" if isinstance(button, vocab.Part) else repr(button)
-        raise TypeError(f"ui.toast(action=) takes a ui.button: `action=ui.button(\"Undo\", State.undo, key)`; got "
-                        f"{got}. To open a page, write link=ui.link(...).")
+        raise TypeError(f"{where} takes a ui.button: `action=ui.button(\"Undo\", State.undo, key)`; got "
+                        f"{got}." + (" To open a page, write link=ui.link(...)." if not plain else ""))
     if button.handler is None or button.opens is not None:
-        raise ValueError("ui.toast(action=): the button runs a handler there; to open a page write link=ui.link(...), "
-                         "and a dialog opens from the page.")
+        raise ValueError(f"{where}: the button runs a handler there" + (
+            "; to open a page write link=ui.link(...), and a dialog opens from the page." if not plain else
+            ", an @ui.action or @ui.job; a dialog opens from the page."))
     if button.confirm is not None or button.ask:
-        raise ValueError("ui.toast(action=): a toast's button runs at once, so it asks nothing first: leave confirm= "
+        raise ValueError(f"{where}: the button runs at once, so it asks nothing first: leave confirm= "
                          "and ask= out. A step that needs a question belongs on the page.")
     if getattr(getattr(button.handler, "fn", None), "__ui_kind__", "") not in ("action", "job"):
-        raise TypeError("ui.toast(action=): the button runs an @ui.action or @ui.job.")
+        raise TypeError(f"{where}: the button runs an @ui.action or @ui.job.")
     if button.visible is not None or button.disabled is not None:
-        raise ValueError("ui.toast(action=): a toast's button is always shown and can be pressed; leave visible= and "
+        raise ValueError(f"{where}: the button is always shown and can be pressed; leave visible= and "
                          "disabled= out.")
     if not isinstance(button.label, str) or not button.label.strip():
-        raise TypeError(f"ui.toast(action=): the button's words are a sentence; got {button.label!r}")
+        raise TypeError(f"{where}: the button's words are a sentence; got {button.label!r}")
+    if plain:
+        odd = [one for one in button.args if not (one is None or isinstance(one, (str, int, float, bool)))]
+        if odd:
+            raise TypeError(f"{where}: the button's values are kept on the server until it is pressed, so each is "
+                            f"text, a number, true/false or None; got {odd[0]!r}.")
     from lex.lex_app.reflex.ui import review
 
-    review.refuse_unreviewed(button.handler, f"ui.toast(action=ui.button({button.label!r}, ...))",
-                             "A toast's button runs at once; put the job on a ui.button of the page, where its review "
+    review.refuse_unreviewed(button.handler, f"{where.split('(')[0]}(action=ui.button({button.label!r}, ...))",
+                             "Its button runs at once; put the job on a ui.button of the page, where its review "
                              "asks before it runs.")
-    review.plain(button.handler, "a toast's action=")
+    review.plain(button.handler, f"{where.split('(')[0].replace('ui.toast', 'a toast')}'s action=")
     return (button.label, button.handler, tuple(button.args))
 
 

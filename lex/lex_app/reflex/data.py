@@ -608,10 +608,31 @@ class ChosenColumns(rx.State, mixin=True):
 class ReadAgain(rx.State, mixin=True):
     """A table's Try again (``retry``): its read starts over, and its slow notice waits its full time again.
 
-    ``retries`` counts the tries: the notice is keyed by it, so the browser starts its wait anew.
+    ``retries`` counts the tries: the notice is keyed by it, so the browser starts its wait anew. A read refused with
+    ``ui.Refuse(action=)`` offers that button beside Try again: its words are ``refused_offer``, the handler and its
+    values stay on the server (``_refused_offer``), and ``run_offer`` hands that handler on (``ui.offers``).
     """
 
     retries: int = 0
+    #: The words of the button the last refused read offers ('' when none).
+    refused_offer: str = ""
+    #: [the offered handler's id, its values]: what the button runs, never named by the browser.
+    _refused_offer: list = []
+
+    def _offer(self, action: tuple) -> None:
+        """The table's last read was refused offering ``action`` (``()``: none, or read again)."""
+        from lex.lex_app.reflex.ui import offers
+
+        self.refused_offer, self._refused_offer = offers.kept(action)
+
+    @rx.event
+    async def run_offer(self):
+        """The refused read's button: the handler the refusal named runs, as its button would."""
+        from lex.lex_app.reflex.ui import offers
+
+        if not self.refused_offer or not self.error:
+            return None
+        return offers.event_of(self._refused_offer)
 
     @rx.event
     async def retry(self):
@@ -792,9 +813,17 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
     async def _fetch_page(self, *, offset, limit, sort, filters, query):
         requires = getattr(type(self), "requires", ())
         if requires:
+            from rfds.errors import RFDSUserError
+
             from lex.lex_app.reflex.ui.handlers import check_page_requires
 
-            await check_page_requires(self, requires)
+            try:
+                await check_page_requires(self, requires)
+            except RFDSUserError as refused:        # a rule's ui.Refuse(action=): its button beside Try again
+                self._offer(getattr(refused, "lex_action", ()))
+                raise
+            if self.refused_offer:                  # granted now: the last refusal's button goes
+                self._offer(())
         fields = getattr(type(self), "api_fields", ())
         params = scope_params(self.scope, fields) + filter_params(filters, fields) + LexTableState._date_params(self)
         if query and type(self).search_field:

@@ -637,8 +637,13 @@ def _decided(route: str, body: Any, *, missing: bool = False) -> Any:
     if missing:
         refused = not_found_body(route)
     else:
+        from lex.lex_app.reflex.ui import offers
+
         message = UiState.ui_access.get(route, {}).get("message", "").to(str)
         refused = rx.cond(message != "", denied_notice(message=message), denied_notice())
+        # A rule that refused with ui.Refuse(action=): its button under the notice, run by the server.
+        refused = rx.fragment(refused, rx.box(offers.place_button(offers.page_place(route)),
+                                              custom_attrs={"data-lex-offer-place": "page"}))
     return rx.cond(granted == "yes", body, rx.cond(granted == "no", refused, rx.fragment()))
 
 

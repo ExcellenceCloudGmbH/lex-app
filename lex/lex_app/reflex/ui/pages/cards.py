@@ -176,7 +176,15 @@ def _draw(ctx: Build, cards: Cards) -> rx.Component:
                              "margin": "0", "gridTemplateColumns": "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))"})
     empty = cards._empty() if cards.empty is not None else rfds.empty_state(
         kind="no_data", title=say("Nothing here yet"), description=say("Nothing has been added here yet."))
-    body = rx.cond(state.error != "", rfds.inline_message(state.error, tone="danger"),
+    if cards.search:            # searched (its own box, or a ui.find box): nothing matched is no empty grid
+        from lex.lex_app.reflex.ui.pages import finds
+
+        empty = rx.cond(state.query != "", finds.grid_says_nothing_found(ctx, state), empty)
+    from lex.lex_app.reflex.ui import offers
+
+    failed = rfds.inline_message(state.error, tone="danger",       # a refusal's button (ui.Refuse(action=)) beside it
+                                 actions=[offers.button(state.refused_offer, state.run_offer)])
+    body = rx.cond(state.error != "", failed,
                    rx.cond((state.page_rows.length() == 0) & (state.loaded_at != ""), empty, listed))
     top: list = []
     if cards.search and cards.finder is None:

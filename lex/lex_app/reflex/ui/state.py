@@ -199,6 +199,7 @@ def _answers_for(state: Any) -> str:
     if _another_person(state, user):
         state.ui_frame_shown, state.ui_frame_counts, state.ui_frame_links, state.ui_frame_values = [], {}, {}, {}
         state.ui_access, state.ui_done, state.ui_refused, state.ui_failed = {}, {}, {}, {}
+        state.ui_offers, state._ui_offers = {}, {}
         if state.ui_uploads or state._ui_upload_fields:     # the last user's files: in their own areas, not shown
             state.ui_uploads, state._ui_upload_fields = {}, []
         from lex.lex_app.reflex.ui import tabs
@@ -327,6 +328,11 @@ class State(rx.State, metaclass=_StateMeta):
     #: Page route -> what its rules (``@ui.rule``) answered at its last opening: ``{"granted": "yes"|"no",
     #: "message": the refusal's sentence}``. A page with rules shows its content only on "yes".
     ui_access: dict[str, dict[str, str]] = {}
+    #: Place -> the words of the button a refusal shown there offers (``ui.Refuse(action=)``): a load's key (its part's
+    #: failure), ``page:<route>`` (a page's rule). The handler and its values stay on the server (``_ui_offers``).
+    ui_offers: dict[str, str] = {}
+    #: Place -> [the offered handler's id, its values]: what the button runs, never named by the browser.
+    _ui_offers: dict[str, list] = {}
 
     #: The keys of the frame's guarded entries this user may open, decided on the server when a page
     #: opened (``ui.frame``): a guarded entry is drawn only once its key is here.
@@ -604,9 +610,15 @@ class State(rx.State, metaclass=_StateMeta):
             entry.rules or frame._strings(entry.requires))
         if concealed or (not refused and entry.rules):  # the project's rules, asked on the server
             refusal = "" if refused else (await _page_refusal(self, entry.rules) if entry.rules else None)
+            from lex.lex_app.reflex.ui import offers, results
+
+            rule_said = isinstance(refusal, results.Refuse)
             self.ui_access = {**dict(self.ui_access),
                               page: {"granted": "yes" if refusal is None else "no",
-                                     "message": "" if concealed else refusal or ""}}
+                                     "message": "" if concealed else
+                                     (handlers.said(refusal) if rule_said else refusal or "")}}
+            # A rule's ui.Refuse(action=): its button on the notice; never on a page shown as missing.
+            offers.note(self, offers.page_place(page), refusal.action if rule_said and not concealed else ())
             refused = refusal is not None
         if refused:
             self._ui_pending_loads, self._ui_optional_loads, self._ui_started = [], [], []
@@ -645,6 +657,21 @@ class State(rx.State, metaclass=_StateMeta):
             return None
         self._ui_started = [*self._ui_started, load]      # started by the page, as its opener does
         return found[0]
+
+    @rx.event
+    async def ui_offered(self, place: str):
+        """The button a refusal shown at ``place`` offers was pressed: its handler runs, as its button would.
+
+        The browser names only the place; the handler and its values are the ones the server noted with the refusal
+        (``offers.note``), and only while that refusal is still the one shown there. The handler then asks its own
+        ``requires=`` and refuses as it would on any button.
+        """
+        from lex.lex_app.reflex.ui import offers
+
+        place = str(place)
+        if not dict(self.ui_offers).get(place):
+            return None
+        return offers.event_of(dict(self._ui_offers).get(place))
 
     @rx.event
     async def ui_left(self, number: int = 0):

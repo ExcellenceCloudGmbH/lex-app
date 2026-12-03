@@ -29,6 +29,24 @@ def _searched_here(ctx: Build, feed: str) -> list:
     return ctx.asked.setdefault(("find tables", feed), [])
 
 
+#: Key of a page build's ``asked``: a searched grid's state's full name -> the slot holding its own "nothing matches"
+#: line (:func:`grid_says_nothing_found`), emptied when a part's ``found_in(otherwise=)`` says it for that grid.
+GRID_LINES = ("grid lines",)
+
+
+def grid_says_nothing_found(ctx: Build, state: Any) -> rx.Component:
+    """What a searched ``ui.cards`` grid shows when its search found nothing: one quiet line, "Nothing matches
+    “zz”.", in place of the grid -- never the empty grid's "Nothing here yet", which says the list itself is empty.
+
+    When a part of the page follows the grid's rows with ``found_in(otherwise=)`` (built after the grid), that
+    part's own sentence is the one line shown and the grid's is left out (:meth:`Following.nothing_found`)."""
+    line = rx.el.p(say("Nothing matches “{text}”.", text=state.query.to(str)), class_name="rfds-field-hint",
+                   custom_attrs={"data-lex-nothing-found": "cards"})
+    slot = rx.fragment(line)
+    ctx.asked.setdefault(GRID_LINES, {}).setdefault(state.get_full_name(), []).append(slot)
+    return slot
+
+
 @dataclasses.dataclass(eq=False)
 class Find(Part):
     label: str
@@ -132,6 +150,8 @@ class Following:
         feed = self.find.feed(ctx)
         found: list = []
         for one in self._held(ctx, feed):
+            for slot in ctx.asked.get(GRID_LINES, {}).get(one.get_full_name(), ()):
+                slot.children = []          # the part's sentence is the one line: the grid says nothing of its own
             count = one.matching_rows if getattr(one, "group_by", "") else one.total_rows
             parts = (one.loading, one.error, one.loaded_at, one.query, count)
             found.append(rx.Var(

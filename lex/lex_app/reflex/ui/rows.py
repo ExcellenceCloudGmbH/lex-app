@@ -180,8 +180,19 @@ def checked(key: str, value: Any) -> list:
 
 def describe(exc: BaseException, key: str, user: str) -> str:
     """The message a table shows for a failed read (logged once, with a reference)."""
+    return failure(exc, key, user).args[0]
+
+
+def failure(exc: BaseException, key: str, user: str) -> Exception:
+    """RFDS's ``RFDSUserError`` a table shows for a failed read (logged once, with a reference), carrying the button
+    a refusal offers (``ui.Refuse(action=)``) as ``lex_action`` for the table's own Try again row."""
+    from rfds.errors import RFDSUserError
+
     from lex.lex_app.reflex.ui import handlers
 
     if isinstance(exc, RowsError):
         exc = RuntimeError(str(exc))
-    return handlers._classify(key, exc, user=user).message
+    outcome = handlers._classify(key, exc, user=user)
+    error = RFDSUserError(outcome.message)
+    error.lex_action = outcome.action
+    return error

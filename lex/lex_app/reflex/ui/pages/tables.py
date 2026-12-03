@@ -679,6 +679,7 @@ class Table(Part):
             props["toolbar"] = toolbar
         props.update(self._paging(state, shown))
         caption, shown_caption = _caption(ctx, str(model._meta.verbose_name_plural).capitalize())
+        props["error"] = read_failed(state)
         table = rfds.data_table(state=state, columns=specs, caption=caption,
                                 **{k: v for k, v in props.items() if k != "row_fields"})
         if not shown_caption:
@@ -790,6 +791,7 @@ class Table(Part):
             props["toolbar"] = toolbar
         props.update(self._paging(state, shown))
         caption, shown_caption = _caption(ctx, say(_handler_words(self.source)))
+        props["error"] = read_failed(state)
         table = table_parts.data_table(ctx, self, state, columns=specs, caption=caption, **props)
         if not shown_caption:
             _caption_unseen(table)
@@ -805,6 +807,19 @@ class Table(Part):
                        lv.ticker(state.live_refresh(False), self.live, state.live_paused, anchor)]
         return rx.box(slow_notice(ctx, state), *watched, table, restorer(state), headers_level(), on_mount=state.open,
                       on_unmount=state.close, width="100%", id=anchor)   # ui.scroll_to(State.rows): the first
+
+
+def read_failed(state: Any) -> rx.Component:
+    """What a table shows when its read failed: RFDS's message with its Try again, and beside it the button a refusal
+    offers (``ui.Refuse(action=)``: ``state.refused_offer``), which the server runs (``state.run_offer``)."""
+    import rfds
+
+    from lex.lex_app.reflex.ui import offers
+
+    retry = rfds.button(say("Try again"), icon="refresh_cw", on_click=state.refresh,
+                        custom_attrs={"data-rfds-part": "data-table-retry"})
+    return rfds.inline_message(state.error, tone="danger", title=say("The data could not be loaded"),
+                               actions=[retry, offers.button(state.refused_offer, state.run_offer)], role="alert")
 
 
 def slow_notice(ctx: Build, state: Any) -> rx.Component:

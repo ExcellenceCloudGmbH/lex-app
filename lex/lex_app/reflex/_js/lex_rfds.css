@@ -107,9 +107,13 @@ html .rfds-object-layout { container-type: inline-size; }
 }
 
 
-/* A table's cells keep their value on one line, as the design draws them: a narrow table scrolls sideways (its
- * first column stays) rather than breaking "Birch Secondaries" over two lines. A row's details still wrap. */
-html .rfds-data-table tbody td.rfds-cell:not(.rfds-detail-cell) { white-space: nowrap; }
+/* A table's columns share the width it has: while every value fits on one line it stays there; when they would not
+ * fit, a text cell wraps between its words (never inside one) before the table scrolls, while a number, an amount, a
+ * share and a date keep their one line and their width. Only when even then the columns do not fit does the table
+ * scroll sideways (its first column stays). A row's details wrap as before. */
+html .rfds-data-table tbody td.rfds-cell:not(.rfds-detail-cell, .rfds-num) { white-space: normal;
+  overflow-wrap: normal; word-break: normal; }
+html .rfds-data-table tbody td.rfds-cell.rfds-num:not(.rfds-detail-cell) { white-space: nowrap; }
 
 /* A switch or a tick with one line of words (no description under them): the control on the words' centre line,
  * as every other control in its row -- a table's "Show closed", a live part's "Pause updates", a review's box. */

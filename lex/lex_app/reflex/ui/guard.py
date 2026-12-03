@@ -82,8 +82,10 @@ def rule(fn: Any) -> Rule:
         @ui.action(requires=[ui.read(Report), region_team])
 
     lex-app asks it on the server, on a worker thread (it may query the database), at most once per
-    event. ``False`` or nothing (``None``) refuses with lex-app's sentence; a rule that raises or
-    answers anything else refuses as a failure. It stays a plain function: a load
+    event. ``False`` or nothing (``None``) refuses with lex-app's sentence. A ``ui.Refuse`` -- returned
+    or raised -- refuses with its words and the button it offers (``action=ui.button("Reload page",
+    Desk.reload)``), on the page's notice, a table's read, a load's part and a press's toast. A rule
+    that raises anything else or answers anything else refuses as a failure. It stays a plain function: a load
     may call it to decide what to show, ``region_team(self.user, self.params)``.
     """
     return Rule(fn)

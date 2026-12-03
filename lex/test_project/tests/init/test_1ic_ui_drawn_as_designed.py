@@ -160,13 +160,15 @@ class TestCluster01ic_DrawnAsDesigned(SimpleTestCase):
         Given: lex-app's stylesheet and a grouped table with a group action
         When: the stylesheet is read and the table built
         Then: a right-aligned (number) header keeps its sort mark after its words, on their centre line; a cell keeps
-              its value on one line (a row's details still wrap); a group row is a soft band whose name, opened by a
+              a number on one line (a text cell wraps between its words, batch M); a group row is a soft band whose name, opened by a
               chevron turned while closed, stands in line with the rows' first column
         """
         css = _one_line(_css())
         for needle in ("html .rfds-data-table th.rfds-num .rfds-sort-button { flex-direction: row; }",
                        "html .rfds-data-table .rfds-sort-button { align-items: center; }",
-                       "html .rfds-data-table tbody td.rfds-cell:not(.rfds-detail-cell) { white-space: nowrap; }",
+                       # batch M (V9): a text cell wraps between its words before the table scrolls; a number
+                       # keeps its one line (1iu 1.1972)
+                       "html .rfds-data-table tbody td.rfds-cell.rfds-num:not(.rfds-detail-cell) { white-space: nowrap; }",
                        "html .rfds-data-table .rfds-group-row > td { background-color: var(--rfds-color-bg-subtle); }",
                        "[data-lex-group-toggle][aria-expanded=",
                        "margin-inline-start: calc(-1 * var(--rfds-size-density-control-padding-x));"):
