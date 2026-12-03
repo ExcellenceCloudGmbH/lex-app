@@ -616,23 +616,41 @@ class ReadAgain(rx.State, mixin=True):
     retries: int = 0
     #: The words of the button the last refused read offers ('' when none).
     refused_offer: str = ""
-    #: [the offered handler's id, its values]: what the button runs, never named by the browser.
+    #: [the offered handler's id, its values, the page, the person]: what the button runs, never named by the browser.
     _refused_offer: list = []
 
-    def _offer(self, action: tuple) -> None:
-        """The table's last read was refused offering ``action`` (``()``: none, or read again)."""
-        from lex.lex_app.reflex.ui import offers
+    async def _page_shown(self) -> str:
+        """The page the tab shows now (lex.ui's ``State._ui_page``; '' outside lex.ui's pages)."""
+        try:
+            from lex.lex_app.reflex.ui.state import State as UiState
 
-        self.refused_offer, self._refused_offer = offers.kept(action)
+            return str((await self.get_state(UiState))._ui_page or "")
+        except Exception:  # noqa: BLE001 - no lex.ui page known: '' on both sides
+            return ""
+
+    async def _offer(self, action: tuple) -> None:
+        """The table's last read was refused offering ``action`` (``()``: none, or read again): noted with the page the
+        tab shows and the person it was offered to (lex.ui's resolver: ``context.user_id_of``)."""
+        from lex.lex_app.reflex.ui import context, offers
+
+        if not action:
+            self.refused_offer, self._refused_offer = "", []
+            return
+        self.refused_offer, self._refused_offer = offers.kept(action, await self._page_shown(),
+                                                              context.user_id_of(self))
 
     @rx.event
     async def run_offer(self):
-        """The refused read's button: the handler the refusal named runs, as its button would."""
-        from lex.lex_app.reflex.ui import offers
+        """The refused read's button: the handler the refusal named runs, as its button would -- once, while the read's
+        refusal is shown, on the page it was offered on, for the person it was offered to. The press takes it."""
+        from lex.lex_app.reflex.ui import context, offers
 
-        if not self.refused_offer or not self.error:
+        call, shown = list(self._refused_offer or ()), bool(self.refused_offer and self.error)
+        if self.refused_offer or self._refused_offer:
+            self.refused_offer, self._refused_offer = "", []    # pressed once (or another person's): taken
+        if not shown or len(call) != 4 or call[3] != context.user_id_of(self) or call[2] != await self._page_shown():
             return None
-        return offers.event_of(self._refused_offer)
+        return offers.event_of(call)
 
     @rx.event
     async def retry(self):
@@ -820,10 +838,10 @@ class LexTableState(DataTableMixin, ChosenColumns, RowsNotStored, ReadAgain, mix
             try:
                 await check_page_requires(self, requires)
             except RFDSUserError as refused:        # a rule's ui.Refuse(action=): its button beside Try again
-                self._offer(getattr(refused, "lex_action", ()))
+                await self._offer(getattr(refused, "lex_action", ()))
                 raise
             if self.refused_offer:                  # granted now: the last refusal's button goes
-                self._offer(())
+                await self._offer(())
         fields = getattr(type(self), "api_fields", ())
         params = scope_params(self.scope, fields) + filter_params(filters, fields) + LexTableState._date_params(self)
         if query and type(self).search_field:

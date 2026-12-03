@@ -331,8 +331,11 @@ class State(rx.State, metaclass=_StateMeta):
     #: Place -> the words of the button a refusal shown there offers (``ui.Refuse(action=)``): a load's key (its part's
     #: failure), ``page:<route>`` (a page's rule). The handler and its values stay on the server (``_ui_offers``).
     ui_offers: dict[str, str] = {}
-    #: Place -> [the offered handler's id, its values]: what the button runs, never named by the browser.
+    #: Place -> [the offered handler's id, its values, the page, the person]: what the button runs, never named by the
+    #: browser; taken by the press (``offers.take``).
     _ui_offers: dict[str, list] = {}
+    #: Counts the refusals shown as a toast with a button: each one's place is ``toast:<n>`` (``offers.toast_place``).
+    _ui_toast_seq: int = 0
 
     #: The keys of the frame's guarded entries this user may open, decided on the server when a page
     #: opened (``ui.frame``): a guarded entry is drawn only once its key is here.
@@ -546,6 +549,9 @@ class State(rx.State, metaclass=_StateMeta):
                 self.ui_failed = {**dict(self.ui_failed), key: forms.gone_message()}
         refused = {key: one for key, one in dict(self.ui_refused).items() if key in kept}
         self.ui_invalid, self.ui_step, self.ui_done, self.ui_refused = {}, {}, done, refused
+        from lex.lex_app.reflex.ui import offers
+
+        offers.keep_only(self, refused)             # a refusal's button lives while it is shown: a kept form's only
         self._ui_drop_key()
         self._ui_close_asking()
         from lex.lex_app.reflex.ui.pages.jobparts import ReviewView
@@ -663,15 +669,22 @@ class State(rx.State, metaclass=_StateMeta):
         """The button a refusal shown at ``place`` offers was pressed: its handler runs, as its button would.
 
         The browser names only the place; the handler and its values are the ones the server noted with the refusal
-        (``offers.note``), and only while that refusal is still the one shown there. The handler then asks its own
-        ``requires=`` and refuses as it would on any button.
+        (``offers.note``), and only while that refusal is still the one shown there -- on the page the tab shows, for
+        the person it was offered to, once (``offers.take``). The handler then asks its own ``requires=`` and refuses
+        as it would on any button.
         """
         from lex.lex_app.reflex.ui import offers
 
+        return offers.take(self, place)
+
+    @rx.event
+    def ui_offer_drop(self, place: str):
+        """A toast that offered a button closed: its offer goes (only a toast's place, ``toast:<n>``)."""
+        from lex.lex_app.reflex.ui import offers
+
         place = str(place)
-        if not dict(self.ui_offers).get(place):
-            return None
-        return offers.event_of(dict(self._ui_offers).get(place))
+        if place.startswith(offers.TOAST):
+            offers.note(self, place, ())
 
     @rx.event
     async def ui_left(self, number: int = 0):

@@ -69,6 +69,9 @@ class Toast:
     description: str = ""
     link: tuple = ()                    # (its words, the address, whether it leaves the dashboards)
     action: tuple = ()                  # (its words, the handler, the values passed to it): ``action=ui.button``
+    #: A refusal's button kept on the server (``ui.Refuse(action=)``): its place, ``toast:<n>``; the toast's close
+    #: drops it (``State.ui_offer_drop``).
+    offer: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -560,6 +563,10 @@ def to_events(items: list) -> list:
 
                 label, handler, values = item.action
                 extra["action"] = ToastAction(label, handler(*values) if values else handler)
+                if item.offer:                  # a refusal's button lives as long as its toast
+                    from lex.lex_app.reflex.ui.state import State
+
+                    extra["on_dismiss"] = State.ui_offer_drop(item.offer)
             events.append(getattr(rfds.toast, item.tone)(item.message, **extra))
         elif isinstance(item, ScrollTo):
             events.append(rx.scroll_to(item.target))

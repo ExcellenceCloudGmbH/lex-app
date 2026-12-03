@@ -202,7 +202,10 @@ class TestCluster01dl_FormChoices(SimpleTestCase):
                             ("funds_state.funds_rx_state_", "the state's options")):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text, why)
-        self.assertEqual(text.count("ReflexEvent(") - text.count('.ui_offered", '), 1, "nothing reaches the server while the user picks")
+        # The submit, and the form's refusal's own button (batch M): one event each, nothing while the
+        # person types or picks.
+        self.assertEqual(text.count("ReflexEvent("), 2, "nothing reaches the server while the user picks")
+        self.assertEqual(text.count('.ui_offered", '), 1, "exactly one: the refusal's button")
         self.assertIn('funds_state.draw", ({ ["values"] : form_data })', text, "the submit sends the whole form")
         received = {one.key: one for one in forms.of(FundsState.draw.fn.__ui_fn__).fields}
         self.assertEqual((received["regions"].kind, received["regions"].options, received["regions"].required),
@@ -212,7 +215,10 @@ class TestCluster01dl_FormChoices(SimpleTestCase):
         _, module = compile_page("/orders/draw", page.build(Build(page="draw_orders", route="/orders/draw")))
         self.assertIn("CheckboxGroup as RadixThemesCheckboxGroup", module, "compiled: the boxes are Radix's, via RFDS")
         self.assertIn('import {Command} from "cmdk"', module, "and the multi-select's list is cmdk's")
-        self.assertEqual(module.count("ReflexEvent(") - module.count('.ui_offered", '), 1, "the compiled page reaches the server only on submit")
+        # The submit, and the form's refusal's own button (batch M): one event each, nothing while the
+        # person types or picks.
+        self.assertEqual(module.count("ReflexEvent("), 2, "the compiled page reaches the server only on submit")
+        self.assertEqual(module.count('.ui_offered", '), 1, "exactly one: the refusal's button")
 
         wizard = _text(plan_orders().build(Build(page="plan_orders", route="/plan_orders")))
         self.assertIn('"data-rfds-component":"checkbox_group"', wizard, "a wizard's step draws it")

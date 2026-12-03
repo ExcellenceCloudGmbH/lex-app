@@ -624,7 +624,13 @@ class ReviewView(RowsNotStored, rx.State):
             outcome = handlers._classify(f"{job}.review", exc, user=handlers._user_id(session))
             if not await handlers._reaches_tab(self, session):
                 return                                # another person signed in on the tab meanwhile: nothing
-            for event in results.to_events([handlers._toast(outcome)]):
+            toast = handlers._toast(outcome)
+            if outcome.action:                        # its button: noted for the tab, under the tab's lock
+                from lex.lex_app.reflex.ui.state import State as UiState
+
+                async with self:
+                    toast = handlers._toast_offering(await self.get_state(UiState), outcome)
+            for event in results.to_events([toast]):
                 yield event
             return
         async with self:

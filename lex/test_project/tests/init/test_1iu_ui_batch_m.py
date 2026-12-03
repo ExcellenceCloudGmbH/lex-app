@@ -89,11 +89,32 @@ class IuDesk(ui.State):
     def save(self, values):
         raise ui.Refuse(ENDED, action=_reload())
 
+    @ui.action
+    def save_kept(self, values):
+        raise ui.Refuse(ENDED, action=_reload())
+
+    @ui.action
+    def look(self):
+        PRESSED.append("look")
+
+    @ui.rows
+    def late_orders(self):
+        raise ui.Refuse(ENDED, action=ui.button("Reload page", IuAside.reload_page))
+
     @ui.rows
     def orders(self):
         if self.open_orders:
             return [{"id": 1, "name": "Order 1"}]
         raise ui.Refuse(ENDED, action=_reload())
+
+
+class IuAside(ui.State):
+    """Another state's handler for a table's refusal: pressing it does not make the table read again."""
+
+    @ui.action
+    def reload_page(self):
+        PRESSED.append("aside")
+        return ui.script("window.location.reload()")
 
 
 class IuLedger(ui.State):
@@ -171,11 +192,13 @@ class TestCluster01iu_RefusalOffers(SimpleTestCase):
         pressed = testing.run(IuDesk, "send")
         (toast,) = pressed.toasts
         self.assertEqual((toast.message, toast.description, toast.tone), ("Not sent", ENDED, "warning"))
-        self.assertEqual((toast.action[0], toast.action[2]), ("Reload page", ()))
-        self.assertIs(toast.action[1], IuDesk.reload_page)
+        # Fix round 1 (M-1): the toast's button sends only its place; the server keeps the handler (1.1976).
+        self.assertEqual((toast.action[0], toast.action[2], toast.offer), ("Reload page", ("toast:1",), "toast:1"))
+        self.assertIs(toast.action[1], State.ui_offered)
         (event,) = results.to_events([toast])
         self.assertIn("Reload page", str(event))
-        self.assertIn("iu_desk.reload_page", str(event), "RFDS's toast sends the offered handler")
+        self.assertIn("ui_offered", str(event), "RFDS's toast sends the place of the offer")
+        self.assertNotIn("iu_desk.reload_page", str(event), "never the handler itself")
 
     # -- 1.1967 --------------------------------------------------------
     def test_1_1967_a_tables_refused_read_offers_the_button_and_the_server_runs_it(self) -> None:
@@ -487,3 +510,164 @@ class TestCluster01iu_BatchMLook(SimpleTestCase):
             for needle in needles:
                 with self.subTest(page=page, needle=needle):
                     self.assertIn(needle, text)
+
+
+async def _offers(h) -> dict:
+    return dict((await h._state(State)).ui_offers)
+
+
+async def _press(h, place: str) -> None:
+    await (await h.send(State, "ui_offered", place=place)).wait_all()
+
+
+class TestCluster01iu_OfferLifetime(SimpleTestCase):
+    """1.1975-1.1977 (fix round 1, M-1, m-2): an offer lives only while its refusal is shown there, and once."""
+
+    def setUp(self) -> None:
+        PRESSED.clear()
+
+    # -- 1.1975 --------------------------------------------------------
+    def test_1_1975_an_offer_goes_with_its_visit_runs_once_and_only_on_its_page(self) -> None:
+        """
+        Scenario 1.1975: a form's and a part's refusal offer their button; the person presses, moves on, comes back.
+        Given: a form (IuDesk.save) and a kept form (ui.form(keep=True), IuDesk.save_kept) on /t1iu/forms, both refusing
+               with "Reload page"; a part whose load (IuLedger.open) refuses offering restore(7).
+        When:  the part's button is pressed twice; both forms refuse and another page is opened (a new visit); the
+               plain form's button is pressed from there, then the kept form's; the person returns to /t1iu/forms, the
+               kept form refuses again, the person leaves and returns, and presses its button twice.
+        Then:  a press takes the offer: restore(7) runs once for two presses; a new visit takes every offer of the
+               last page but a kept form's, whose refusal stays shown with it; that one pressed from another page runs
+               nothing (and is taken); back on its page it runs once, and a second press runs nothing.
+        """
+        ui.form(title="Save", fields=[ui.field("note")], submit=IuDesk.save).build(
+            Build(page="forms_1iu", route="/t1iu/forms"))
+        ui.form(title="Keep", fields=[ui.field("note")], submit=IuDesk.save_kept, keep=True).build(
+            Build(page="kept_1iu", route="/t1iu/forms"))
+
+        async def steps(h):
+            seen = {}
+            await (await h.send(State, "ui_open", page="/t1iu/forms"))
+            await (await h.send(IuLedger, "open"))
+            await _press(h, "IuLedger.open")
+            await _press(h, "IuLedger.open")
+            seen["part"] = list(PRESSED)
+            await (await h.send(IuDesk, "save", values={"note": "x"}))
+            await (await h.send(IuDesk, "save_kept", values={"note": "x"}))
+            seen["refused"] = sorted(await _offers(h))
+            await (await h.send(State, "ui_open", page="/t1iu/other"))
+            seen["new visit"] = sorted(await _offers(h))
+            await _press(h, "IuDesk.save")
+            await _press(h, "IuDesk.save_kept")
+            seen["elsewhere"] = (list(PRESSED), sorted(await _offers(h)))
+            await (await h.send(State, "ui_open", page="/t1iu/forms"))
+            await (await h.send(IuDesk, "save_kept", values={"note": "x"}))
+            await (await h.send(State, "ui_open", page="/t1iu/other"))
+            await (await h.send(State, "ui_open", page="/t1iu/forms"))
+            seen["kept"] = sorted(await _offers(h))
+            await _press(h, "IuDesk.save_kept")
+            await _press(h, "IuDesk.save_kept")
+            seen["back"] = list(PRESSED)
+            return seen
+
+        seen = _session(steps, grants=["lex_app.Order:restore"])
+        self.assertEqual(seen["part"], [("restore", 7)], "two presses, one run: the press takes the offer")
+        self.assertEqual(seen["refused"], ["IuDesk.save", "IuDesk.save_kept"])
+        self.assertEqual(seen["new visit"], ["IuDesk.save_kept"], "a new visit keeps only a kept form's offer")
+        self.assertEqual(seen["elsewhere"], ([("restore", 7)], []),
+                         "pressed after the visit, or from another page: nothing runs, and the offer is taken")
+        self.assertEqual(seen["kept"], ["IuDesk.save_kept"], "the kept form's refusal and button stay with it")
+        self.assertEqual(seen["back"], [("restore", 7), "reload"], "on its page: once; the second press runs nothing")
+
+    # -- 1.1976 --------------------------------------------------------
+    def test_1_1976_a_toasts_offer_lives_as_long_as_the_toast(self) -> None:
+        """
+        Scenario 1.1976: a press refused with a button, shown as a toast.
+        Given: IuDesk.send, which refuses with "Reload page"; IuDesk.look, a plain action.
+        When:  send is pressed; its key and its toast's place are pressed; send is pressed twice more; look is pressed;
+               send again and its toast is closed (ui_offer_drop).
+        Then:  a press's refusal is no offer in place (its key runs nothing); the toast's place runs reload_page once
+               (a second press nothing); a newer refusal's toast replaces the older one's offer; the next press (look)
+               takes the toast's offer; the toast's close takes it; closing a place that is no toast's takes nothing;
+               the toast as RFDS gets it sends the place on its button and drops it on its close.
+        """
+        async def steps(h):
+            seen = {}
+            await (await h.send(IuDesk, "send"))
+            seen["first"] = await _offers(h)
+            await _press(h, "IuDesk.send")
+            await _press(h, "toast:1")
+            await _press(h, "toast:1")
+            seen["once"] = list(PRESSED)
+            await (await h.send(IuDesk, "send"))
+            await (await h.send(IuDesk, "send"))
+            seen["replaced"] = await _offers(h)
+            await _press(h, "toast:2")
+            await (await h.send(IuDesk, "look"))
+            seen["pressed on"] = await _offers(h)
+            await (await h.send(IuDesk, "send"))
+            await (await h.send(State, "ui_offer_drop", place="IuLedger.open"))
+            seen["not a toast"] = await _offers(h)
+            await (await h.send(State, "ui_offer_drop", place="toast:4"))
+            seen["closed"] = await _offers(h)
+            await _press(h, "toast:4")
+            seen["after"] = list(PRESSED)
+            return seen
+
+        seen = _session(steps)
+        self.assertEqual(seen["first"], {"toast:1": "Reload page"}, "only the toast's offer: nothing at its key")
+        self.assertEqual(seen["once"], ["reload"], "its key runs nothing; the toast's place once")
+        self.assertEqual(seen["replaced"], {"toast:3": "Reload page"}, "one toast offer at a time: the newest")
+        self.assertEqual(seen["pressed on"], {}, "the next press takes it")
+        self.assertEqual(seen["not a toast"], {"toast:4": "Reload page"}, "a close names a toast's place only")
+        self.assertEqual(seen["closed"], {}, "the toast's close takes it")
+        self.assertEqual(seen["after"], ["reload", "look"], "no older toast's button ran")
+        (event,) = results.to_events([results.Toast("Not sent", "warning", ENDED,
+                                                    action=("Reload page", State.ui_offered, ("toast:9",)),
+                                                    offer="toast:9")])
+        for needle in ("ui_offered", "toast:9", "ui_offer_drop", "onDismiss"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, str(event))
+
+    # -- 1.1977 --------------------------------------------------------
+    def test_1_1977_a_tables_offer_runs_once_for_its_person_on_its_page(self) -> None:
+        """
+        Scenario 1.1977: a table whose read was refused with a button.
+        Given: the late orders table (IuDesk.late_orders refuses offering IuAside.reload_page) on /t1iu/orders.
+        When:  its button is pressed twice; the read is refused again and another person signs in on the tab through
+               a project's own resolver (lex.ui's context.set_user_id_of, no hand-over of the tab), who presses it;
+               the read is refused again and the tab opens another page, where it is pressed.
+        Then:  two presses run it once; the other person's press runs nothing and drops the offer; pressed on another
+               page it runs nothing and the offer goes.
+        """
+        from lex.lex_app.reflex.ui import context
+
+        table = ui.table(IuDesk.late_orders, columns=["name"])   # its button runs another state's handler: no re-read
+        table.build(Build(page="late_orders", route="/t1iu/orders", caption="Late orders"))
+        state = rows_table._CACHE_BY_TABLE[table]
+
+        async def steps(h):
+            seen = {}
+            await (await h.send(State, "ui_open", page="/t1iu/orders"))
+            await (await h.send(state, "open"))
+            for _ in range(2):
+                await (await h.send(state, "run_offer")).wait_all()
+            seen["twice"] = list(PRESSED)
+            await (await h.send(state, "retry"))
+            previous = context.set_user_id_of(lambda one: "bob")
+            try:
+                await (await h.send(state, "run_offer")).wait_all()
+                shown = await h._state(state)
+                seen["bob"] = (list(PRESSED), shown.refused_offer, list(shown._refused_offer))
+            finally:
+                context.set_user_id_of(previous)
+            await (await h.send(state, "retry"))
+            await (await h.send(State, "ui_open", page="/t1iu/other"))
+            await (await h.send(state, "run_offer")).wait_all()
+            shown = await h._state(state)
+            seen["elsewhere"] = (list(PRESSED), shown.refused_offer)
+            return seen
+
+        seen = _session(steps, url="/t1iu/orders")
+        self.assertEqual(seen["twice"], ["aside"], "two presses, one run")
+        self.assertEqual(seen["bob"], (["aside"], "", []), "another person: nothing runs, the offer is dropped")
+        self.assertEqual(seen["elsewhere"], (["aside"], ""), "another page: nothing runs, the offer goes")

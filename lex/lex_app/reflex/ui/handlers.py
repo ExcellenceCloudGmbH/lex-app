@@ -407,12 +407,26 @@ def _classify(key: str, exc: BaseException, user: str = "") -> Outcome:
     return outcome
 
 
-def _toast(outcome: Outcome) -> results.Toast:
-    """A failure as a toast; a refusal's button (``ui.Refuse(action=)``) is the toast's."""
+def _toast(outcome: Outcome, place: str = "") -> results.Toast:
+    """A failure as a toast. A refusal's button (``ui.Refuse(action=)``) is the toast's when the server noted it at
+    ``place`` (``offers.toast_place``): the button sends only that place, and the toast's close drops it."""
+    action: tuple = ()
+    if outcome.action and place:
+        from lex.lex_app.reflex.ui.state import State
+
+        action = (outcome.action[0], State.ui_offered, (place,))
+    offer = place if action else ""
     if outcome.kind in ("refused", "missing", "denied") and outcome.title:  # the title heads it, the sentence under it
-        return results.Toast(outcome.title, "warning", outcome.message, action=outcome.action)
+        return results.Toast(outcome.title, "warning", outcome.message, action=action, offer=offer)
     return results.Toast(outcome.message, "warning" if outcome.kind in ("refused", "missing") else "error",
-                         action=outcome.action)
+                         action=action, offer=offer)
+
+
+def _toast_offering(state: Any, outcome: Outcome) -> results.Toast:
+    """:func:`_toast`, its button noted for the tab first (``state``: lex.ui's State, its lock held)."""
+    from lex.lex_app.reflex.ui import offers
+
+    return _toast(outcome, offers.toast_place(state, outcome.action) if outcome.action else "")
 
 
 def _in_place(outcome: Outcome, receives: Any, kind: str) -> bool:
@@ -1219,7 +1233,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
-                        for event in results.to_events([_toast(outcome)]):
+                        for event in results.to_events([_toast_offering(self, outcome)]):
                             yield event
                 else:
                     ended = "done"
@@ -1911,7 +1925,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if _keeps_tab(self, session, run):
                                 forms.refused(self, key, outcome.title, outcome.message)
                     else:
-                        for event in results.to_events([_toast(outcome)]):
+                        toast = _toast(outcome)
+                        if outcome.action:                # its button: noted for the tab, under the tab's lock
+                            async with self:
+                                toast = _toast_offering(self, outcome)
+                        for event in results.to_events([toast]):
                             yield event
                 if started and job_workspace is not None:   # a refusal before the start is not a run: no ending
                     if ended_outcome is not None:
@@ -2166,7 +2184,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                     current = is_current()
                     told = outcome if current else None     # how it failed (a refusal too), for this view
                     if started and _keeps_tab(self, session):    # the tab started over for another person: no mark
-                        runs.mark_finished(self, key, arg, error=told)
+                        runs.mark_finished(self, key, arg, error=told, in_place=True)   # its part shows it
                     if current and key in self.ui_slow:   # it ended: no longer "taking longer than usual"
                         self.ui_slow = {name: one for name, one in dict(self.ui_slow).items() if name != key}
                     if current and succeeded:
@@ -2252,7 +2270,7 @@ def load(fn: Callable[..., Any] | None = None, *, requires: Any = None, optional
                             except Exception as exc:  # noqa: BLE001 - reported below, outside the block
                                 failure = exc
                             else:
-                                runs.mark_started(self, key, arg)
+                                runs.mark_started(self, key, arg, press=False)     # a load is no press
                                 started = True
                         if refreshing and said:
                             self.ui_failed = {**dict(self.ui_failed), key: said}

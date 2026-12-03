@@ -1542,11 +1542,11 @@ def _refusal(handler: Any) -> rx.Component:
 
     refusal = State.ui_refused.get(runs.key_of(handler), {})
     title, message = refusal.get("title", "").to(str), refusal.get("message", "").to(str)
-    offered = [offers.place_button(runs.key_of(handler))]      # the refusal's own button (ui.Refuse(action=))
     # A warning, as the toast it replaces; "alert": it is new, and the form did not do what was asked.
-    return rx.cond(message != "", rx.cond(
-        title != "", rfds.inline_message(message, title=title, tone="warning", role="alert", actions=offered),
-        rfds.inline_message(message, tone="warning", role="alert", actions=offered)))
+    said = rx.cond(title != "", rfds.inline_message(message, title=title, tone="warning", role="alert"),
+                   rfds.inline_message(message, tone="warning", role="alert"))
+    # The refusal's own button (ui.Refuse(action=)) under it, drawn once: the one event the refusal adds to the form.
+    return rx.cond(message != "", rx.fragment(said, offers.place_button(runs.key_of(handler))))
 
 
 def job_progress(handler: Any, *, named: bool = False, label: Any = None) -> rx.Component:

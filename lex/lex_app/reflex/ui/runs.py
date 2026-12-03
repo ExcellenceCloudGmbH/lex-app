@@ -53,17 +53,21 @@ def call_key(fn: Any, args: tuple, kwargs: dict) -> str:
 # -- marks on the state (call while holding the user's lock) ---------------------------
 
 
-def mark_started(s: Any, key: str, arg: str) -> None:
+def mark_started(s: Any, key: str, arg: str, press: bool = True) -> None:
+    """A run of ``key`` for ``arg`` starts; ``press``: an action's or a job's (a load is no press)."""
     running = dict(s.ui_running)
     running[key] = [*running.get(key, []), arg]
     s.ui_running = running
     failed = dict(s.ui_failed)
     failed.pop(key, None)
     s.ui_failed = failed
-    if key in getattr(s, "ui_offers", {}):              # a new run: the button the last one's refusal offered goes
+    if hasattr(s, "ui_offers"):
         from lex.lex_app.reflex.ui import offers
 
-        offers.note(s, key, ())
+        if key in s.ui_offers or key in s._ui_offers:   # a new run: the button the last one's refusal offered goes
+            offers.note(s, key, ())
+        if press:                                       # the next press: a toast's button goes with its toast
+            offers.drop_toasts(s)
     busy = getattr(s, "_ui_busy", ())
     if key in busy:
         s._ui_busy = [one for one in busy if one != key]
@@ -111,7 +115,7 @@ def mark_progress(s: Any, key: str, report: Any) -> None:
     s.ui_progress_message = {**dict(s.ui_progress_message), key: str(report.message)}
 
 
-def mark_finished(s: Any, key: str, arg: str, error: Any = None) -> None:
+def mark_finished(s: Any, key: str, arg: str, error: Any = None, in_place: bool = False) -> None:
     """One run of ``key`` for ``arg`` ended. ``error`` is how it failed -- the run's ``handlers.Outcome`` (a refusal
     is one), or a message -- and ``None`` when it did not: a failed run is marked as failed whatever its words, with
     its outcome's sentence (never empty)."""
@@ -135,7 +139,9 @@ def mark_finished(s: Any, key: str, arg: str, error: Any = None) -> None:
 
         told = error if isinstance(error, handlers.Outcome) else handlers.Outcome("error", "", str(error))
         s.ui_failed = {**dict(s.ui_failed), key: told.message}
-        if hasattr(s, "ui_offers"):                     # a refusal's button (ui.Refuse(action=)), shown in its place
+        # A refusal's button (ui.Refuse(action=)) where the refusal is shown in place: a load's part (``in_place``),
+        # a form's refusal above its submit (kept in ``ui_refused``). A press's refusal is a toast: its toast keeps it.
+        if hasattr(s, "ui_offers") and (in_place or key in dict(getattr(s, "ui_refused", {}))):
             from lex.lex_app.reflex.ui import offers
 
             offers.note(s, key, told.action)

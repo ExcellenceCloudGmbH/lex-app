@@ -167,7 +167,10 @@ class TestCluster01dj_FormPage(SimpleTestCase):
                 self.assertIn(needle, text, why)
         self.assertIn('invoices_state.create", ({ ["values"] : form_data })', text,
                       "submitting sends the whole form to the handler, as its values")
-        self.assertEqual(text.count("ReflexEvent(") - text.count('.ui_offered", '), 1, "nothing else on the page reaches the server: no field does")
+        # The submit, and the form's refusal's own button (batch M): one event each, nothing while the
+        # person types or picks.
+        self.assertEqual(text.count("ReflexEvent("), 2, "nothing else on the page reaches the server: no field does")
+        self.assertEqual(text.count('.ui_offered", '), 1, "exactly one: the refusal's button")
         received = rules.of(InvoicesState.create.fn.__ui_fn__)
         self.assertEqual([(one.key, one.kind) for one in received.fields][:3],
                          [("name", "text"), ("lines", "number"), ("amount", "money")], "the handler is told its fields")

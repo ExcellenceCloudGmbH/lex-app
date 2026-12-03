@@ -332,7 +332,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
         try:
             return await self._all_checked(query)
         except RFDSUserError as refused:    # the table's error: a refusal's button is offered beside Try again
-            self._offer(getattr(refused, "lex_action", ()))
+            await self._offer(getattr(refused, "lex_action", ()))
             raise
 
     async def _all_checked(self, query: str) -> list[dict]:
@@ -344,7 +344,7 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
 
             await check_page_requires(self, cls.requires)
         if self.refused_offer:              # read again: the last refusal and its button are gone
-            self._offer(())
+            await self._offer(())
         key, now = _kept_key(self, query), time.monotonic()
         _prune(now)
         kept = _KEPT.get(key)

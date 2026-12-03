@@ -137,14 +137,20 @@ class TestCluster01dn_FormLines(SimpleTestCase):
                             ('"data-rfds-width":"full"', "a text area takes the form's full width")):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text, why)
-        self.assertEqual(text.count("ReflexEvent(") - text.count('.ui_offered", '), 1, "nothing reaches the server while the user types")
+        # The submit, and the form's refusal's own button (batch M): one event each, nothing while the
+        # person types or picks.
+        self.assertEqual(text.count("ReflexEvent("), 2, "nothing reaches the server while the user types")
+        self.assertEqual(text.count('.ui_offered", '), 1, "exactly one: the refusal's button")
         received = {one.key: one for one in forms.of(OrdersNotesState.draw.fn.__ui_fn__).fields}
         self.assertEqual((received["notes"].kind, received["notes"].required), ("text", True),
                          "the handler is told a text field")
 
         _, module = compile_page("/orders/draw", page.build(Build(page="draw_orders", route="/orders/draw")))
         self.assertIn("TextArea as RadixThemesTextArea", module, "compiled: Radix's text area, via RFDS")
-        self.assertEqual(module.count("ReflexEvent(") - module.count('.ui_offered", '), 1, "the compiled page reaches the server only on submit")
+        # The submit, and the form's refusal's own button (batch M): one event each, nothing while the
+        # person types or picks.
+        self.assertEqual(module.count("ReflexEvent("), 2, "the compiled page reaches the server only on submit")
+        self.assertEqual(module.count('.ui_offered", '), 1, "exactly one: the refusal's button")
 
         wizard = _text(paste_codes().build(Build(page="paste_codes", route="/paste_codes")))
         self.assertIn('"data-rfds-component":"textarea"', wizard, "a wizard's step draws it")
