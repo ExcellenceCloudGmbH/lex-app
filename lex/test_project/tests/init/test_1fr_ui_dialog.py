@@ -59,6 +59,10 @@ class DeadlineState(ui.State):
     def no_values(self, key: int):
         return None
 
+    @ui.action
+    def close_all(self, key: int, values):     # a confirmation's submit without check= (batch O, 1.1216 moved)
+        return None
+
     @ui.job
     def checked_job(self, key: int):
         return None
@@ -233,7 +237,7 @@ class TestCluster01fr_Dialog(SimpleTestCase):
             ui.dialog("Nested", ui.button("Again", DeadlineState.no_values, 1))
         self.assertIn("values of its own", str(nested.exception))
         with self.assertRaises(PageError) as unchecked:
-            _embedded(ui.button("Edit", opens=ui.dialog("Edit", submit=DeadlineState.set_deadline)))
+            _embedded(ui.button("Close all", 1, opens=ui.dialog("Close all?", submit=DeadlineState.close_all)))
         self.assertIn("check=", str(unchecked.exception))
         with self.assertRaises(PageError) as no_values:
             _embedded(ui.button("Edit", 1, opens=ui.dialog("Edit", fields=[ui.field("a")],

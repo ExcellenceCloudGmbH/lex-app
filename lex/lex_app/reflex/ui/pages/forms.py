@@ -551,7 +551,11 @@ def grouped(box: rx.Component) -> rx.Component:
         option = node.render_fn
 
         def render(match: rx.Var) -> rx.Component:
-            heading, group = match["heading"].to(str), match["group"].to(str)
+            def text(name: str) -> rx.Var:          # a match carries only what its row gives: '' otherwise
+                found = match[name]
+                return rx.Var(_js_expr=f"(({found}) ?? '')", _var_type=str, _var_data=found._get_all_var_data())
+
+            heading, group = text("heading"), text("group")
             drawn = option(match)
             drawn.custom_attrs = {**(drawn.custom_attrs or {}), "data-lex-choice": ""}     # its note a second line
             drawn.children.append(rx.cond(group != "", rx.el.span(", ", group, class_name="rfds-sr-only")))

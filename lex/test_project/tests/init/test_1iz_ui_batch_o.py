@@ -424,7 +424,8 @@ class TestCluster01iz_SearchedChoice(SimpleTestCase):
             return first, second, said, invalid
 
         first, second, said, invalid = _session(steps, PICK)
-        self.assertEqual([one["heading"] for one in first], ["North wing", "", "South wing"])
+        self.assertEqual([one.get("heading", "") for one in first], ["North wing", "", "South wing"])
+        self.assertEqual(set(first[2]), {"value", "label", "heading", "group"}, "only what the row gives")
         self.assertEqual(first[0]["description"], "12 seats")
         self.assertFalse(first[1].get("disabled"))
         self.assertTrue(second[1]["disabled"])

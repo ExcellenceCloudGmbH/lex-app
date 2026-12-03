@@ -352,8 +352,9 @@ async def _search_once(state: Any, field: str, number: int) -> None:
         for value, (_, label, how) in offered.items():
             heading = how["group"] if how["group"] and how["group"] != group else ""
             group = how["group"]                    # a heading over the rows that follow with the same group (G72)
-            shown.append({"value": value, "label": label, "description": how["description"],
-                          "disabled": how["disabled"], "heading": heading, "group": how["group"]})
+            extra = {"description": how["description"], "disabled": how["disabled"], "heading": heading,
+                     "group": how["group"]}         # only what the row gives: nothing else of it reaches the browser
+            shown.append({"value": value, "label": label, **{name: one for name, one in extra.items() if one}})
         state.ui_matches = {**dict(state.ui_matches), field: shown}
         state.ui_matches_said = {**{name: one for name, one in dict(state.ui_matches_said).items() if name != field},
                                  **({field: raw.note} if raw.note else {})}
