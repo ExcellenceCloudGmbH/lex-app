@@ -73,8 +73,11 @@ SHAPE: dict[str, str] = {
 }
 
 #: A link's underline (its cue besides the colour): at rest thin, a little off the words and quiet -- the link's own
-#: colour at ``rest`` strength -- so a table of links reads calmly; on hover and focus the full colour, thicker.
-LINK: dict[str, str] = {"line": "1px", "strong": "2px", "offset": "0.22em", "rest": "40%"}
+#: colour at ``rest`` strength -- so a table of links reads calmly; on hover and focus the full colour, thicker. In a
+#: table the link's colour beside the other cells' ink is under 3:1, so the underline is the cue: ``rest`` is the
+#: lowest strength at which it reads at 3:1 (WCAG 1.4.11) on the panel, the soft band and a ticked row's tint
+#: (``info-bg``) in both modes (72%: 3.36, 3.12 and 3.07:1 light, 3.93, 3.69 and 3.65:1 dark; review P, P-1).
+LINK: dict[str, str] = {"line": "1px", "strong": "2px", "offset": "0.22em", "rest": "72%"}
 
 #: Shadows: a dialog lifted off the page, a toast a little.
 SHADOW: dict[str, str] = {"dialog": "0 12px 32px rgba(0, 0, 0, 0.12)", "toast": "0 6px 18px rgba(0, 0, 0, 0.08)"}

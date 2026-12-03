@@ -64,7 +64,9 @@ Every part follows the same few rules:
   every size ("€0" beside "€66.8M"). A progress cell is its bar, named by its column. A link in a table
   keeps its underline - the cue that does not depend on colour - as a thin, quiet underline a little
   below the words, so a column of links reads calmly; on hover and keyboard focus it is the link's full
-  colour and thicker.
+  colour and thicker. Quiet, not faint: at rest the underline is the link's colour at 72%, the least
+  that still stands out at 3:1 against the table - its rows, its soft group and total rows and a ticked
+  row - in both modes, since the link's colour beside the other cells' text does not.
 - **Statuses, notices and toasts.** The tone's words on the tone's tint: green for done, amber for
   waiting, red for failed, blue for information. Badges and chips are round; a chosen chip is the
   accent.

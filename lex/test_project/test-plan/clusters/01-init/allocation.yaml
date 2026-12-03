@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2096
+max_scenario: 2097
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4092,10 +4092,10 @@ letters:
       docs site 211 pass.
   iy:
     title: 'Batch P: a crumb said once, level facts, no empty band, the accent''s words, quiet table links, a title said once'
-    scenarios: '1.2090-1.2096'
+    scenarios: '1.2090-1.2097'
     status: complete
     tests:
-      pass: 7
+      pass: 8
       skip: 0
       xfail: 0
     note: >-
@@ -4109,4 +4109,7 @@ letters:
       Cluster 1: 1879 pass / 0 fail / 15 skipped; docs site 211 pass. P6 (1.2096, failing first at 066e24ee): a
       record's first section named as the page draws a heading of its own under the title, is left unnamed, loses
       its "On this page" entry among several, or the record page's docs do not say it. After P6: cluster 1 1880 pass / 0 fail / 15 skipped;
-      docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.
+      docs site 211 pass. Review P, P-1 (1.2097, failing first at e35c2308: 1.87/1.80:1 light, 2.10/2.07:1 dark): a
+      table link's resting underline under 3:1 on the panel, the soft band or a ticked row (info-bg) in either mode,
+      or stronger than the lowest whole percent that holds 3:1. look.LINK["rest"] 72% (70% read 2.96:1 on a ticked
+      row in light). After P-1: cluster 1 1881 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.

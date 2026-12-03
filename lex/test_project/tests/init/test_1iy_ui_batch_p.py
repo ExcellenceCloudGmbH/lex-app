@@ -13,7 +13,7 @@ once: the section draws no heading of its own and is named by the page's title f
 this page" entry stays. A regression brings back the repeated crumb, the 4px step, the band, a primary button or
 badge under 4.5:1, a table of heavy underlines, or the title said twice over the table.
 
-Cluster 1iy -- scenarios 1.2090-1.2096 (1.2096: P6, the section heading under the title). Type: U (pages declared and placed; parts built; lex-app's stylesheet and
+Cluster 1iy -- scenarios 1.2090-1.2097 (1.2096: P6, the section heading under the title; 1.2097: review P-1, the resting underline at 3:1). Type: U (pages declared and placed; parts built; lex-app's stylesheet and
 RFDS's own read; the look's colours measured).
 Covers: lex/lex_app/reflex/shell.py (breadcrumbs, _same_words), lex/lex_app/reflex/ui/pages/kinds.py (Record._page:
 the marked header; Record._sections and under_page_title: a first section named as the page), lex/lex_app/reflex/theme.py (component rules: facts, the header band, table links; lex_variables),
@@ -317,4 +317,51 @@ class TestCluster01iy_SectionUnderTitle(SimpleTestCase):
         self.assertNotIn('"aria-labelledby":"rfds-page-title"', tabbed.replace(" ", ""), "a tab is its own heading")
         record_md = re.sub(r"\s+", " ", (ROOT / "docs_site" / "content" / "show-your-data" / "one-record.md").read_text())
         self.assertIn("draws no heading of its own", record_md, "the record page's docs say it")
+
+
+def _over(colour: str, ground: str, share: float) -> str:
+    """``colour`` at ``share`` strength drawn over ``ground``: what ``color-mix(in srgb, colour N%, transparent)``
+    shows on that ground."""
+    one = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    two = [int(ground[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(a * share + b * (1 - share)):02x}" for a, b in zip(one, two))
+
+
+#: The grounds a table link stands on: the table's panel, the soft band (group and total rows) and a ticked row's
+#: tint (``info-bg``), where people work.
+LINK_GROUNDS = ("panel", "soft", "info-bg")
+
+#: WCAG 1.4.11: the visual information that identifies a component, at 3:1 against what is next to it.
+NON_TEXT_CONTRAST = 3.0
+
+
+class TestCluster01iy_UnderlineContrast(SimpleTestCase):
+    """1.2097: a table link's resting underline reads at 3:1 -- it is the cue, the colour is not enough."""
+
+    # -- 1.2097 --------------------------------------------------------
+    def test_1_2097_a_resting_underline_reads_at_3_to_1_and_is_no_stronger_than_it_needs(self) -> None:
+        """
+        Scenario 1.2097: the resting underline of a link in a table, light and dark (review P, P-1).
+        Given: the default accent; look.LINK["rest"], the underline's strength at rest; the panel, the soft band and a
+               ticked row's tint.
+        When:  the underline's colour on each ground is worked out from look.py's tokens and measured.
+        Then:  the link's colour against the ink of the other cells is under 3:1 (so the underline is the cue); the
+               underline reads at 3:1 at least against the panel, the soft band and a ticked row in both modes; and one percent
+               less would not on one of them -- the lowest strength that holds, so the underline stays quiet.
+        """
+        rest = float(look.LINK["rest"].rstrip("%")) / 100
+        with patch.dict(os.environ, _NO_ACCENT):
+            colours = {mode: look.colours(mode) for mode in theme.MODES}
+        for mode, c in colours.items():
+            with self.subTest(mode=mode, what="colour alone"):
+                self.assertLess(look.contrast(c["accent"], c["ink"]), NON_TEXT_CONTRAST,
+                                "the link's colour beside the cells' ink is no cue of its own: the underline is")
+            for ground in LINK_GROUNDS:
+                with self.subTest(mode=mode, ground=ground):
+                    ratio = look.contrast(_over(c["accent"], c[ground], rest), c[ground])
+                    self.assertGreaterEqual(ratio, NON_TEXT_CONTRAST,
+                                            f"the resting underline on the {mode} {ground}: {ratio:.2f}:1")
+        weaker = min(look.contrast(_over(c["accent"], c[ground], rest - 0.01), c[ground])
+                     for c in colours.values() for ground in LINK_GROUNDS)
+        self.assertLess(weaker, NON_TEXT_CONTRAST, "the lowest strength that holds 3:1, so the underline stays quiet")
 
