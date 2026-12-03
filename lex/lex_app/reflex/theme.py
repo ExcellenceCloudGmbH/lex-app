@@ -307,6 +307,8 @@ html:root:root .rfds-data-table :is(th.rt-TableColumnHeaderCell, .rfds-data-tabl
   color: var(--lex-muted); font-size: var(--lex-font-caption); font-weight: 600; }
 html:root:root .rfds-data-table .rfds-sort-button { color: var(--lex-muted); font-size: var(--lex-font-caption); font-weight: 600; }
 html:root:root .rfds-data-table td.rt-TableCell { font-size: var(--lex-font-cell); }
+/* a date column reads from the start, as its header does (RFDS draws date cells right-aligned under a left header) */
+html:root:root .rfds-data-table td.rfds-cell-date { text-align: start; }
 html:root:root .rfds-data-table .rfds-group-row > td { background-color: var(--lex-soft); font-weight: 600; }
 html:root:root .rfds-data-table :is(tr[data-selected="true"], tr[aria-selected="true"]) > td { background-color: var(--lex-info-bg); }
 html:root:root .rfds-data-table :is(.rfds-total, .rfds-subtotal) > * { background-color: var(--lex-soft); font-weight: 600;

@@ -217,7 +217,8 @@ class TestCluster01iv_Parts(TestCase):
                pill for the current page (no dark band, no bar); cards and tiles a 1px line and 10px corners
                without elevation; buttons 7px corners, 11px inner space, 0.84rem medium, the primary the accent
                and the others white with a line, a greyed one at 45% opacity; inputs a line, 7px corners; tables a
-               line and 8px corners, the header soft, group rows soft and semibold; badges and chips round.
+               line and 8px corners, the header soft, group rows soft and semibold, a date column's cells aligned
+               as its header; badges and chips round.
         """
         rules = _css()
         light = _mode_block(rules, "light")
@@ -242,6 +243,8 @@ class TestCluster01iv_Parts(TestCase):
         table = _rule(rules, ".rfds-data-table-table.rt-TableRoot {")
         self.assertIn("border-radius: var(--lex-r-table)", table)
         self.assertIn("background-color: var(--lex-soft); font-weight: 600", _rule(rules, ".rfds-group-row > td"))
+        self.assertIn("text-align: start", _rule(rules, "td.rfds-cell-date {"),
+                      "a date column's cells follow its header (RFDS heads it from the start)")
         self.assertIn("var(--lex-r-pill)", _rule(rules, ".rfds-chip {"))
         from lex.lex_app.reflex import look
 
