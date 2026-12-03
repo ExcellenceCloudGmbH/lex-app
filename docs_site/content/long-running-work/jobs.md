@@ -221,6 +221,12 @@ at: "Send statements is running. Try again when it has finished." - the job name
 the words every busy refusal uses (`limit=`, a claim). A press sent anyway is
 refused on the server in the same words, as a toast. After a second, a line under the page's header says so too.
 
+A job named by what it does, not by a button, says so with `words=`: `@ui.job(exclusive=True, words="Sending the
+statements")` makes the hold, the greyed buttons, the line under the header, its refusals (`limit=` and a claim too)
+and its bar while it has said nothing say "Sending the statements is running.", whichever button started it -- and raw
+code reading the hold (`ui.hold.words`, `ui.hold.shown`) reads the same words. `@ui.action(words=)` names an
+exclusive action the same way. They are a short phrase on one line (at most 120 characters), checked where written.
+
 ```python exec
 class Statements(ui.State):
     sent: int = 0

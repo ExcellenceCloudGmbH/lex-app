@@ -6,6 +6,7 @@ api:
   - "ui.field"
   - "ui.repeat"
   - "ui.field_rows"
+  - "ui.check"
   - "ui.preview"
   - "ui.pick"
 ---
@@ -349,11 +350,13 @@ skipped, and "Fill in at least 2 rows." appears under the rows. Fill in a name w
 the message is at that row's share.
 
 - **`min=`** rows are drawn at the start (at least one), and fewer filled in is refused; **`max=`**
-  is the most: the app's cap, 20 without it, up to 500. Each row is drawn in the page, so a large cap
-  makes the page heavier - set the one your list needs. **Add a holder** stops there and says so
-  beside it ("At most 4 rows."), and the server refuses more in the same words; **Remove** shows on every
-  row while there are more than `min=`. A `min=` above the rows drawn - more than 20 without
-  `max=` - is refused where it is written: such a form could never be sent.
+  is the most: the app's cap, 20 without it, up to 500. The row is drawn once, for the rows the
+  browser lists, so the cap costs the page nothing: a form of 500 rows weighs what a form of 20
+  does. **Add a holder** stops there and says so beside it ("At most 4 rows."), and the server
+  refuses more in the same words; removing a row frees its place. **Remove** shows on every row
+  while there are more than `min=`, and the other rows keep what was typed in them. A `min=` above
+  the cap - more than 20 without `max=` - is refused where it is written: such a form could never
+  be sent.
 - Screen readers hear each row as a group, "Row 2", and its **Remove** as "Remove row 2" - the
   row's place among the rows shown. A file field's **Remove** is named after its file.
 - **`grow=True`** adds an empty row as the user types into the last one, for a list typed in
@@ -615,6 +618,66 @@ How it works:
   runs only while that dialog is open in the tab, for the person it was opened for, and always
   with the values the server holds for it: its event sent straight with another key, or after the
   dialog closed, runs nothing of the browser's choosing.
+
+### Rules across fields
+
+A rule that compares fields -- a deadline after the meeting, a title for each item that is sent --
+is a `ui.check` in the form's `checks=`. The server judges it as it judges a field: at the press it
+is marked at the first of its fields, in its own words, and the handler does not run; with
+`missing=True` it joins the "Still missing:" line after the empty fields as the person types.
+
+```python exec
+class Meeting(ui.State):
+    planned: str = ""
+
+    @ui.action
+    def plan_meeting(self, values):
+        self.planned = f"{values['subject']} on {values['held_on']}, replies by {values['deadline']}"
+```
+
+```python
+class Meeting(ui.State):
+    planned: str = ""
+
+    @ui.action
+    def plan_meeting(self, values):
+        self.planned = f"{values['subject']} on {values['held_on']}, replies by {values['deadline']}"
+```
+
+```python demo
+ui.form(
+    title="Plan a meeting",
+    missing=True,
+    fields=[
+        ui.field("subject", required=True),
+        ui.field("held_on", kind="date", required=True, label="Day"),
+        ui.field("deadline", kind="date", required=True, label="Replies by"),
+    ],
+    checks=[
+        ui.check("Replies by a day before the meeting",
+                 lambda values: values["deadline"] < values["held_on"], fields=["deadline", "held_on"]),
+    ],
+    submit=Meeting.plan_meeting,
+    result=[ui.text(Meeting.planned)],
+)
+```
+
+Choose a day, then a reply date after it: "Still missing: Replies by a day before the meeting".
+Press **Plan meeting** anyway: the words are at **Replies by** and nothing is planned.
+
+- **`holds(values)`** gets the values as the submit does, each read by its field's rules, and
+  says whether the rule is kept. It is judged only once every field it names in `fields=` holds a
+  value that passed its own rules -- an empty field is missing by itself, a date half typed is
+  marked by its kind -- so it compares without guarding against `None`. A box's `False` is a
+  value; a repeat with no rows is not.
+- **The words say what is missing** while the rule is not kept: they are the line's, and the
+  field's message at the press. In a wizard a rule is listed once all its fields are in the steps
+  reached, and marked at its first field's step.
+- **A button beside the submit** judges the rules as the submit does; with `needs=` only the
+  rules whose fields it all needs (a draft is saved whatever order the dates are in).
+- **A rule that raises** is your mistake: it is logged, and the form is not taken.
+- `ui.fields(checks=)` takes them too. A [`ui.dialog`](/let-people-act/dialogs) judges itself
+  with its `check=` handler.
 
 When to use something else: a check that only matters when the form is sent belongs in the submit
 handler; a field that narrows a choice searched on the server needs no handler (its `@ui.rows`

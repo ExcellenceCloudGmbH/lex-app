@@ -486,8 +486,12 @@ async def rule_refusal(session: context.Session, rules: tuple) -> str | None:
     return None
 
 
-async def _session(state: Any, requirements: tuple | None) -> tuple[context.Session | None, Exception | None]:
+async def _session(state: Any, requirements: tuple | None,
+                   writes: bool = False) -> tuple[context.Session | None, Exception | None]:
     """Who is acting, and the failure that stops the run (``requires=`` not met, or none).
+
+    ``writes``: the handler is an action or a job not declared ``while_viewing=True``: refused while the tab views the
+    app as someone (``ui.view_as``); every handler is refused once the project's rule no longer grants the view.
 
     Never raises: the wrappers call it before taking the user's lock, and a failure is reported
     like a failure of the body. (Under Reflex's Redis manager a block that raises is not stored.)
@@ -498,7 +502,11 @@ async def _session(state: Any, requirements: tuple | None) -> tuple[context.Sess
         return None, exc
     try:
         refusal = await _refusal(session, requirements)
-        return session, (None if refusal is None else _NotPermitted(refusal))
+        if refusal is not None:
+            return session, _NotPermitted(refusal)
+        from lex.lex_app.reflex.ui import viewing
+
+        return session, await viewing.settle(state, session, writes)
     except Exception as exc:  # noqa: BLE001
         return session, exc
 
@@ -1198,7 +1206,20 @@ def _spend_guard(fn: Callable[..., Any], key: str, session: Any, args: tuple, kw
                               call=call)
 
 
-def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclusive: bool = False) -> Any:
+#: The longest ``words=`` a handler takes, in characters: a short phrase, said in sentences.
+WORDS_MOST = 120
+
+
+def _check_words(kind: str, words: Any) -> None:
+    """``@ui.job(words=)`` / ``@ui.action(words=)``: a short phrase of text, or nothing."""
+    if words is not None and (not isinstance(words, str) or not words.strip() or len(words.strip()) > WORDS_MOST
+                              or any(ord(one) < 32 for one in words)):
+        raise TypeError(f"@ui.{kind}(words=) is what the {kind} is called while it runs, a short phrase on one line "
+                        f"(at most {WORDS_MOST} characters) such as \"Sending the plan\"; got {words!r}")
+
+
+def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclusive: bool = False,
+           words: str | None = None, while_viewing: bool = False) -> Any:
     """A short handler (under about a second), written as a plain function.
 
     Its body runs off the event loop on the live state while Reflex holds the user's lock, so
@@ -1211,19 +1232,28 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
     with ``_`` (``self._reload()``) and call it from both handlers.
 
     ``exclusive=True``: while it runs, the page's other buttons wait, as for ``@ui.job(exclusive=True)``.
+    ``words="Saving the plan"`` is what the hold, the page's working line and the refusals say it is, as for
+    ``@ui.job(words=)``. ``while_viewing=True``: it runs while the tab views the app as someone (``ui.view_as``),
+    which refuses every other action and job -- the way back (``ui.view_as.end(self)``); ``self.api`` still refuses
+    its writes unless the project allows them.
     """
     if not isinstance(exclusive, bool):
         raise TypeError(f"@ui.action(exclusive=) is True or False; got {exclusive!r}")
+    if not isinstance(while_viewing, bool):
+        raise TypeError(f"@ui.action(while_viewing=) is True or False; got {while_viewing!r}")
+    _check_words("action", words)
 
     def decorate(fn: Callable[..., Any]) -> Any:
         _check_plain(fn, "action")
+        if words is not None:
+            runs.declare_words(fn, words)
         key = fn.__qualname__
         requirements = guard.normalise(requires)
 
         async def run(self, *args: Any, **kwargs: Any):
             receives = forms.of(fn)                  # a form's or a dialog's handler: its values are checked first
             arg = runs.arg_key(args, kwargs) if receives is None else ""
-            session, failure = await _session(self, requirements)   # who is acting, what they may do
+            session, failure = await _session(self, requirements, writes=not while_viewing)  # who, may they
             busy = None                              # refused about the press, not what was entered: a toast
             if failure is None:                      # guarded by a dialog or a confirmation: its key, spent now
                 verdict = _spend_guard(fn, key, session, args, kwargs)
@@ -1360,7 +1390,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 raise _sibling_call(key, fn.__name__)
             return run(self, *args, **kwargs)
 
-        _mark(wrapper, fn, "action", requires=requirements, exclusive=exclusive)
+        _mark(wrapper, fn, "action", requires=requirements, exclusive=exclusive, while_viewing=while_viewing)
         wrapper.__ui_again__ = functools.partial(action, requires=requires, exclusive=exclusive)
         return rx.event(wrapper)
 
@@ -1505,8 +1535,13 @@ def _stale_review() -> str:
 def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_leave: bool = False,
         limit: int | None = None, workspace: Any = None, claim: str | None = None, one_at_a_time: str = "tab",
         wait: float = 0, confirm: Any = None, on_end: Any = None, exclusive: bool = False,
-        latest: bool = False, opens_after: Any = None) -> Any:
+        latest: bool = False, opens_after: Any = None, words: str | None = None) -> Any:
     """Long work, written as a plain function; the user keeps working while it runs.
+
+    ``words="Sending the plan"``: what the job is called while it runs -- the hold an ``exclusive=True`` run takes
+    (``ui.hold.words``, ``ui.hold.shown``), the line under the page's header, the greyed buttons' reason, its
+    refusals ("Sending the plan is running. Try again when it has finished.") and its bar while it has said nothing.
+    Without it, the words of the first button that runs it (else its name).
 
     ``opens_after=NEXT`` (a ``ui.dialog``, or a list of them): the dialog the job opens after it with
     ``ui.open_dialog(NEXT, ...)``. Every page that runs the job -- a button or menu entry, a form's or a dialog's
@@ -1633,8 +1668,12 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     after = _opens_after(opens_after)
     job_workspace = workspace
 
+    _check_words("job", words)
+
     def decorate(fn: Callable[..., Any]) -> Any:
         _check_plain(fn, "job")
+        if words is not None:
+            runs.declare_words(fn, words)
         key = fn.__qualname__
         place = f"{fn.__module__}.{fn.__qualname__}"       # limit=: two modules may both have Exports.run
         requirements = guard.normalise(requires)
@@ -1771,7 +1810,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             try:
                 try:
                     # Resolved before the user's lock is taken: nothing inside a block below raises.
-                    session, failure = await _session(self, requirements)
+                    session, failure = await _session(self, requirements, writes=True)
                     # confirm=: from here on, any refusal before the start ends the review (its key and snapshot)
                     review_pending = bool(review_key)
                     if failure is None and again:         # Confirm for a run already going with these values

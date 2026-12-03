@@ -284,10 +284,11 @@ class TestCluster01id_BuildChecksIdsA11y(SimpleTestCase):
             ui.repeat("holders", [ui.field("holder"), ui.field("share", kind="percent")], max=3),
             ui.field("scan", kind="file", accept=[".pdf"])])
         text = _text(page.build(Build(page="account", route="/b12/account")))
-        self.assertEqual(text.count('rfdsI18n.t("Row {number}", "Row {number}"'), 3, "each row's group is named")
-        self.assertEqual(text.count('rfdsI18n.t("Remove row {number}", "Remove row {number}"'), 3)
-        self.assertEqual(text.count('role:"group"'), 3)
-        self.assertIn(".indexOf(2)", text, "the number is the row's place among those shown")
+        # Moved by batch Q (1ja, G80): the row is drawn once, for each row the browser lists.
+        self.assertEqual(text.count('rfdsI18n.t("Row {number}", "Row {number}"'), 1, "each row's group is named")
+        self.assertEqual(text.count('rfdsI18n.t("Remove row {number}", "Remove row {number}"'), 1)
+        self.assertEqual(text.count('role:"group"'), 1)
+        self.assertIn(".indexOf(number_rx_state_)", text, "the number is the row's place among those shown")
         self.assertIn('rfdsI18n.t("Remove {file}", "Remove {file}"', text, "a file's Remove names it")
 
     # -- 1.1591 --------------------------------------------------------------------------------------------------------

@@ -571,7 +571,9 @@ class TestCluster01if_FieldsFormsDialogs(SimpleTestCase):
             ui.repeat("lines", [ui.field("item", required=True), ui.field("qty", kind="number")], value=IfText.lines,
                       max=4)]).build(Build(page="t1if_lines", route="/t1if/lines")))
         self.assertIn("if_text.lines_rx_state_", text)
-        self.assertRegex(text, r'if_text\.lines_rx_state_\)?\s*\|\|\s*\[\]\)\[1\]', "row 1 starts from the state's row 1")
+        # Moved by batch Q (1ja, G80): the row drawn once starts from the state's row of its own number.
+        self.assertRegex(text, r'if_text\.lines_rx_state_\)?\s*\|\|\s*\[\]\)\[number_rx_state_\]',
+                         "each row starts from the state's row of its number")
         ui.repeat("lines", [ui.field("item")], value=[{"item": "Paper"}])
         for wrong in ("Paper", [1, 2], [{"colour": "red"}]):
             with self.subTest(wrong=wrong), self.assertRaisesRegex(TypeError, "value="):

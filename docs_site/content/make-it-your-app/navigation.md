@@ -3,6 +3,7 @@ title: "Navigation, header and menu"
 description: "The navigation and its sections, counts, the header's search and actions, the user menu, a banner and the logo."
 api:
   - "ui.frame"
+  - "ui.view_as"
 ---
 
 Every page opened on its own sits in lex-app's frame: a header with the dashboard's name and the
@@ -322,6 +323,19 @@ ui.frame(user_menu=[ui.link("Account", to=account),
 Each entry is drawn only for users who meet its `requires=` and may open the page it leads to.
 An entry takes no `badge=`: a count belongs in the header or the navigation.
 
+An entry may also be a `ui.button`: one that opens a [`ui.dialog`](/let-people-act/dialogs), asks
+first (`confirm=`) or runs a handler. It is drawn as `ui.menu` draws a button, for the users its
+handler's `requires=` grants, and checked on the server as any lex.ui button; its dialog is drawn
+beside the frame on every page.
+
+```python
+PASSWORD = ui.dialog("Choose a new password", fields=[ui.field("password", required=True)],
+                     submit=Account.change_password)
+
+ui.frame(user_menu=[ui.link("Account", to=account),
+                    ui.button("Change password", opens=PASSWORD)])
+```
+
 ## A banner
 
 **`banner=`** is one `ui.message` above the header on every page, in the message's tone, for
@@ -341,6 +355,67 @@ the frame. To show the banner only sometimes, return `None` (or `""`) from the f
 
 Its sentence is fixed or a function of the user, and the banner shows while the sentence is not
 empty. There is one banner at most; it shows inside lex-app too.
+
+**`banner_action=`** puts one `ui.button` in the banner -- "Exit", "Reload" -- drawn for the users
+its handler's `requires=` grants and checked on the server as any lex.ui button. A banner button
+needs a banner.
+
+## Viewing the app as someone else
+
+A support desk or an administrator sometimes needs to see the app as another person sees it.
+`ui.view_as` names that second person -- the *acting* person -- beside the signed-in one, who
+still decides everything:
+
+```python
+def may_view_as(user, person):
+    return True if "support" in user.roles else "Only support may view the app as someone."
+
+
+ui.view_as(may=may_view_as)
+
+
+class Support(ui.State):
+    @ui.action(while_viewing=True)
+    def view_as(self, who: str):
+        ui.view_as.begin(self, ui.Person(who, directory.name_of(who)))
+
+    @ui.action(while_viewing=True)
+    def stop_viewing(self):
+        ui.view_as.end(self)
+
+    @ui.rows
+    def requests(self):
+        acting = ui.view_as.person()             # who the app is viewed as, or None
+        owner = acting.id if acting else self.user.id
+        return self.api.all(Request, filters={"owner": owner})
+
+
+ui.frame(banner=ui.message(ui.view_as.said), banner_action=ui.button("Exit", Support.stop_viewing))
+```
+
+- **The signed-in person decides.** `self.user`, its token, its claims and its permissions stay the
+  signed-in person's: every `requires=`, every rule and every call of `self.api` is answered for
+  them. The acting person (`ui.Person`: an id and a name) carries no permission of its own, so a
+  view never reaches anything the signed-in person could not.
+- **Only a handler begins a view.** `ui.view_as.begin(self, person)` runs in an `@ui.action`, after
+  `may=` (asked on the server with the signed-in user, as a `@ui.rule` is) allowed it; nothing a
+  browser sends names the acting person. Viewing as yourself is refused.
+- **`may=` is asked again at every event.** Once it no longer allows the view, a read runs with
+  nobody acting (the signed-in person's own view) and every write is refused until the view is
+  ended.
+- **Read-only.** While viewing, every `@ui.action` and `@ui.job` is refused on the server in
+  words ("You are viewing the app as Anna Berg: nothing can be changed."), and so is every write
+  through `self.api` -- except an action declared `@ui.action(while_viewing=True)`, which runs
+  (the way back; its `self.api` writes are still refused). `ui.view_as(may=..., writes=True)`
+  allows writes while viewing; the signed-in person's permissions still decide them. Code that
+  writes to the database directly is the project's to guard: read `ui.view_as.person()`.
+- **The view belongs to the tab and the signed-in person**: kept as a `ui.private` value (an hour
+  unused, eight hours at most), never in the state Reflex stores. Another tab views as the
+  signed-in person; another person signing in on the tab finds no view. The tab's private values,
+  drafts and runs stay the signed-in person's.
+- `ui.view_as.shown` is the acting person's name in the browser (`""` when not viewing) and
+  `ui.view_as.said` "Viewing the app as Anna Berg", for the banner or a raw component; they decide
+  nothing.
 
 ## Values the frame shows
 
@@ -467,8 +542,9 @@ module, as a reload does, replaces the configuration.
 | `nav_footer=` | one `ui.link` or `ui.text` | nothing |
 | `search=` | a page that takes one query parameter | no search box |
 | `actions=` | `ui.link`, `ui.button`, `ui.status`, `ui.custom_block` | nothing |
-| `user_menu=` | `ui.link`s | Sign out alone |
+| `user_menu=` | `ui.link`s and `ui.button`s | Sign out alone |
 | `banner=` | one `ui.message` | no banner |
+| `banner_action=` | one `ui.button` | no button |
 | `logo=`, `logo_label=` | a mark's address, and what it says | the name alone |
 | `denied=` | the sentence a refused user reads | RFDS's sentence |
 | `request_access=` | a page, an `https://` or a `mailto:` address | no Request access link |

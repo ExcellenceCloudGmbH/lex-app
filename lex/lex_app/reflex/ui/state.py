@@ -334,6 +334,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: Receiving handler key -> the keys of the required fields its live form (``ui.form(missing=True)``) shows that
     #: hold nothing, as the server worked them out (``ui_form_live``).
     ui_missing: dict[str, list[str]] = {}
+    #: The name of the person the tab views the app as (``ui.view_as``), for the browser; ``""`` when not viewing. Only
+    #: lex.ui sets it, from the acting person kept on the server; it decides nothing.
+    ui_viewing: str = ""
     #: Live form id -> a digest of each field's value the last time the tab sent the form: what changed is decided here.
     _ui_live_seen: dict[str, dict[str, str]] = {}
     #: Searched field id -> the matches the user may choose from now: ``{"value", "label"}``, a page of them.
@@ -529,6 +532,11 @@ class State(rx.State, metaclass=_StateMeta):
 
         changed = _another_person(self, context.user_id_of(self))
         _answers_for(self)                          # another user on this tab: nothing decided for the last one
+        from lex.lex_app.reflex.ui import viewing
+
+        named = viewing.name_of(self)               # the acting person kept for this tab and this signed-in person
+        if self.ui_viewing != named:
+            self.ui_viewing = named
         # Runs of a process that is gone (also after a reconnect): a left page's reset that waited on one of them
         # happens once the tab's page is known -- never for a page the person has come back to (``leave.on_open``).
         swept = await runs.sweep(self)

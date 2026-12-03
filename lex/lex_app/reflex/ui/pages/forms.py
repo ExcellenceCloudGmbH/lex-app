@@ -44,6 +44,13 @@ MOST_LENGTH = 100_000
 LIVE_DEBOUNCE_MS = 300
 #: The form being built that keeps a draft (``ui.form(draft=True)``): its DOM id, innermost last.
 _DRAFTING: list = []
+#: Where a ``ui.repeat`` row, drawn once for every row (G80), puts the row's number: in a field's name, its ids and the
+#: keys it looks its problem and its draft up by. The browser writes the row's number in its place (:class:`_Numbered`).
+ROW_SLOT = "lexrowslotq"
+#: The ``ui.repeat`` rows being drawn (:class:`_RowLoop`), innermost last.
+_ROWS_LOOP: list = []
+#: The highest row number plus one: the server reads a row's number of at most three digits (``forms._ROW``).
+ROW_NUMBERS = 1000
 
 
 @dataclasses.dataclass(eq=False)
@@ -341,13 +348,19 @@ class Field(Part):
         # The other inputs are RFDS's controlled ones. Their value is kept in the browser (a client
         # state) until the form is sent: nothing reaches the server while the user types.
         value_of = held
-        held = held_in_browser("lexField", start)
+        # A row of a repeat is drawn once for all its rows (G80): its value is that row's in the repeat's one store.
+        held = _ROWS_LOOP[-1].held(start) if _ROWS_LOOP else held_in_browser("lexField", start)
         if resets is not None:
             resets.append(held.set_value(start))
         if value_of is not None and kind in _HELD_KINDS:
             value_of[self.key] = held.value
         changed = live.setter(held) if live is not None else held.set_value
         control = self._held_control(ctx, handler, kind, held, changed, common)
+        if _ROWS_LOOP:
+            # A row's value starts over from its start (a draft's, the state value it follows) when its repeat's
+            # stores are emptied: the repeat does that for all its rows, as a row's own mount would stand outside
+            # the browser's loop.
+            return control
         if kept_in_draft:       # drawn again from a draft: the browser's value starts over from it
             control = rx.el.div(control, on_mount=held.set_value(start), style={"display": "contents"},
                                 custom_attrs={"data-lex-drafted": self.key})
@@ -847,6 +860,112 @@ def _takes_two(fn: Any) -> bool:
     return True
 
 
+#: No value given to :meth:`_RowHeld.set_value`: the setter itself.
+_UNSET = object()
+
+
+class _RowLoop:
+    """A ``ui.repeat`` row being built once for all its rows: the row's number (the browser's loop variable), and a
+    store per field whose value the browser holds (a choice, a box, a date) -- ``{row number: value}`` -- with the
+    events that empty them (:meth:`Repeat.control` puts the rows back to their start with them)."""
+
+    def __init__(self) -> None:
+        self.number: Any = None
+        self.resets: list = []
+
+    def held(self, start: Any) -> "_RowHeld":
+        store = held_in_browser("lexRowField", {})
+        self.resets.append(store.set_value({}))
+        return _RowHeld(store, self.number, start)
+
+
+class _RowHeld:
+    """What one field of the row being drawn holds, as :func:`held_in_browser` gives it (``value``, ``set``,
+    ``set_value``): that row's entry of the field's store, or the field's start while the person has not changed it.
+
+    The store's hooks never read the row (``{}`` to start with): they stand outside the browser's loop."""
+
+    def __init__(self, store: Any, number: Any, start: Any) -> None:
+        self.store, self.number = store, number
+        self.start = start if isinstance(start, rx.Var) else rx.Var.create(start)
+
+    @property
+    def value(self) -> rx.Var:
+        data = rx.vars.VarData.merge(self.store.value._get_all_var_data(), self.start._get_all_var_data())
+        return rx.Var(_js_expr=f"((m, n) => (m && Object.prototype.hasOwnProperty.call(m, n)) ? m[n] : ({self.start}))"
+                               f"({self.store.value}, String({self.number}))",
+                      _var_type=self.start._var_type, _var_data=data)
+
+    @property
+    def set(self) -> rx.Var:
+        from rfds.components.inputs._shared import js_fn
+
+        # The new store from the one held now -- Reflex's client state keeps the value itself, never an updater; its
+        # global copy is current at once, so two changes in one moment both stay.
+        now = f"refs[{json.dumps('_client_state_' + self.store._getter_name)}]"
+        return js_fn(f"((value) => ({self.store.set})({{...(({now}) ?? {{}}), [String({self.number})]: value}}))",
+                     self.store.set, self.store.value)
+
+    def set_value(self, value: Any = _UNSET) -> rx.Var:
+        """The setter (no value), or an event setting ``value`` -- as a client state's ``set_value`` does, a value
+        that is the trigger's own argument (``_e``) included."""
+        from reflex_base.event import EventChain
+        from reflex_base.vars.base import LiteralVar
+        from reflex_base.vars.function import ArgsFunctionOperationBuilder, FunctionVar
+
+        if value is _UNSET:
+            return self.set
+        given = LiteralVar.create(value)
+        text = str(given)
+        return ArgsFunctionOperationBuilder.create(
+            args_names=(re.sub(r"(\?\.)?\[\".*\"\]", "", text),) if text.startswith("_") else (),
+            return_expr=self.set.to(FunctionVar).call(given)).to(FunctionVar, EventChain)
+
+
+_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'")
+
+
+def _numbered(node: Any, number: str) -> Any:
+    """``node`` (a rendered component) with :data:`ROW_SLOT` in each of its strings replaced by the row's number,
+    ``number`` (a JS expression): ``"items.<slot>.topic"`` becomes ``"items." + String(number) + ".topic"``. Only
+    quoted text changes; a name of code that holds the slot (a ref) is left as it is."""
+    if isinstance(node, str):
+        if ROW_SLOT not in node:
+            return node
+
+        def one(found: Any) -> str:
+            text = found.group(0)
+            quote = text[0]
+            return text.replace(ROW_SLOT, f"{quote}+String({number})+{quote}")
+
+        return _STRING.sub(one, node)
+    if isinstance(node, dict):
+        return {key: _numbered(value, number) for key, value in node.items()}
+    if isinstance(node, (list, tuple)):
+        return type(node)(_numbered(one, number) for one in node)
+    return node
+
+
+def _fragment_class() -> type:
+    from reflex_components_core.base.fragment import Fragment
+
+    return Fragment
+
+
+class _Numbered(_fragment_class()):
+    """A ``ui.repeat`` row drawn for every row of the browser's list: rendered with the row's number in place of
+    :data:`ROW_SLOT`, keyed by it (a row keeps what was typed when another is removed)."""
+
+    @classmethod
+    def numbered(cls, row: rx.Component, number: rx.Var) -> rx.Component:
+        made = cls.create(row, key=number)
+        object.__setattr__(made, "_lex_number", str(number))
+        return made
+
+    def render(self) -> dict:
+        return _numbered(super().render(), getattr(self, "_lex_number", "0"))
+
+
 @dataclasses.dataclass(eq=False)
 class Repeat(Part):
     """Rows of the same fields: ``ui.repeat("holders", [ui.field("name"), ...])``."""
@@ -952,11 +1071,14 @@ class Repeat(Part):
 
     def control(self, ctx: Build, handler: Any, resets: list | None = None, held: dict | None = None,
                 live: "Live | None" = None) -> rx.Component:
-        """Every row drawn, the ones not in the list the browser holds hidden and left out of what is sent.
+        """The rows the browser holds, drawn from its list of row numbers: one row is built, and drawn for each (G80).
 
         The rows are numbered as they are added; Remove takes a row out of the list, Add puts the next number
         in. Each row's field is sent as ``<key>.<number>.<field>``, and its message comes back under that
-        name. With ``value=`` the rows and their fields start from it.
+        name. With ``value=`` the rows and their fields start from it. A row is built once, its number left as
+        :data:`ROW_SLOT` in every name, id and key, and the browser writes each row's number there
+        (:class:`_Numbered`); what the browser holds of each field (a choice, a box, a date) is one store per field,
+        keyed by the row's number (:class:`_RowLoop`). So the page weighs the same for 20 rows or 500.
         """
         import rfds
         from rfds.components.inputs._shared import js_handler
@@ -969,52 +1091,63 @@ class Repeat(Part):
         if drafting:            # drawn again from a draft: the rows it holds (G60)
             from lex.lex_app.reflex.ui import drafts
 
-            first, count = drafts.rows_started(drafting, self.key, first, count, self.most)
+            first, count = drafts.rows_started(drafting, self.key, first, count, ROW_NUMBERS)
         shown = held_in_browser("lexRows", first)
         after = held_in_browser("lexNext", count)
-        again = [shown.set_value(first), after.set_value(count)]
-        if resets is not None:
-            resets.extend(again)
-        rows: list = []
+        listed = shown.value._get_all_var_data()
         bump = [live.bumped()] if live is not None else []
-        for number in range(self.most):
+        loop = _RowLoop()
+
+        def row(number: rx.Var) -> rx.Component:
+            loop.number = number
             row_held: dict = {}
             controls = []
-            for one in self.fields:
-                named = dataclasses.replace(one, key=f"{self.key}.{number}.{one.key}", label=one.label if one.label
-                                            is not None else one.key.replace("_", " ").capitalize(),
-                                            value=self._row_value(number, one),
-                                            visible_when=None if one.visible_when is None else
-                                            (f"{self.key}.{number}.{one.visible_when[0]}", one.visible_when[1]))
-                controls.append(_when(named, named.control(ctx, handler, resets, row_held, live), row_held))
-            present = rx.Var(_js_expr=f"(({shown.value}) || []).includes({number})", _var_type=bool,
-                             _var_data=shown.value._get_all_var_data())
-            many = rx.Var(_js_expr=f"(({shown.value}) || []).length > {self.min}", _var_type=bool,
-                          _var_data=shown.value._get_all_var_data())
+            _ROWS_LOOP.append(loop)
+            try:
+                for one in self.fields:
+                    named = dataclasses.replace(
+                        one, key=f"{self.key}.{ROW_SLOT}.{one.key}",
+                        label=one.label if one.label is not None else one.key.replace("_", " ").capitalize(),
+                        value=self._row_value(number, one),
+                        visible_when=None if one.visible_when is None else
+                        (f"{self.key}.{ROW_SLOT}.{one.visible_when[0]}", one.visible_when[1]))
+                    controls.append(_when(named, named.control(ctx, handler, None, row_held, live), row_held))
+            finally:
+                _ROWS_LOOP.pop()
+            many = rx.Var(_js_expr=f"(({shown.value}) || []).length > {self.min}", _var_type=bool, _var_data=listed)
             take_out = rx.Var(_js_expr=f"(({shown.value}) || []).filter((one) => one !== {number})",
-                              _var_type=list[int], _var_data=shown.value._get_all_var_data())
+                              _var_type=list[int], _var_data=listed)
             # Screen readers hear which row: its place among the rows shown (rows are numbered as they are added).
             place = rx.Var(_js_expr=f"((({shown.value}) || []).indexOf({number}) + 1)", _var_type=int,
-                           _var_data=shown.value._get_all_var_data())
+                           _var_data=listed)
             remove = rx.cond(many, rfds.button(say("Remove"), intent="tertiary", size="sm",
                                                on_click=[shown.set_value(take_out), *bump],
-                                               custom_attrs={"data-lex-remove-row": str(number),
+                                               custom_attrs={"data-lex-remove-row": number.to(str),
                                                              "aria-label": say("Remove row {number}", number=place)}))
-            attrs: dict = {"data-lex-row": str(number), "role": "group",
+            attrs: dict = {"data-lex-row": number.to(str), "role": "group",
                            "aria-label": say("Row {number}", number=place)}
             if self.grow:       # typing into the last row adds an empty one under it
                 attrs["onInput"] = js_handler(
                     f"(() => {{ const rows = ({shown.value}) || []; const next = {after.value}; "
-                    f"if (rows[rows.length - 1] === {number} && next < {self.most}) "
+                    f"if (rows[rows.length - 1] === {number} && rows.length < {self.most} && next < {ROW_NUMBERS}) "
                     f"{{ ({shown.set})([...rows, next]); ({after.set})(next + 1); }} }})",
                     shown.value, after.value, shown.set, after.set)
-            row = rx.el.div(rfds.cluster(*controls, remove, gap="3", align="end"), custom_attrs=attrs)
-            rows.append(_fieldset(row, present))
+            return _Numbered.numbered(rx.el.div(rfds.cluster(*controls, remove, gap="3", align="end"),
+                                                custom_attrs=attrs), number)
+
+        rows = rx.foreach(shown.value.to(list[int]), row)
+        # Back to the start (a dialog opening again, the state value it follows, a draft): the rows, and every value
+        # the browser held for them.
+        again = [shown.set_value(first), after.set_value(count), *loop.resets]
+        if resets is not None:
+            resets.extend(again)
         add = rx.Var(_js_expr=f"[...(({shown.value}) || []), {after.value}]", _var_type=list[int],
-                     _var_data=rx.vars.VarData.merge(shown.value._get_all_var_data(), after.value._get_all_var_data()))
+                     _var_data=rx.vars.VarData.merge(listed, after.value._get_all_var_data()))
         count = rx.Var(_js_expr=f"({after.value}) + 1", _var_type=int, _var_data=after.value._get_all_var_data())
-        full = rx.Var(_js_expr=f"(({after.value}) >= {self.most})", _var_type=bool,
-                      _var_data=after.value._get_all_var_data())
+        # Full: as many rows as the app allows; or the row numbers used up (a thousand rows added and removed).
+        full = rx.Var(_js_expr=f"(((({shown.value}) || []).length >= {self.most}) "
+                               f"|| (({after.value}) >= {ROW_NUMBERS}))",
+                      _var_type=bool, _var_data=rx.vars.VarData.merge(listed, after.value._get_all_var_data()))
         adding = rfds.button(say(self.add_label) if self.add_label is not None else say("Add a row"), intent="secondary",
                              size="sm", icon="plus", on_click=[shown.set_value(add), after.set_value(count), *bump],
                              disabled=full, custom_attrs={"data-lex-add-row": self.key})
@@ -1032,7 +1165,7 @@ class Repeat(Part):
                                     custom_attrs={"data-lex-rows-full": self.key}))
         if drafting:            # the rows start over from the draft when the form is drawn again
             extra.append(rx.el.span(on_mount=again, hidden=True, custom_attrs={"data-lex-drafted": self.key}))
-        return rx.el.fieldset(*heading, rfds.stack(*rows, gap="2"), rx.cond(problem != "", rfds.inline_message(
+        return rx.el.fieldset(*heading, rfds.stack(rows, gap="2"), rx.cond(problem != "", rfds.inline_message(
             problem, tone="danger")), rfds.cluster(adding, cap, gap="3", align="center"), *extra,
             custom_attrs={"data-lex-repeat": self.key}, class_name="rfds-form-section")
 
@@ -1384,6 +1517,7 @@ class Fields(Part):
     workspace: Any = None
     visible: Any = None
     enter_submits: bool = True
+    checks: tuple = ()
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -1404,7 +1538,8 @@ class Fields(Part):
                                                                       "submit=State.handler)`.")
         space = self.workspace.name if self.workspace is not None else ""
         receives = rules.Receives(fields=tuple(one.expect(ctx.at("fields"), handler, space) for one in found),
-                                  where=f"`ui.fields` on page `{ctx.page}`")
+                                  where=f"`ui.fields` on page `{ctx.page}`",
+                                  checks=_checks(ctx.at("checks"), self.checks, found))
         _register(ctx.at("submit"), handler, receives)
         form_id = slug(key)
         live = live_of(ctx.at("fields"), handler, receives, form_id, found, self.missing)
@@ -1418,7 +1553,7 @@ class Fields(Part):
         parts: list = [required_legend()] if any(one.required for one in found) else []
         parts.extend([*controls, _refusal(handler)])
         if self.missing:
-            parts.append(missing_line(handler, found))
+            parts.append(missing_line(handler, found, self.checks))
         parts.append(footer(send, *aside(ctx, handler, self.buttons, receives, form_id)))
         attrs: dict = {"data-lex-fields": key, **(_no_enter() if not self.enter_submits else {})}
         if live is not None:
@@ -1444,7 +1579,7 @@ def _no_enter() -> dict:
 
 
 def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons: Any = (), missing: bool = False,
-           workspace: Any = None, visible: Any = None, enter_submits: bool = True) -> Fields:
+           workspace: Any = None, visible: Any = None, enter_submits: bool = True, checks: Any = ()) -> Fields:
     """A form as a part of a page: its fields and its submit button, in a section or a step of ``ui.steps``.
 
     ``ui.fields([ui.field("fund", options=FUNDS, on_change=Tool.fund_changed), ui.field("statements",
@@ -1452,7 +1587,7 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
     are ``ui.form``'s -- every kind, ``on_change=``, file fields read as dropped, ``ui.repeat`` rows,
     ``ui.field_rows`` -- checked on the server as a form's; ``submit=`` is the ``@ui.action`` or ``@ui.job``
     receiving ``values``, its button named after it or ``submit_label=``; its refusal shows above the button.
-    ``buttons=``, ``missing=True``, ``workspace=`` and ``enter_submits=False`` are ``ui.form``'s.
+    ``buttons=``, ``missing=True``, ``checks=``, ``workspace=`` and ``enter_submits=False`` are ``ui.form``'s.
 
     In a step's body its handlers -- the submit, the buttons, the fields' ``on_change=`` -- are the step's:
     while the step is locked each is refused on the server with the step's reason, and so is a file dropped on
@@ -1482,7 +1617,60 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
     if not isinstance(enter_submits, bool):
         raise TypeError(f"ui.fields(enter_submits=) is True or False; got {enter_submits!r}")
     return Fields(kinds._many(items), submit, submit_label, kinds._many(buttons), missing, workspace, visible,
-                  enter_submits)
+                  enter_submits, _given_checks("ui.fields", checks))
+
+
+def check(words: str, holds: Any, *, fields: Any) -> rules.Check:
+    """A rule across a form's fields, judged on the server: ``ui.check("A deadline after the date", lambda values:
+    values["deadline"] > values["date"], fields=["deadline", "date"])`` in ``ui.form(checks=[...])`` or
+    ``ui.fields(checks=[...])``.
+
+    ``holds(values)`` gets the form's values as the submit does (each read by its field's own rules) and returns
+    whether the rule is kept. It is judged only once every field in ``fields=`` holds a value that passed its own
+    rules -- an empty field is "Still missing:" by itself, a wrong one is marked by its kind -- so it may compare them
+    without guarding against ``None``. ``words`` say what is missing while it is not kept: the press marks them at the
+    first of ``fields=`` (the handler does not run), and ``ui.form(missing=True)`` lists them in its "Still missing:"
+    line as the person types, after the empty fields. A button beside the submit with ``needs=`` judges only the rules
+    whose fields it all needs. A rule that raises is the project's mistake: logged, and the form is not taken.
+    """
+    if not isinstance(words, str) or not words.strip():
+        raise TypeError(f"ui.check(words, holds, fields=) takes first what is missing while the rule is not kept, such "
+                        f"as \"A deadline after the date\"; got {words!r}")
+    if not callable(holds):
+        raise TypeError(f"ui.check({words!r}, holds) takes a function of the form's values returning whether the rule "
+                        f"is kept: lambda values: values[\"deadline\"] > values[\"date\"]; got {holds!r}")
+    try:
+        inspect.signature(holds).bind({})
+    except (TypeError, ValueError) as wrong:
+        raise TypeError(f"ui.check({words!r}, holds) is called with the form's values only: `def holds(values)`; "
+                        f"got {holds!r}") from wrong
+    named = [fields] if isinstance(fields, str) else fields
+    if not isinstance(named, (list, tuple)) or not named or not all(isinstance(one, str) and one for one in named):
+        raise TypeError(f"ui.check({words!r}, fields=) names the fields the rule reads, by their keys: "
+                        f"fields=[\"deadline\", \"date\"]; got {fields!r}")
+    return rules.Check(words.strip(), holds, tuple(dict.fromkeys(named)))
+
+
+def _given_checks(where: str, checks: Any) -> tuple:
+    """``checks=`` of ``ui.form`` / ``ui.fields``: ``ui.check``s only."""
+    given = kinds._many(checks)
+    for one in given:
+        if not isinstance(one, rules.Check):
+            raise TypeError(f"{where}(checks=) holds ui.check(...)s: ui.check(\"A deadline after the date\", "
+                            f"lambda values: ..., fields=[\"deadline\", \"date\"]); got {one!r}")
+    return tuple(given)
+
+
+def _checks(ctx: Build, checks: tuple, fields: list) -> tuple:
+    """A form's rules, each naming only fields the form holds."""
+    held = {one.key for one in fields}
+    for one in checks:
+        unknown = [key for key in one.fields if key not in held]
+        if unknown:
+            raise ctx.fail(f"the rule `{one.words}` reads `{unknown[0]}`, which is not a field of the form.",
+                           "`ui.check(..., fields=)` names the form's fields by their keys: "
+                           f"{', '.join(sorted(held))}.")
+    return tuple(checks)
 
 
 def _fieldset(component: rx.Component, shown: Any) -> rx.Component:
@@ -1640,7 +1828,9 @@ def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, fo
                 raise at.fail(f"the button `{given.label}` in `buttons=` has `needs=` naming `{unknown[0]}`, which "
                               "is not a field of the form.",
                               f"`needs=` names the form's fields by their keys: {', '.join(sorted(held))}.")
-            judged = dataclasses.replace(receives, fields=rules.needing(receives.fields, given.needs))
+            judged = dataclasses.replace(receives, fields=rules.needing(receives.fields, given.needs),
+                                         checks=tuple(one for one in receives.checks
+                                                      if set(one.fields) <= set(given.needs)))
         _register(at, given.handler, dataclasses.replace(judged, steps=(), dialog=False, live=False, live_row="",
                                                          aside=runs.key_of(handler), owner=handler.state_full_name,
                                                          where=f"`buttons=` of a form on page `{ctx.page}`"))
@@ -1805,13 +1995,15 @@ def _register(ctx: Build, handler: Any, receives: rules.Receives) -> None:
                                                         "handler of its own.") from None
 
 
-def missing_line(handler: Any, fields: list) -> rx.Component:
+def missing_line(handler: Any, fields: list, checks: tuple = ()) -> rx.Component:
     """"Still missing: Name, Deadline" above a live form's submit button: the required fields the server found empty
-    (``ui_missing``, keys only), worded with the fields' own labels; nothing while none is."""
+    and the rules across fields it found not kept (``ui_missing``, keys only: a rule's is ``check.<n>``), worded with
+    the fields' own labels and the rules' own words; nothing while none is."""
     from lex.lex_app.reflex.ui.state import State
 
     key = runs.key_of(handler)
-    labels = rx.Var.create({one.key: one.words() for one in fields})
+    labels = rx.Var.create({**{one.key: one.words() for one in fields},
+                            **{f"check.{index}": say(one.words) for index, one in enumerate(checks)}})
     listed = State.ui_missing.get(key, []).to(list[str])
     words = rx.Var(_js_expr=f"(({listed}) || []).map((one) => (({labels}) || {{}})[one] ?? one).join(', ')",
                    _var_type=str, _var_data=rx.vars.VarData.merge(listed._get_all_var_data(),
@@ -1869,8 +2061,9 @@ def job_progress(handler: Any, *, named: bool = False, label: Any = None, stop: 
     message = State.ui_progress_message.get(key, "")
     percent = rx.Var(_js_expr=f"Math.round(({fraction!s}) * 100)", _var_type=int,
                      _var_data=fraction._get_all_var_data())
-    words = label if label is not None else \
-        runs.words_of(getattr(handler.fn, "__ui_fn__", handler.fn)) if named else ""
+    body = getattr(handler.fn, "__ui_fn__", handler.fn)
+    # A job's declared words (``@ui.job(words=)``, G78) name its bar anywhere; side by side, else its button's.
+    words = label if label is not None else runs.words_of(body) if named else runs.declared_words(body)
     idle = say(words) if words else say("Working")
     label = rx.cond(message == runs.WAITING, say(runs.WAITING_WORDS), rx.cond(message != "", message, idle))
     parts: list = [rfds.progress_bar(percent, label=label, indeterminate=fraction <= 0)]
@@ -1901,6 +2094,7 @@ class Form(kinds.Kind):
     buttons: tuple = ()
     enter_submits: bool = True
     draft: bool = False
+    checks: tuple = ()
 
     def loads(self) -> tuple[list, list]:
         parts = [part for part in self.result if isinstance(part, kinds.Section)]
@@ -2019,7 +2213,7 @@ class Form(kinds.Kind):
         receives = rules.Receives(
             fields=tuple(one.expect(ctx.at("fields"), handler, space) for one in every),
             steps=tuple(tuple(one.key for one in fields) for _, fields in steps) if wizard else (),
-            where=f"page `{ctx.page}`")
+            where=f"page `{ctx.page}`", checks=_checks(ctx.at("checks"), self.checks, every))
         _register(ctx.at("submit"), handler, receives)
         if self.tabs and not self.result:
             raise ctx.at("result").fail("`tabs=True` shows the result's sections one at a time, and it has 0.",
@@ -2080,7 +2274,7 @@ class Form(kinds.Kind):
             form = rfds.form(*body, _refusal(handler), footer(*buttons), id=form_id, on_submit=handler,
                              custom_attrs=attrs)
         else:
-            missing = [missing_line(handler, every)] if self.missing else []
+            missing = [missing_line(handler, every, self.checks)] if self.missing else []
             form = rfds.form(*body, _refusal(handler), *missing, footer(*buttons), *live.watchers(), id=form_id,
                              on_submit=handler, custom_attrs={"onInput": live.on_input(), **attrs})
         if self.draft:
@@ -2269,7 +2463,7 @@ def _guard(form_id: str, handler: Any) -> rx.Component:
 def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), submit: Any = None,
          result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False, workspace: Any = None,
          guard: Any = False, overlays: Any = (), missing: bool = False, buttons: Any = (),
-         enter_submits: bool = True, draft: bool = False) -> Form:
+         enter_submits: bool = True, draft: bool = False, checks: Any = ()) -> Form:
     """Entering something, at once or in steps. A tool is a form with a ``result=``.
 
     ``fields=`` is a list of ``ui.field``; ``steps=[ui.step("Details", fields=[...]), ...]`` makes
@@ -2337,6 +2531,13 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
 
     ``enter_submits=False``: Enter in a one-line input does not send the form (its button still does).
 
+    ``checks=[ui.check("A deadline after the date", lambda values: values["deadline"] > values["date"],
+    fields=["deadline", "date"])]``: rules across fields, judged on the server. At the press a rule
+    that does not hold is marked at its first field, in its words, and the handler does not run;
+    with ``missing=True`` it joins the "Still missing:" line as the person types. A rule is judged
+    only once each of its fields holds a value that passed its own rules (an empty or a wrong one is
+    said by the field itself).
+
     ``guard="save"`` asks "Save and continue", "Discard" or "Back to editing" before the page is
     left with unsent input: Save and continue sends the form as its button does and leaves only once
     it succeeded; a problem or a refusal keeps the person on the form. A reload or a closed tab gets
@@ -2376,7 +2577,7 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
         review.plain(submit, "a ui.form's submit=")
     return kinds.overlaid(Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result),
                                kinds._many(actions), tabs, keep, workspace, guard, missing, kinds._many(buttons),
-                               enter_submits, draft),
+                               enter_submits, draft, _given_checks("ui.form", checks)),
                           overlays)
 
 

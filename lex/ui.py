@@ -108,8 +108,10 @@ progress_of/cancel``        event of a Cancel button
                             -- and ``nav_footer=``. Header: ``logo=``, ``logo_label=``,
                             ``search=`` (a page taking one query parameter), ``actions=`` (the
                             parts at the top right: links, buttons, statuses, custom blocks),
-                            ``user_menu=``, ``sign_out=``. Denied pages: ``denied=``,
-                            ``request_access=``, ``denied_as_missing=True``. Other: ``banner=``,
+                            ``user_menu=`` (links, and buttons: ``ui.button("Change password",
+                            opens=PASSWORD)``), ``sign_out=``. Denied pages: ``denied=``,
+                            ``request_access=``, ``denied_as_missing=True``. Other: ``banner=``
+                            (with ``banner_action=ui.button("Exit", ...)``, checked on the server),
                             ``opened=``. A value it shows is fixed or a function of the user,
                             ``def waiting(user)``, called on the server when a page opens
 ``@ui.dashboard``           a page that is not a route (the project's ``main()``)
@@ -189,9 +191,15 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             person and page across a reload (never files; ``ui.field(draft=False)``);
                             ``enter_submits=False``; ``ui.Refuse(fields={...})`` the server's findings at
                             their fields
+``ui.check``                a rule across fields, judged on the server: ``ui.form(checks=[ui.check("A
+                            deadline after the date", lambda values: values["deadline"] > values["date"],
+                            fields=["deadline", "date"])])`` -- at the press marked at its first field,
+                            with ``missing=True`` listed in "Still missing:"; judged once its fields hold
+                            values that passed their own rules
 ``ui.repeat``               rows of the same fields, added and removed: a list of dicts;
                             ``value=`` the rows a state value holds; a row's field takes
-                            ``on_change=`` (``def item_changed(self, row, values)``)
+                            ``on_change=`` (``def item_changed(self, row, values)``); the row is drawn
+                            once, for the rows the browser lists, so ``max=`` (up to 500) costs no page
 ``ui.field_rows``           rows the server gives, each its own kind (a date, a choice, a text...),
                             edited in place, checked per row: ``{row key: value}``; ``beside=`` parts in
                             each row's line, ``"hidden": True`` a row still saved but not shown;
@@ -256,7 +264,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             (also on an action): one at a time on its page, the other buttons
                             greyed "... is running."; ``latest=True``: a new start
                             stops the running one, and only the newest writes; ``opens_after=NEXT``
-                            the ``ui.dialog`` it opens after it, built wherever the job runs
+                            the ``ui.dialog`` it opens after it, built wherever the job runs;
+                            ``words="Sending the plan"`` (also on an action) what its hold, its
+                            working line, its refusals and its bar call it, not its first button
 ``ui.progress``             what a job yields
 ``ui.job_progress``         a job's bar (its message, Stop) where the page places it: for a job another
                             handler starts (a load handing on, a field's ``on_change=``);
@@ -321,6 +331,20 @@ area_for_request``          handler; ``await ui.area_for_request(SYNC, request)`
 ``ui.PageError``            a page declared wrongly: says the page, the slot, what to write
 ==========================  =====================================================
 
+**Viewing as someone**
+
+==========================  =====================================================
+``ui.view_as``              an administrator views the app as another person, read-only:
+                            ``ui.view_as(may=fn)`` once (``fn(user, person)`` -> True, asked on the
+                            server at the start and at every event); ``ui.view_as.begin(self,
+                            ui.Person(id, name))`` / ``.end(self)`` in an action; ``.person()`` who is
+                            acting, in a body; ``.shown`` / ``.said`` for the browser. ``self.user``, its
+                            token and permissions stay the signed-in person's, so does the tab; actions,
+                            jobs and ``self.api``'s writes are refused while viewing (``writes=True`` allows
+                            them; ``@ui.action(while_viewing=True)`` runs, for the way back)
+``ui.Person``               who is acting: ``id``, ``name`` (``username``, ``email``); no permissions
+==========================  =====================================================
+
 Import this module only in the Reflex process: it defines Reflex states.
 """
 
@@ -335,7 +359,7 @@ from lex.lex_app.reflex.ui.pages.declare import dashboard, embed, page, raw_buil
 from lex.lex_app.reflex.ui.pages.dialogs import dialog
 from lex.lex_app.reflex.ui.pages.exportparts import export
 from lex.lex_app.reflex.ui.pages.finds import find
-from lex.lex_app.reflex.ui.pages.forms import field, field_rows, fields, form, repeat, step
+from lex.lex_app.reflex.ui.pages.forms import check, field, field_rows, fields, form, repeat, step
 from lex.lex_app.reflex.ui.pages.jobparts import job_progress, outcome
 from lex.lex_app.reflex.ui.pages.frame import frame
 from lex.lex_app.reflex.ui.pages.links import address, reflex_page
@@ -359,17 +383,19 @@ from lex.lex_app.reflex.ui.review import review, summary
 from lex.lex_app.reflex.ui.rows import matches, rows
 from lex.lex_app.reflex.ui.runs import cancel, failed, loaded, progress_of, running
 from lex.lex_app.reflex.ui.state import State
+from lex.lex_app.reflex.ui.viewing import Person, view_as
 from lex.lex_app.reflex.ui.workspace import StagedFile, area_for_request, area_of, workspace
 
 __all__ = [
-    "ApiError", "NotFound", "PageError", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
-    "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "chips", "column", "confirm",
-    "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed", "export",
-    "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "hold", "job",
-    "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "matches", "menu", "message",
-    "messages", "next_bar", "note",
+    "ApiError", "NotFound", "PageError", "Person", "Refuse", "StagedFile", "State", "Stopped", "action", "address",
+    "area_for_request", "area_of", "asks", "button", "calculation", "cancel", "cards", "check", "chips", "column",
+    "confirm", "create", "custom", "custom_block", "dashboard", "delete", "dialog", "download", "each", "edit", "embed",
+    "export", "fact", "failed", "field", "field_rows", "fields", "find", "follow", "form", "frame", "goto", "hold",
+    "job", "job_progress", "keep", "keys", "line", "lines", "lines_of", "link", "load", "loaded", "matches", "menu",
+    "message", "messages", "next_bar", "note",
     "open_dialog", "opens", "outcome", "page", "permission", "pick", "preview", "private", "progress", "progress_of",
     "queue", "queue_table", "raw_build", "read", "record", "reflex_page", "refresh", "repeat", "results", "reveal",
     "review", "rows", "rule", "running", "script", "scroll_to", "section", "signed_in", "stat", "stats", "status",
-    "step", "steps", "summary", "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "workspace",
+    "step", "steps", "summary", "switch", "switch_filter", "table", "testing", "text", "toast", "toggle", "view_as",
+    "workspace",
 ]

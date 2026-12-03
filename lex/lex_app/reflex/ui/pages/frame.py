@@ -32,8 +32,9 @@ class Frame:
     nav_footer: Any = None              # a ui.link or ui.text at the foot of the navigation
     search: tuple[str, str] | None = None   # the search page's route and the parameter it reads
     actions: tuple = ()                 # parts in the header band, before the user menu
-    user_menu: tuple = ()               # ui.links in the user menu, above "Sign out"
+    user_menu: tuple = ()               # ui.links and ui.buttons in the user menu, above "Sign out"
     banner: Any = None                  # a ui.message above every page
+    banner_action: Any = None           # one ui.button in the banner
     denied_as_missing: bool = False    # a refused page looks like a page that does not exist
     logo: str = ""                      # the address of the project's mark ('' = none)
     logo_label: str = ""                # what the mark says, read out ('' = decorative beside the name)
@@ -75,7 +76,7 @@ class OpenedPage:
 def frame(*, nav: Any = None, nav_footer: Any = None, logo: Any = None, logo_label: Any = None,
           search: Any = None, actions: Any = (), user_menu: Any = (), sign_out: Any = None, denied: Any = None,
           request_access: Any = None, denied_as_missing: bool = False, banner: Any = None, opened: Any = None,
-          refused_as_missing: Any = None) -> None:
+          refused_as_missing: Any = None, banner_action: Any = None) -> None:
     """Configure lex-app's frame for this project: call it once, in the dashboard module.
 
     Every part is optional. **One rule for every value the frame shows** (a count, a word, a sentence, a
@@ -100,7 +101,8 @@ def frame(*, nav: Any = None, nav_footer: Any = None, logo: Any = None, logo_lab
                         header opens it with what was typed, on Enter
     ``actions``         the parts at the top right: ``ui.link`` (``icon=``, ``badge=``, ``requires=``),
                         ``ui.button``, ``ui.status`` and ``ui.custom_block(..., reason=)``
-    ``user_menu``       ``ui.link``\\ s in the user menu, above "Sign out"
+    ``user_menu``       ``ui.link``\\ s in the user menu, above "Sign out", and ``ui.button``\\ s -- one that
+                        opens a ``ui.dialog`` (``opens=``), asks first (``confirm=``) or runs a handler
     ``sign_out``        where "Sign out" leads: a page or ``https://``; lex-app's ``/logout`` by default
     **Denied pages**
     ``denied``          the sentence a refused user reads, instead of RFDS's
@@ -108,6 +110,8 @@ def frame(*, nav: Any = None, nav_footer: Any = None, logo: Any = None, logo_lab
     ``denied_as_missing``  ``True``: a refused page looks like lex-app's not-found page
     **Other**
     ``banner``          one ``ui.message`` above every page, shown while its sentence is not empty
+                        (also ``ui.view_as.said``)
+    ``banner_action``   one ``ui.button`` in the banner, checked on the server
     ``opened``          a function lex-app calls when a page has opened: ``opened(user, page)``
     ==================  ===============================================================================
 
@@ -179,10 +183,13 @@ def frame(*, nav: Any = None, nav_footer: Any = None, logo: Any = None, logo_lab
         raise ValueError(f"ui.frame(denied_as_missing=True) shows a refused page as a missing one, so it never shows "
                          f"the no-access notice that {given} words. Leave {given} out, or denied_as_missing out.")
     _check_logo(logo, logo_label)
+    if banner_action is not None and banner is None:
+        raise ValueError("ui.frame(banner_action=) is a button in the banner, and there is none: give banner= too.")
     areas, sections = _areas(nav)
     _FRAME = Frame(nav=areas, sections=sections, nav_footer=_footer(nav_footer), opened=opened,
                    search=None if search is None else _search(search), actions=_actions(actions),
                    user_menu=_menu(user_menu), banner=_banner(banner), denied_as_missing=denied_as_missing,
+                   banner_action=_banner_action(banner_action),
                    logo=logo or "", logo_label=logo_label or "", sign_out="" if sign_out is None else target(sign_out, argument="sign_out"),
                    denied=denied or "",
                    request_access="" if request_access is None else target(request_access, argument="request_access",
@@ -303,18 +310,37 @@ def _actions(actions: Any) -> tuple:
 
 
 def _menu(items: Any) -> tuple:
-    from lex.lex_app.reflex.ui.pages.vocab import Link
+    from lex.lex_app.reflex.ui.pages.vocab import Button, Link
 
     links = (items,) if not isinstance(items, (list, tuple)) else tuple(items)
     for link in links:
+        if isinstance(link, Button) and link.to is None:     # opens a dialog, asks first or runs a handler (G82)
+            continue
+        if isinstance(link, Button):
+            raise TypeError(f"ui.frame(user_menu=): the button {link.label!r} leads to a page; a page in the user menu "
+                            f"is a ui.link: ui.link({link.label!r}, to=...).")
         if not isinstance(link, Link):
             raise TypeError(f"ui.frame(user_menu=) takes ui.link(...)s -- the user's own pages: "
-                            f"ui.link(\"Account\", to=account); got {_named(link)}.")
+                            f"ui.link(\"Account\", to=account) -- and ui.button(...)s: ui.button(\"Change password\", "
+                            f"opens=PASSWORD); got {_named(link)}.")
         if link.badge is not None:
             raise TypeError(f"ui.frame(user_menu=): the entry {link.label!r} has badge=; a menu entry has no count. "
                             "Put the count beside a link in the header (actions=) or the navigation.")
         entry_link(link, "user_menu=")
     return links
+
+
+def _banner_action(button: Any) -> Any:
+    """``ui.frame(banner_action=)``: one ``ui.button``, or nothing."""
+    from lex.lex_app.reflex.ui.pages.vocab import Button
+
+    if button is None:
+        return None
+    if not isinstance(button, Button):
+        many = " one: the banner holds one action" if isinstance(button, (list, tuple)) else ""
+        raise TypeError(f"ui.frame(banner_action=) takes{many or ' one'} ui.button, such as "
+                        f"banner_action=ui.button(\"Exit\", Admin.stop_viewing); got {_named(button)}.")
+    return button
 
 
 def _banner(message: Any) -> Any:
@@ -328,7 +354,10 @@ def _banner(message: Any) -> Any:
         many = " one: RFDS shows one banner at a time" if isinstance(message, (list, tuple)) else ""
         raise TypeError(f"ui.frame(banner=) takes{many or ' one'} ui.message, such as "
                         f"banner=ui.message(config_problem, tone=\"warning\"); got {_named(message)}.")
-    fixed_or_of_user(message.sentence, "banner=, the message's sentence")
+    from lex.lex_app.reflex.ui import viewing
+
+    if message.sentence is not viewing._SAID or viewing._SAID is None:     # ui.view_as.said: lex.ui's own value
+        fixed_or_of_user(message.sentence, "banner=, the message's sentence")
     fixed_or_of_user(message.tone, "banner=, the message's tone=")
     for name, value in message.values.items():
         fixed_or_of_user(value, f"banner=, the message's value {name}=")
@@ -606,6 +635,8 @@ def entries() -> list[Entry]:
         found.append(Entry("nav_footer", link_guard(configured.nav_footer), configured.nav_footer.badge))
     found += _placed("actions", configured.actions)
     found += _placed("user_menu", configured.user_menu)
+    if configured.banner_action is not None:     # by its handler's requires=, as a header button
+        found += _placed("banner_action", (configured.banner_action,))
     if configured.search is not None:            # the search box, for users who may open the search page
         found.append(Entry("search", target_guard(configured.search[0])))
     if configured.banner is not None and _plain_function(configured.banner.sentence):

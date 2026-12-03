@@ -178,6 +178,11 @@ class Session:
     rules: dict = dataclasses.field(default_factory=dict)
     #: The claims of the sign-in's access token, verified on the server (``self.user.claims``); ``None``: none.
     claims: Callable[[], Awaitable[dict]] | None = None
+    #: The person the tab views the app as (``ui.view_as``), set by lex.ui before a handler runs; ``None``: the
+    #: signed-in person. It decides nothing: ``user``, its token and its permissions do.
+    acting: Any = None
+    #: Whether writes are allowed while viewing as someone (``ui.view_as(writes=True)``).
+    viewing_writes: bool = False
 
 
 def _params_of(state: Any) -> Params:
@@ -469,13 +474,22 @@ class Api:
     def get(self, model: Any, pk: Any) -> dict:
         return self._call("get", model, pk)
 
+    def _writes(self) -> None:
+        """A write while viewing as someone (``ui.view_as``) is refused, unless the project allows writes."""
+        from lex.lex_app.reflex.ui import viewing
+
+        viewing.refuse_write(self._inv.session)
+
     def create(self, model: Any, data: Mapping[str, Any]) -> dict:
+        self._writes()
         return self._call("create", model, data)
 
     def update(self, model: Any, pk: Any, data: Mapping[str, Any]) -> dict:
+        self._writes()
         return self._call("update", model, pk, data)
 
     def delete(self, model: Any, pk: Any) -> None:
+        self._writes()
         return self._call("delete", model, pk)
 
     def calculate(self, model: Any, pk: Any) -> dict:
@@ -484,6 +498,7 @@ class Api:
         Prefer it to ``update(Model, pk, {"calculate": "true"})``, which starts the run under an id
         the grid's log button does not find.
         """
+        self._writes()
         return self._call("calculate", model, pk)
 
     def file(self, model: Any, pk: Any, field: str) -> dict:
@@ -497,4 +512,10 @@ class Api:
 
 def api_of(inv: Invocation) -> Any:
     """``self.api``: the session's stand-in when it has one, else lex-app's API."""
-    return inv.session.api if inv.session.api is not None else Api(inv)
+    if inv.session.api is None:
+        return Api(inv)
+    if getattr(inv.session, "acting", None) is not None:      # viewing as someone: a stand-in's writes refused too
+        from lex.lex_app.reflex.ui import viewing
+
+        return viewing._ReadOnlyApi(inv.session.api, inv.session)
+    return inv.session.api

@@ -6,7 +6,7 @@ from lex import ui
 
 GROUPS: dict[str, tuple[str, ...]] = {
     "pages": ("page", "dashboard", "reflex_page", "embed", "raw_build", "opens", "asks", "frame", "record", "list", "form",
-              "calculation", "field", "step", "repeat", "steps", "fields", "field_rows"),
+              "calculation", "field", "step", "repeat", "steps", "fields", "field_rows", "check"),
     "parts": ("section", "table", "column", "fact", "text", "each", "status", "custom", "custom_block",
               "button", "link", "switch", "address", "message", "messages", "note", "help", "stat", "stats",
               "outcome", "job_progress", "progress", "progress_of", "dialog", "confirm", "menu", "reveal", "lines_of",
@@ -14,7 +14,7 @@ GROUPS: dict[str, tuple[str, ...]] = {
               "pick", "find", "keys"),
     "state": ("State", "private", "action", "job", "load", "rows", "running", "failed", "loaded", "cancel", "refresh",
               "workspace", "area_of", "area_for_request", "StagedFile", "review", "summary", "Stopped", "keep",
-              "queue", "hold", "matches"),
+              "queue", "hold", "matches", "view_as", "Person"),
     "results": ("toast", "goto", "download", "scroll_to", "script", "open_dialog", "lines", "line", "results", "follow",
                 "Refuse", "NotFound", "ApiError", "PageError"),
     "permissions": ("read", "create", "edit", "delete", "signed_in", "permission", "rule"),

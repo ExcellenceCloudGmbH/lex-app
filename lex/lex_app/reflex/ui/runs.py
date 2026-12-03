@@ -293,7 +293,7 @@ def release(token: str, key: str, arg: str) -> None:
         _ACTIVE.pop((token, key, arg), None)
 
 
-#: Job id (module and qualified name) -> the words of the first button that runs it, for its refusals.
+#: Job id (module and qualified name) -> its declared words, else the words of the first button that runs it.
 _WORDS: dict[str, str] = {}
 
 
@@ -305,8 +305,27 @@ def name_job(handler: Any, words: Any) -> None:
         _WORDS.setdefault(f"{body.__module__}.{body.__qualname__}", words.strip())
 
 
+#: Job and action ids whose words were declared with the handler (``@ui.job(words=)``): no button renames them.
+_DECLARED: set[str] = set()
+
+
+def declare_words(fn: Any, words: str) -> None:
+    """``@ui.job(words=)`` / ``@ui.action(words=)``: the handler's own words, which every button running it, its hold,
+    its working line and its refusals say (G78) -- never the first button's label."""
+    place = f"{fn.__module__}.{fn.__qualname__}"
+    _WORDS[place] = words.strip()
+    _DECLARED.add(place)
+
+
+def declared_words(fn: Any) -> str:
+    """The words declared with ``fn`` (its body), or ``""``."""
+    place = f"{fn.__module__}.{fn.__qualname__}"
+    return _WORDS.get(place, "") if place in _DECLARED else ""
+
+
 def words_of(fn: Any) -> str:
-    """How a job's refusal names it: its button's words, else its name as a form's submit button says it."""
+    """How a job's refusal names it: its declared words (``words=``), else its first button's words, else its name as a
+    form's submit button says it."""
     return _WORDS.get(f"{fn.__module__}.{fn.__qualname__}") or fn.__name__.replace("_", " ").strip().capitalize()
 
 

@@ -86,6 +86,57 @@ def needing(fields: tuple, needs: tuple) -> tuple:
 
 
 @dataclasses.dataclass(frozen=True)
+class Check:
+    """A rule across a form's fields (``ui.check``): ``holds(values)`` is true when it is kept; ``words`` say what is
+    missing while it is not; ``fields`` the keys it reads -- it is judged only once each holds a value that passed its
+    own rules, and a refusal is marked at the first."""
+
+    words: str
+    holds: Any
+    fields: tuple
+
+
+def _unfilled(value: Any) -> bool:
+    """Whether a checked value holds nothing: no value, empty text, no rows or choices (a box's ``False`` is one)."""
+    return value is None or value == "" or value == [] or value == {}
+
+
+def failing(receives: "Receives", values: dict, problems: dict) -> list[int]:
+    """The places in ``receives.checks`` of the rules that do not hold for ``values`` (as :func:`check` read them):
+    a rule is judged only when none of its fields has a problem of its own and each holds a value. A rule that raises
+    is the project's mistake: logged, and counted as not kept -- the server never takes a value it could not judge."""
+    if not receives.checks:
+        return []
+    wrong = {str(name).split(".", 1)[0] for name in problems}
+    out: list[int] = []
+    for index, one in enumerate(receives.checks):
+        if any(key in wrong or _unfilled(values.get(key)) for key in one.fields):
+            continue
+        try:
+            kept = bool(one.holds(dict(values)))
+        except Exception:  # noqa: BLE001 - a project's rule failing is logged; the form is not taken
+            import logging
+
+            logging.getLogger(__name__).exception("lex.ui: the rule %r of %s failed; the form is not taken",
+                                                  one.words, receives.where or "a form")
+            kept = False
+        if not kept:
+            out.append(index)
+    return out
+
+
+def crossed(receives: "Receives", values: dict, problems: dict) -> dict[str, str]:
+    """The rules that do not hold, as problems: each one's words at its first field (a field's own problem, or an
+    earlier rule's there, stays)."""
+    out: dict[str, str] = {}
+    for index in failing(receives, values, problems):
+        one = receives.checks[index]
+        if one.fields[0] not in problems and one.fields[0] not in out:
+            out[one.fields[0]] = one.words
+    return out
+
+
+@dataclasses.dataclass(frozen=True)
 class Receives:
     """What a handler receives as its ``values``: the fields, and for a wizard which step holds which."""
 
@@ -111,6 +162,9 @@ class Receives:
     #: submit's (its full name). A button beside the submit, or a field's ``on_change=``, of another state is checked
     #: against the submit's state -- the rows and options the form showed -- never its own. ``""``: the handler's own.
     owner: str = ""
+    #: The form's rules across fields (``ui.check``, G79): judged at the press -- a rule that does not hold marks its
+    #: words at its first field -- and, with ``missing=True``, in the live "Still missing:" line.
+    checks: tuple = ()
 
     @property
     def marks(self) -> bool:
@@ -1069,6 +1123,13 @@ def _missing(receives: Receives, given: dict, state: Any, key: str, owner: Any =
         elif expect.required and _blank(values.get(expect.key)) and (
                 expect.kind == "file" or _blank(_plain(given.get(expect.key)))):
             missing.append(expect.key)
+    # The rules across fields that do not hold (G79): after the empty fields, each under ``check.<n>``, the line's words
+    # its own; in a wizard only a rule all of whose fields are in the steps reached.
+    shown = {one.key for one in receives.fields} - hidden
+    for index in failing(receives, values, problems):
+        fields = receives.checks[index].fields
+        if all(key in shown and (reached is None or key in reached) for key in fields):
+            missing.append(f"check.{index}")
     return missing
 
 
@@ -1290,6 +1351,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
         return (place, emptied), "", True
     if receives.live:                   # a field's on_change: the person is still filling the form in
         return (*others, _emptied(receives, values, problems)), arg, True
+    problems = {**problems, **crossed(receives, values, problems)}     # the rules across fields (G79)
     if receives.aside:                  # a button beside the submit: checked as the submit, marks nothing else
         _set_invalid(state, receives.aside, problems)
         return (*others, values), arg, not problems

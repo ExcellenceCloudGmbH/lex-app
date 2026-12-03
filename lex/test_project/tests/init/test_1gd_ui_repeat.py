@@ -65,26 +65,28 @@ class TestCluster01gd_Repeat(SimpleTestCase):
 
     def test_01_1260_rows_drawn_shown_by_the_browser_with_add_remove_and_grow(self):
         """
-        Scenario 1.1260: every row up to max= is drawn; the browser's list says which show and which are sent
+        Scenario 1.1260: the row is drawn once, for each row the browser's list holds (moved by batch Q, 1ja, G80)
         Given: holders with min=1, max=3, "Add a holder", grow=True
         When: the page is built
-        Then: three rows, their fields named holders.<row>.<field> with their messages; a row not in the list is a
-              disabled fieldset (left out of what is sent); Add a holder, disabled at three; Remove only above min;
-              typing into the last row adds one (grow)
+        Then: one row drawn over the list, its fields named holders.<the row's number>.<field> with their messages; a
+              row not in the list is not drawn (nothing of it is sent); Add a holder, disabled at three rows shown;
+              Remove only above min; typing into the last row adds one (grow)
         """
-        for needle, why in (('"data-lex-row":"0"', "row 0"), ('"data-lex-row":"2"', "row 2"),
-                            ('name:"holders.0.holder"', "named by row and field"),
-                            ('name:"holders.2.share"', "the last row's field"),
-                            ('ui_invalid_rx_state_?.["AccountState.open_account|holders.1.holder"]',
+        each = 'holders."+String(number_rx_state_)+".'
+        for needle, why in (('"data-lex-row":number_rx_state_', "the row, by its number"),
+                            (f'name:"{each}holder"', "named by row and field"),
+                            (f'name:"{each}share"', "each row's field"),
+                            (f'ui_invalid_rx_state_?.["AccountState.open_account|{each}holder"]',
                              "a row's field's message"),
                             ('ui_invalid_rx_state_?.["AccountState.open_account|holders"]', "the rows' message"),
                             ('rfdsI18n.t("Add a holder", "Add a holder"', "Add with its label"),
-                            ('"data-lex-remove-row":"1"', "Remove"), ("disabled:!(", "a hidden row is disabled"),
-                            (".length > 1", "Remove only above min"), (">= 3", "Add stops at max"),
+                            ('"data-lex-remove-row":number_rx_state_', "Remove"),
+                            ("Array.prototype.map.call(", "only the rows the list holds are drawn"),
+                            (".length > 1", "Remove only above min"), (".length >= 3", "Add stops at max"),
                             ("onInput", "grow: typing into the last row adds one")):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text, why)
-        self.assertNotIn('"data-lex-row":"3"', self.text, "max=3 draws three rows")
+        self.assertEqual(self.text.count('"data-lex-row"'), 1, "the row is drawn once")
 
     def test_02_1261_the_handler_gets_a_list_of_dicts_checked_per_row(self):
         """

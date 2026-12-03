@@ -451,14 +451,16 @@ def brand() -> Any:
 
 
 def frame_banner() -> Any:
-    """``ui.frame(banner=)`` as RFDS's banner, shown while its sentence is not empty; ``None`` without one."""
+    """``ui.frame(banner=)`` as RFDS's banner, shown while its sentence is not empty, with ``banner_action=``'s button
+    (drawn for the users its handler's ``requires=`` grants, its dialog beside it); ``None`` without one."""
     import reflex as rx
     import rfds
 
     from lex.lex_app.reflex.ui.pages import frame
-    from lex.lex_app.reflex.ui.pages.parts import Build, say
+    from lex.lex_app.reflex.ui.pages.parts import Build, say, with_overlays
 
-    message = frame.current().banner
+    configured = frame.current()
+    message = configured.banner
     if message is None:
         return None
     sentence = message.sentence
@@ -466,21 +468,33 @@ def frame_banner() -> Any:
         words: Any = frame_value("banner")
     else:
         words = say(sentence, **message.values)
-    drawn = rfds.banner(tone=message.tone, title=words)
+    ctx = Build(page="ui.frame", slot="banner")
+    actions: list[Any] = []
+    if configured.banner_action is not None:
+        actions.append(_shown_if_decided(frame.link_key("banner_action", 0), configured.banner_action.build(
+            dataclasses.replace(ctx, slot="banner_action"))))
+    drawn = rfds.banner(tone=message.tone, title=words, actions=actions)
     if isinstance(words, rx.Var):
         drawn = rx.cond(words.to(str) != "", drawn)
-    return message._wrap(Build(page="ui.frame", slot="banner"), drawn)
+    return with_overlays(ctx, message._wrap(ctx, drawn))
 
 
-def user_menu_items() -> tuple:
-    """``ui.frame(user_menu=)`` as RFDS's user menu entries, each drawn on the server's answer."""
+def user_menu_items(ctx: Any = None) -> tuple:
+    """``ui.frame(user_menu=)`` as RFDS's user menu entries, each drawn on the server's answer: a link leads to its
+    page; a button is the entry ``ui.menu`` draws for it -- it opens its dialog, asks first or runs its handler, checked
+    on the server as any lex.ui button (G82). Its dialogs go into ``ctx`` (a ``Build``), placed beside the frame."""
     from rfds.components.actions.menu import menu_item
 
     from lex.lex_app.reflex.ui.pages import frame
-    from lex.lex_app.reflex.ui.pages.parts import say
+    from lex.lex_app.reflex.ui.pages.parts import Build, say
+    from lex.lex_app.reflex.ui.pages.vocab import Button
 
+    ctx = ctx if ctx is not None else Build(page="ui.frame", slot="user_menu")
     entries: list[Any] = []
     for index, link in enumerate(frame.current().user_menu):
+        if isinstance(link, Button):
+            entries.append(_shown_if_decided(frame.link_key("user_menu", index), link.menu_entry(ctx)))
+            continue
         href, _outside = frame.href_of(link)
         entries.append(_shown_if_decided(frame.link_key("user_menu", index),
                                          menu_item(say(link.label), href=href, icon=link.icon)))
@@ -734,8 +748,11 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
     from lex.lex_app.reflex.embed import log_dialog
     from lex.lex_app.reflex.host import auth_notice, theme_follower
 
+    from lex.lex_app.reflex.ui.pages.parts import Build, with_overlays
+
     if embedded is None:
         embedded = LexDashboardState.embedded
+    menu_ctx = Build(page="ui.frame", slot="user_menu")       # the dialogs its entries open, beside the frame
     header = rfds.header(
         product=brand(),
         environment=environment(),
@@ -744,7 +761,7 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         # `?is_logout_enabled=false` leaves the user's name without the way out.
         user_menu=rx.cond(
             LexDashboardState.logout_enabled,
-            rfds.user_menu(name=LexUser.display_name, email=LexUser.email, items=user_menu_items(),
+            rfds.user_menu(name=LexUser.display_name, email=LexUser.email, items=user_menu_items(menu_ctx),
                            sign_out_href=sign_out_href()),
             rx.text(LexUser.display_name, size="2"),
         ),
@@ -773,6 +790,8 @@ def lex_chrome(body, *, embedded=None, route=None, missing=False):
         results_dialog(),
         # A run of the person's going in another tab that this page follows (ui.follow): asked about every 2 s.
         follow_ticker(),
+        # The dialogs the user menu's entries open (ui.frame(user_menu=[ui.button(..., opens=...)])).
+        with_overlays(menu_ctx, rx.fragment()),
         rfds.app_shell(
             header=header,
             side_nav=side,
