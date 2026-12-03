@@ -389,6 +389,14 @@ There, `visible=` shows the entry only to users who meet it. It is not `requires
 - **A tool's working data and private values** are reached from raw code too: `ui.area_of(SYNC, self)` in a raw
   handler, `await ui.area_for_request(SYNC, request)` in a raw route, and `ui.private.read(state, "_field")`.
   See [Keep a tool's working data](/long-running-work/workspace#from-raw-reflex).
+- **One operation at a time**, raw and lex.ui together: `ui.hold` takes, sees and gives back lex.ui's per-page
+  hold - the one an `exclusive=True` run takes. In a raw handler (a background one inside `async with self`):
+  `async with ui.hold(self, "Saving the plan") as taken:` - `taken` is False while anything holds the page, and
+  while the hold is on, every lex.ui handler pressed on that page is refused in its words ("Saving the plan is
+  running. Try again when it has finished."). `await ui.hold.take(self, words)` / `await ui.hold.release(self)` are
+  the two halves, `await ui.hold.words(self)` says what holds the page ("" when nothing, a lex.ui run's words
+  too), and a raw component reads `ui.hold.shown`, the same words in the browser
+  (`disabled=ui.hold.shown != ""`).
 
 ## A raw component inside a lex.ui page
 

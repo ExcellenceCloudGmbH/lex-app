@@ -207,7 +207,8 @@ To ask for values, see [dialogs](/let-people-act/dialogs).
 ## More actions in a menu
 
 `ui.menu(label, items)` is RFDS's menu button: its entries are `ui.button`s, `ui.link`s and `ui.reveal`s. An entry
-runs as its button would - its question, its dialog, its reason for being off.
+runs as its button would - its question, its dialog, its reason for being off. `icon="ellipsis"` draws it as RFDS's
+icon button - a page header's "..." - its words then the button's accessible name and its tooltip.
 
 `ui.reveal(title)` shows the page's section declared `ui.section(title, ..., hidden=True)` and scrolls to it. The
 section has a **Close** in its heading, and a new visit starts with it hidden again. Which sections are shown is

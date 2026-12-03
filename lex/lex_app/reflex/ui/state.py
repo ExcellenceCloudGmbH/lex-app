@@ -1167,6 +1167,34 @@ class State(rx.State, metaclass=_StateMeta):
         uploads.remove(self, str(field or ""), str(file or ""))
 
     @rx.event
+    def ui_draft_keep(self, form: str, values: dict):
+        """A form with ``draft=True`` holds this now: kept as its draft for this tab, person and address -- only the
+        names of its draft fields, bounded (:mod:`drafts`), bound to whoever is signed in on the tab (as a
+        ``ui.private`` value: another person never reads it)."""
+        from lex.lex_app.reflex.ui import drafts
+
+        drafts.keep(self, str(form or ""), values)
+
+    @rx.event
+    def ui_draft_ask(self, form: str):
+        """A form with ``draft=True`` was drawn: the draft of this tab, person and address, handed to the browser,
+        which draws the form from it; nothing when there is none."""
+        from lex.lex_app.reflex.ui import drafts
+
+        key = str(form or "")
+        found = drafts.of(self, key)
+        if found:
+            return rx.call_script(drafts.fill_script(key, found))
+        return None
+
+    @rx.event
+    def ui_draft_drop(self, form: str):
+        """The guard's Discard: the form's draft goes."""
+        from lex.lex_app.reflex.ui import drafts
+
+        drafts.drop(self, str(form or ""))
+
+    @rx.event
     async def ui_step_open(self, step: int):
         """A click on a step of the page's ``ui.steps``: opened unless it is locked (its reason is a toast)."""
         from lex.lex_app.reflex.ui import forms

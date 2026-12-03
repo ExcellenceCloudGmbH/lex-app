@@ -6598,3 +6598,18 @@ answer -- also on a step-only move of a reloaded page; m-2 a `lex_page` requirem
 refused when the page is declared, and the opener answers every page with permissions or rules (`State._ui_decide`);
 m-3 `LexAccessState.load` reads the grants once and fills RFDS's copy in its own event, with no second hand-off
 (1bt 1.701 moved). After the merge into feat/reflex-ui-lifecycle and these: cluster 1 1873 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+### Batch 1ix — Batch N: forms, field rows, files and small parts an internal tool needed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2051 – 1.2067 (1.2068 – 1.2089 free; 1iy takes 1.2090 on) |
+| Type | U |
+| Files covered | `lex/ui.py`, `ui/forms.py` (`needing`, `Expect.relaxed`, `row_expect`, `_row_value`, `mark_fields`, `_missing`, e-mail, `_drop_draft`), `ui/results.py` (`Refuse(fields=)`), `ui/handlers.py` (field marks on refusal, `ui.hold`), `ui/uploads.py` (`limit_of`, `bytes_within`, `check_file`, `one_by_one`), `ui/workspace.py` (`StagedFile.sha256`), `ui/drafts.py` (new), `ui/state.py` (`ui_draft_keep/ask/drop`), `ui/pages/forms.py` (`aside` needs, `Repeat` cap, `FieldRows` opens/allow_new, `Field` email/max_mb/check_file/draft/one_by_one, `Form` enter_submits/guard/draft, `_save_guard`, `_drafted`, `limits_said`), `ui/pages/vocab.py` (`button(needs=[...])`, `Menu.icon`, `Stat.note/wide`, `blocks`, `BLOCKS_JS`, `written_blocks`, `marked_blocks`), `_js/lex_forms.jsx` (new), `_js/lex_rfds.css`, `_js/__init__.py`, `docs_site/content`, `docs_site/docs_site/reference.py` |
+| Test file | `lex/test_project/tests/init/test_1ix_ui_batch_n.py` |
+| Test classes | `TestCluster01ix_SideButtons` (1.2051), `TestCluster01ix_Enter` (1.2052), `TestCluster01ix_RepeatCap` (1.2053), `TestCluster01ix_Rows` (1.2054-1.2055), `TestCluster01ix_SmallParts` (1.2056-1.2058), `TestCluster01ix_Hold` (1.2059), `TestCluster01ix_DialogRows` (1.2060), `TestCluster01ix_Files` (1.2061-1.2062), `TestCluster01ix_Leaving` (1.2063-1.2064), `TestCluster01ix_OneByOne` (1.2065), `TestCluster01ix_DialogsAndEmail` (1.2066-1.2067) |
+| Fixtures | invented plans, meetings, venues, minutes, attendance sheets, notes and invitations (`IxPlan`, `IxMeeting`, `IxVenue`, `IxNotes`, `IxDesk`, `IxSteps`, `IxUpload`, `IxNote`, `IxBatch`, `IxInvite`); node runs the browser-side helpers |
+| Tests landed | **17 pass / 0 fail**; all 17 fail with the base commit's source (5ee6cc22) under the new test file. Moved where the behaviour intentionally changed: 1cm 1.783 (`ui.hold` exported), 1dj 1.846 and 1dl 1.855 (the kinds name `email`), 1gd 1.1262 (`max=` up to 500). Cluster 1 (init, initial_data included): 1890 pass / 0 fail / 15 skipped; docs site 211 pass. |
+| Status | ✅ Complete |
+
+Batch N (roadmap decision 75, spec `2026-12-03-lex-ui-batch-n-design.md`): what an internal tool still kept raw (FAMILY-N G52-G70, R1; G52/G53 verified done in batch S, G69 batch M's behaviour pinned). Forms filled in over time (side buttons with `needs=`, `enter_submits=False`, `guard="save"`, `draft=True`), rows (the repeat's cap in words, a choice row keeping typed text, a row edited in a dialog, `ui.Refuse(fields=)`), files (a limit read from the state, `check_file` with a streamed SHA-256, `one_by_one`), `ui.hold`, `ui.menu(icon=)`, `ui.stat(note=, wide=)`, a tool's blocks in `ui.messages`, `kind="email"`. A real browser on the neutral demo (CPU-only, sandboxed) restored a typed draft after a reload and asked the three-answer leave question; before/after shots: `~/.cache/lex-rigs/batchN/shots/`.

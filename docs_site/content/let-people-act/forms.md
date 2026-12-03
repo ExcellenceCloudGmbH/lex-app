@@ -109,6 +109,10 @@ else at the field at once:
   are "Enter a number, such as 1250.50.". RFDS's inputs never send them, so a person typing never
   meets the limit.
 - **`year`**: four digits, from `0001`.
+- **`email`**: an address's shape - a local part of at most 64 characters, one `@`, a domain of two
+  labels or more, no spaces, no `..` - trimmed, as typed; otherwise "Enter an e-mail address, such as
+  name@example.com.". The browser shows its e-mail keyboard and offers the person's saved addresses.
+  Whether the address reaches anyone is not known here: confirm it by a mail when that matters.
 - **`date`**: `YYYY-MM-DD`, a day that exists.
 - **`datetime`**: `YYYY-MM-DDTHH:MM`, seconds optional, read as the app's wall time (see
   [Dates](/let-people-act/forms#dates)). A value sent with an offset (`Z`, `+01:00`) -- which the
@@ -275,6 +279,23 @@ bytes. Press **Check statement** and the result shows the statement itself, in t
   image is served sandboxed; a PDF is not (the browser's viewer does not open in a sandbox), with
   its type fixed by the server. Other kinds are not shown inline: offer them with
   `ui.download(file=...)`.
+- **A limit that follows a value:** `max_mb=Minutes.limit_mb` reads the limit from a field of the
+  receiving handler's state - which another field's `on_change=` sets - on the server, when a drop
+  starts and again when the form is sent (a file larger than the limit then is marked at the field);
+  the hint shows the value; at most 200 MB.
+- **A check of the whole file:** `check_file=no_twice` runs `no_twice(file, held)` once a file has
+  arrived whole - the size limit stops a larger one before more is read. `file` is the
+  `ui.StagedFile`, with `.sha256` worked out as its bytes arrived (nothing is read again, nothing is
+  held in memory), and `held` the files the field holds already, this drop's earlier ones included.
+  It returns `None` to take the file, a sentence or a `ui.Refuse` to refuse the drop: a duplicate by
+  content is `"Already added." if file.sha256 in {one.sha256 for one in held} else None`. It runs in
+  a thread and may read the file in parts (`file.open()`).
+- **Each file as it arrives:** `one_by_one=True` (with `max_files=` above 1) makes each file of a
+  drop the field's as soon as it has arrived: it is listed at once, and the field's `on_change=` runs
+  with the files held so far while the next one arrives - a job started there reads one file while
+  more come. A later file's problem refuses that file only; the ones before it stay.
+- **A draft keeps no file:** a form with `draft=True` starts its file fields empty after a reload
+  ([A draft that survives a reload](#a-draft-that-survives-a-reload)).
 
 ## Rows the user adds
 
@@ -325,7 +346,9 @@ skipped, and "Fill in at least 2 rows." appears under the rows. Fill in a name w
 the message is at that row's share.
 
 - **`min=`** rows are drawn at the start (at least one), and fewer filled in is refused; **`max=`**
-  is the most (20 without it, at most 50). **Add a holder** stops there; **Remove** shows on every
+  is the most: the app's cap, 20 without it, up to 500. Each row is drawn in the page, so a large cap
+  makes the page heavier - set the one your list needs. **Add a holder** stops there and says so
+  beside it ("At most 4 rows."), and the server refuses more in the same words; **Remove** shows on every
   row while there are more than `min=`. A `min=` above the rows drawn - more than 20 without
   `max=` - is refused where it is written: such a form could never be sent.
 - Screen readers hear each row as a group, "Row 2", and its **Remove** as "Remove row 2" - the
@@ -738,7 +761,7 @@ that line's handler runs, with `row` 1, and the first line keeps what it holds.
 - **The server works out which row changed**, as it does for a field: the browser sends the whole
   form, never a row's name or number. A row left empty, or past `max=`, runs nothing.
 - **Keep a row's handler cheap**: one change of the form can run it once for each row that changed,
-  so up to `max=` times (at most 50). Work that takes long belongs to the submit.
+  so up to `max=` times (at most 500). Work that takes long belongs to the submit.
 - **`row` is checked**: the same handler's event sent straight runs only with a whole number naming
   one of the rows the checked values hold.
 - A row's `on_change=` is refused in a [dialog](/let-people-act/dialogs): put it on a field of the
@@ -761,6 +784,14 @@ usual.
 - It takes an `@ui.action` taking only `values`, with no values of its own and no `confirm=`, `ask=`,
   `opens=` or `to=` - those belong in the page's `actions=`. A wizard has none: its **Continue** judges
   one step at a time. `ui.fields` takes `buttons=` too.
+
+A button that must run on a half-filled form says which fields it needs:
+`ui.button("Save draft", Plans.save_draft, needs=["title"])`. Those must be filled for it; every
+other field may be empty (a repeat may have no rows, a row of `ui.field_rows` its `required` is not
+asked), and each value is still read by its kind - a date that is no date is still marked. So the
+submit's fields can stay `required=True` while **Save draft** runs, and `ui.form(missing=True)`
+names them as the person types ("Still missing: Title, Deadline"). A name the form does not hold
+stops the page when it is built.
 
 Use it for an action on unsent input - a template saved, a draft checked. An action that needs
 nothing of the form goes in `actions=`. The way out: a raw button in a `ui.custom_block` whose
@@ -848,6 +879,19 @@ value." is at that row, and nothing is saved.
 - It works in `ui.form`, [`ui.fields`](/let-people-act/steps-and-confirmations#a-form-in-a-step) and
   a [`ui.dialog`](/let-people-act/dialogs)'s `fields=`; with `missing=True` a required row left empty
   counts as missing.
+
+A choice row with `"allow_new": True` keeps what the person typed when it is not an option - RFDS's
+box offers it beside the options - and the handler gets the option, or that text with its spaces
+collapsed (at most 200 characters).
+
+A row edited elsewhere is of the kind `"dialog"`: `ui.field_rows("steps", Setup.steps,
+opens=PARTICIPANTS)` draws its label and its value as a button - the value is the button's words,
+the dialog's title while it is empty - that opens `PARTICIPANTS` for that row, the row's key its
+first value (checked against the rows the state holds, as an item's key). The dialog's submit,
+`def save_participants(self, key, values)`, writes the row's `"value"` in the state (a summary such
+as "3 people"). The form never sends a dialog row's value: the handler gets the one the state holds,
+and a `"required"` row still empty is marked "Fill this in.". Several dialogs:
+`opens={"people": PEOPLE, "accounts": ACCOUNTS}` and `"dialog": "people"` on the row.
 
 When not to use it: rows the person adds and removes, all of one shape, are a
 [`ui.repeat`](#rows-the-user-adds); a value chosen among thousands is a searched
@@ -1040,6 +1084,35 @@ form whose `@ui.job` was started counts as sent from then on, unless the job is
 account form above is guarded: type a name and click a link in the navigation. What a page step
 holds starts over when its step closes (see [Steps on a page](/let-people-act/steps-and-confirmations#steps-on-a-page)):
 the guard is what keeps it from being lost by a step change.
+
+`guard="save"` asks with three answers: **Save and continue**, **Discard** and **Back to editing**.
+Save and continue sends the form exactly as its button does and leaves only once the server says it
+was sent; a value marked at its field or a refusal keeps the person on the form, with what went
+wrong shown. A reload or a closed tab still gets the browser's own question - a browser offers no
+third answer. It goes with an `@ui.action` submit and a form without steps (a job's success comes
+later; a wizard's Continue sends one step): elsewhere the page stops when it is built.
+
+### A draft that survives a reload
+
+`ui.form(draft=True)` keeps what the person types: 800 ms after their last change the browser sends
+what the form holds, and the server keeps it as it keeps a `ui.private` value - in its memory,
+never in the state Reflex stores, never in the browser's storage - for this tab, this person and
+this page's address (another record's page is another address). When the page is opened again in
+the tab - a reload included - the form is drawn from the draft. It goes when the form is sent with
+success, on the guard's **Discard**, when the person signs out or another person signs in on the
+tab, after an hour without use, and eight hours after it was written. The submit checks restored
+values as any input.
+
+Some things are never kept: **files** (a file field starts empty - the person drops them again), a
+choice searched on the server (only what the server offered may be chosen), and a field written
+`ui.field("code", draft=False)`. Mark so anything as sensitive as a `ui.private` value - a
+one-time code, an identity number: it is then kept nowhere, not in the browser either.
+
+### Enter that does not send
+
+`ui.form(enter_submits=False)` (and `ui.fields(..., enter_submits=False)`): Enter in a one-line
+input does nothing, for a form filled in over time where a stray Enter would send it half done.
+The submit button still sends it, and Enter in a text of several lines is a new line as before.
 
 ## Several lines of text
 
@@ -1338,6 +1411,13 @@ sent again, and it is not also a toast.
 ```python
 raise ui.Refuse("No order in this region has an invoice.", title="Nothing to export")
 ```
+
+A check the server makes - or another system's finding - can be drawn at the field it is about, as
+that field's own message: `raise ui.Refuse("", fields={"email": "This address is taken.",
+"steps.valuation": "After the period."})`. A name is a field's key, or a `ui.field_rows` row as
+`"<rows key>.<row key>"` (found among the rows the state holds); one the form does not hold marks
+nothing and is logged. Without words of its own the refusal says "Check the marked fields." above
+the submit. It works for a form's submit, a dialog's, and a button beside the submit.
 
 When the user lacks what the handler's `requires=` names, or lex-app's API refuses a call, the
 form shows that refusal the same way. An unexpected failure is still a toast with a

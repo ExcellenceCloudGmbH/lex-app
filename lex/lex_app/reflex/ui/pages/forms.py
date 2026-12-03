@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import functools
 import inspect
 import json
 import re
@@ -33,7 +34,7 @@ _FIELD = "`ui.field(key, label=, kind=, options=, required=, help=, value=, curr
 _HELD_KINDS = ("choice", "choices", "bool")
 #: A ``ui.repeat`` without ``max=`` draws this many rows; ``max=`` may draw up to :data:`REPEAT_MOST`.
 REPEAT_ROWS = 20
-REPEAT_MOST = 50
+REPEAT_MOST = 500
 #: Most files one file field takes (``max_files=``): each is still checked as it arrives, a drop is all or nothing,
 #: and the area holding them is sized for the field.
 MOST_FILES = 500
@@ -41,6 +42,8 @@ MOST_FILES = 500
 MOST_LENGTH = 100_000
 #: How long a live form waits after the person's last change before it sends what it holds, in milliseconds.
 LIVE_DEBOUNCE_MS = 300
+#: The form being built that keeps a draft (``ui.form(draft=True)``): its DOM id, innermost last.
+_DRAFTING: list = []
 
 
 @dataclasses.dataclass(eq=False)
@@ -64,6 +67,9 @@ class Field(Part):
     allow_new: bool = False             # a choice that keeps what the user typed when it is not an option
     max_length: int | None = None       # a text field: the most characters it takes
     on_change: Any = None               # an @ui.action run with the form's values when this field changes
+    check_file: Any = None              # a file field: check_file(file, held) on each whole file -> None to take it
+    draft: bool = True                  # kept in a form's draft (ui.form(draft=True)); False: never
+    one_by_one: bool = False            # a file field: each file of a drop is the field's as soon as it arrived
 
     @property
     def searches(self) -> bool:
@@ -92,7 +98,8 @@ class Field(Part):
         kind = self.is_a
         if kind == "file":
             self._check_file(ctx)
-        elif self.accept or self.max_mb is not None or self.max_files != 1 or self.file_check is not None:
+        elif (self.accept or self.max_mb is not None or self.max_files != 1 or self.file_check is not None
+              or self.check_file is not None):
             raise ctx.fail(f"field `{self.key}` has `accept=`, `max_mb=`, `max_files=` or `check=` and the kind "
                            f"`{kind}`.", "They go with a file field: `ui.field(\"statement\", kind=\"file\", "
                                          "accept=[\".pdf\"])`.")
@@ -208,17 +215,28 @@ class Field(Part):
         if self.is_a == "file":
             from lex.lex_app.reflex.ui import uploads
 
-            mb = float(self.max_mb if self.max_mb is not None else uploads.DEFAULT_MB)
+            limit: tuple = ()
+            if isinstance(self.max_mb, rx.Var):     # the limit follows a value the server holds (G61)
+                source = state_field(self.max_mb)
+                if source is None or source[0].get_full_name() != handler.state_full_name:
+                    raise ctx.fail(f"file field `{self.key}` takes its `max_mb=` from {called(self.max_mb)}.",
+                                   "A limit that follows a value is a field of the state whose handler receives "
+                                   "the form (`max_mb=State.limit_mb`): the server reads it there.")
+                limit = (source[0].get_full_name(), source[1])
+                mb = float(uploads.FOLLOWING_MB)
+            else:
+                mb = float(self.max_mb if self.max_mb is not None else uploads.DEFAULT_MB)
             found = uploads.FileField(
                 ident=self.file_id(handler), invalid=f"{runs.key_of(handler)}|{self.key}", accept=tuple(self.accept),
                 max_bytes=int(mb * 1_000_000), max_files=int(self.max_files), check=self.file_check,
                 space=space or uploads.forms_space(mb * int(self.max_files), self.file_id(handler)).name,
-                requires=handler.fn.__ui_options__.get("requires"))
+                requires=handler.fn.__ui_options__.get("requires"), check_file=self.check_file, limit=limit,
+                one_by_one=self.one_by_one)
             if uploads.declare(found, ctx.route):
                 raise ctx.fail(f"file field `{self.key}` of `{runs.key_of(handler)}` takes other files elsewhere.",
                                "A handler receives one set of fields: give this form or button a handler of its own.")
             return rules.Expect(self.key, "file", bool(self.required), files=found.ident, many=self.max_files > 1,
-                                when=self.when())
+                                when=self.when(), options_field=limit[1] if limit else "")
         if self.searches:
             ident = self.searched_id(handler)
             other = rules.searched(ident, self.options, f"{runs.key_of(handler)}|{self.key}", rules.ident(handler))
@@ -276,6 +294,13 @@ class Field(Part):
         from lex.lex_app.reflex.ui.state import State
 
         kind, start = self.is_a, self._start()
+        drafting = _DRAFTING[-1] if _DRAFTING else ""
+        kept_in_draft = bool(drafting) and self.draft and kind != "file" and not self.searches
+        if kept_in_draft:       # a form with draft=True: the draft's value once the browser holds one (G60)
+            from lex.lex_app.reflex.ui import drafts
+
+            start = drafts.started(drafting, self.key, start,
+                                   "bool" if kind == "bool" else "list" if kind == "choices" else "text")
         follows = live is not None and isinstance(self.value, rx.Var)
         common: dict[str, Any] = {
             "name": self.key, "label": self.words(), "required": bool(self.required),
@@ -291,6 +316,9 @@ class Field(Part):
             if self.max_length:
                 return self._kept(self._counted(handler, start, common), start, follows)
             return self._kept(rfds.text_input(default_value=start, **common), start, follows)
+        if kind == "email":         # the browser's e-mail keyboard and its saved addresses; the server checks the shape
+            return self._kept(rfds.text_input(default_value=start, type="email", input_mode="email",
+                                              autocomplete="email", **common), start, follows)
         if kind == "number":
             return self._kept(rfds.number_input(default_value=start, digits=6, **common), start, follows)
         if kind == "year":
@@ -320,6 +348,9 @@ class Field(Part):
             value_of[self.key] = held.value
         changed = live.setter(held) if live is not None else held.set_value
         control = self._held_control(ctx, handler, kind, held, changed, common)
+        if kept_in_draft:       # drawn again from a draft: the browser's value starts over from it
+            control = rx.el.div(control, on_mount=held.set_value(start), style={"display": "contents"},
+                                custom_attrs={"data-lex-drafted": self.key})
         if not follows:
             return control
         # Live: when a handler changes the state value the field starts from, the field shows it.
@@ -471,8 +502,12 @@ class Field(Part):
                                 max_size=field.max_bytes, max_files=field.max_files, on_drop=drop,
                                 show_progress=False, mode=rx.cond(busy, "disabled", "edit"),
                                 width="full", **common)     # a drop zone is as wide as the form, its words on one line
+        # A limit that follows a state value says the value (G61); RFDS's zone checks only the ceiling.
+        size = self.max_mb.to(str) if field.limit else None
         if field.max_files == 1:
-            one_file(zone, field.max_bytes)
+            one_file(zone, field.max_bytes, size)
+        elif size is not None:
+            limits_said(zone, say("Up to {count} files, {size} MB each", count=str(field.max_files), size=size))
         fraction = progress.value.to(float)
         percent = rx.Var(_js_expr=f"Math.round(Number({progress.value}) * 100)", _var_type=int,
                          _var_data=progress.value._get_all_var_data())
@@ -499,12 +534,29 @@ class Field(Part):
                        "A field goes in `ui.form(fields=[...])`, a `ui.step(..., fields=[...])` or a button's `ask=[...]`.")
 
 
-def one_file(zone: rx.Component, max_bytes: int) -> rx.Component:
-    """RFDS's drop zone worded for a field that takes one file (batch S, S12): "Drag a file here or choose one",
-    "Choose a file", "One file, up to 5 MB" -- RFDS words every zone for several ("choose files ... 5 MB each")."""
+def limits_said(zone: rx.Component, words: Any) -> rx.Component:
+    """RFDS's drop zone with its limits line (its last hint) saying ``words``."""
     from lex.lex_app.reflex.ui.pages import tree
 
-    size = f"{max_bytes / 1_000_000:g}"
+    def worded(node: Any) -> Any:
+        spans = [child for child in node.children if type(child).__name__ == "Span"]
+        if not spans or "rfds-field-hint" not in tree.classes(spans[-1]):
+            raise RuntimeError("lex.ui: RFDS's drop zone is not built as lex.ui reads it (its limits). lex.ui must be "
+                               "updated for this version of RFDS.")
+        spans[-1].children = [rx.fragment(words)]
+        return node
+
+    tree.replace(zone, tree.has_class("rfds-upload-zone"), worded, what="a drop zone's limits")
+    return zone
+
+
+def one_file(zone: rx.Component, max_bytes: int, size: Any = None) -> rx.Component:
+    """RFDS's drop zone worded for a field that takes one file (batch S, S12): "Drag a file here or choose one",
+    "Choose a file", "One file, up to 5 MB" -- RFDS words every zone for several ("choose files ... 5 MB each").
+    ``size``: the limit in MB as a state value says it (a limit that follows one, G61)."""
+    from lex.lex_app.reflex.ui.pages import tree
+
+    size = f"{max_bytes / 1_000_000:g}" if size is None else size
 
     def chosen(node: Any) -> Any:
         node.children = [*node.children[:-1], rx.fragment(say("Choose a file"))]
@@ -564,7 +616,7 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
           help: Any = None, value: Any = None, currency: Any = None,  # noqa: A002 - the design's word
           lines: int | None = None, accept: Any = None, max_mb: Any = None, max_files: int = 1, check: Any = None,
           visible_when: Any = None, allow_new: bool = False, max_length: int | None = None,
-          on_change: Any = None) -> Field:
+          on_change: Any = None, check_file: Any = None, draft: bool = True, one_by_one: bool = False) -> Field:
     """One input of a form. The handler finds what was entered under ``key``: ``values["name"]``.
 
     ``kind`` says what the value is, and with it what the handler receives:
@@ -579,6 +631,8 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     ``date``       a day                                       ``datetime.date``
     ``datetime``   a day and a time, in the app's time zone    ``datetime.datetime``
     ``year``       four digits                                 ``int``
+    ``email``      an e-mail address (its shape checked; the   ``str``, ``""`` when empty
+                   browser's e-mail keyboard and autocomplete)
     ``bool``       a box to tick                               ``bool``
     ``choice``     one of ``options=``                         the option itself (``str``,
                                                                ``int``, a row's ``id``)
@@ -639,6 +693,23 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
     what the field holds; a successful submit empties it. ``ui.preview(State.file)`` shows a
     staged PDF or image in the page.
 
+    ``max_mb=State.limit_mb`` makes the limit follow a value the server holds -- a field of the
+    receiving handler's state, which another field's ``on_change=`` sets -- read on the server when a
+    drop starts and again when the form is sent (a file larger than the limit then is refused at the
+    field); at most 200 MB. ``check_file(file, held)`` runs once a whole file has arrived (the size
+    limit stops a larger one before more is read): ``file`` is the ``ui.StagedFile``, with
+    ``.sha256`` worked out as its bytes arrived, and ``held`` the files the field holds already (this
+    drop's earlier ones included); it returns ``None`` to take it, a sentence or a ``ui.Refuse`` to
+    refuse the drop -- a duplicate by content: ``"Already added." if file.sha256 in {one.sha256 for
+    one in held} else None``. It may read the file (``file.open()``, in parts); it runs in a thread.
+    ``one_by_one=True`` (with ``max_files=`` above 1) makes each file of a drop the field's as soon as
+    it has arrived -- listed at once, and a field's ``on_change=`` runs with the files held so far
+    while the next one arrives (a job started there reads one while more come) -- instead of the drop
+    as a whole; a later file's problem refuses that file only.
+
+    ``draft=False`` keeps the field out of a form's draft (``ui.form(draft=True)``): for anything as
+    sensitive as a ``ui.private`` value, such as a one-time code.
+
     ``visible_when=("reason", "other")`` shows the field only while the field ``reason`` (an earlier
     choice or box) has that value -- or one of a list of values; hidden, its value arrives empty and
     ``required=`` is not asked. A searched choice's ``@ui.rows`` handler may take ``values``: what
@@ -684,8 +755,20 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
             raise TypeError(f"ui.field({key!r}, accept=) is the endings the file field takes: accept=[\".pdf\"]; "
                             f"got {accept!r}")
         endings = tuple(dict.fromkeys("." + one.strip().lower().lstrip(".") for one in given))
-    if max_mb is not None and (isinstance(max_mb, bool) or not isinstance(max_mb, (int, float)) or max_mb <= 0):
-        raise TypeError(f"ui.field({key!r}, max_mb=) is the largest file in MB, a number above 0; got {max_mb!r}")
+    if max_mb is not None and not isinstance(max_mb, rx.Var) and (
+            isinstance(max_mb, bool) or not isinstance(max_mb, (int, float)) or max_mb <= 0):
+        raise TypeError(f"ui.field({key!r}, max_mb=) is the largest file in MB, a number above 0, or a field of the "
+                        f"receiving handler's state holding it (max_mb=State.limit_mb); got {max_mb!r}")
+    if check_file is not None and (not callable(check_file) or not _takes_two(check_file)):
+        raise TypeError(f"ui.field({key!r}, check_file=) is a function check_file(file, held) that returns a sentence "
+                        f"to refuse the whole file, or None; got {check_file!r}")
+    if not isinstance(draft, bool):
+        raise TypeError(f"ui.field({key!r}, draft=) is True or False; got {draft!r}")
+    if not isinstance(one_by_one, bool):
+        raise TypeError(f"ui.field({key!r}, one_by_one=) is True or False; got {one_by_one!r}")
+    if one_by_one and (kind != "file" or max_files < 2):
+        raise TypeError(f"ui.field({key!r}, one_by_one=True) hands each file of a drop on as it arrives: it goes with "
+                        f"kind=\"file\" and max_files= above 1")
     if isinstance(max_files, bool) or not isinstance(max_files, int) or not 1 <= max_files <= MOST_FILES:
         raise TypeError(f"ui.field({key!r}, max_files=) is how many files the field takes, 1 to {MOST_FILES}; "
                         f"got {max_files!r}")
@@ -709,7 +792,7 @@ def field(key: str, *, label: Any = None, kind: str | None = None, options: Any 
                         f"changes: on_change=State.region_changed, `def region_changed(self, values)`; got "
                         f"{called(on_change)}")
     return Field(key, label, kind, options, required, help, value, currency, lines, endings, max_mb, max_files, check,
-                 visible_when, allow_new, max_length, on_change)
+                 visible_when, allow_new, max_length, on_change, check_file, draft, one_by_one)
 
 
 def _takes_two(fn: Any) -> bool:
@@ -838,6 +921,11 @@ class Repeat(Part):
 
         start = max(self.min, 1)
         first, count = self._seeded() if self.value is not None else (list(range(start)), start)
+        drafting = _DRAFTING[-1] if _DRAFTING else ""
+        if drafting:            # drawn again from a draft: the rows it holds (G60)
+            from lex.lex_app.reflex.ui import drafts
+
+            first, count = drafts.rows_started(drafting, self.key, first, count, self.most)
         shown = held_in_browser("lexRows", first)
         after = held_in_browser("lexNext", count)
         again = [shown.set_value(first), after.set_value(count)]
@@ -895,9 +983,14 @@ class Repeat(Part):
             key = rx.Var(_js_expr=f"JSON.stringify({self.value} ?? null)", _var_type=str,
                          _var_data=self.value._get_all_var_data())
             extra.append(rx.el.span(key=key, on_mount=again, hidden=True, custom_attrs={"data-lex-follows": self.key}))
+        # The app's cap, said beside Add once it is reached (R1): never a button that just stops working.
+        cap = rx.cond(full, rx.el.p(say("At most {count} rows.", count=self.most), class_name="rfds-field-hint",
+                                    custom_attrs={"data-lex-rows-full": self.key}))
+        if drafting:            # the rows start over from the draft when the form is drawn again
+            extra.append(rx.el.span(on_mount=again, hidden=True, custom_attrs={"data-lex-drafted": self.key}))
         return rx.el.fieldset(*heading, rfds.stack(*rows, gap="2"), rx.cond(problem != "", rfds.inline_message(
-            problem, tone="danger")), adding, *extra, custom_attrs={"data-lex-repeat": self.key},
-            class_name="rfds-form-section")
+            problem, tone="danger")), rfds.cluster(adding, cap, gap="3", align="center"), *extra,
+            custom_attrs={"data-lex-repeat": self.key}, class_name="rfds-form-section")
 
     def _render(self, ctx: Build) -> rx.Component:
         raise ctx.fail(f"`ui.repeat({self.key!r})` stands outside a form.",
@@ -914,7 +1007,8 @@ def repeat(key: str, fields: Any, *, min: int = 1, max: int | None = None,  # no
     each row is a few fields. The handler receives ``values["holders"]`` as a list of dicts, one per row, in
     order; each row's fields are checked like any field, and a row left empty is skipped. ``min=`` rows are
     drawn at the start (at least one), and fewer filled in is refused at the rows; ``max=`` is the most (20
-    without it, at most 50; a ``min=`` above the rows drawn is refused). ``grow=True`` adds an empty row as the
+    without it, at most 500: the app's cap, said beside Add once reached; each row is drawn in the page,
+    so a large cap makes the page heavier; a ``min=`` above the rows drawn is refused). ``grow=True`` adds an empty row as the
     user types into the last one. A row holds text, numbers, dates, boxes and fixed choices; ``visible_when=``
     inside a row reads that row. A row's field may take ``on_change=``: ``def item_changed(self, row, values)``
     runs for the row that changed, ``row`` its place in ``values["holders"]``, worked out and checked on the
@@ -974,6 +1068,7 @@ class FieldRows(Part):
     label: Any = None
     help: Any = None
     beside: Any = None
+    opens: Any = None                   # {dialog name: ui.dialog}: what a row of the kind "dialog" opens
     is_a: ClassVar[str] = "rows"
     allow_new: ClassVar[bool] = False
     on_change: ClassVar[Any] = None
@@ -1023,6 +1118,11 @@ class FieldRows(Part):
             text = self._cell(f"((value) => value == null ? '' : String(value))({row}.value)")
             day = self._cell(f"String({row}.value ?? '').slice(0, 10)")
             ticked = self._cell(f"Boolean({row}.value)", bool)
+            if _DRAFTING:       # a form with draft=True: the draft's value for this row (kept for its key only)
+                from lex.lex_app.reflex.ui import drafts
+
+                text, day, ticked = (drafts.started(_DRAFTING[-1], name, one, kind, row_key=f"{row}.key")
+                                     for one, kind in ((text, "text"), (day, "text"), (ticked, "bool")))
             options = self._cell(f"((given) => Array.isArray(given) ? given.map((one) => ({{value: String(one), "
                                  f"label: String(one)}})) : Object.entries(given || {{}}).map(([one, words]) => "
                                  f"({{value: String(one), label: String(words)}})))({row}.options)",
@@ -1041,8 +1141,14 @@ class FieldRows(Part):
             starts = [date_held.set_value(day), box_held.set_value(ticked), choice_held.set_value(text)]
             if resets is not None:
                 resets.extend(starts)
+            # A choice that keeps the person's own text is drawn apart ("choice+new"); a dialog row draws nothing
+            # here -- its button is drawn over the rows, once for all (:meth:`_dialog_rows`), its value never sent.
             control = rx.match(
-                self._cell(f"String({row}.kind ?? 'text')"),
+                self._cell(f"String({row}.kind ?? 'text') + ({row}.kind === 'choice' && {row}.allow_new === true "
+                           f"? '+new' : '')"),
+                ("choice+new", rfds.combobox(options=options, value=choice_held.value, on_change=changed(choice_held),
+                                             allow_custom=True, **common)),
+                ("dialog", rx.fragment()),
                 ("number", rfds.number_input(default_value=text, digits=6, **common)),
                 ("year", rfds.text_input(default_value=text, input_mode="numeric", max_length=4, width="xs",
                                          **common)),
@@ -1056,8 +1162,9 @@ class FieldRows(Part):
             # server changing those keeps what the person typed; a new value from the server shows.
             key = self._cell(f"JSON.stringify([{row}.key, {row}.kind, {row}.value, {row}.options])")
             # A row the server hides keeps its input in the form: still sent, still checked.
-            style: dict[str, Any] = {"display": rx.cond(self._cell(f"Boolean({row}.hidden)", bool), "none", "block")}
-            if self.beside is not None:         # its line of the grid: the input first, its parts beside it
+            style: dict[str, Any] = {"display": rx.cond(self._cell(f"(Boolean({row}.hidden) || {row}.kind === 'dialog')",
+                                                                bool), "none", "block")}
+            if self.gridded:         # its line of the grid: the input first, its parts beside it
                 style.update(gridColumn="1", gridRow=str(number + 1), paddingBottom="var(--rfds-space-3)")
             slot = rx.el.div(control, rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
                              rx.el.input(type="hidden", name=f"{name}{rules.ROW_KEY}",
@@ -1068,14 +1175,64 @@ class FieldRows(Part):
         heading = [rx.el.legend(self.words(), class_name="rfds-field-label")]
         if self.help is not None:
             heading.append(rx.el.p(say(self.help), class_name="rfds-field-hint"))
-        if self.beside is None:
+        if not self.gridded:
             rows = rfds.stack(*slots, gap="3")
         else:
-            rows = rx.el.div(*slots, self._beside(ctx), custom_attrs={"data-lex-rows-grid": self.key},
+            drawn = (self._dialog_rows(ctx, handler) if self.opens else []) + ([self._beside(ctx)] if self.beside is not None
+                                                                                else [])
+            rows = rx.el.div(*slots, *drawn, custom_attrs={"data-lex-rows-grid": self.key},
                              style={"display": "grid", "gridTemplateColumns": "minmax(0, 1fr) auto",
                                     "columnGap": "var(--rfds-space-4)", "alignItems": "start"})
         return rx.el.fieldset(*heading, rx.cond(problem != "", rfds.inline_message(problem, tone="danger")),
                               rows, custom_attrs={"data-lex-field-rows": self.key}, class_name="rfds-form-section")
+
+    @property
+    def gridded(self) -> bool:
+        """Whether the rows are a grid: parts beside them, or rows edited in a dialog drawn over their slots."""
+        return self.beside is not None or bool(self.opens)
+
+    def _dialog_rows(self, ctx: Build, handler: Any) -> list:
+        """A row of the kind ``"dialog"``: its label, its value as the button that opens its dialog (the value its
+        words; empty, the dialog's title) for that row's key -- checked against the rows the state holds, as a keyed
+        item's (``ui.each(key=)``) -- its help and its problem. Built once over the rows per dialog (a foreach on the
+        grid, as ``beside=``): one dialog serves every row. Its value is the state's: the form never sends it."""
+        from lex.lex_app.reflex.ui.state import State
+
+        owner, field = state_field(self.rows)
+        at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
+        single = len(self.opens) == 1
+        drawn = []
+
+        def drawer(name: str, declared: Any) -> Any:
+            def one(row: Any, index: Any) -> rx.Component:
+                data = row._get_all_var_data()
+                mine = (f"(({row})?.kind === 'dialog'" + ("" if single else f" && ({row})?.dialog === {json.dumps(name)}")
+                        + ")")
+                shown = rx.Var(_js_expr=f"({mine} && !({row})?.hidden)", _var_type=bool, _var_data=data)
+                words = rx.Var(_js_expr=f"((value) => value == null ? '' : String(value))(({row})?.value)",
+                               _var_type=str, _var_data=data)
+                label = rx.Var(_js_expr=f"String(({row})?.label ?? ({row})?.key ?? '')", _var_type=str, _var_data=data)
+                hint = rx.Var(_js_expr=f"String(({row})?.help ?? '')", _var_type=str, _var_data=data)
+                invalid = State.ui_invalid
+                slot = f"{json.dumps(runs.key_of(handler) + '|' + self.key + '.')} + String({index})"
+                problem = rx.Var(_js_expr=f"String((({invalid}) || {{}})[{slot}] ?? '')", _var_type=str,
+                                 _var_data=rx.vars.VarData.merge(invalid._get_all_var_data(),
+                                                                 index._get_all_var_data()))
+                button = vocab.item_parts(at, vocab.button(words, row["key"], opens=declared), row,
+                                          (owner, field, "key"), "ui.field_rows(opens=)")
+                return rx.el.div(rx.el.p(label, class_name="rfds-field-label"), button,
+                                 rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
+                                 rx.cond(problem != "", rx.el.p(problem, class_name="rfds-field-error",
+                                                                role="alert")),
+                                 key=row["key"].to(str), custom_attrs={"data-lex-dialog-row": name},
+                                 style={"gridColumn": "1", "gridRow": index + 1, "paddingBottom": "var(--rfds-space-3)",
+                                        "display": rx.cond(shown, "block", "none")})
+
+            return one
+
+        for name, declared in self.opens.items():
+            drawn.append(rx.foreach(self.rows.to(list[dict[str, Any]]), drawer(name, declared)))
+        return drawn
 
     def _beside(self, ctx: Build) -> rx.Component:
         """``beside=``'s parts for every row, built once (a foreach over the rows), each group on its row's line of
@@ -1102,7 +1259,7 @@ class FieldRows(Part):
 
 
 def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None,  # noqa: A002 - the design's word
-               help: Any = None, beside: Any = None) -> FieldRows:  # noqa: A002
+               help: Any = None, beside: Any = None, opens: Any = None) -> FieldRows:  # noqa: A002
     """Rows the server gives, each its own field, edited in place and sent with the form:
     ``ui.field_rows("steps", CloseState.steps)``.
 
@@ -1129,6 +1286,17 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     does not pass is named above the rows ("Rows the filter hides need attention: Note."). A filter, never a secret:
     a hidden row (label, value, options) still reaches the browser, where it can be shown and changed.
 
+    A choice row with ``"allow_new": True`` keeps what the person typed when it is not an option (RFDS's combobox
+    offers it): the handler gets the option, or that text with its spaces collapsed (at most 200 characters).
+
+    A row edited elsewhere is of the kind ``"dialog"``: ``ui.field_rows("steps", State.steps, opens=PEOPLE)`` draws
+    its label and its value as a button (the value its words; empty, the dialog's title) that opens ``PEOPLE`` for
+    that row -- its key is the dialog's first value, checked against the rows the state holds. The dialog's submit
+    (``def save_people(self, key, values)``) writes the row's ``"value"`` in the state (a summary such as "3
+    people"); the form never sends it, and the handler gets the value the state holds, a ``"required"`` row
+    refused while it is empty ("Fill this in."). Several dialogs: ``opens={"people": PEOPLE, "accounts":
+    ACCOUNTS}`` and ``"dialog": "people"`` on the row.
+
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
     with its own date, choice or note. For rows the person adds and removes, all of one shape, use
     ``ui.repeat``; for a value among thousands, a searched ``ui.field``. The way out: RFDS's inputs in a
@@ -1146,7 +1314,15 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
         raise TypeError(f"ui.field_rows({key!r}, beside=) is a function of the row returning its parts: "
                         f"`beside=lambda row: [ui.status(row[\"state\"]), ui.button(\"Remind\", State.remind, "
                         f"row[\"key\"])]`; got {beside!r}")
-    return FieldRows(key, rows, max, label, help, beside)
+    from lex.lex_app.reflex.ui.pages.dialogs import Dialog
+
+    if isinstance(opens, Dialog):
+        opens = {"dialog": opens}
+    if opens is not None and not (isinstance(opens, dict) and opens and all(
+            isinstance(name, str) and name and isinstance(one, Dialog) for name, one in opens.items())):
+        raise TypeError(f"ui.field_rows({key!r}, opens=) is the ui.dialog a row of the kind \"dialog\" opens, or "
+                        f"{{name: ui.dialog}} for rows naming theirs (\"dialog\": name); got {opens!r}")
+    return FieldRows(key, rows, max, label, help, beside, dict(opens) if opens else None)
 
 
 @dataclasses.dataclass(eq=False)
@@ -1162,6 +1338,7 @@ class Fields(Part):
     missing: bool = False
     workspace: Any = None
     visible: Any = None
+    enter_submits: bool = True
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -1198,7 +1375,7 @@ class Fields(Part):
         if self.missing:
             parts.append(missing_line(handler, found))
         parts.append(footer(send, *aside(ctx, handler, self.buttons, receives, form_id)))
-        attrs: dict = {"data-lex-fields": key}
+        attrs: dict = {"data-lex-fields": key, **(_no_enter() if not self.enter_submits else {})}
         if live is not None:
             parts.extend(live.watchers())
             attrs["onInput"] = live.on_input()
@@ -1208,8 +1385,21 @@ class Fields(Part):
         return rfds.stack(*shown_parts)
 
 
+#: A form's key handler that keeps Enter in a one-line input from sending it (``enter_submits=False``): a text area's
+#: Enter, a button's and every other key are left alone.
+ENTER_JS = ("((event) => { const target = event.target || {}; if (event.key === 'Enter' && target.tagName === 'INPUT' "
+            "&& !['submit', 'button', 'reset', 'image'].includes(String(target.type || ''))) event.preventDefault(); })")
+
+
+def _no_enter() -> dict:
+    """The custom attributes of a form whose Enter does not send it."""
+    from rfds.components.inputs._shared import js_handler
+
+    return {"onKeyDown": js_handler(ENTER_JS), "data-lex-enter": "off"}
+
+
 def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons: Any = (), missing: bool = False,
-           workspace: Any = None, visible: Any = None) -> Fields:
+           workspace: Any = None, visible: Any = None, enter_submits: bool = True) -> Fields:
     """A form as a part of a page: its fields and its submit button, in a section or a step of ``ui.steps``.
 
     ``ui.fields([ui.field("fund", options=FUNDS, on_change=Tool.fund_changed), ui.field("statements",
@@ -1217,7 +1407,7 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
     are ``ui.form``'s -- every kind, ``on_change=``, file fields read as dropped, ``ui.repeat`` rows,
     ``ui.field_rows`` -- checked on the server as a form's; ``submit=`` is the ``@ui.action`` or ``@ui.job``
     receiving ``values``, its button named after it or ``submit_label=``; its refusal shows above the button.
-    ``buttons=``, ``missing=True`` and ``workspace=`` are ``ui.form``'s.
+    ``buttons=``, ``missing=True``, ``workspace=`` and ``enter_submits=False`` are ``ui.form``'s.
 
     In a step's body its handlers -- the submit, the buttons, the fields' ``on_change=`` -- are the step's:
     while the step is locked each is refused on the server with the step's reason, and so is a file dropped on
@@ -1244,7 +1434,10 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
 
         if not isinstance(workspace, Workspace):
             raise TypeError(f"ui.fields(workspace=) is a ui.workspace declared at module level; got {workspace!r}")
-    return Fields(kinds._many(items), submit, submit_label, kinds._many(buttons), missing, workspace, visible)
+    if not isinstance(enter_submits, bool):
+        raise TypeError(f"ui.fields(enter_submits=) is True or False; got {enter_submits!r}")
+    return Fields(kinds._many(items), submit, submit_label, kinds._many(buttons), missing, workspace, visible,
+                  enter_submits)
 
 
 def _fieldset(component: rx.Component, shown: Any) -> rx.Component:
@@ -1372,7 +1565,8 @@ def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, fo
                           "`buttons=` holds `ui.button(label, State.handler)`s, each an `@ui.action` taking `values`: "
                           "it runs with what the form holds, without sending it.")
         written = [name for name, value in (("to=", given.to), ("opens=", given.opens), ("ask=", given.ask or None),
-                                            ("confirm=", given.confirm), ("needs=", given.needs))
+                                            ("confirm=", given.confirm),
+                                            ("needs=", None if isinstance(given.needs, tuple) else given.needs))
                    if value is not None] + (["its values"] if given.args or given.values else [])
         if written:
             raise at.fail(f"the button `{given.label}` in `buttons=` has {written[0]}.",
@@ -1393,7 +1587,16 @@ def aside(ctx: Build, handler: Any, buttons: tuple, receives: rules.Receives, fo
         except Exception as wrong:
             raise at.fail(f"the button `{given.label}` in `buttons=` runs a handler that does not take only the "
                           "form's values.", "Write `def save_template(self, values): ...`.") from wrong
-        _register(at, given.handler, dataclasses.replace(receives, steps=(), dialog=False, live=False, live_row="",
+        judged = receives
+        if isinstance(given.needs, tuple):      # it needs these fields filled; the others may be empty for it
+            held = {one.key for one in receives.fields}
+            unknown = [one for one in given.needs if one not in held]
+            if unknown:
+                raise at.fail(f"the button `{given.label}` in `buttons=` has `needs=` naming `{unknown[0]}`, which "
+                              "is not a field of the form.",
+                              f"`needs=` names the form's fields by their keys: {', '.join(sorted(held))}.")
+            judged = dataclasses.replace(receives, fields=rules.needing(receives.fields, given.needs))
+        _register(at, given.handler, dataclasses.replace(judged, steps=(), dialog=False, live=False, live_row="",
                                                          aside=runs.key_of(handler), owner=handler.state_full_name,
                                                          where=f"`buttons=` of a form on page `{ctx.page}`"))
         # No placement of its own: ``ui.button`` showed the handler (``review.plain``), and a lockable step elsewhere
@@ -1636,9 +1839,11 @@ class Form(kinds.Kind):
     tabs: bool = False
     keep: bool = False
     workspace: Any = None
-    guard: bool = False
+    guard: Any = False                  # True: stay or leave; "save": Save and continue, Discard, Back to editing
     missing: bool = False
     buttons: tuple = ()
+    enter_submits: bool = True
+    draft: bool = False
 
     def loads(self) -> tuple[list, list]:
         parts = [part for part in self.result if isinstance(part, kinds.Section)]
@@ -1774,8 +1979,25 @@ class Form(kinds.Kind):
             body.append(required_legend())
         held: dict = {}             # what the browser holds of each field, read by the fields after it
         live = live_of(ctx.at("fields"), handler, receives, form_id, every, self.missing)
-        with form_scope(form_id):
-            groups = [_controls(ctx.at("fields"), handler, fields, held=held, live=live) for _, fields in steps]
+        if self.guard == "save":
+            if wizard or handler.fn.__ui_kind__ != "action":
+                raise ctx.at("guard").fail("`guard=\"save\"` offers Save and continue on a "
+                                           + ("wizard" if wizard else "job's form") + ".",
+                                           "Save and continue sends the form and leaves once it succeeded: it needs "
+                                           "one `@ui.action` submit, without steps. Write `guard=True` here.")
+        if self.draft:
+            from lex.lex_app.reflex.ui import drafts
+
+            drafts.declare(key, form_id, [one.key for one in every
+                                          if getattr(one, "draft", True) and one.is_a != "file"
+                                          and not getattr(one, "searches", False)])
+            _DRAFTING.append(form_id)
+        try:
+            with form_scope(form_id):
+                groups = [_controls(ctx.at("fields"), handler, fields, held=held, live=live) for _, fields in steps]
+        finally:
+            if self.draft:
+                _DRAFTING.pop()
         if wizard:
             # Every step's fields stay in the one form, the other steps hidden: it is sent whole, once.
             body.insert(0, kinds._rfds(ctx.at("steps"), lambda: stepper(
@@ -1796,13 +2018,19 @@ class Form(kinds.Kind):
                                              "action on the result.")
             buttons.append(rx.cond(at > 0, rfds.button(say("Back"), intent="tertiary", on_click=State.ui_step_back(key))))
         buttons.extend(aside(ctx.at("buttons"), handler, self.buttons, receives, form_id))
+        attrs: dict = _no_enter() if not self.enter_submits else {}
         if live is None:
-            form = rfds.form(*body, _refusal(handler), footer(*buttons), id=form_id, on_submit=handler)
+            form = rfds.form(*body, _refusal(handler), footer(*buttons), id=form_id, on_submit=handler,
+                             custom_attrs=attrs)
         else:
             missing = [missing_line(handler, every)] if self.missing else []
             form = rfds.form(*body, _refusal(handler), *missing, footer(*buttons), *live.watchers(), id=form_id,
-                             on_submit=handler, custom_attrs={"onInput": live.on_input()})
-        if self.guard:
+                             on_submit=handler, custom_attrs={"onInput": live.on_input(), **attrs})
+        if self.draft:
+            form = _drafted(form, form_id, handler)
+        if self.guard == "save":
+            form = rx.fragment(form, _save_guard(form_id, handler, self.draft))
+        elif self.guard:
             form = rx.fragment(form, _guard(form_id, handler))
         # An exclusive run's working line above the form; what the submit and the actions said (ui.lines) under it.
         entry: list = [*kinds.working_line(ctx), form, *self._notices(ctx, also=[handler], working=False)]
@@ -1866,6 +2094,83 @@ class Form(kinds.Kind):
         return states
 
 
+@functools.cache
+def _form_parts() -> dict[str, type]:
+    """lex-app's own form helpers (``_js/lex_forms.jsx``), built on first use: declaring their asset reads the Reflex
+    configuration."""
+    from reflex_base.components.component import field as prop
+
+    from lex.lex_app.reflex._js import asset_import
+
+    class LexFormDraft(rx.Component):
+        """Keeps a form's draft on the server and draws the form again from it (``ui.form(draft=True)``)."""
+
+        library = asset_import("lex_forms.jsx")
+        tag = "LexFormDraft"
+        form_id: rx.Var[str] = prop(doc="The form's DOM id.")
+        sent: rx.Var[int] = prop(doc="How often the form was sent with success: a new value forgets the draft.")
+        on_keep: rx.EventHandler[lambda values: [values]] = prop(doc="What the form holds, 800 ms after a change.")
+        on_ask: rx.EventHandler[lambda: []] = prop(doc="The form was drawn: the server hands its draft over.")
+
+    class LexFormGuard(rx.Component):
+        """A form's leave question with Save and continue (``ui.form(guard="save")``)."""
+
+        library = asset_import("lex_forms.jsx")
+        tag = "LexFormGuard"
+        form_id: rx.Var[str] = prop(doc="The form's DOM id.")
+        snapshot_key: rx.Var[int] = prop(doc="A new value takes the clean snapshot again.")
+        sent: rx.Var[int] = prop(doc="How often the form was sent with success.")
+        answer: rx.Var[str] = prop(doc="The form's problems and refusal as text: a change is the server's no.")
+        offer_save: rx.Var[bool] = prop(doc="Offer Save and continue.")
+        title: rx.Var[str] = prop(doc="The question.")
+        description: rx.Var[str] = prop(doc="What leaving does.")
+        stay_label: rx.Var[str] = prop(doc="Back to editing.")
+        leave_label: rx.Var[str] = prop(doc="Discard.")
+        save_label: rx.Var[str] = prop(doc="Save and continue.")
+        on_discard: rx.EventHandler[lambda: []] = prop(doc="Runs before the page is left without sending.")
+
+    for component in (LexFormDraft, LexFormGuard):
+        component.__qualname__ = component.__name__
+    return {"draft": LexFormDraft, "guard": LexFormGuard}
+
+
+def _drafted(form: rx.Component, form_id: str, handler: Any) -> rx.Component:
+    """``form`` keeping its draft on the server (G60): asked for once drawn, sent 800 ms after a change."""
+    from lex.lex_app.reflex.ui.state import State
+
+    key = runs.key_of(handler)
+    return _form_parts()["draft"].create(form, form_id=form_id, sent=State.ui_sent.get(key, 0).to(int),
+                                         on_keep=lambda values: State.ui_draft_keep(key, values),
+                                         on_ask=State.ui_draft_ask(key))
+
+
+def _save_guard(form_id: str, handler: Any, draft: bool) -> rx.Component:
+    """The leave question of ``ui.form(guard="save")`` (G57): Save and continue, Discard, Back to editing. The
+    server's answer to Save and continue is ``ui_sent`` (sent: leave) or the form's problems and refusal (stay)."""
+    from lex.lex_app.reflex.ui import forms as receiving
+    from lex.lex_app.reflex.ui.state import State
+
+    key = runs.key_of(handler)
+    receiving.GUARDED.add(receiving.ident(handler))     # its navigation waits for the new snapshot (State.ui_go)
+    done = State.ui_sent.get(key, 0)
+    data = rx.vars.VarData.merge(done._get_all_var_data(), State.ui_visit._get_all_var_data())
+    snapshot = rx.Var(_js_expr=f"((Number({done}) || 0) * 100000 + Number({State.ui_visit}))", _var_type=int,
+                      _var_data=data)
+    said = rx.vars.VarData.merge(State.ui_invalid._get_all_var_data(), State.ui_refused._get_all_var_data(),
+                                 State.ui_failed._get_all_var_data())
+    named = json.dumps(key)
+    answer = rx.Var(_js_expr=f"JSON.stringify([(({State.ui_refused}) || {{}})[{named}] ?? null, "
+                             f"Object.entries(({State.ui_invalid}) || {{}}).filter(([name]) => name.startsWith("
+                             f"{json.dumps(key + '|')})), (({State.ui_failed}) || {{}})[{named}] ?? ''])",
+                    _var_type=str, _var_data=said)
+    return _form_parts()["guard"].create(
+        form_id=form_id, snapshot_key=snapshot, sent=done.to(int), answer=answer, offer_save=True,
+        title=say("Leave without sending?"),
+        description=say("What you entered has not been sent. Send it now, or leave it behind."),
+        stay_label=say("Back to editing"), leave_label=say("Discard"), save_label=say("Save and continue"),
+        **({"on_discard": State.ui_draft_drop(key)} if draft else {}))
+
+
 def _guard(form_id: str, handler: Any) -> rx.Component:
     """RFDS's unsaved-changes guard on the form ``form_id``: reloading, closing the tab and in-app navigation
     (a link, a step of the page, Back) ask first while what is in the form differs from what it held when it
@@ -1889,7 +2194,8 @@ def _guard(form_id: str, handler: Any) -> rx.Component:
 
 def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), submit: Any = None,
          result: Any = (), actions: Any = (), tabs: bool = False, keep: bool = False, workspace: Any = None,
-         guard: bool = False, overlays: Any = (), missing: bool = False, buttons: Any = ()) -> Form:
+         guard: Any = False, overlays: Any = (), missing: bool = False, buttons: Any = (),
+         enter_submits: bool = True, draft: bool = False) -> Form:
     """Entering something, at once or in steps. A tool is a form with a ``result=``.
 
     ``fields=`` is a list of ``ui.field``; ``steps=[ui.step("Details", fields=[...]), ...]`` makes
@@ -1950,17 +2256,38 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
     an ``@ui.action`` taking ``values``: it runs with what the form holds now, and the form is not sent.
     Each value is checked as the submit's (a problem shows at its field, and the handler does not run);
     nothing else is marked -- no result, the files stay in their fields -- and a refusal is a toast. Not
-    on a wizard. For an action that needs nothing of the form, use ``actions=``.
+    on a wizard. For an action that needs nothing of the form, use ``actions=``. A button that runs
+    on a half-filled form says which fields it needs: ``ui.button("Save draft", State.save_draft,
+    needs=["title"])`` -- those must be filled, every other may be empty (each value is still read
+    by its kind) -- so the submit's fields can stay ``required=True`` and ``missing=True`` names them.
+
+    ``enter_submits=False``: Enter in a one-line input does not send the form (its button still does).
+
+    ``guard="save"`` asks "Save and continue", "Discard" or "Back to editing" before the page is
+    left with unsent input: Save and continue sends the form as its button does and leaves only once
+    it succeeded; a problem or a refusal keeps the person on the form. A reload or a closed tab gets
+    the browser's own question. For an ``@ui.action`` submit, not a wizard.
+
+    ``draft=True`` keeps what the person types as a draft on the server -- for this tab, this person
+    and this page's address only, never in the browser's storage, kept as a ``ui.private`` value is
+    (60 minutes idle, 8 hours at most) -- and draws the form from it when the page is opened again, a
+    reload included. It is dropped once the form is sent with success, on the guard's Discard, and
+    when the person signs out. Files are not kept (a file field starts empty: the person drops them
+    again), nor a choice searched on the server, nor a field marked ``ui.field(..., draft=False)`` --
+    mark so anything as sensitive as a ``ui.private`` value (a one-time code). The submit checks
+    restored values as any input.
     """
     if not isinstance(tabs, bool):
         raise TypeError(f"ui.form(tabs=) takes True or False; got {tabs!r}. `tabs=True` shows the result's sections "
                         "one at a time.")
     if not isinstance(keep, bool):
         raise TypeError(f"ui.form(keep=) is True or False; got {keep!r}")
-    if not isinstance(guard, bool):
-        raise TypeError(f"ui.form(guard=) is True or False; got {guard!r}")
-    if not isinstance(missing, bool):
-        raise TypeError(f"ui.form(missing=) is True or False; got {missing!r}")
+    if not (guard is True or guard is False or guard == "save"):
+        raise TypeError(f"ui.form(guard=) is True, False or \"save\" (Save and continue, Discard, Back to editing); "
+                        f"got {guard!r}")
+    for name, given in (("missing", missing), ("enter_submits", enter_submits), ("draft", draft)):
+        if not isinstance(given, bool):
+            raise TypeError(f"ui.form({name}=) is True or False; got {given!r}")
     if workspace is not None:
         from lex.lex_app.reflex.ui.workspace import Workspace
 
@@ -1974,7 +2301,8 @@ def form(*, title: Any, load: Any = None, fields: Any = (), steps: Any = (), sub
                                  "or a plain @ui.job, and put the reviewed job on a ui.button of the page.")
         review.plain(submit, "a ui.form's submit=")
     return kinds.overlaid(Form(title, load, kinds._many(fields), kinds._many(steps), submit, kinds._many(result),
-                               kinds._many(actions), tabs, keep, workspace, guard, missing, kinds._many(buttons)),
+                               kinds._many(actions), tabs, keep, workspace, guard, missing, kinds._many(buttons),
+                               enter_submits, draft),
                           overlays)
 
 

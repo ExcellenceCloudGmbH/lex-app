@@ -1050,6 +1050,83 @@ def _exclusive_release(state: Any, key: str, page: str) -> None:
         state.ui_exclusive = {}
 
 
+#: The key a raw hold is noted under (``ui.hold``): never a lex.ui handler's key.
+_RAW_HOLD = "raw|"
+
+
+class _Hold:
+    """``ui.hold``: raw code takes, sees and gives back lex.ui's per-page hold -- the one an ``exclusive=True`` run
+    takes -- so a page half raw and half lex.ui runs one operation at a time (G64).
+
+    In a raw handler (it holds the tab's lock; a background one inside ``async with self``)::
+
+        async with ui.hold(self, "Saving the plan") as taken:
+            if not taken:
+                return rx.toast(await ui.hold.words(self) + " is running.")
+            ...                                   # lex.ui's buttons on the page wait, in these words
+
+    ``await ui.hold.take(self, words)`` (True when taken, False while anything holds the page) and ``await
+    ui.hold.release(self)`` (gives back a raw hold, never a lex.ui run's) are the two halves; ``await
+    ui.hold.words(self)`` says what holds the page ("" when nothing): a lex.ui run's words or a raw hold's.
+    ``ui.hold.shown`` is the same words as a browser value, for a raw component (``disabled=ui.hold.shown != ""``).
+    ``self`` is any state of the tab. While a raw hold is on, every lex.ui handler pressed on that page is refused
+    in its words ("Saving the plan is running. Try again when it has finished."), and buttons of a page that holds
+    an exclusive handler grey with them.
+    """
+
+    @staticmethod
+    async def _ui(state: Any) -> Any:
+        from lex.lex_app.reflex.ui.state import State
+
+        target = getattr(state, "__wrapped__", state)
+        return state if isinstance(target, State) else await state.get_state(State)
+
+    async def take(self, state: Any, words: str) -> bool:
+        if not isinstance(words, str) or not words.strip():
+            raise TypeError(f"ui.hold.take(state, words) takes the words of what runs, such as \"Saving the plan\"; "
+                            f"got {words!r}")
+        ui_state = await self._ui(state)
+        if _exclusive_held(ui_state):
+            return False
+        page = ui_state._ui_page
+        held = {"key": _RAW_HOLD + words, "words": words, "working": "yes"}
+        ui_state._ui_exclusive = {**dict(ui_state._ui_exclusive), page: held}
+        ui_state.ui_exclusive = dict(held)
+        return True
+
+    async def release(self, state: Any) -> None:
+        ui_state = await self._ui(state)
+        held = _exclusive_held(ui_state)
+        if str(held.get("key", "")).startswith(_RAW_HOLD):
+            _exclusive_release(ui_state, held["key"], ui_state._ui_page)
+
+    async def words(self, state: Any) -> str:
+        return str(_exclusive_held(await self._ui(state)).get("words", ""))
+
+    @property
+    def shown(self) -> Any:
+        from lex.lex_app.reflex.ui.state import State
+
+        return State.ui_exclusive.get("words", "").to(str)
+
+    def __call__(self, state: Any, words: str) -> Any:
+        hold = self
+
+        class _Taken:
+            async def __aenter__(self) -> bool:
+                self.taken = await hold.take(state, words)
+                return self.taken
+
+            async def __aexit__(self, *exc: Any) -> None:
+                if self.taken:
+                    await hold.release(state)
+
+        return _Taken()
+
+
+hold = _Hold()
+
+
 def _guard_stale() -> results.Refuse:
     from lex.lex_app.reflex.ui.state import DIALOG_STALE
 
@@ -1231,6 +1308,10 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     ended = outcome.kind
                     for event in results.to_events(after_sent or []):  # its navigation: the form was not sent
                         yield event
+                    if receives is not None and failure is not busy and getattr(failure, "fields", None):
+                        # ui.Refuse(fields=): the server's findings drawn at their fields (a side button: the submit's)
+                        forms.mark_fields(self, receives.aside or key, receives, failure.fields,
+                                          await forms.owner_of(self, receives))
                     if _in_place(outcome, receives, "action") and failure is not busy:
                         forms.refused(self, key, outcome.title, outcome.message)
                     else:
@@ -1922,6 +2003,11 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     ended_outcome = outcome               # recorded by the wind-up, which runs even if cancelled
                     if not await _reaches_tab(self, session, run):
                         return                            # no toast, no refusal, no ending, no on_end for the tab
+                    if receives is not None and exc is not busy and getattr(exc, "fields", None):
+                        async with self:                  # ui.Refuse(fields=): drawn at their fields
+                            if _keeps_tab(self, session, run):
+                                forms.mark_fields(self, receives.aside or key, receives, exc.fields,
+                                                  await forms.owner_of(self, receives))
                     if _in_place(outcome, receives, "job") and exc is not busy:
                         async with self:
                             if _keeps_tab(self, session, run):

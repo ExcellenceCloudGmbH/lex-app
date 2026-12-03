@@ -469,13 +469,115 @@ class Messages(Part):
 
         if isinstance(self.lines, rx.Var):
             lines = self.lines.to(list[dict[str, str]])
-            text = marked_text if self.marked else (lambda one: one)
+            text = marked_blocks if self.marked else (lambda one: one)
             each = rx.foreach(lines, lambda line: toned_message(text(line["text"].to(str)), line["tone"].to(str)))
             return rx.cond(lines.length() > 0, rfds.stack(each))
         if not self.lines:
             return rx.fragment()
-        written = marked if self.marked else say
+        written = written_blocks if self.marked else say
         return rfds.stack(*[notice(written(one["text"]), tone=one["tone"]) for one in self.lines])
+
+
+#: A tool's lines in a marked message (G67), worked out in the browser for a state value's text -- the same as
+#: :func:`blocks` on the server: ``- `` lines are a list's items, a ``_line_`` a caption, lines between two ```` ``` ````
+#: preformatted, every other line a paragraph. Each block is ``{"k": "p"|"ul"|"cap"|"pre", "t": text, "i": items}``.
+BLOCKS_JS = r"""((text) => {
+  const out = []; let pre = null;
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (pre !== null) {
+      if (line.trim() === '```') { out.push({k: 'pre', t: pre.join('\n'), i: []}); pre = null; } else pre.push(line);
+      continue;
+    }
+    if (line.trim() === '```') { pre = []; continue; }
+    const item = /^\s*[-*] (.*)$/.exec(line);
+    if (item) {
+      const last = out[out.length - 1];
+      if (last && last.k === 'ul') last.i.push(item[1]); else out.push({k: 'ul', t: '', i: [item[1]]});
+      continue;
+    }
+    const caption = /^_([^_].*)_$/.exec(line.trim());
+    if (caption) { out.push({k: 'cap', t: caption[1], i: []}); continue; }
+    if (line.trim() !== '') out.push({k: 'p', t: line, i: []});
+  }
+  if (pre !== null) out.push({k: 'pre', t: pre.join('\n'), i: []});
+  return out;
+})"""
+
+_ITEM = re.compile(r"^\s*[-*] (.*)$")
+_CAPTION = re.compile(r"^_([^_].*)_$")
+
+
+def blocks(text: str) -> list[dict]:
+    """A marked line's blocks, as :data:`BLOCKS_JS` works them out in the browser."""
+    out: list[dict] = []
+    pre: list | None = None
+    for line in re.split(r"\r?\n", str(text or "")):
+        if pre is not None:
+            if line.strip() == "```":
+                out.append({"k": "pre", "t": "\n".join(pre), "i": []})
+                pre = None
+            else:
+                pre.append(line)
+            continue
+        if line.strip() == "```":
+            pre = []
+            continue
+        item = _ITEM.match(line)
+        if item:
+            if out and out[-1]["k"] == "ul":
+                out[-1]["i"].append(item.group(1))
+            else:
+                out.append({"k": "ul", "t": "", "i": [item.group(1)]})
+            continue
+        caption = _CAPTION.match(line.strip())
+        if caption:
+            out.append({"k": "cap", "t": caption.group(1), "i": []})
+        elif line.strip():
+            out.append({"k": "p", "t": line, "i": []})
+    if pre is not None:
+        out.append({"k": "pre", "t": "\n".join(pre), "i": []})
+    return out
+
+
+def _block_parts(kind: str) -> dict:
+    return {"ul": {"data-lex-list": "true"}, "cap": {"data-lex-caption": "true"}, "pre": {"data-lex-pre": "true"}}[kind]
+
+
+def written_blocks(text: str) -> Any:
+    """A written marked line: one line as :func:`marked` draws it; with a list, a caption or a preformatted block,
+    each block in its element -- every character text, never markup."""
+    found = blocks(text)
+    if len(found) <= 1 and (not found or found[0]["k"] == "p"):
+        return marked(text)
+    drawn: list = []
+    for one in found:
+        if one["k"] == "ul":
+            drawn.append(rx.el.ul(*[rx.el.li(marked(item)) for item in one["i"]], custom_attrs=_block_parts("ul")))
+        elif one["k"] == "cap":
+            drawn.append(rx.el.p(one["t"], class_name="rfds-field-hint", custom_attrs=_block_parts("cap")))
+        elif one["k"] == "pre":
+            drawn.append(rx.el.pre(one["t"], custom_attrs=_block_parts("pre")))
+        else:
+            drawn.append(rx.el.div(marked(one["t"])))
+    return rx.el.div(*drawn, custom_attrs={"data-lex-blocks": "true"})
+
+
+def marked_blocks(text: Any) -> rx.Component:
+    """A state value's marked line, its blocks worked out in the browser (:data:`BLOCKS_JS`), each drawn as
+    :func:`written_blocks` draws them; ``**bold**`` and `` `code` `` in a paragraph or an item."""
+    found = rx.Var(_js_expr=f"{BLOCKS_JS}({text})", _var_type=list[dict[str, Any]], _var_data=text._get_all_var_data())
+
+    def block(one: Any) -> rx.Component:
+        items = one["i"].to(list[str])
+        return rx.match(
+            one["k"].to(str),
+            ("ul", rx.el.ul(rx.foreach(items, lambda item: rx.el.li(marked_text(item))),
+                            custom_attrs=_block_parts("ul"))),
+            ("cap", rx.el.p(one["t"].to(str), class_name="rfds-field-hint", custom_attrs=_block_parts("cap"))),
+            ("pre", rx.el.pre(one["t"].to(str), custom_attrs=_block_parts("pre"))),
+            rx.el.div(marked_text(one["t"].to(str))))
+
+    return rx.el.div(rx.foreach(found, block), custom_attrs={"data-lex-blocks": "true"})
 
 
 #: The two marks of :func:`marked`, as the browser splits a state value's text on them (the capture keeps the marks).
@@ -523,6 +625,10 @@ def messages(lines: Any, *, visible: Any = None, marked: bool = False) -> Messag
     ``marked=True`` draws ``**bold**`` and `` `code` `` in each line, as ``ui.text`` draws a written sentence (the
     same two marks; every other character stays text, never markup). Use it for lines whose marks the handler wrote
     on purpose: a line holding someone's data could be emphasised by that data. Without it a line is plain text.
+    A marked line may also hold a tool's blocks, one per line of its text: lines starting with ``- `` are a list's
+    items, a line written ``_like this_`` is a caption (small and muted), and the lines between two lines of
+    ```` ``` ```` are preformatted (as written, in the mono font). That small set is all: no links, no HTML -- every
+    other character is text.
 
     For one notice use ``ui.message``; for a notice that goes away by itself, a handler returns ``ui.toast``.
     A fixed list of such dicts is written in English and translated. Notices drawn otherwise (a title, buttons)
@@ -734,6 +840,8 @@ class Stat(Part):
     help: Any = None
     visible: Any = None
     tone: Any = None
+    note: Any = None
+    wide: bool = False
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -742,9 +850,13 @@ class Stat(Part):
         extra: dict[str, Any] = {} if self.help is None else {"info": say(self.help)}
         if self.currency is not None:
             extra["currency"] = self.currency
-        # Marked for lex-app's stylesheet: the design's compact tile; a tone colours its value with RFDS's token.
+        if self.note is not None:       # RFDS's footnote under the figure (G66)
+            extra["footnote"] = self.note if isinstance(self.note, rx.Var) else say(self.note)
+        # Marked for lex-app's stylesheet: the design's compact tile; a tone colours its value with RFDS's token; a
+        # wide tile spans two columns of its bar.
         extra["custom_attrs"] = {"data-lex-stat": "true",
-                                 **({"data-lex-stat-tone": self.tone} if self.tone is not None else {})}
+                                 **({"data-lex-stat-tone": self.tone} if self.tone is not None else {}),
+                                 **({"data-lex-stat-wide": "true"} if self.wide else {})}
         value = day_of(self.value) if self.kind == "date" else self.value      # a date-time: its day (batch S, S3)
         tile = rfds.kpi_tile(label=say(self.label), value=value, kind=kind, **extra)
         if self.kind == "money":
@@ -781,7 +893,7 @@ class Stat(Part):
 
 
 def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, help: Any = None,  # noqa: A002
-         visible: Any = None, tone: Any = None) -> Stat:
+         visible: Any = None, tone: Any = None, note: Any = None, wide: bool = False) -> Stat:
     """One key figure as RFDS's KPI tile: its label, its value large, ``help=`` behind a "?".
 
     For the few numbers a page is about ("Net asset value", "Open orders"); several in a row -- in a section,
@@ -794,7 +906,9 @@ def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, 
     ``tone=`` colours the figure with RFDS's status colour -- ``"success"``, ``"warning"``, ``"danger"`` or
     ``"info"`` -- for a figure that says how things stand (``ui.stat("Rows without a date", 2, tone="warning")``).
     It may be a state value (``tone=Check.gaps_tone``); a value that is no tone (``""``) leaves the figure plain.
-    The tones say how things stand for the system, not whether a number is good news. A detail among others is a
+    The tones say how things stand for the system, not whether a number is good news. ``note="Above last year"``
+    is a line under the figure (RFDS's footnote; a sentence or a state value); ``wide=True`` spans two columns of
+    its metrics bar, for a figure that needs the room. A detail among others is a
     ``ui.fact``; a tile RFDS draws otherwise (a trend line, a target) is ``rfds.kpi_tile(...)`` in a
     ``ui.custom_block``.
     """
@@ -805,7 +919,9 @@ def stat(label: Any, value: Any, *, kind: str = "number", currency: Any = None, 
     if tone is not None and not isinstance(tone, rx.Var) and tone not in STAT_TONES:
         raise ValueError(f"ui.stat(tone=) is one of {', '.join(STAT_TONES)} (or a state value holding one); "
                          f"got {tone!r}")
-    return Stat(label, value, kind, currency, help, visible, tone)
+    if not isinstance(wide, bool):
+        raise TypeError(f"ui.stat(wide=) is True or False; got {wide!r}")
+    return Stat(label, value, kind, currency, help, visible, tone, note, wide)
 
 
 def stats_bar(ctx: Build, parts: list, label: Any) -> rx.Component:
@@ -971,7 +1087,7 @@ class Button(Part):
     ask: tuple = ()                     # the fields of a small dialog whose values go to the handler
     help: Any = None                    # a "?" beside it, opening this sentence
     opens: Any = None                   # the ui.dialog it opens, with ``args`` as the dialog's values
-    needs: str | None = None            # "one" / "many": a table's action for its ticked rows (``ui.table(actions=)``)
+    needs: Any = None                   # "one"/"many": ticked rows; a tuple: a side button's fields
     quiet: bool = False                 # set by the kind: a danger action beside the primary, outlined (batch S, S9)
 
     @property
@@ -987,6 +1103,10 @@ class Button(Part):
             return rx.redirect(links.href(ctx, self.to, self.values))
         from lex.lex_app.reflex.ui.pages import steps
 
+        if isinstance(self.needs, tuple):
+            raise ctx.fail(f"the button `{self.label}` has `needs={list(self.needs)!r}` outside a form's `buttons=`.",
+                           "A list of fields goes with a button beside a form's submit: `ui.form(..., buttons=["
+                           "ui.button(\"Save draft\", State.save_draft, needs=[\"title\"])])`.")
         if self.needs is not None and ctx.place != "toolbar":
             raise ctx.fail(f"the button `{self.label}` has `needs=\"{self.needs}\"` outside a table's toolbar.",
                            "A button that needs ticked rows goes in the table's actions: `ui.table(State.rows, "
@@ -1214,7 +1334,7 @@ def pressed(events: Any) -> Any:
 
 def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm: Any = None, ask: Any = (),
            tone: str = "neutral", icon: str | None = None, visible: Any = None, disabled: Any = None,
-           help: Any = None, opens: Any = None, needs: str | None = None,
+           help: Any = None, opens: Any = None, needs: Any = None,
            **values: Any) -> Button:  # noqa: A002 - the design's word
     """Runs a handler, or opens a page (``to=``, with the page's parameters by name).
 
@@ -1252,12 +1372,18 @@ def button(label: Any, handler: Any = None, *args: Any, to: Any = None, confirm:
     check's and its submit's, which take as many): ``ui.button("Change deadline", row["id"], opens=EDIT)``. The
     dialog's submit runs, so a handler among the values is refused.
 
-    ``needs="many"`` (or ``"one"``) makes it a table's action for the rows ticked in it, in
+    ``needs=["title"]`` on a button in ``ui.form(buttons=)`` names the fields it needs filled (the others may be
+    empty for it). ``needs="many"`` (or ``"one"``) makes it a table's action for the rows ticked in it, in
     ``ui.table(select=..., actions=[...])``: greyed until rows are ticked, its handler taking ``keys``
     (``"one"``: ``key``), checked on the server against the table's rows.
     """
     disabled = _disabled(disabled)
-    if needs is not None:
+    if isinstance(needs, (list, tuple)):    # a button beside a form's submit: the fields it needs (``ui.form(buttons=)``)
+        if not needs or not all(isinstance(one, str) and one.isidentifier() for one in needs):
+            raise ValueError(f"ui.button(needs=[...]) names the form's fields the button needs filled, by their keys: "
+                             f"`needs=[\"title\"]`; got {needs!r}")
+        needs = tuple(needs)
+    elif needs is not None:
         if needs not in ("one", "many"):
             raise ValueError(f"ui.button(needs=) is \"one\" or \"many\": how many ticked rows the action takes; "
                              f"got {needs!r}")
@@ -1523,6 +1649,7 @@ class Menu(Part):
     label: Any
     items: tuple
     visible: Any = None
+    icon: str | None = None
 
     def _wrap(self, ctx: Build, component: rx.Component) -> rx.Component:
         return _marked(component, shown(ctx, component, self.visible))
@@ -1539,19 +1666,25 @@ class Menu(Part):
                            "into a menu.", "Give the row its buttons directly.")
         at = ctx.at(f"{ctx.slot}.menu" if ctx.slot else "menu")
         entries = [item.menu_entry(at) for item in self.items]
-        return rfds.menu(rfds.button(say(self.label), intent="secondary", icon="chevron_down",
-                                     icon_position="end"), *entries, label=say(self.label))
+        if self.icon is not None:       # an icon alone: its words are its accessible name and tooltip (G65)
+            trigger = rfds.icon_button(self.icon, label=say(self.label), intent="tertiary")
+        else:
+            trigger = rfds.button(say(self.label), intent="secondary", icon="chevron_down", icon_position="end")
+        return rfds.menu(trigger, *entries, label=say(self.label))
 
 
-def menu(label: Any, items: Any, *, visible: Any = None) -> Menu:
+def menu(label: Any, items: Any, *, visible: Any = None, icon: str | None = None) -> Menu:
     """RFDS's menu button: ``label`` opens a list of entries -- ``ui.button``, ``ui.link`` and ``ui.reveal``.
 
     ``ui.menu("More", [ui.button("Export", State.export), ui.reveal("Corrections")])`` in a section or in a
     section's ``actions=``. An entry runs as its button would (``confirm=``, ``opens=``, ``disabled=``); a button
     with ``help=`` has no room for its "?" there. A page's own ``actions=`` already fold the actions after the
     first two into "More actions": give them the entries directly. A menu drawn otherwise is ``rfds.menu(...)`` in a
-    ``ui.custom_block``.
+    ``ui.custom_block``. ``icon="ellipsis"`` draws the menu as RFDS's icon button (a page header's "..."): its
+    words stay its accessible name and its tooltip.
     """
+    if icon is not None and not (isinstance(icon, str) and icon.strip()):
+        raise TypeError(f"ui.menu(icon=) is an icon's name, such as icon=\"ellipsis\"; got {icon!r}")
     given = list(items) if isinstance(items, (list, tuple)) else None
     if not given or not all(isinstance(one, (Button, Link, Reveal)) for one in given):
         raise TypeError(f"ui.menu(label, items) takes a list of ui.button, ui.link and ui.reveal; got {items!r}")
@@ -1560,7 +1693,7 @@ def menu(label: Any, items: Any, *, visible: Any = None) -> Menu:
     except NotASentence:
         raise TypeError(f"ui.menu() takes its words first, a sentence: ui.menu(\"More\", [...]); got {label!r}") \
             from None
-    return Menu(label, tuple(given), visible)
+    return Menu(label, tuple(given), visible, icon)
 
 
 @dataclasses.dataclass(eq=False)

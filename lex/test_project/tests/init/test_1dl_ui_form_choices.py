@@ -310,7 +310,7 @@ class TestCluster01dl_FormChoices(SimpleTestCase):
                         "`kind=\"choices\"` for several."),
             "kind": ([ui.field("colour", kind="colour")],
                      "Page `funds`, slot `fields`: field `colour` has the kind `colour`.\n`kind=` is one of text, "
-                     "number, money, percent, date, datetime, year, bool, choice, choices, file."),
+                     "number, money, percent, date, datetime, year, bool, choice, choices, file, email."),
         }
         for name, (fields, message) in cases.items():
             with self.subTest(case=name), self.assertRaises(PageError) as wrong:

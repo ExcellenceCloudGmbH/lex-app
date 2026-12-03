@@ -3867,3 +3867,27 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2050 | A page load reads the grants once | one read; RFDS's `ui_permissions` filled in the same event; no second hand-off |
 
 **Scenario range:** 1.2030 – 1.2050 (1.2048 – 1.2050: the review's minors). **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).
+
+### 1ix. Batch N: forms, field rows, files and four small parts an internal tool needed ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2051 | A side button needs only the fields it names | `ui.button(needs=["title"])` in `buttons=` runs with the title alone (other required fields empty, no rows); no title is marked at it; a bad date still marked by its kind; "Still missing:" drawn; an unknown name stops the build |
+| 1.2052 | Enter does not send a form that says so | `enter_submits=False` on `ui.form` and `ui.fields` draws the key handler; node: Enter stopped in a one-line input only |
+| 1.2053 | A repeat takes the app's cap and says it | `max=120` takes 120 rows, refuses 121 in words at the rows; "At most N rows." beside Add (20 by default); `max=501` refused |
+| 1.2054 | A row's choice keeps what the person typed | `"allow_new": True` draws the combobox that offers it; the option saved as itself, the text with spaces collapsed; over 200 characters marked |
+| 1.2055 | A refusal marks the fields it names | `ui.Refuse("", fields={...})`: a row slot and a field carry the server's words; an unknown name marks nothing; "Check the marked fields." above the submit |
+| 1.2056 | A menu may open from an icon | `ui.menu(icon="ellipsis")` is RFDS's icon button named by its words; without, the labelled button; `icon=` checked |
+| 1.2057 | A key figure carries a note and may span two columns | `note=` is RFDS's footnote; `wide=True` marked and spanned by the stylesheet; `wide=` checked |
+| 1.2058 | A tool's lists, captions and preformatted lines | `ui.messages(marked=True)` draws list, caption and pre blocks (written and state lines); node's splitter and the server's agree; unmarked lines are not split |
+| 1.2059 | Raw code and lex.ui run one at a time | `ui.hold.take` granted then refused while held; a lex.ui action refused in the hold's words, run once released; the raw side sees an exclusive job's words; `ui.hold.shown` a browser value |
+| 1.2060 | A row is its value as a button that opens its dialog | `ui.field_rows(opens=)`: one dialog over the rows; an empty required dialog row marked "Fill this in."; the dialog writes the value the handler gets (never the browser's); an unknown key opens nothing |
+| 1.2061 | A file limit follows a value the server holds | `max_mb=State.limit_mb`: the hint says it; a drop over it refused in words, taken once the value grew; the send refuses it once the value shrank; another state's value stops the build |
+| 1.2062 | A whole file is checked with its SHA-256 | `check_file(file, held)` gets each whole file with `.sha256` and the held files; a duplicate refused in its words; the handler gets the files with their SHA-256 |
+| 1.2063 | Leaving may Save and continue | `guard="save"` draws lex-app's guard with three answers fed the form's sends and answer; node: sent leaves, a new answer or 30 s stays, else waits; a job's form refused; `guard=` checked |
+| 1.2064 | A draft is kept for its tab, person and page only | `ui_draft_keep/ask/drop`: only the draft fields come back (no `draft=False` field, file or stranger name); another tab, page or person gets nothing; a refused send keeps it, a sent one and Discard drop it; over 256 KB not kept |
+| 1.2065 | Each file of a drop is the field's as it arrives | `one_by_one=True`: the browser told 1, 2, 3 files as they arrive; a wrong fourth refused, the three stay; without it the drop is refused whole; one file refused |
+| 1.2066 | A dialog's check refuses and offers a reload | `ui.dialog(check=)` raising `ui.Refuse(action=ui.button("Reload page", ...))`: the dialog stays closed, the toast offers the button by its place (`ui_offered`), the server runs the handler, the next opening opens |
+| 1.2067 | An e-mail field takes an address and refuses anything else | `kind="email"`: the browser's e-mail input (type, inputmode, autocomplete); the address saved trimmed; four wrong shapes marked in the kinds' words; empty and required "Enter a value." |
+
+**Scenario range:** 1.2051 – 1.2067 (1.2068 – 1.2089 left free in the letter's range; 1iy takes 1.2090 on). **Test file:** `lex/test_project/tests/init/test_1ix_ui_batch_n.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ix](batches.md).

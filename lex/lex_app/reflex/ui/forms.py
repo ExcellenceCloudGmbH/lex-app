@@ -27,7 +27,7 @@ from typing import Any
 from lex.lex_app.reflex.ui import results, runs
 
 #: What a field can be: the words ``ui.fact`` takes for showing a value.
-KINDS = ("text", "number", "money", "percent", "date", "datetime", "year", "bool", "choice", "choices", "file")
+KINDS = ("text", "number", "money", "percent", "date", "datetime", "year", "bool", "choice", "choices", "file", "email")
 
 #: The name of the handler argument that receives a form's values.
 VALUES = "values"
@@ -65,6 +65,24 @@ class Expect:
     when: tuple = ()                    # ``visible_when=``: (the other field's key, the values that show it, as text)
     new: bool = False                   # ``allow_new=True``: a value not among the options is the user's own
     most: int = 0                       # ``max_length=``: the most characters a text takes (0: none of its own)
+    #: Judged for a side button that does not need it (``ui.button(needs=[...])``): nothing in it is required --
+    #: a ``ui.field_rows`` row's own ``required`` too -- and every value is still read by its kind.
+    relaxed: bool = False
+
+
+def needing(fields: tuple, needs: tuple) -> tuple:
+    """``fields`` as a side button with ``needs=`` judges them: the ones it names are required (a repeat: one row at
+    least), every other is :attr:`Expect.relaxed` -- not required, no fewest rows, its rows' fields not required."""
+    def relax(expect: Expect) -> Expect:
+        return dataclasses.replace(expect, required=False, low=0, relaxed=True,
+                                   rows=tuple(relax(one) for one in expect.rows))
+
+    def need(expect: Expect) -> Expect:
+        if expect.kind == "repeat":
+            return dataclasses.replace(expect, low=max(expect.low, 1))
+        return dataclasses.replace(expect, required=True)
+
+    return tuple(need(one) if one.key in needs else relax(one) for one in fields)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -385,7 +403,9 @@ _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _MOMENT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?"
                      r"(?:Z|[+-][0-9]{2}:[0-9]{2})?")
 _YEAR = re.compile(r"[0-9]{4}")
-#: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): a repeat has at most 50 rows.
+#: An e-mail address's shape: a local part, "@", a domain of two labels or more; no spaces, one "@" (RFC 5321's lengths).
+_EMAIL = re.compile(r"[^\s@]{1,64}@(?=.{1,253}$)[^\s@.]+(?:\.[^\s@.]+)+")
+#: A ``ui.repeat`` row's number in a field's name (``holders.3.name``): a repeat has at most 500 rows.
 _ROW = re.compile(r"[0-9]{1,3}")
 #: The highest place a row handler's ``row`` is read as (a repeat has at most 50 rows): anything else is no row.
 REPEAT_PLACES = 1000
@@ -500,10 +520,15 @@ def clean(expect: Expect, raw: Any, options: Any = None) -> tuple[Any, str]:
     if isinstance(raw, (list, tuple)):          # a name sent twice: the last one counts
         raw = raw[-1] if raw else ""
     if raw is None or (isinstance(raw, str) and not raw.strip()):
-        empty = "" if kind == "text" else None
+        empty = "" if kind in ("text", "email") else None
         if not expect.required:
             return empty, ""
         return empty, (_say("choose", "Choose one.") if kind == "choice" else _say("required", "Enter a value."))
+    if kind == "email":                         # its shape only: whether it reaches anyone is not known here
+        text = _text(raw, 320)
+        if not _EMAIL.fullmatch(text) or ".." in text:
+            return "", _say("email", "Enter an e-mail address, such as name@example.com.")
+        return text, ""
     if kind == "text":
         text = str(raw).strip()
         # Counted as the browser counts: a line break is one character there, and a form's payload sends it as CRLF
@@ -602,7 +627,7 @@ def _unchanged(moment: Any, carried: Any) -> Any:
 
 def _empty(expect: Expect) -> Any:
     """What a field arrives as when nothing was entered (or it was hidden)."""
-    if expect.kind == "text":
+    if expect.kind in ("text", "email"):
         return ""
     if expect.kind == "bool":
         return False
@@ -666,7 +691,7 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
 
 
 #: The kinds a row of ``ui.field_rows`` may be: each is drawn by the browser in every slot.
-ROW_KINDS = ("text", "number", "date", "year", "bool", "choice")
+ROW_KINDS = ("text", "number", "date", "year", "bool", "choice", "dialog")
 #: A server row's key: what its value is filed under, and part of the name its input is sent by.
 _ROW_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 #: A row's key sent beside its value: ``<field>.<slot>`` + this.
@@ -705,13 +730,35 @@ def server_rows(expect: Expect, state: Any) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def row_expect(row: dict) -> Expect:
-    """One server row as the server checks its value: its kind, ``required`` and options."""
+#: The most characters of a choice row's own text (``"allow_new": True``).
+ROW_NEW_MOST = 200
+
+
+def row_expect(row: dict, *, relaxed: bool = False) -> Expect:
+    """One server row as the server checks its value: its kind, ``required`` (not for a side button that does not
+    need the rows: ``relaxed``), options, and for a choice with ``"allow_new": True`` the person's own text."""
     kind = str(row.get("kind", "text"))
     options = row.get("options") if kind == "choice" else None
     if isinstance(options, dict):
         options = tuple(options)
-    return Expect(str(row["key"]), kind, bool(row.get("required")), tuple(options) if options is not None else None)
+    new = kind == "choice" and row.get("allow_new") is True
+    return Expect(str(row["key"]), kind, bool(row.get("required")) and not relaxed,
+                  tuple(options) if options is not None else None, new=new, most=ROW_NEW_MOST if new else 0)
+
+
+def _row_value(one: Expect, row: dict, raw: Any) -> tuple[Any, str]:
+    """One server row's value: a dialog row's is the state's own (the form never sends it), checked only for being
+    filled when the row is required; a choice row that keeps the person's own text gives the option or that text (at
+    most :data:`ROW_NEW_MOST` characters); every other row is read by its kind."""
+    if one.kind == "dialog":
+        value = row.get("value")
+        return value, (_say("dialog_row", "Fill this in.") if one.required and _blank(value) else "")
+    value, problem = clean(one, raw)
+    if one.new and isinstance(value, dict):
+        value = value["value"]
+        if len(str(value)) > ROW_NEW_MOST:
+            return None, _say("too_long", "At most {count} characters.", count=ROW_NEW_MOST)
+    return value, problem
 
 
 def _field_rows(expect: Expect, given: dict, state: Any) -> tuple[dict, dict]:
@@ -734,8 +781,8 @@ def _field_rows(expect: Expect, given: dict, state: Any) -> tuple[dict, dict]:
     problems: dict[str, str] = {}
     unseen: list[str] = []
     for index, row in enumerate(rows):
-        one = row_expect(row)
-        values[one.key], problem = clean(one, given.get(f"{expect.key}.{index}"))
+        one = row_expect(row, relaxed=expect.relaxed)
+        values[one.key], problem = _row_value(one, row, given.get(f"{expect.key}.{index}"))
         if problem:
             problems[f"{expect.key}.{index}"] = problem
             if row.get("hidden"):               # the server hides the row: its problem is named where it shows
@@ -776,6 +823,13 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
             values[expect.key] = list(files) if expect.many else (files[0] if files else None)
             if expect.required and not files:
                 problems[expect.key] = _say("file", "Choose a file.")
+            if expect.options_field and state is not None:  # a limit that follows a state value: as it is now
+                most = uploads.bytes_within(getattr(state, expect.options_field, None),
+                                            uploads.FOLLOWING_MB * 1_000_000)
+                over = [one for one in files if one.size > most]
+                if over:
+                    problems[expect.key] = uploads._say("large", "{name} is larger than {mb} MB.", name=over[0].name,
+                                                        mb=f"{most / 1_000_000:g}")
             continue
         options = getattr(state, expect.options_field, None) if expect.options_field and state is not None else None
         if expect.search:
@@ -927,7 +981,8 @@ def _missing(receives: Receives, given: dict, state: Any, key: str, owner: Any =
                 missing.append(expect.key)
         elif expect.kind == "rows":             # a required row of the server's that holds nothing
             rows = server_rows(expect, owner) if expect.key not in problems else []
-            if any(one.get("required") and _blank(_plain(given.get(f"{expect.key}.{index}")))
+            if any(one.get("required") and _blank(one.get("value") if one.get("kind") == "dialog"   # the state's
+                                                  else _plain(given.get(f"{expect.key}.{index}")))
                    for index, one in enumerate(rows)):
                 missing.append(expect.key)
         elif expect.required and _blank(values.get(expect.key)) and (
@@ -1068,6 +1123,36 @@ def files_in(receives: Receives, values: dict) -> list:
     return found
 
 
+def mark_fields(state: Any, key: str, receives: Receives, named: dict, owner: Any = None) -> None:
+    """``ui.Refuse(fields=)``: each named field's words drawn as its own problem, under the form's ``key``. A name is
+    a field's key, or ``"<rows key>.<row key>"`` for a ``ui.field_rows`` row (found among the rows ``owner``, the
+    submit's state, holds now). A name the form does not hold is logged and dropped: nothing else is marked."""
+    import logging
+
+    known = {one.key: one for one in receives.fields}
+    problems: dict[str, str] = {}
+    for name, text in named.items():
+        head, _, rest = str(name).partition(".")
+        one = known.get(head)
+        if one is not None and not rest:
+            problems[head] = str(text)
+            continue
+        if one is not None and one.kind == "rows":
+            try:
+                rows = server_rows(one, owner if owner is not None else state)
+            except ValueError:
+                rows = []
+            index = next((at for at, row in enumerate(rows) if row["key"] == rest), None)
+            if index is not None:
+                problems[f"{head}.{index}"] = str(text)
+                continue
+        logging.getLogger(__name__).warning("lex.ui: ui.Refuse(fields=) names %r, which %s does not hold; dropped",
+                                            name, receives.where or "the form")
+    if problems:
+        _set_invalid(state, key, {**{name.split("|", 1)[1]: text for name, text in dict(state.ui_invalid).items()
+                                     if name.startswith(f"{key}|")}, **problems})
+
+
 def _set_invalid(state: Any, key: str, problems: dict) -> None:
     kept = {name: text for name, text in dict(state.ui_invalid).items() if not name.startswith(f"{key}|")}
     state.ui_invalid = {**kept, **{f"{key}|{field}": text for field, text in problems.items()}}
@@ -1150,8 +1235,17 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
 
 def accepted(state: Any, key: str) -> None:
     """A job the form started that leaving does not stop: what was entered is taken, as after a success -- a guarded
-    form (``ui.form(guard=True)``) is clean again (``ui_sent``)."""
+    form (``ui.form(guard=True)``) is clean again (``ui_sent``), and its draft goes."""
     state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
+    _drop_draft(state, key)
+
+
+def _drop_draft(state: Any, key: str) -> None:
+    """The form ``key`` was sent with success: its draft (``ui.form(draft=True)``) goes."""
+    from lex.lex_app.reflex.ui import drafts
+
+    if key in drafts._FORMS:
+        drafts.drop(state, key)
 
 
 def refused(state: Any, key: str, title: str, message: str) -> None:
@@ -1167,6 +1261,7 @@ def done(state: Any, key: str, *, close: bool = False, run: str | None = None) -
     """
     state.ui_done = {**dict(state.ui_done), key: True}
     state.ui_sent = {**dict(state.ui_sent), key: int(dict(state.ui_sent).get(key, 0)) + 1}
+    _drop_draft(state, key)
     if close and state.ui_asking:
         state._ui_close_asking()
     from lex.lex_app.reflex.ui import uploads
