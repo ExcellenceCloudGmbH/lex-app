@@ -269,16 +269,36 @@ def _pickled(value: Any) -> bytes:
     """``value`` as the bytes a key keeps (G74): a ``TypeError`` or ``ValueError`` in words when it cannot be kept."""
     import pickle
 
+    class _Capped:
+        """Where the pickling writes: it stops the pickling once the value is past the limit (O-7), so a large value
+        is never pickled whole -- the pickler writes in frames of at most 64 KB."""
+
+        def __init__(self) -> None:
+            self.parts: list[bytes] = []
+            self.size = 0
+
+        def write(self, data: bytes) -> int:
+            self.size += len(data)
+            if self.size > SNAPSHOT_BYTES:
+                raise _TooLarge
+            self.parts.append(bytes(data))
+            return len(data)
+
+    out = _Capped()
     try:
-        kept = pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
+        pickle.Pickler(out, protocol=pickle.HIGHEST_PROTOCOL).dump(value)
+    except _TooLarge:
+        raise ValueError(f"ui.review(snapshot=True): the reviewed value is larger than {SNAPSHOT_BYTES // 1024} KB, "
+                         f"the most a review keeps without workspace=. Give the job @ui.job(workspace=...) to keep "
+                         f"a larger one in its area.") from None
     except Exception as exc:  # noqa: BLE001 - said in words: the summary's failure
         raise TypeError(f"ui.review(snapshot=True): the reviewed value cannot be kept without workspace= "
                         f"({type(exc).__name__}). Give the job @ui.job(workspace=...) to keep it in its area.") from None
-    if len(kept) > SNAPSHOT_BYTES:
-        raise ValueError(f"ui.review(snapshot=True): the reviewed value is {len(kept) // 1024 + 1} KB; without "
-                         f"workspace= it may be at most {SNAPSHOT_BYTES // 1024} KB. Give the job "
-                         f"@ui.job(workspace=...) to keep a larger one in its area.")
-    return kept
+    return b"".join(out.parts)
+
+
+class _TooLarge(Exception):
+    """The reviewed value passed :data:`SNAPSHOT_BYTES` while it was pickled."""
 
 
 def issue(*, tab: str, owner: str, job: str, call: str, boxes: int = 0, word: str | None = None,
@@ -548,6 +568,16 @@ def arm_for(*, tab: str, owner: str, job: str, call: str) -> str:
                 _drop(old)
         _add(key, _Key(tab, owner, job, call, now, (0, None), state="armed", armed=now))
     return key
+
+
+def cancel_armed(*, tab: str, owner: str, job: str) -> int:
+    """Every armed, unspent key of ``tab`` and ``owner`` for ``job`` (any call) ends: the write they were armed for was
+    recorded already (``ui.dialog(once=True)``, O-1). Returns how many."""
+    with _LOCK:
+        gone = [key for key in _BY_TAB.get((tab, owner), ()) if _KEYS[key].job == job and _KEYS[key].state == "armed"]
+        for key in gone:
+            _drop(key)
+    return len(gone)
 
 
 def spend_bound(*, tab: str, owner: str, job: str, call: str) -> str:

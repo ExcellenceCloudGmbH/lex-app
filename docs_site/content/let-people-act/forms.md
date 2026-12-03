@@ -1551,7 +1551,10 @@ class Booking(ui.State):
 - **`"disabled"`**: the reason the option cannot be picked, a sentence. It is drawn disabled, with the
   reason as its second line, and the server never accepts it: it is left out of what the form takes,
   an earlier offer of the same value is withdrawn, and a form sending it is refused at the field in
-  the reason's words.
+  the reason's words -- also with `allow_new=True`, when the person types its value or its label as
+  their own text (spaces and case do not matter). The server keeps only digests of a disabled
+  option's value and label with the stored state; its reason stays in the process's memory, so
+  after a reconnect to another process the refusal says "This option cannot be chosen." instead.
 - Each text is at most 300 characters; a reason that is not text is the handler's mistake (the
   field says the search failed, and the log says why).
 

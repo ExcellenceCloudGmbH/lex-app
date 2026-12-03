@@ -3948,5 +3948,12 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2114 | A field-less confirmation runs only from its dialog | the body lists what the check worked out; the submit runs once with `{}`; its straight event runs nothing; without `check=` behind a button it is refused |
 | 1.2115 | A dialog's words follow state values | the submit's words and the title are the state values, the handler's name while empty |
 | 1.2116 | The docs name each new part | lex.ui's docstring; the dialogs, fields and job pages |
+| 1.2117 | A once=True job write runs once whatever the timing | a start armed between the first start's spend and its "written" writes nothing (also after Close); one armed after the write while open writes nothing; the opening's key is spent |
+| 1.2118 | A send before the load has started is refused | the dialog reads from the dispatch (`ui_dialog_reading`); a send while the load waits in its rule writes nothing and says "Still checking."; the mark goes when the load ends; the submit greyed by it |
+| 1.2119 | A disabled option is refused as typed text too | with `allow_new=True` its value and label, any spacing or case, refused in the reason's words; other text kept as typed |
+| 1.2120 | A disabled reason is not stored | neither the reason nor the label in `__getstate__`; the option still refused in the reason's words |
+| 1.2121 | A job's follow-up is built wherever it runs | a form's submit, a dialog's submit and a dialog's button each build their job's `opens_after=` dialog; the form's job opens it; job-options.md says so |
+| 1.2122 | The process cap drops the oldest kept value | past `SNAPSHOT_PROCESS_BYTES` the oldest value in the process goes, others stay, a key without a value is kept (a guard) |
+| 1.2123 | A value past the limit is not pickled whole | ValueError naming `workspace=`; the pickling stops long before the last part |
 
-**Scenario range:** 1.2106 – 1.2116. **Test file:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).
+**Scenario range:** 1.2106 – 1.2123 (1.2117 – 1.2123: review round 1). **Test files:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).

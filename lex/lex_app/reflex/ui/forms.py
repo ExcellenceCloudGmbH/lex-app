@@ -215,6 +215,28 @@ def _offer(key: str, raw: Any, text: str) -> dict[str, tuple[Any, str, dict]]:
     return found
 
 
+def _unpickable_digest(field: str, text: Any) -> str:
+    """A disabled option's value or label as the server notes it: a digest of the text folded as typed (spaces
+    collapsed, case folded), so no row data is kept with the stored state."""
+    import hashlib
+
+    folded = " ".join(str(text or "").split()).casefold()
+    return hashlib.sha256(f"{field}\x00{folded}".encode("utf-8")).hexdigest()[:32]
+
+
+def unpickable(state: Any, field: str, raw: Any) -> str | None:
+    """The reason the searched field ``field`` refuses ``raw`` -- the value or the label of an option offered
+    disabled, as sent or typed -- or ``None``. Its words are the row's reason while this process holds them, else
+    lex-app's sentence."""
+    if state is None or not " ".join(str(raw or "").split()):
+        return None
+    digest = _unpickable_digest(field, raw)
+    if digest not in list(dict(getattr(state, "_ui_unpickable", None) or {}).get(field) or []):
+        return None
+    why = dict(dict(getattr(state, "_ui_unpickable_why", None) or {}).get(field) or {}).get(digest)
+    return str(why) if why else _say("unpickable", "This option cannot be chosen.")
+
+
 def forget_offers(state: Any, *, visit: bool = False) -> None:
     """Drop what searched choices offered to another user of the tab; on a new visit, the matches shown.
 
@@ -226,7 +248,8 @@ def forget_offers(state: Any, *, visit: bool = False) -> None:
     user = context.user_id_of(state)
     if str(state._ui_offered_to or "") != user:
         if state._ui_offered or state.ui_matches or state._ui_unpickable or state.ui_matches_said:
-            state._ui_offered, state.ui_matches, state._ui_unpickable, state.ui_matches_said = {}, {}, {}, {}
+            state._ui_offered, state.ui_matches, state.ui_matches_said = {}, {}, {}
+            state._ui_unpickable, state._ui_unpickable_why = {}, {}
         state._ui_offered_to = user
     elif visit and (state.ui_matches or state.ui_matches_said):
         state.ui_matches, state.ui_matches_said = {}, {}
@@ -358,18 +381,29 @@ async def _search_once(state: Any, field: str, number: int) -> None:
         state.ui_matches = {**dict(state.ui_matches), field: shown}
         state.ui_matches_said = {**{name: one for name, one in dict(state.ui_matches_said).items() if name != field},
                                  **({field: raw.note} if raw.note else {})}
-        # A disabled option is never accepted: not offered, an earlier offer of it withdrawn, its reason kept.
-        refused = {value: how["description"] for value, (_, _, how) in offered.items() if how["disabled"]}
+        # A disabled option is never accepted: not offered, an earlier offer of it withdrawn, and its value and label
+        # noted as digests (stored: no row data), its reason beside them (never stored: O-4).
+        refused = {value for value, (_, _, how) in offered.items() if how["disabled"]}
         kept = {**dict(dict(state._ui_offered).get(field) or {}),
                 **{value: one for value, (one, _, how) in offered.items() if not how["disabled"]}}
         if len(kept) > OFFERED:
             kept = {value: one for value, (one, _, how) in offered.items() if not how["disabled"]}
         kept = {value: one for value, one in kept.items() if value not in refused}
         state._ui_offered = {**dict(state._ui_offered), field: kept}
-        reasons = {value: why for value, why in dict(dict(state._ui_unpickable).get(field) or {}).items()
-                   if value not in kept}
-        reasons = dict(list({**reasons, **refused}.items())[-OFFERED:])
-        state._ui_unpickable = {**dict(state._ui_unpickable), field: reasons}
+        now = {}
+        for value, (_, label, how) in offered.items():
+            for text in (value, label):
+                now[_unpickable_digest(field, text)] = how["description"] if how["disabled"] else None
+        reasons = {**dict(dict(state._ui_unpickable_why).get(field) or {})}
+        digests = [one for one in list(dict(state._ui_unpickable).get(field) or []) if now.get(one, "") is not None]
+        for digest, why in now.items():
+            if why is not None:
+                digests = [one for one in digests if one != digest] + [digest]
+                reasons[digest] = why
+        digests = digests[-2 * OFFERED:]
+        state._ui_unpickable = {**dict(state._ui_unpickable), field: digests}
+        state._ui_unpickable_why = {**dict(state._ui_unpickable_why),
+                                    field: {one: reasons[one] for one in digests if one in reasons}}
 
 
 #: Handler key -> its state class, for the forms declared ``keep=True``: their result stays across visits.
@@ -875,14 +909,15 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
                 forget_offers(state)                # offered to another user of the tab: not this one's
             held = getattr(state, "_ui_offered", None) if state is not None else None
             options = dict(dict(held or {}).get(expect.search) or {})
-            if expect.new and str(given.get(f"{expect.key}__new") or "") in ("true", "1"):
+            typed = expect.new and str(given.get(f"{expect.key}__new") or "") in ("true", "1")
+            if typed:
                 options = {}                        # the user's own text, though it reads like an offered id
-            else:                                   # an option offered disabled: refused in its reason's words (G72)
-                unpickable = dict(dict(getattr(state, "_ui_unpickable", None) or {}).get(expect.search) or {})
-                reason = unpickable.get(str(given.get(expect.key) or ""))
-                if reason and str(given.get(expect.key) or "") not in options:
-                    values[expect.key], problems[expect.key] = None, str(reason)
-                    continue
+            # An option offered disabled -- its value, or its label typed as the person's own text -- is refused in its
+            # reason's words (G72, O-3).
+            reason = unpickable(state, expect.search, given.get(expect.key))
+            if reason is not None and (typed or str(given.get(expect.key) or "") not in options):
+                values[expect.key], problems[expect.key] = None, reason
+                continue
         values[expect.key], problem = clean(expect, given.get(expect.key), options)
         if problem:
             problems[expect.key] = problem
@@ -1233,6 +1268,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     """
     bound = inspect.signature(fn).bind(None, *args, **kwargs)
     others = tuple(value for name, value in list(bound.arguments.items())[1:] if name != VALUES)
+    if writes_once(state, fn) and str(state.ui_dialog_written or "") == str(state.ui_asking or ""):
+        return others, "", False        # once=True: this opening was written; a late start writes nothing (O-1)
     from lex.lex_app.reflex.ui import review
 
     # The run's argument shows in the page (ui_running): a dialog's guarded submit holds values only the server has.
@@ -1273,6 +1310,7 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     written = go and writes_once(state, fn)
     if written:                     # once=True: this opening's write has started; the dialog shows what happens (G71)
         state.ui_dialog_written, state.ui_dialog_results = str(state.ui_asking), []
+        _written_once(state, fn)
     if go and kind == "job" and state.ui_asking and not written:    # the dialog that asked closes
         state._ui_close_asking()
     if go:
@@ -1290,6 +1328,33 @@ def writes_once(state: Any, fn: Any) -> bool:
 
     opened = dialogs.registered(str(state.ui_asking or ""))
     return opened is not None and opened.once and opened.submit is not None and ident(opened.submit) == ident(fn)
+
+
+def _written_once(state: Any, fn: Any) -> None:
+    """The write of the open ``once=True`` dialog is recorded (O-1): the opening's one-time key is spent, so no later
+    send arms another start, and every start of the submit already armed on this tab for this person -- a send that
+    armed one while this write was starting -- is no longer current."""
+    from lex.lex_app.reflex.ui import context, review
+
+    state._ui_drop_key()
+    try:
+        tab = str(state.router.session.client_token or "")
+    except Exception:  # noqa: BLE001 - no router: nothing armed can be found for it either
+        tab = ""
+    review.cancel_armed(tab=tab, owner=context.user_id_of(state), job=ident(fn))
+
+
+def read_ended(state: Any, key: str) -> None:
+    """A run of the handler ``key`` ended however it ended (refused before it started too): when it is the open
+    dialog's ``load=``, the dialog is no longer reading (O-2). Call holding the tab's lock."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    reading = str(getattr(state, "ui_dialog_reading", "") or "")
+    if not reading:
+        return
+    opened = dialogs.registered(reading)
+    if opened is None or opened.load is None or runs.key_of(opened.load) == key:
+        state.ui_dialog_reading = ""
 
 
 def written_by(state: Any, key: str) -> bool:

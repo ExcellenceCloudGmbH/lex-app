@@ -256,7 +256,7 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             (also on an action): one at a time on its page, the other buttons
                             greyed "... is running."; ``latest=True``: a new start
                             stops the running one, and only the newest writes; ``opens_after=NEXT``
-                            the ``ui.dialog`` it opens after it, built beside every button running it
+                            the ``ui.dialog`` it opens after it, built wherever the job runs
 ``ui.progress``             what a job yields
 ``ui.job_progress``         a job's bar (its message, Stop) where the page places it: for a job another
                             handler starts (a load handing on, a field's ``on_change=``);

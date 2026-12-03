@@ -1349,6 +1349,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                 if held is not None:
                     _exclusive_release(self, key, held)
                 runs.mark_finished(self, key, arg, error=outcome)
+                forms.read_ended(self, key)          # a dialog's load= ended: it is no longer reading (O-2)
                 _ended(key, ended)
 
         @functools.wraps(fn)
@@ -1508,8 +1509,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
     """Long work, written as a plain function; the user keeps working while it runs.
 
     ``opens_after=NEXT`` (a ``ui.dialog``, or a list of them): the dialog the job opens after it with
-    ``ui.open_dialog(NEXT, ...)``. Every page that builds a button running the job builds the dialog beside it, as a
-    page's ``overlays=[NEXT]`` would: it opens only from the job's run, with values only the server holds.
+    ``ui.open_dialog(NEXT, ...)``. Every page that runs the job -- a button or menu entry, a form's or a dialog's
+    submit, a dialog's button or load -- builds the dialog beside it, as a page's ``overlays=[NEXT]`` would: it opens
+    only from the job's run, with values only the server holds.
 
     The body works on a copy of the state. Only what it changed is written back, at each
     ``yield`` and at the end; after a ``yield`` it sees what the user changed meanwhile. One run
@@ -1718,6 +1720,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             if started:
                                 follows.ended(_user_id(session), key, token)
                             return
+                        forms.read_ended(self, key)       # a dialog's load= ended, started or not (O-2)
                         if held is not None:
                             _exclusive_release(self, key, held)
                         if started:

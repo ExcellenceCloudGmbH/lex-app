@@ -192,8 +192,9 @@ never stored with the state. For a sentence or two about the whole run, return
 ## `opens_after=`: the dialog a job opens after it
 
 A job that asks a follow-up question at its end (`return ui.open_dialog(NEXT, key)`) declares that
-dialog with itself, so every page that builds a button running the job builds the dialog beside
-it -- no page needs `overlays=[NEXT]`:
+dialog with itself, so every page that runs the job builds the dialog beside it -- no page needs
+`overlays=[NEXT]`. That holds wherever the job runs from: a button or a menu entry, a form's or a
+dialog's submit, a dialog's button or its `load=`:
 
 ```python
 NEXT = ui.dialog("Rooms booked", ui.text("The rooms are booked."),

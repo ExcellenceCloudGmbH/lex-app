@@ -1782,7 +1782,19 @@ def _receiver(ctx: Build, handler: Any, also: int = 0) -> Any:
                        f"It receives what was entered as its last argument, called `values`: "
                        f"`def {body.__name__}(self{before}, values): ...`; `values[\"name\"]` is the field "
                        f"`ui.field(\"name\")`.")
+    built_after(ctx, handler)             # a form's or a dialog's submit: the job's follow-up beside it (O-5)
     return handler
+
+
+def built_after(ctx: Build, handler: Any) -> None:
+    """Build the dialogs ``handler`` opens after it (``@ui.job(opens_after=)``) beside the page ``ctx`` builds, as a
+    page's ``overlays=`` would: wherever the job runs from -- a button, a form's or a dialog's submit, a dialog's
+    button or load (G75, O-5)."""
+    from lex.lex_app.reflex.ui import handlers as ui_handlers
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    for after in ui_handlers.opens_after(handler):
+        dialogs.follow_up(ctx, after)
 
 
 def _register(ctx: Build, handler: Any, receives: rules.Receives) -> None:

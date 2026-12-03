@@ -114,3 +114,24 @@ light outside lex-app, as lex-app's rule says (batch T); no dark shot was taken.
   them: a press reaching another backend process is refused as no longer current (fails safe).
 - A reviewed value kept without `workspace=` lives in that process's memory too, bounded as above.
 - Group headings follow the order the rows handler gives; rows of one group given apart draw the heading again.
+
+## Review round 1 (review-O.md: 0 Critical, 1 Important, 6 Minor; tests 1.2117-1.2123)
+
+- **O-1 (Important).** A `once=True` write is anchored to its opening: when "written" is recorded
+  (`forms._written_once`) the opening's one-time key is spent and every armed, unspent start of the submit on the tab
+  for the person ends (`review.cancel_armed`); and `forms.receive` refuses the write of an opening already written. A
+  `@ui.job` submit spends its key outside the tab's lock, so a second send could arm a start in between; that start
+  now runs nothing, whether the dialog is still open or was closed (1.2117).
+- **O-2.** The dialog is "reading" from the moment the server hands its `load=` on (`State.ui_dialog_reading`, set in
+  `_ui_opening`), not only once the load has started; `forms.read_ended` clears it when the load ends, however it ends
+  (an action's end, a job's wind-up, started or not), and a new opening or Close clears it too. Sends are refused and
+  the submit greyed while it is set (1.2118, the gap reproduced by a load held in its rule). The body shows the state
+  until the load writes: documented that the check empties what an earlier opening left.
+- **O-3, O-4.** A disabled option's value and label are noted as digests of the folded text (stored, no row data); its
+  reason beside them is never stored (`_ui_unpickable_why`, stripped in `__getstate__`). A form refuses them as the
+  option or as text typed with `allow_new=True`, in the reason's words, or "This option cannot be chosen." when this
+  process no longer holds the reason (1.2119, 1.2120).
+- **O-5.** `opens_after=` is built wherever the job runs: a button or menu entry (`Button.click`), a form's or a
+  dialog's submit (`forms._receiver` -> `built_after`), a dialog's button or load (`dialogs.opened`) (1.2121).
+- **O-6.** The process-wide cap is pinned by 1.2122 (a guard). **O-7.** The value is pickled into a writer that stops
+  at `SNAPSHOT_BYTES` (`review._pickled`), so a large value is never pickled whole (1.2123).

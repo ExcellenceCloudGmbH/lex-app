@@ -324,6 +324,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: What the written dialog's submit said happened to each item (its ``ui.results``): ``{"label", "tone", "text"}``.
     #: Data: it reaches the browser and is never stored with the state (:meth:`__getstate__`).
     ui_dialog_results: list[dict[str, str]] = []
+    #: The open ``ui.dialog`` whose ``load=`` the server has handed on and that has not ended ('' when none): set as
+    #: the load is dispatched, before it starts, so a send in between is refused and the submit is greyed (O-2).
+    ui_dialog_reading: str = ""
     #: The dialog a handler opens as its follow-up (``ui.open_dialog``): ``[its name, its values, the person's id]``
     #: until ``ui_dialog_next`` takes them back, once, for that person. Kept here, so the values never cross the
     #: browser.
@@ -410,9 +413,12 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_offered: dict[str, dict] = {}
     #: The signed-in user the offers and the matches were for: another user of the tab starts without them.
     _ui_offered_to: str = ""
-    #: Searched field id -> the values offered disabled (a row's ``"disabled"``) -> the reason: never accepted, and a
-    #: form sending one is refused at the field in the reason's words.
-    _ui_unpickable: dict[str, dict] = {}
+    #: Searched field id -> digests of the values and labels of the options offered disabled (a row's
+    #: ``"disabled"``): never accepted, also typed as text. Digests only: no row data is stored (O-4).
+    _ui_unpickable: dict[str, list] = {}
+    #: Searched field id -> digest -> the reason a form sending it is refused with. Data: never stored with the state
+    #: (:meth:`__getstate__`); without it the refusal is lex-app's sentence.
+    _ui_unpickable_why: dict[str, dict] = {}
     #: Where a guarded form's successful submit sends the person, ``[path, replace]``, until the browser has re-taken
     #: the form's snapshot and asks for it (:meth:`ui_go`); ``[]`` when nothing waits.
     _ui_going: list = []
@@ -468,6 +474,9 @@ class State(rx.State, metaclass=_StateMeta):
                 stored[name] = {}
         if stored.get("ui_dialog_results"):
             stored["ui_dialog_results"] = []
+        backend = stored.get("_backend_vars")
+        if isinstance(backend, dict) and backend.get("_ui_unpickable_why"):
+            stored["_backend_vars"] = {**backend, "_ui_unpickable_why": {}}     # a reason may hold row data (O-4)
         return stored
 
     user = property(lambda self: context.current().session.user)
@@ -925,6 +934,8 @@ class State(rx.State, metaclass=_StateMeta):
             self.ui_asking_ticks = []
         if self.ui_dialog_written or self.ui_dialog_results:
             self.ui_dialog_written, self.ui_dialog_results = "", []
+        if self.ui_dialog_reading:
+            self.ui_dialog_reading = ""
 
     def _ui_drop_key(self) -> None:
         from lex.lex_app.reflex.ui import review
@@ -996,10 +1007,11 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_dialog_for = context.user_id_of(self)
         self.ui_asking_ticks = ticks
         self.ui_invalid, self.ui_refused = {}, {}
-        self.ui_dialog_written, self.ui_dialog_results = "", []
+        self.ui_dialog_written, self.ui_dialog_results, self.ui_dialog_reading = "", [], ""
         if dialogs.keyed(declared):
             await self._ui_issue_key(declared.submit, values)
         if declared.load is not None and await self._ui_arm_guarded(declared.load, values, dialogs.keyed(declared)):
+            self.ui_dialog_reading = dialog         # from now until the load ends: no send (O-2)
             yield declared.load(*values)            # what the dialog is about, read now it is open (G71)
 
     async def _ui_arm_guarded(self, handler: Any, values: list, keyed: bool) -> bool:
@@ -1113,7 +1125,8 @@ class State(rx.State, metaclass=_StateMeta):
             return
         if declared.once and self.ui_dialog_written == dialog:
             return                                  # written once for this opening: a second send runs nothing
-        if declared.load is not None and dict(self.ui_running).get(runs.key_of(declared.load)):
+        if declared.load is not None and (self.ui_dialog_reading == dialog or
+                                          dict(self.ui_running).get(runs.key_of(declared.load))):
             from lex.lex_app.reflex.ui import results
 
             for event in results.to_events([results.Toast(results.message(*DIALOG_READING), "warning")]):

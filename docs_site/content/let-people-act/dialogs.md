@@ -562,12 +562,17 @@ OTHERS = ui.dialog("Move the other bookings too?", ui.each(Moving.reached, lambd
 ```
 
 - **`load=`** is an `@ui.action` or an `@ui.job` taking the dialog's values, run by the server once
-  the dialog has opened (after its check). A job runs off the tab's lock: its progress shows in the
-  dialog, and the submit is greyed while it runs ("Still checking."); a send that arrives anyway is
-  refused in those words. A button with the same handler reads again without closing.
+  the dialog has opened (after its check). The dialog is "reading" from the moment the server hands
+  the load on -- before it has started -- until it ends, however it ends: the submit is greyed
+  ("Still checking."), and a send that arrives anyway is refused in those words. A job runs off the
+  tab's lock, its progress shown in the dialog. A button with the same handler reads again without
+  closing. Until the load has written, the body shows what the state holds: when an earlier
+  opening's values must not show, let the check empty them.
 - **`once=True`**: the submit runs once per opening. The opening's one-time key is the write's
-  idempotent key: once the submit's body has started (its fields passed), a second send -- a double
-  click, an event sent again -- runs nothing, and neither do the dialog's buttons. It needs
+  idempotent key: once the submit's body has started (its fields passed), that key is spent, every
+  start of the submit already armed on the tab ends, and the write itself refuses a written opening,
+  so a second send -- a double click, an event sent again, one armed while a job's write was
+  starting -- runs nothing, and neither do the dialog's buttons. It needs
   `check=`, or a dialog only `ui.open_dialog` opens (a button opening it without a check is refused
   when the page is built).
 - **What happened stays in the dialog.** Once written, the dialog shows, under its body, a job's

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2116
+max_scenario: 2123
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4143,10 +4143,10 @@ letters:
       row in light). After P-1: cluster 1 1881 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.
   iz:
     title: 'Batch O: a dialog''s buttons and second write, a searched choice that speaks, a small reviewed value, a job''s own follow-up'
-    scenarios: '1.2106-1.2116'
+    scenarios: '1.2106-1.2123'
     status: complete
     tests:
-      pass: 11
+      pass: 18
       skip: 0
       xfail: 0
     note: >-
@@ -4167,3 +4167,12 @@ letters:
       (snapshot=True without workspace= is declared), 1fr 1.1216 (a dialog with submit= and no fields is declared and
       refused at build without check=; a body button with values of its own is a TypeError).
       Cluster 1 (init, initial_data included): 1935 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchO/shots/.
+      Review round 1 (review-O.md: 0 Critical, 1 Important, 6 Minor; test_1iz_ui_batch_o_review.py, 1.2117-1.2123):
+      these fail when a once=True job write runs again for a start armed while the first was starting, or the
+      opening's key outlives the write (1.2117, O-1: at e5e017a7 the window's start wrote twice), a send between a
+      load's dispatch and its start writes (1.2118, O-2: at e5e017a7 it wrote), a disabled option is taken as typed
+      text with allow_new=True (1.2119, O-3), a disabled reason or label reaches the stored state (1.2120, O-4), a job's
+      opens_after= is not built for a form's or a dialog's submit or a dialog's button (1.2121, O-5), the process-wide
+      snapshot cap drops the wrong value (1.2122, O-6: a guard, passing at e5e017a7), or a value past the limit is
+      pickled whole (1.2123, O-7). Six of the seven fail at e5e017a7 (1.2122 is a guard). After round 1: cluster 1
+      1942 pass / 0 fail / 15 skipped; docs site 211 pass.

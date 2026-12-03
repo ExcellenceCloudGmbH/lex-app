@@ -526,6 +526,8 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         _BUTTONS.setdefault(name_of(declared), {})[table_actions.where(ctx)] = named if picks else ""
         if not picks:
             _PINNED[ident] = tuple(button.args)
+    for runs_here in (declared.load, *(one.handler for one in declared.buttons)):
+        forms.built_after(ctx, runs_here)          # a dialog's button or load: its job's follow-up (O-5)
     body = _body(at, tuple(_pressing(declared.body, declared, ident)))
     resets: list = []
     cancel = rfds.button(say("Cancel"), on_click=State.ui_ask_close(False))
@@ -555,7 +557,7 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         shown = rx.cond(words.to(str) != "", words, say(named)) if isinstance(words, rx.Var) else say(words)
         waiting: dict = {}
         if declared.load is not None:         # the submit waits for what the dialog reads (G71)
-            reading = runs.running(declared.load)
+            reading = runs.running(declared.load) | (State.ui_dialog_reading == ident)   # from its dispatch (O-2)
             waiting = {"disabled": reading, "disabled_reason": rx.cond(reading, say("Still checking."), None)}
         why_not = vocab.exclusive_why_not(ctx, handler, waiting)
         send = rfds.button(shown, type="submit", intent="primary", loading=runs.running(handler), **why_not)
