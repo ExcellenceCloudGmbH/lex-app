@@ -1231,6 +1231,27 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_revealed = [one for one in self.ui_revealed if one != section]
 
     @rx.event
+    def ui_row_removed(self, key: str, form: str, rows: str, number: int):
+        """A ``ui.repeat`` row was removed in the browser (M-r1-2): what the server holds for its number -- its
+        fields' problems (``ui_invalid``) and the live form's last digests of it -- goes, so a row given that number
+        again starts clean. It only forgets this tab's own marks for that row."""
+        from lex.lex_app.reflex.ui import forms
+
+        place = forms.whole(number, 1000)
+        if place is None or not all(isinstance(one, str) and one for one in (key, form, rows)):
+            return
+        prefix = f"{rows}.{place}."
+        invalid = {name: text for name, text in dict(self.ui_invalid).items()
+                   if not name.startswith(f"{key}|{prefix}")}
+        if invalid != dict(self.ui_invalid):
+            self.ui_invalid = invalid
+        seen = dict(self._ui_live_seen)
+        mine = seen.get(form)
+        if isinstance(mine, dict) and any(str(name).startswith(prefix) for name in mine):
+            seen[form] = {name: digest for name, digest in mine.items() if not str(name).startswith(prefix)}
+            self._ui_live_seen = seen
+
+    @rx.event
     def ui_ask_close(self, open: bool = False):  # noqa: A002 - the name Radix gives the value
         """The open dialog was answered or dismissed: its ``on_dismiss=`` runs when it was dismissed unsent (G86)."""
         if not open:
@@ -1250,6 +1271,14 @@ class State(rx.State, metaclass=_StateMeta):
             return []
         if declared.once and str(self.ui_dialog_written or "") == asking:
             return []
+        if declared.submit is not None:
+            from lex.lex_app.reflex.ui import handlers, review, runs
+
+            if dict(self.ui_running).get(runs.key_of(declared.submit)):
+                return []                           # its send is running: a dismiss never follows a write (I-r1-2)
+            # A send not started yet ends here: its armed start runs nothing, so the dismissal is the one outcome.
+            review.cancel_armed(tab=str(self.router.session.client_token or ""), owner=context.user_id_of(self),
+                                job=handlers.load_id(declared.submit))
         return [declared.on_dismiss()]
 
 

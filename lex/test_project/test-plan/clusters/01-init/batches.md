@@ -6743,3 +6743,12 @@ refusal (`forms.written_by` in the job's refusal path), never a toast followed b
 "reason"))` greys the submit and `State.ui_dialog_submit` refuses in the reason's words; `cancel_label=`; `on_dismiss=`
 run by `State.ui_ask_close(False)` and by a page opened while the dialog is open (`State._ui_dismissed`). All 5 fail at
 eb5d1aad. After the dialogs: cluster 1 (init, initial_data included) 1967 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+Review round 2 (`review-Q-r1.md`, 2 Important, 3 Minor; 1.2149-1.2154 in `test_1ja_ui_batch_q_review_2.py`, classes
+`TestCluster01ja_ReviewRound2`, `_ReviewRound2Docs`; fixture `JdRooms`): I-r1-1 a dialog's `disabled=` is read where its
+submit runs (`handlers._held_back`, actions and jobs), so its event sent straight is refused too; I-r1-2 a dismissal ends
+the submit's armed start (`review.cancel_armed`) and skips `on_dismiss=` while the submit runs, and `on_dismiss=` needs a
+keyed submit (refused at build without `check=`); M-r1-1 a process without the declaration refuses writes for a tab
+whose record says it views, and keeps the record; M-r1-2 Remove sends `State.ui_row_removed`, dropping that row's
+problems and live digests; M-r1-3 a dialog's check is a read only while it runs as the check (`handlers._AS_CHECK`). All
+6 fail at ebb5db2c. After round 2: cluster 1 (init, initial_data included) 1973 pass / 0 fail / 15 skipped; docs site 211 pass.

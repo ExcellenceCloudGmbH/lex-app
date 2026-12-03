@@ -1167,7 +1167,10 @@ class Repeat(Part):
                               _var_type=list[int], _var_data=gone.value._get_all_var_data())
             remove = rx.cond(many, rfds.button(say("Remove"), intent="tertiary", size="sm",
                                                on_click=[shown.set_value(take_out), gone.set_value(gone_too),
-                                                         *loop.cleared(number), *bump],
+                                                         *loop.cleared(number),
+                                                         State.ui_row_removed(runs.key_of(handler),
+                                                                              rules.ident(handler), self.key,
+                                                                              number), *bump],
                                                custom_attrs={"data-lex-remove-row": number.to(str),
                                                              "aria-label": say("Remove row {number}", number=place)}))
             attrs: dict = {"data-lex-row": number.to(str), "role": "group",

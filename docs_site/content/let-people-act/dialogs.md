@@ -612,13 +612,17 @@ MOVE = ui.dialog("Move the booking", fields=[ui.field("room")], submit=Rooms.mov
 ```
 
 - **`disabled=(State.flag, "reason")`** holds the submit back while the state value holds: the button
-  is greyed and says the reason, and a send anyway is refused on the server in the same words (the
-  server reads the value at the send). The value is a field or computed var of a state.
+  is greyed and says the reason, and a send anyway is refused on the server in the same words. The
+  server reads the value wherever the submit is reached -- the dialog's send, or the submit's own
+  event sent straight. The value is a field or computed var of a state.
 - **`cancel_label="Keep editing"`** is Cancel's words.
 - **`on_dismiss=State.drop_hold`** is an `@ui.action` taking nothing, run when the dialog is dismissed
   unsent -- Cancel, its X, Escape, or the page left -- to drop what it held for its opening (a
-  reservation, a lock). It does not run after a successful send, nor after a `once=True` write. It is
-  an action like any: what it drops, it finds in the server's state.
+  reservation, a lock). A dismissal never follows a write: it ends a send that has not started (its
+  armed start runs nothing, so the dismissal is the one outcome), and it skips the handler
+  while the send runs. It does not run after a successful send, nor after a `once=True` write. A
+  dialog with `on_dismiss=` needs `check=` (or only `ui.open_dialog` opens it), so its send is keyed
+  and can be ended. It is an action like any: what it drops, it finds in the server's state.
 
 ## When to use something else
 

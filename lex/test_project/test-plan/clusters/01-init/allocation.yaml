@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2148
+max_scenario: 2154
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4181,10 +4181,10 @@ letters:
       one row order (1.2125, O-r1-2). Both fail at a03751d5. After round 2: cluster 1 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
   ja:
     title: 'Batch Q: a job''s own words, rules across fields, a repeat drawn once, viewing as someone'
-    scenarios: '1.2126-1.2148'
+    scenarios: '1.2126-1.2154'
     status: complete
     tests:
-      pass: 23
+      pass: 29
       skip: 0
       xfail: 0
     note: >-
@@ -4217,3 +4217,9 @@ letters:
       (1.2145), Cancel cannot take its own words (1.2146), on_dismiss= does not run when the dialog is dismissed or
       the page left, or runs after a successful send (1.2147), or the docs do not say it (1.2148). All 5 fail at
       eb5d1aad. After the dialogs: cluster 1 (init, initial_data included) 1967 pass / 0 fail / 15 skipped; docs site 211 pass.
+      Review round 2 (review-Q-r1.md: 2 Important, 3 Minor; test_1ja_ui_batch_q_review_2.py, 1.2149-1.2154):
+      these fail when a dialog's disabled= submit runs sent straight (1.2149, I-r1-1), on_dismiss= runs after
+      the write it raced (1.2150, I-r1-2), a process without the declaration lets a viewing tab write or clears its
+      record (1.2151, M-r1-1), a removed row's problem or live digest outlives it (1.2152, M-r1-2), a dialog's check
+      pressed on a page runs while viewing (1.2153, M-r1-3), or the docs do not say it (1.2154). All 6 fail at
+      ebb5db2c. After round 2: cluster 1 (init, initial_data included) 1973 pass / 0 fail / 15 skipped; docs site 211 pass.

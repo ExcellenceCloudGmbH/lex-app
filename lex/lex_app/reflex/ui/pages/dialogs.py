@@ -193,13 +193,43 @@ def item_list(ident: str) -> Any:
 
 
 def reads(handler: Any) -> bool:
-    """Whether ``handler`` is the ``check=`` or ``load=`` of a dialog a page built: a read of lex.ui's, which runs
-    while the tab views the app as someone (``ui.view_as``)."""
+    """Whether ``handler`` is the ``load=`` of a dialog a page built: a read of lex.ui's, which runs while the tab
+    views the app as someone (``ui.view_as``). A load is guarded (it runs only from its dialog), so this is its role
+    wherever it runs; a dialog's ``check=`` is a read only as the check (``handlers.run_check``), never on a button."""
     from lex.lex_app.reflex.ui import forms
 
     target = forms.ident(handler)
-    return any(forms.ident(one) == target for dialog in list(_OPENED.values())
-               for one in (dialog.check, dialog.load) if one is not None)
+    return any(dialog.load is not None and forms.ident(dialog.load) == target for dialog in list(_OPENED.values()))
+
+
+async def held_back(state: Any, handler: Any) -> str | None:
+    """The reason of a dialog's ``disabled=`` that holds back ``handler`` -- that dialog's submit -- now, read from the
+    server's state wherever the submit is reached (G84, I-r1-1); ``None`` when none holds. Call holding the tab's
+    lock."""
+    from lex.lex_app.reflex.ui import forms
+    from lex.lex_app.reflex.ui.pages.parts import state_field
+
+    target = forms.ident(handler)
+    seen: set = set()
+    for declared in list(_OPENED.values()):
+        if declared.disabled is None or declared.submit is None or forms.ident(declared.submit) != target:
+            continue
+        holder_cls, name = state_field(declared.disabled[0])
+        if (holder_cls, name) in seen:
+            continue
+        seen.add((holder_cls, name))
+        if getattr(await state.get_state(holder_cls), name, False):
+            return declared.disabled[1]
+    return None
+
+
+def holds_back(handler: Any) -> bool:
+    """Whether some dialog's ``disabled=`` may hold back ``handler`` (its submit)."""
+    from lex.lex_app.reflex.ui import forms
+
+    target = forms.ident(handler)
+    return any(declared.disabled is not None and declared.submit is not None
+               and forms.ident(declared.submit) == target for declared in list(_OPENED.values()))
 
 
 def registered(ident: str) -> Dialog | None:
@@ -569,8 +599,9 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     if declared.check is not None and not follow:
         _check_takes(at, declared, button)
     if declared.check is None and declared.submit is not None and not follow and (
-            declared.once or not any(_is_input(one) for one in declared.fields)):
-        why = "once=True" if declared.once else "submit= and no fields (a confirmation)"
+            declared.once or declared.on_dismiss is not None or not any(_is_input(one) for one in declared.fields)):
+        why = ("once=True" if declared.once else "on_dismiss= (a dismissal must be able to end its send)"
+               if declared.on_dismiss is not None else "submit= and no fields (a confirmation)")
         raise at.fail(f"the dialog `{declared.title}` has {why} and no check=, and the button `{button.label}` opens "
                       f"it: its submit would run on an opening the browser chose.",
                       "Give the dialog a check= -- it runs on the server before the dialog opens and again when it "

@@ -406,7 +406,8 @@ ui.frame(banner=ui.message(ui.view_as.said), banner_action=ui.button("Exit", Sup
   words ("You are viewing the app as Anna Berg: nothing can be changed."), and so is a file
   dropped on a file field and every write through `self.api` -- also from a job that started
   before the view began. lex.ui's reads still run: loads, `@ui.rows` tables and searches, a
-  dialog's `check=` and `load=`, a field's `on_change=`. `@ui.action(while_viewing=True)` runs
+  dialog's `check=` (only as the check: the same action pressed on a page is refused) and `load=`,
+  a field's `on_change=`. `@ui.action(while_viewing=True)` runs
   too, for the way back (`ui.view_as.end(self)`): **its body may change state and the database --
   only its `self.api` writes are refused**, so mark only handlers that change nothing.
   `ui.view_as(may=..., writes=True)` allows writes while viewing; the signed-in person's
@@ -421,7 +422,8 @@ ui.frame(banner=ui.message(ui.view_as.said), banner_action=ui.button("Exit", Sup
   times, `may=` no longer granting or failing, the record unreadable -- ends: reads run with nobody
   acting (the signed-in person's own view), the banner clears, and the person's next write is
   refused once: "Viewing the app as Anna Berg has ended: nothing was changed." When the record
-  cannot be reached at all, every write is refused.
+  cannot be reached at all, or a server process without the `ui.view_as` declaration finds one,
+  every write is refused and the record is kept.
 - **The view belongs to the tab and the signed-in person.** Another tab views as the signed-in
   person; another person, or a new sign-in, on the tab finds no view. The tab's private values,
   drafts and runs stay the signed-in person's.

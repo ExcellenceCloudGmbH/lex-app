@@ -183,6 +183,8 @@ class Session:
     acting: Any = None
     #: Whether writes are allowed while viewing as someone (``ui.view_as(writes=True)``).
     viewing_writes: bool = False
+    #: A view record found in a process that declares no ``ui.view_as``: its writes are refused (M-r1-1).
+    viewing_record: bool = False
 
 
 def _params_of(state: Any) -> Params:

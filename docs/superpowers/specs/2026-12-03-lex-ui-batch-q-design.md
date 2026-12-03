@@ -217,3 +217,21 @@ See the batch's session file (`progress/sessions/2026-12-03-batch-q.md`) for tal
   dialog). Not after a successful send (which closes the dialog itself) nor after a `once=True` write. Chosen over
   handing it the dialog's values: what it drops is in the server's state, and an action that takes nothing cannot be
   pointed at another record by a browser.
+
+## Review round 2 (review-Q-r1.md: 2 Important, 3 Minor; tests 1.2149-1.2154)
+
+- **I-r1-1.** `disabled=` is read where the dialog's submit runs, whatever reached it: the action and job wrappers ask
+  `dialogs.held_back` (every built dialog whose submit is the handler and whose flag holds) before the body, so the
+  submit's event sent straight is refused in the reason's words too. Chosen over requiring `check=`, which would only
+  hide a plain dialog's path.
+- **I-r1-2.** A dismissal never follows a write: `State._ui_dismissed` skips `on_dismiss=` while the submit runs, and
+  otherwise ends the submit's armed, unspent start on the tab for the person (`review.cancel_armed`) before it returns
+  the handler, so a send queued before the dismissal runs nothing. `on_dismiss=` needs a keyed submit -- `check=`, or
+  a dialog only `ui.open_dialog` opens -- refused at build otherwise, as `once=True` is.
+- **M-r1-1.** A process without the `ui.view_as` declaration that finds a view record for the signed-in person refuses
+  writes ("cannot be checked") and keeps the record, never clearing it; its banner still shows the name.
+- **M-r1-2.** Remove also sends `State.ui_row_removed(key, form, rows, number)`, which drops that row's field problems
+  (`ui_invalid`) and its live digests (`_ui_live_seen`): names only, the tab's own marks.
+- **M-r1-3.** A dialog's `check=` is a read only while it runs as the check (`handlers._AS_CHECK`, set by
+  `run_check`); pressed on a page it is refused while viewing like any action. A dialog's `load=` is guarded (it runs
+  only from its dialog), so it is a read wherever it runs.

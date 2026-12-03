@@ -84,6 +84,11 @@ def _handed_on(key: str, found: list) -> None:
             endings.setdefault(("handed", key), []).extend(handed)
 
 
+#: Set while a dialog's ``check=`` runs as the check (:func:`run_check`): its role is a read of lex.ui's, which runs
+#: while the tab views the app as someone. The same action pressed on a page is no read (M-r1-3).
+_AS_CHECK: contextvars.ContextVar = contextvars.ContextVar("lex_ui_as_check", default=False)
+
+
 async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
     """Run a dialog's check -- an ``@ui.action`` -- as a press runs it, with ``args``: the events it sends, and
     whether it passed.
@@ -100,12 +105,14 @@ async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
     owner = await state.get_state(handler.state)
     endings: dict = {}
     token = _ENDINGS.set(endings)
+    checking = _AS_CHECK.set(True)
     events: list = []
     try:
         async for event in handler.fn(owner, *args):
             if event is not None:
                 events.append(event)
     finally:
+        _AS_CHECK.reset(checking)
         _ENDINGS.reset(token)
     key = runs.key_of(handler)
     handed = endings.get(("handed", key)) or []
@@ -484,6 +491,22 @@ async def rule_refusal(session: context.Session, rules: tuple) -> str | None:
         if session.rules[one] is not True:
             return session.rules[one]
     return None
+
+
+def dialogs_hold(fn: Any) -> bool:
+    """Whether a dialog's ``disabled=`` may hold back ``fn``, its submit (G84)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return dialogs.holds_back(fn)
+
+
+async def _held_back(state: Any, fn: Any) -> Exception | None:
+    """A dialog's ``disabled=`` holding back its submit ``fn`` now: the refusal in the reason's words, else ``None``.
+    Read where the submit runs, whatever reached it -- the dialog's send or the handler's event sent straight."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    reason = await dialogs.held_back(state, fn)
+    return results.Refuse(reason) if reason is not None else None
 
 
 def _reads_for_dialog(fn: Any) -> bool:
@@ -1263,7 +1286,7 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             arg = runs.arg_key(args, kwargs) if receives is None else ""
             # While viewing as someone, lex.ui's reads run (a dialog's check or load, a field's on_change=); every
             # other action is a write, refused unless declared while_viewing=True.
-            reads = (receives is not None and receives.live) or _reads_for_dialog(fn)
+            reads = (receives is not None and receives.live) or _AS_CHECK.get() or _reads_for_dialog(fn)
             session, failure = await _session(self, requirements, writes=not (while_viewing or reads))
             busy = None                              # refused about the press, not what was entered: a toast
             if failure is None:                      # guarded by a dialog or a confirmation: its key, spent now
@@ -1276,6 +1299,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
                     failure = busy = _unstarted()
             if failure is None:                      # held by a page step that is locked (``ui.steps``)
                 failure = busy = await _step_refusal(self, fn)
+            if failure is None and dialogs_hold(fn):  # a dialog's disabled= holds its submit back, however reached
+                failure = busy = await _held_back(self, fn)
             if failure is None:                      # another runs exclusively on the page (checked under the lock)
                 failure = busy = _exclusive_refusal(self, key)
             if failure is None and picks.holds(fn):  # a ui.pick's item key and value: checked against the state now
@@ -1842,6 +1867,9 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if failure is None and f"{fn.__module__}.{fn.__qualname__}" in _gated():
                         async with self:                  # held by a page step that is locked (``ui.steps``)
                             failure = busy = await _step_refusal(self, fn)
+                    if failure is None and dialogs_hold(fn):
+                        async with self:                  # a dialog's disabled= holds its submit back (I-r1-1)
+                            failure = busy = await _held_back(self, fn)
                     if failure is None and picks.keyed(fn):
                         async with self:                  # a keyed item's button: its key, an item held now
                             try:

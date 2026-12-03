@@ -3986,6 +3986,12 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2146 | Cancel says its own words | `cancel_label="Keep editing"` drawn, no "Cancel"; an empty one is a TypeError |
 | 1.2147 | A dismissed dialog runs its handler | Cancel/X/Escape and a page left run `on_dismiss=` once each; a successful send does not; a job or a handler taking values is a TypeError |
 | 1.2148 | The dialogs page names the new arguments | dialogs.md: `disabled=(`, `cancel_label=`, `on_dismiss=`, a once job's refusal; lex.ui's docstring |
+| 1.2149 | A held-back submit sent straight runs nothing | a plain dialog's action and job submits sent straight while locked are refused in the reason's words; nothing moves |
+| 1.2150 | A dismissal never follows a write | Send then Escape before the submit runs: never both the move and the drop; `on_dismiss=` without `check=` refused at build |
+| 1.2151 | A process without the declaration keeps a view and refuses writes | the write refused ("cannot be checked"), the record kept, the banner still says the view |
+| 1.2152 | A removed row's number starts clean | Remove sends `ui_row_removed`; that row's problems and live digests go, others stay |
+| 1.2153 | A dialog's check is a read only as the check | it runs as the dialog's check while viewing; pressed on a page it is refused |
+| 1.2154 | The docs say when a dismissal runs | dialogs.md: ends a send not started, skipped while it runs, needs `check=`, `disabled=` read on every path; navigation.md: a check only as the check |
 | 1.2143 | The docs list what is not guarded | navigation.md: the ORM, `@ui.custom`, raw Reflex handlers, `LexApi`, `self.api._call`, "has ended", a file dropped, "fails closed"; `while_viewing=`'s docstring |
 
-**Scenario range:** 1.2126 – 1.2148 (1.2137 – 1.2143: review round 1; 1.2144 – 1.2148: dialogs). **Test files:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`, `test_1ja_ui_batch_q_review.py`, `test_1ja_ui_batch_q_dialogs.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ja](batches.md).
+**Scenario range:** 1.2126 – 1.2154 (1.2137 – 1.2143: review round 1; 1.2144 – 1.2148: dialogs; 1.2149 – 1.2154: review round 2). **Test files:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`, `test_1ja_ui_batch_q_review.py`, `test_1ja_ui_batch_q_dialogs.py`, `test_1ja_ui_batch_q_review_2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ja](batches.md).

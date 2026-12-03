@@ -234,9 +234,18 @@ async def settle(state: Any, session: Any, writes: bool) -> Exception | None:
     session.acting = None
     declared = _DECLARED
     session.viewing_writes = bool(declared is not None and declared.writes)
-    if declared is None:            # no project views as anyone in this process: there is no view to judge
-        return None
     owner, binding, now = context.user_id_of(state), _binding(state), _now()
+    if declared is None:
+        # No project views as anyone in this process -- yet a record may say the tab views (M-r1-1): it is kept, and
+        # writes are refused while it is there; reads run with nobody acting. No record: nothing to judge.
+        try:
+            record = await _peek(state, lambda ui: getattr(ui, "_ui_view", None))
+        except Exception:  # noqa: BLE001 - unreadable: no declaration, no record known to this process
+            record = None
+        if record and isinstance(record, dict) and record.get("owner") in (owner, None) and "ended" not in record:
+            session.viewing_record = True
+            return _unchecked() if writes else None
+        return None
     try:
         found, rewrite = await _peek(state, lambda ui: _read(ui, owner, binding, now))
     except Exception:  # noqa: BLE001 - the record cannot be reached: nothing may be written meanwhile
@@ -272,6 +281,8 @@ def refuse_write(inv: Any) -> None:
     session = inv.session
     person = getattr(session, "acting", None)
     declared = _DECLARED
+    if declared is None and getattr(session, "viewing_record", False):
+        raise _unchecked()                      # a view this process cannot judge: nothing is written (M-r1-1)
     if person is None and declared is not None:
         from lex.lex_app.reflex.ui import context
 
@@ -308,9 +319,10 @@ def name_of(state: Any) -> str:
     from lex.lex_app.reflex.ui import context
 
     ui = _ui(state)
-    if _DECLARED is None:                       # no view exists without the declaration: none is shown
-        if getattr(ui, "_ui_view", None):
-            ui._ui_view = {}
+    if _DECLARED is None:                       # a view this process cannot judge: kept, never cleared (M-r1-1)
+        record = getattr(ui, "_ui_view", None)
+        if isinstance(record, dict) and record.get("owner") == context.user_id_of(state) and "ended" not in record:
+            return str(record.get("name") or "")
         return ""
     try:
         found, rewrite = _read(ui, context.user_id_of(state), _binding(state), _now())
