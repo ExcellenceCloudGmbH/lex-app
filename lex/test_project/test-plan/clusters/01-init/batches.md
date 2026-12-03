@@ -6657,3 +6657,28 @@ underline reads at 3:1 against the panel, the soft band and a ticked row's tint 
 and 3.07:1 light, 3.93, 3.69 and 3.65:1 dark; 70% left a ticked row at 2.96:1 in light); 1.2097 works the ratios out
 from look.py's tokens and checks that 71% would not hold. look.md says it.
 
+
+### Batch 1iz — Batch O: a dialog's buttons and second write, a searched choice that speaks, a small reviewed value, a job's own follow-up ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2106 – 1.2116 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/dialogs.py` (`dialog(load=, once=)`, buttons and parts among fields, `_pressing`, `_outcome`, the field-less confirmation and `once=True` refused without `check=`, `submit_label` as a value), `ui/state.py` (`ui_dialog_press`, `_ui_arm_guarded`, `ui_dialog_written`, `ui_dialog_results`, `ui_matches_said`, `_ui_unpickable`, the load after opening, a send while it reads), `ui/forms.py` (`writes_once`, `written_by`, `_offer` with groups, notes and disabled options, the reason at the field), `ui/rows.py` (`ui.matches`), `ui/pages/forms.py` (`grouped`, the line under a searched choice), `ui/review.py` (`issue(value=)`, `reviewed_of`, the snapshot bounds, `guard_dialog_button`, `dialog_button`), `ui/handlers.py` (`opens_after=`, `reviewed=` without a workspace, results kept in the dialog), `ui/pages/jobparts.py` (the review's value in its key), `ui/pages/vocab.py` (the follow-up built beside a job's button; a dialog's handler refused on a page), `_js/lex_rfds.css`, `lex/ui.py`, `docs_site/content/let-people-act/dialogs.md`, `forms.md`, `long-running-work/job-options.md`, `docs_site/docs_site/reference.py` |
+| Test file | `lex/test_project/tests/init/test_1iz_ui_batch_o.py` |
+| Test classes | `TestCluster01iz_DialogButtons` (1.2106-1.2107), `TestCluster01iz_SecondWrite` (1.2108-1.2110), `TestCluster01iz_SearchedChoice` (1.2111), `TestCluster01iz_ReviewedValue` (1.2112), `TestCluster01iz_OpensAfter` (1.2113), `TestCluster01iz_ConfirmAndWords` (1.2114-1.2115), `TestCluster01iz_Docs` (1.2116) |
+| Fixtures | `IzRooms`, `IzMove`, `IzSlow`, `IzPick`, `IzReview`, `IzBook`/`IzAfter`, `IzCancel` (invented events, rooms, bookings and guests); `testing.Harness`; `GO` (a slow read held until set) |
+| Tests landed | **11 pass / 0 fail**; all fail with the base commit's source (ce020901). Moved: 1cm 1.783, 1fk 1.1183, 1fr 1.1216. Cluster 1 (init, initial_data included): 1935 pass / 0 fail / 15 skipped; docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch O (roadmap decision 77): what an internal tool still kept raw around dialogs and choices (G71-G77). A dialog's
+body and fields hold buttons that run with the dialog's values without sending it, checked on the server and spent
+by a one-time key, and notes between its fields (G73). A follow-up question whose answer is a second write (G71):
+`load=` reads what it reaches once the dialog is open (a job off the tab's lock, its progress in the dialog, the
+submit greyed and refused "Still checking."), a button reads again, `once=True` writes once per opening and keeps the
+submit's `ui.results` in the dialog. A searched choice's `ui.matches(rows, note=)` line, group headings, second lines
+and disabled options refused on the server in their reason's words (G72). A small reviewed value kept in the review's
+own key without a workspace, bounded per value, person and process (G74). `@ui.job(opens_after=)` builds its
+follow-up dialog beside every button running it (G75). A field-less confirmation keyed as a dialog's submit (G76).
+`submit_label=` a state value (G77). Before/after screenshots of a neutral demo (invented data, CPU-only sandboxed
+Chrome): `~/.cache/lex-rigs/batchO/shots/`.

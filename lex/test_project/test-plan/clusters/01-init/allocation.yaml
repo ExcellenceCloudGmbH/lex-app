@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2105
+max_scenario: 2116
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4141,3 +4141,29 @@ letters:
       table link's resting underline under 3:1 on the panel, the soft band or a ticked row (info-bg) in either mode,
       or stronger than the lowest whole percent that holds 3:1. look.LINK["rest"] 72% (70% read 2.96:1 on a ticked
       row in light). After P-1: cluster 1 1881 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.
+  iz:
+    title: 'Batch O: a dialog''s buttons and second write, a searched choice that speaks, a small reviewed value, a job''s own follow-up'
+    scenarios: '1.2106-1.2116'
+    status: complete
+    tests:
+      pass: 11
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch O (roadmap decision 77; 2026-12-03). Letter "iz", scenarios from 1.2106 (max_scenario 2105 + 1). These
+      tests fail when a dialog's button sends the dialog, runs with a value the browser picked, runs for a closed dialog
+      or after a refused check (1.2106), a note or a button among the fields is not drawn where written, or a button
+      with values, confirm= or opens=, or a reviewed job, is taken into a dialog (1.2107), a dialog's load= does not run
+      after it opened with the server's values or cannot be read again without closing (1.2108), a once=True dialog
+      writes twice, closes after its write, sends its results to the results dialog or keeps them after Close, or
+      opens without a check from a button (1.2109), a job load= is not shown in the dialog, does not grey the submit, or
+      lets a send through while it reads, or a job submit closes a once=True dialog (1.2110), a searched choice's
+      note, headings, second lines or disabled options are missing, or a disabled option offered earlier is accepted
+      (1.2111), snapshot=True needs a workspace, a large value is kept, or one person's values push out another's
+      (1.2112), a job's opens_after= dialog is not built beside its button, cannot be opened by its run, its button
+      cannot lead elsewhere, or a browser opens it (1.2113), a field-less confirmation runs straight or without a check
+      (1.2114), the submit's words cannot follow a state value (1.2115), or the docs do not say it (1.2116). All 11
+      fail with the base commit's source (ce020901): the test module cannot be collected there. Moved: 1cm 1.783 (ui.matches is public), 1fk 1.1183
+      (snapshot=True without workspace= is declared), 1fr 1.1216 (a dialog with submit= and no fields is declared and
+      refused at build without check=; a body button with values of its own is a TypeError).
+      Cluster 1 (init, initial_data included): 1935 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchO/shots/.

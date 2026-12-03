@@ -101,3 +101,16 @@ handler. The title already could be.
 Each item has a cluster test through its public entry point (1iz, from 1.2106), written first and failing against
 the base commit's source (ce020901). A neutral demo (`~/.cache/lex-rigs/batchO/odemo`, invented events and rooms)
 was shot before and after, CPU-only and sandboxed (`~/.cache/lex-rigs/batchO/shots`).
+
+Shots (1440 px, and 390 px for the move dialog): `before-move-dialog`, `after-move-dialog` (the buttons, and a note
+between the fields), `before-pick-open`, `after-pick-open` (headings, second lines, a disabled option with its
+reason), `after-others-asked` (what a second write reaches, read by `load=`, with "Read again"),
+`after-others-written` (the write's result lines kept in the dialog, its buttons gone, Close only). The demo opens
+light outside lex-app, as lex-app's rule says (batch T); no dark shot was taken.
+
+## Known limits
+
+- The keys a dialog's buttons and load spend, like every one-time key of lex.ui, live in the process that issued
+  them: a press reaching another backend process is refused as no longer current (fails safe).
+- A reviewed value kept without `workspace=` lives in that process's memory too, bounded as above.
+- Group headings follow the order the rows handler gives; rows of one group given apart draw the heading again.

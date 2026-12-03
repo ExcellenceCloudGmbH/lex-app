@@ -3932,3 +3932,21 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2095 | The docs describe the crumb, the band and the links | navigation.md `Orders / A-1007`, never `Orders / Orders`; look.md "stand level", "no empty band", "quiet underline" |
 
 **Scenario range:** 1.2090 – 1.2097 (1.2051 – 1.2089 reserved for batch N). **Test file:** `lex/test_project/tests/init/test_1iy_ui_batch_p.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iy](batches.md).
+
+### 1iz. Batch O: a dialog's buttons and second write, a searched choice that speaks, a small reviewed value, a job's own follow-up ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2106 | A dialog's button runs its handler with the server's values | `State.ui_dialog_press` drawn; each button's handler runs with the opening's key, the dialog stays open, nothing is saved; a straight event, an unknown place, a closed dialog and a refused check run nothing |
+| 1.2107 | Parts between the fields; a wrong dialog button is refused | a note and a button after the field, in order; a button with values, `confirm=`, `opens=` or a reviewed job is a TypeError |
+| 1.2108 | A dialog reads what it reaches and reads again | `load=` runs after the check with the server's value and fills the body; a button with the same handler reads again without closing; the straight event runs nothing |
+| 1.2109 | A second write runs once and keeps its results | a second send and a button after the write run nothing; the dialog stays open, written, with its result lines (not the results dialog); Close empties them; `once=True` without `check=` behind a button is refused |
+| 1.2110 | A slow read and a job write show their progress in the dialog | the read's progress and the greyed submit drawn; a send while it reads refused "Still checking." and writes nothing; the job write keeps the dialog open with its result line |
+| 1.2111 | A searched choice speaks and a disabled option is refused on the server | the line under the field and the headings drawn; matches carry the heading once per group, the second line and the disabled reason; an earlier offer withdrawn and refused at the field in the reason's words |
+| 1.2112 | A small reviewed value is kept in the review's own key | `reviewed=` as shown without `workspace=`; a value over 64 KB is the summary's failure; a person's oldest kept values go first, never another person's |
+| 1.2113 | A job declares the dialog it opens after it | the page holding only the job's button holds the dialog; the run opens it with its value; its button leads elsewhere with that value; a browser naming it opens nothing; a wrong `opens_after=` is a TypeError |
+| 1.2114 | A field-less confirmation runs only from its dialog | the body lists what the check worked out; the submit runs once with `{}`; its straight event runs nothing; without `check=` behind a button it is refused |
+| 1.2115 | A dialog's words follow state values | the submit's words and the title are the state values, the handler's name while empty |
+| 1.2116 | The docs name each new part | lex.ui's docstring; the dialogs, fields and job pages |
+
+**Scenario range:** 1.2106 – 1.2116. **Test file:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).
