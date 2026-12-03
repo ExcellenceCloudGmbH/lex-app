@@ -160,7 +160,8 @@ declared as `@ui.page("/funds/[key]")`, the load reads `self.params.key`.
   menu. A dangerous or link first action is not the primary one, so it and one more are two
   actions besides the primary one: both go into the menu.
 - **`tabs=True`** shows one section at a time, as tabs, when there are two or more; otherwise the
-  page shows every section, one below the other, with links to each.
+  page shows every section, one below the other, with links to each. A record of one section has no
+  "On this page" list: there is nowhere else to go on the page, so the section takes the whole width.
 
 ```md alert info
 An action whose label has the word "Save" in it is refused: a page header cannot show the

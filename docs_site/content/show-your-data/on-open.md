@@ -196,7 +196,9 @@ with a reference. Where the message appears depends on the load:
 | a table's rows handler | the table shows the message, with **Try again** |
 
 **Try again** runs that load once more, and only that one: a section's failure never reloads the
-page.
+page. A refusal that offers a button (`ui.Refuse(..., action=ui.button("Reload page", Desk.reload_page))`) shows
+it beside **Try again** - in a section's place, a part's and a table's; the error page a page kind's load goes to
+leaves it out ([When it fails](/let-people-act/clicks#when-it-fails)).
 
 ## A part that stays current
 

@@ -99,6 +99,16 @@ If the body raises, the state's fields go back to what the browser last saw, and
   shows it in the dialog, which stays open until the action succeeds. A refusal is a refusal whatever its words:
   `ui.Refuse("")` (a reason field that happens to be empty) says lex-app's standard sentence, "This cannot be
   done.", and `ui.Refuse("", title="Nothing to export")` says its title.
+- **A refusal can offer a way on**: `ui.Refuse("Your session has ended.", action=ui.button("Reload page",
+  Desk.reload_page))`. The button is drawn wherever the refusal shows: in the toast of a press, in a form's
+  refusal above its submit button, in a table whose read it refused (beside **Try again**), in a section or a
+  dashboard's part whose load it refused, and on a page a [rule](/who-can-do-what/permissions#a-rule-of-your-own)
+  refused. It is written as a toast's button is ([a button in a toast](/let-people-act/buttons-and-links#a-button-in-a-toast)): an
+  `@ui.action` or `@ui.job`, asking nothing first (no `confirm=`, `ask=` or `opens=`), its values plain - text,
+  numbers, true/false. It runs as its button would, on the server: the browser sends only where the refusal is
+  shown, the server runs the handler it noted with the refusal, and the handler asks its own `requires=`. A page's
+  load that is refused goes to the error page, which shows the sentence and **Try again** and leaves the button
+  out: the error page is not the page the button belongs to.
 - If lex-app's API refuses a call because the request is wrong (a 4xx answer), the API's reason
   is shown; if it refuses for lack of permission, the user is told they are not permitted to do
   this, and when their sign-in has ended (a 401), that it has ended and to sign in again. An answer

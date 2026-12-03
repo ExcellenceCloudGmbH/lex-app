@@ -160,6 +160,11 @@ are.
   too stops the page when it is built.
 - `search=True`, `empty=`, `page_size=` (24 by default) and `key=` work as on a table. The rows are
   never stored with the state.
+- A search that finds nothing - the cards' own box, or a [`ui.find`](/show-your-data/tables#a-search-the-address-starts-and-parts-that-follow-it)
+  box - shows one quiet line in the grid's place, "Nothing matches “zz”.", not the empty grid's "Nothing here
+  yet" (or `empty=`), which says the list itself is empty. A part of the page that follows the grid's rows with
+  `found_in(..., otherwise="No supplier matches “{text}”.")` says it in its own words instead: that line is
+  the only one.
 
 Use cards for a few dozen items a person scans and switches on or off; for many rows to compare,
 sort and export, use a table.

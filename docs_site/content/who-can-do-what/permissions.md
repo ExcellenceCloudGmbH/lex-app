@@ -215,8 +215,12 @@ class FundView(ui.State):
 - **When it is asked**: on the server, on a worker thread, so it may query the database. lex-app's
   permissions are checked first; the rule is asked only if they are met. It is asked at most once
   per event, however often the handler's `requires=` names it.
-- **It never opens by accident.** A rule that raises, or answers anything but `True`, `False` or a
-  sentence, refuses. On a handler that is an unexpected failure: it is logged and the user gets a
+- **A `ui.Refuse` is an answer too**, returned or raised: its sentence is the refusal, and its button
+  (`ui.Refuse("Your session has ended.", action=ui.button("Reload page", Desk.reload_page))`) is offered
+  wherever the rule refuses - under the page's no-access notice, beside a table's or a section's **Try again**,
+  in a press's toast. Raised, it is the rule's answer, not a failure.
+- **It never opens by accident.** A rule that raises anything else, or answers anything but `True`, `False`, a
+  sentence or a `ui.Refuse`, refuses. On a handler that is an unexpected failure: it is logged and the user gets a
   reference. On a page the user reads lex-app's no-access sentence, and the failure is logged.
 - **On a page** the rule is asked when the page opens. Refused, the page shows the no-access
   notice with the rule's sentence and starts no load. The page's entry in the navigation is drawn

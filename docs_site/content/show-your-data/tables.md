@@ -194,6 +194,9 @@ ui.column("signed_on", label="Signed", kind="date")
 - **`tag=`** draws another field of the row as a small tag beside the cell's text - "3 records" beside a name
   ([below](#a-tag-beside-a-cell-s-text)).
 
+A table's columns share the width it has. While every value fits on its line, it stays there; when they would not
+fit, a text cell wraps between its words (never inside one) before the table scrolls, while numbers, amounts,
+shares and dates keep their one line. Only when the columns do not fit even then does the table scroll sideways.
 The first column stays in place while the table scrolls sideways, on every table, with nothing to
 write: it names the row, so the reader never loses track of which row they are reading.
 
