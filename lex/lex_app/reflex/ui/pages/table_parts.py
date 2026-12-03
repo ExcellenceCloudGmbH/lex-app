@@ -712,6 +712,32 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool, first
         trail = [td(class_name="rfds-cell rfds-actions-cell")] if b.row_actions_fn is not None else []
         return tr(*lead, *middle, *trail, **attrs)
 
+    def group_card(b: Any, row: Any) -> rx.Component:
+        """A group row in the narrow view: a heading card with the group row's parts, in the cards' list."""
+        from rfds.components.tables.sort_header import header_label
+
+        value = row["_group"].to(str)
+        words = rx.cond(value != "", value, say("Not set"))
+        head: list = [group_tick(value, words, row).children[0]] if ticks else []
+        head.append(rx.el.div(label_of(b, row, value, words), class_name="rfds-dt-card-title"))
+        own = row["_cells"].to(dict)
+        facts = [rx.el.div(rx.el.dt(header_label(c)), rx.el.dd(b.card_value(c, own)), class_name="rfds-dt-card-fact",
+                           custom_attrs={"data-lex-group-cell": c["field"]})
+                 for c in b.cols if c["field"] in cells_of and c["field"] != b.identity]
+        parts: list = [rx.el.div(*head, class_name="rfds-dt-card-head")]
+        if facts:
+            parts.append(rx.el.dl(*facts))
+        return rx.el.li(*parts, class_name="rfds-dt-card", key=b.row_id(row),
+                        custom_attrs={"data-rfds-row-id": b.row_id(row), "data-lex-group-card": value})
+
+    def more_card(b: Any, row: Any) -> rx.Component:
+        """"Show N more" of a group in the narrow view, as a card of its own."""
+        value = row["_group"].to(str)
+        more = rfds.button(say("Show {count, number} more", count=row["_more"].to(int)), intent="tertiary",
+                           on_click=state.show_all(value), custom_attrs={"data-lex-group-more": "true"})
+        return rx.el.li(more, class_name="rfds-dt-card", key=b.row_id(row),
+                        custom_attrs={"data-rfds-row-id": b.row_id(row), "data-lex-group-more-card": value})
+
     def more_row(b: Any, row: Any) -> rx.Component:
         value = row["_group"].to(str)
         more = rfds.button(say("Show {count, number} more", count=row["_more"].to(int)), intent="tertiary",
@@ -786,6 +812,16 @@ def _builder(base: type, ctx: Build, table: Any, state: Any, served: bool, first
                 return shown
             kind = row["_row_kind"].to(str)
             return rx.cond(kind == "group", group_row(self, row), rx.cond(kind == "more", more_row(self, row), shown))
+
+        def card(self, row: Any) -> rx.Component:
+            """The narrow view's card (a phone): a group row is a compact heading card -- its tick, its toggle with the
+            group's name and count, its actions and its own cells -- and "Show N more" a card of its own, so a closed
+            group can be opened and its subtotals and actions stay in reach (batch T, m-2)."""
+            if not table.group_by:
+                return super().card(row)
+            kind = row["_row_kind"].to(str)
+            return rx.cond(kind == "group", group_card(self, row),
+                           rx.cond(kind == "more", more_card(self, row), super().card(row)))
 
         def _served(self, row: Any) -> rx.Component:
             """RFDS's row and its detail row, open while the server holds the row open (not a browser toggle)."""

@@ -92,3 +92,21 @@ dialog, a review, a confirmation and toasts -- shot with `shot-safe.sh` (CPU-onl
 - **Dark danger button:** dark words on the light red (`on-bad` #11151b on #f2887d, 7.5:1; light mode 6.6:1).
 
 Kept as they are, as the lead asked: sort arrows, the hidden step number, the locale's date format.
+
+## Round 3: review T (tests 1.2014-1.2018; 1.2014-1.2029 reserved for this batch)
+
+- **T-1 locked steps:** the 70% opacity is gone (3.07:1 light, 3.97:1 dark); the words and the lock are the muted
+  colour (5.8:1, 6.7:1). A locked step stays pressable to say why it is locked, so the disabled-control exemption does
+  not apply.
+- **T-2 a project's accent:** without `LEX_UI_ACCENT_DARK`, `look.dark_accent_from` lightens `LEX_UI_ACCENT` in 5%
+  steps towards white until it reads at 4.5:1 on the dark panel and canvas and its buttons' words read at 4.5:1 on it
+  (`#7a3ed6` -> `#a278e2`). In each mode the words on the accent are white or the look's ink, whichever reads better
+  (`look.ink_on`). A colour the project names that stays under 4.5:1 -- `LEX_UI_ACCENT` on the light panel,
+  `LEX_UI_ACCENT_DARK` on the dark one, or under its buttons' words -- is used as given and logged once
+  (`lex.ui.look`, naming the setting and the ratio); the app still starts. Chosen over refusing at compile: the
+  setting is a brand colour a project may be held to, and the log names the cost.
+- **m-1 inputs' focus:** a 2px outline in the accent (5.9:1 light, 5.6:1 dark on the panel), as every button's.
+- **m-2 grouped tables on a phone:** the table builder's `card` draws a group row as a heading card (its tick, its
+  toggle with the name and count -- a closed group opens from there --, its `group_actions=`, its `group_cells=`) and
+  "Show N more" as a card; round 2's hiding is gone.
+- **m-3 fonts:** unchanged (Google Fonts, as lex-app); look.md says so and how a deployment self-hosts.

@@ -184,6 +184,11 @@ html .rfds-field:has(~ [data-lex-files]) .rfds-upload-zone { border-style: dashe
 [data-lex-card-picture] { display: block; width: 100%; max-height: 10rem; object-fit: cover;
   border-radius: var(--rfds-radius-sm, 4px); }
 
-/* A grouped table drawn narrow (a phone): RFDS's card view draws every row as a card, a group row too -- a card of
- * dashes with an empty tick. The group rows are the wide table's bands; the narrow view shows the rows themselves. */
-html .rfds-dt-cards > .rfds-dt-card[data-rfds-row-id^="__group__"] { display: none; }
+/* A grouped table drawn narrow (a phone): a group is a compact heading card -- its tick, its toggle with the name and
+ * count, its actions, its own cells -- on the group rows' soft band, the name in semibold; its rows follow as cards. */
+html .rfds-dt-cards > .rfds-dt-card[data-lex-group-card] { background-color: var(--rfds-color-bg-subtle);
+  padding-block: var(--rfds-space-2); gap: var(--rfds-space-1); }
+html .rfds-dt-card[data-lex-group-card] [data-lex-group-toggle] { font-weight: var(--rfds-font-weight-semibold);
+  color: var(--rfds-color-text-default); margin-inline-start: calc(-1 * var(--rfds-size-density-control-padding-x)); }
+html .rfds-dt-card[data-lex-group-card] [data-lex-group-toggle][aria-expanded="false"] .rfds-icon { transform: rotate(-90deg); }
+html .rfds-dt-cards > .rfds-dt-card[data-lex-group-more-card] { padding-block: var(--rfds-space-1); }

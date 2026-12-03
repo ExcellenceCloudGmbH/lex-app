@@ -20,6 +20,7 @@ Run: python -m lex pytest lex/test_project/tests/init/test_1hf_ui_adoption_gaps.
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pytest
 from django.test import SimpleTestCase
@@ -170,7 +171,13 @@ class TestCluster01hf_AdoptionGaps(SimpleTestCase):
               the server (ReviewView.open); a ui.dialog's submit with the same job is still refused
         """
         text, state = _built()
-        self.assertEqual(text.count("-review-"), 3, "one review dialog for each of the three buttons")
+        # Four review references since batch T (1.2017): the group action's button is drawn twice -- on the wide
+        # table's group row and on the narrow view's group card (a phone). Only one of the two is on screen, and both
+        # open the same single review dialog, so one press is one review and one run.
+        self.assertEqual(text.count("-review-"), 4, "a review reference for each button as drawn: 2 toolbar, 2 group")
+        ids = set(re.findall(r'[\w]+-review-[\w-]+', text))
+        self.assertEqual(len(ids), 3, f"three review dialogs (pay, pay one, the group action), not one per drawing: {sorted(ids)}")
+        self.assertIn('"data-lex-group-card"', text.replace('": "', '":"'), "the narrow view's group card")
         self.assertIn(_token(state), text, "the click names the table")
         with self.assertRaises(TypeError) as caught:
             ui.dialog("Pay", fields=[ui.field("note")], submit=SendState.pay)

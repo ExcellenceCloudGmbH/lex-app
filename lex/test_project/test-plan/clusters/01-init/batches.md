@@ -6523,13 +6523,13 @@ against the person through lex.ui's resolver. Tests 1.1975-1.1977. Screenshots: 
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2000 – 1.2013 (round 2: 1.2007 – 1.2013) |
+| Scenario range | 1.2000 – 1.2018 (round 2: 1.2007 – 1.2013; round 3, review T: 1.2014 – 1.2018; 1.2014 – 1.2029 reserved for this batch) |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/look.py` (new: the tokens, `colours()`, `LEX_UI_ACCENT`), `lex/lex_app/reflex/theme.py` (variables from the look, the parts' rules), `lex/lex_app/reflex/design.py` (`brand_spec`, `lex_head_components`), `docs_site/docs_site/theme.py` (the docs frame's accent), `docs_site/content/make-it-your-app/look.md`; round 2: `ui/pages/vocab.py` (`meant_in_browser`, `present_in_browser`), `ui/pages/forms.py` (`footer`, `_refusal`), `dialogs.py`, `jobparts.py`, `table_parts.py` (the selection toolbar), `_js/lex_rfds.css` (group rows in the narrow view) |
 | Test file | `lex/test_project/tests/init/test_1iv_ui_theme_look.py` |
-| Test classes | `TestCluster01iv_Tokens` (1.2000-1.2001), `TestCluster01iv_Type` (1.2002), `TestCluster01iv_Parts` (1.2003-1.2004), `TestCluster01iv_Override` (1.2005), `TestCluster01iv_Docs` (1.2006); round 2: `TestCluster01iv_Round2Tables` (1.2007, 1.2010), `TestCluster01iv_Round2Footers` (1.2008-1.2009), `TestCluster01iv_Round2Chrome` (1.2011-1.2013) |
+| Test classes | `TestCluster01iv_Tokens` (1.2000-1.2001), `TestCluster01iv_Type` (1.2002), `TestCluster01iv_Parts` (1.2003-1.2004), `TestCluster01iv_Override` (1.2005), `TestCluster01iv_Docs` (1.2006); round 2: `TestCluster01iv_Round2Tables` (1.2007, 1.2010), `TestCluster01iv_Round2Footers` (1.2008-1.2009), `TestCluster01iv_Round2Chrome` (1.2011-1.2013); round 3: `TestCluster01iv_Round3Contrast` (1.2014-1.2016), `TestCluster01iv_Round3Narrow` (1.2017-1.2018) |
 | Fixtures | `REFERENCE` (the explainer's light and dark tokens), `TEALS`; `_mode_block`, `_rule` read the generated stylesheet; `TeeCalls` (a grouped table with a status and a tag column, two actions on the ticked rows), `_node` (the browser's expression run under node) |
-| Tests landed | **14 pass / 0 fail**; 1.2000-1.2006 fail at the base commit's theme.py, design.py, docs theme and look.md; 1.2007-1.2013 fail at round 1's code (b7c488d9) |
+| Tests landed | **19 pass / 0 fail**; 1.2000-1.2006 fail at the base commit's theme.py, design.py, docs theme and look.md; 1.2007-1.2013 fail at round 1's code (b7c488d9); 1.2014-1.2018 fail at round 2's (3da22e42) |
 | Status | ✅ Complete |
 
 Batch T (roadmap decision 73, spec `2026-12-03-lex-ui-batch-t-design.md`): the explainer's reference design became
@@ -6554,3 +6554,13 @@ navigation entry shows an icon only when its page gives one (no letter), and the
 a toast's close is a plain x on the right inside it; the dark danger button's words are dark (7.5:1). The duplicated
 "Fund Alpha"/"Fund Beta" in the navigation were the demo's own pages (titled alike), not lex.ui. Shots:
 `~/.cache/lex-rigs/batchT/shots/r2before-*`, `r2after-*`, and `r2-*.png` side by side.
+
+Round 3 (review T, `~/.cache/lex-rigs/review-final/review-T.md`; 1.2014-1.2018, each test failing at round 2 first):
+T-1 a locked step's words are the muted colour at full strength with its lock (no 70% opacity: 3.07:1 / 3.97:1
+before, 5.8:1 / 6.7:1 now); T-2 `LEX_UI_ACCENT` alone works the dark accent out (lightened in 5% steps until 4.5:1 on
+the dark panel and canvas, and its buttons' words), each mode's button words are white or ink by contrast, and a
+project colour that cannot read at 4.5:1 is used as given with one start-up warning naming the setting and its ratio
+(look.md says exactly this); m-1 an input's focus is a 2px accent outline (5.9:1 / 5.6:1 on the panel); m-2 the narrow
+view draws a group as a heading card -- tick, toggle with name and count, its actions, its own cells -- and "Show N
+more" as a card, replacing round 2's hiding; m-3 look.md says the fonts come from Google Fonts and how to self-host.
+1.2004 and 1.2007 moved with T-1 and m-2, and 1hf 1.1382 counts four review dialogs instead of three: the group action is drawn on the wide table's group row and on the narrow view's group card, each a button with its dialog. Shots: `~/.cache/lex-rigs/batchT/shots/r3before-*`, `r3after-*`, `r3-*.png`.
