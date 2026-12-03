@@ -3794,3 +3794,19 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.1965 | Sort and search stay the key's and the model's own text, and the docs say so | search_field `note`; "OPN" finds 0, "order 2" finds 1; sorted by the key; tables.md's sentence |
 
 **Scenario range:** 1.1962 – 1.1965. **Test file:** `lex/test_project/tests/init/test_1it_ui_batch_l_review.py`. **Type:** U (1.1962), E (1.1963-1.1965). **Status:** ✅ Complete (2026-12-02). Batch: [1it](batches.md).
+
+### 1iu. Batch M: a refusal shown in place offers its button; one section, a wide table, a searched grid ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.1966 | A refusal's button is checked, and a press's toast carries it | `Refuse(action=)` holds ("Reload page", the handler, ()); a link, a button that asks first, a hidden one, a value that is no plain value are refused naming `ui.Refuse(action=)`; the toast: title, sentence, the button sending the handler |
+| 1.1967 | A table's refused read offers the button; the server runs it | `error` the sentence, `refused_offer` "Reload page", the handler only in `_refused_offer`; `run_offer` runs it; a read that succeeds clears both and `run_offer` runs nothing; the built table draws Try again and the button bound to `run_offer` |
+| 1.1968 | A part's refused load offers a button run under its own requires= | `ui_failed`/`ui_offers` at the load's key, `[id, [7]]` in `_ui_offers`; `ui_offered` runs `restore(7)` with the permission, is denied without it; an unknown place runs nothing; a new run clears; the section draws it beside Try again |
+| 1.1969 | A form's refusal shows its button above the submit | `ui_refused` kept, `ui_offers` at the handler's key, no toast; `ui_offered` runs `reload_page`; the button inside the refusal, before the form's actions |
+| 1.1970 | A rule's ui.Refuse(action=) on a page's notice and a guarded press | compiled page: the notice and the button; south (returned) and east (raised): the rule's sentence and "Reload page" at `page:<route>`; the press runs `reload_page`; north: nothing; the guarded press denied, its toast offering the button; a model table and a rows table on the page refused by the rule: the sentence, the button, `run_offer` runs it |
+| 1.1971 | A record of one section draws no "On this page" | one section: no `rfds-object-nav`; one shown by a state value builds; two sections keep it |
+| 1.1972 | A wide table's text columns share the width before it scrolls | text cells `white-space: normal` (no break inside a word); `rfds-num` cells nowrap; the all-cells nowrap rule gone |
+| 1.1973 | A searched grid that found nothing says one line | the grid's "Nothing matches “{text}”." under the search's text; with a `found_in(otherwise=)` part only that part's sentence; an unsearched grid keeps "Nothing has been added here yet." |
+| 1.1974 | The docs say it | clicks.md (the button where refusals show, the error page leaving it out, its own requires=), on-open.md, permissions.md, one-record.md, tables.md, list.md |
+
+**Scenario range:** 1.1966 – 1.1974. **Test file:** `lex/test_project/tests/init/test_1iu_ui_batch_m.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iu](batches.md).

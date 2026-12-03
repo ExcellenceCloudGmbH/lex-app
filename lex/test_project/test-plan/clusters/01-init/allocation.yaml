@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 1965
+max_scenario: 1974
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -3999,3 +3999,25 @@ letters:
       logs no error): the detector (1ir's undeclared) now tells a render-time read from a mount effect's. 1.1963 fails
       at 60dea513's data.py (a masked field showed blank, a failing function failed the read); 1.1964 fails when an
       unread related record is blanked (a mutation); 1.1965 fails at 60dea513's tables.md (sort and search unsaid).
+  iu:
+    title: 'Batch M: a refusal shown in place offers its button; one section, a wide table, a searched grid'
+    scenarios: '1.1966-1.1974'
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      lex.ui batch M (G50, V8-V10; 2026-12-03). Letter "iu": the next after the highest letter allocated ("it"); "ip"
+      and "iq" stay unused, as family K and batch L left them. These tests fail when ui.Refuse(action=) is not checked
+      as a toast's button or a press's toast drops it (1.1966), a table's refused read offers no button or the
+      browser could name its handler, or a read that succeeded keeps it (1.1967), a part's refused load offers no
+      button, the offered handler runs past its own requires= or a new run keeps it (1.1968), a form's refusal drops
+      it (1.1969), a @ui.rule cannot answer with it on a page's notice, a guarded press and the page's model and rows
+      tables (1.1970), a record of one
+      section draws "On this page" (1.1971), every table cell is kept on one line (1.1972), a searched grid that
+      found nothing says "Nothing here yet" or says it twice beside a found_in(otherwise=) line (1.1973), or the docs
+      leave any of it unsaid (1.1974). With the base commit's source and docs mounted over the fix all nine fail;
+      kinds.py alone fails 1.1971 and 1.1968's drawn part, cards.py + finds.py alone 1.1973 only, shell.py + forms.py
+      + tables.py alone 1.1969 and the drawn parts of 1.1967 and 1.1970. Before/after
+      screenshots of a neutral demo: ~/.cache/lex-rigs/batchM/shots/.

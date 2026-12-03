@@ -6491,3 +6491,25 @@ from an effect's; every client state goes through `held_in_browser` (a setter bo
 its var data in Reflex: a component reading the state only that way declares it, pinned too). m-1 a masked field or a failing `related=` function keeps
 the record's name; m-2 an unreadable related record keeps its name, tested; m-3 sort and search keep to the key and
 the model's own text columns, documented. Letter "it", scenarios from 1.1962, as the brief asked.
+
+### Batch 1iu — Batch M: a refusal shown in place offers its button; one section, a wide table, a searched grid ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.1966 – 1.1974 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/results.py` (`Refuse(action=)`, `_toast_action`), `lex/lex_app/reflex/ui/handlers.py` (`Outcome.action`, `_classify`, `_toast`, `_ask`, `_NotPermitted`, `check_page_requires`, `declared_handler`), `lex/lex_app/reflex/ui/offers.py` (new), `lex/lex_app/reflex/ui/state.py` (`ui_offers`, `_ui_offers`, `ui_offered`, `_ui_start`), `lex/lex_app/reflex/ui/runs.py`, `lex/lex_app/reflex/ui/rows.py` (`failure`), `lex/lex_app/reflex/data.py` (`ReadAgain.refused_offer`/`run_offer`, `_fetch_page`), `lex/lex_app/reflex/ui/pages/rows_table.py` (`_all`), `lex/lex_app/reflex/ui/pages/tables.py` (`read_failed`), `lex/lex_app/reflex/ui/pages/kinds.py` (`states`, `without_section_nav`), `lex/lex_app/reflex/shell.py` (`_decided`), `lex/lex_app/reflex/ui/pages/forms.py` (`_refusal`), `lex/lex_app/reflex/ui/pages/cards.py`, `lex/lex_app/reflex/ui/pages/finds.py` (`grid_says_nothing_found`), `lex/lex_app/reflex/ui/uploads.py`, `lex/lex_app/reflex/ui/guard.py`, `lex/lex_app/reflex/_js/lex_rfds.css`, `docs_site/content` (clicks, on-open, permissions, one-record, tables, list) |
+| Test file | `lex/test_project/tests/init/test_1iu_ui_batch_m.py` |
+| Test classes | `TestCluster01iu_RefusalOffers` (1.1966-1.1969), `TestCluster01iu_RuleOffers` (1.1970, FrameCase), `TestCluster01iu_BatchMLook` (1.1971-1.1974) |
+| Fixtures | `IuDesk` (a desk whose session can end: `reload_page`, `restore` requiring `lex_app.Order:restore`, a refusing press, form and rows handler), `IuLedger` (a load refused offering `restore(7)`), `session_alive` (a rule that grants, returns or raises `ui.Refuse(action=)`), `IuGuarded`; `ui.testing.Harness` |
+| Tests landed | **9 pass / 0 fail**; each fails with the base commit's source and docs mounted over the fix (see the allocation note) |
+| Status | ✅ Complete |
+
+Batch M (2026-12-03; roadmap decision 72, spec `2026-12-03-lex-ui-batch-m-design.md`). G50: `ui.Refuse(action=)` --
+raised by a handler or answered by a `@ui.rule` -- offers its button in a press's toast, a form's refusal, a table's
+failed read, a part's failed load and under a page's no-access notice; the browser sends only the place, the server
+runs the declared handler it noted, under that handler's own `requires=`. V8 a one-section record draws no "On this
+page"; V9 text cells wrap between words before a table scrolls (the one-line rule of 1a24a646 replaced; 1ic 1.1603's
+needle updated); V10 a searched grid that found nothing says one line. A form's refusal now holds the offered button's
+event (drawn only while a refusal offers one): 1dj 1.842, 1dl 1.853 and 1dn 1.860 count a form page's events leaving
+it out. Screenshots: `~/.cache/lex-rigs/batchM/shots/`.
