@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2050
+max_scenario: 2095
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4090,3 +4090,20 @@ letters:
       407a9487): an answer per connection, a requirement that is no permission string refused when declared and every
       guarded page answered, the grants read once per page load (1bt 1.701 moved). After the merge: cluster 1 1873 pass / 0 fail / 15 skipped;
       docs site 211 pass.
+  iy:
+    title: 'Batch P: a crumb said once, level facts, no empty band, the accent''s words, quiet table links'
+    scenarios: '1.2090-1.2095'
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch P (roadmap decision 76; 2026-12-03). Letter "iy" and scenarios from 1.2090 as the brief asked ("ix" and
+      1.2051-1.2089 are batch N's, built in parallel). These tests fail when an area named as the crumb after it is
+      drawn twice (1.2090), a fact's "?" makes its label taller than its neighbours' (1.2091), a header with nothing
+      under its title keeps RFDS's empty slot or a list's table stands a section gap under its title (1.2092), a
+      primary button's or a navigation count's words read under 4.5:1 with the default accent in either mode
+      (1.2093, a guard: measured 5.90:1 light and 6.97:1 dark before and after, so nothing changed there), a table's
+      link loses its underline or draws it loud at rest (1.2094), or the docs say otherwise (1.2095). Five of the six fail with the base commit's source (5ee6cc22); 1.2093 passes there by design.
+      Cluster 1: 1879 pass / 0 fail / 15 skipped; docs site 211 pass. Shots: ~/.cache/lex-rigs/batchP/shots/.

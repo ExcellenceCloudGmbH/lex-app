@@ -6598,3 +6598,28 @@ answer -- also on a step-only move of a reloaded page; m-2 a `lex_page` requirem
 refused when the page is declared, and the opener answers every page with permissions or rules (`State._ui_decide`);
 m-3 `LexAccessState.load` reads the grants once and fills RFDS's copy in its own event, with no second hand-off
 (1bt 1.701 moved). After the merge into feat/reflex-ui-lifecycle and these: cluster 1 1873 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+### Batch 1iy — Batch P: a crumb said once, level facts, no empty band, the accent's words, quiet table links ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2090 – 1.2095 (1.2051 – 1.2089 reserved for batch N, letter 1ix) |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/shell.py` (`breadcrumbs`, `_same_words`), `ui/pages/kinds.py` (`Record._page`: the marked header), `theme.py` (component rules: a fact's "?", the empty header slot, a list's table under its title, table links; `lex_variables`), `look.py` (`LINK`), `docs_site/content/make-it-your-app/look.md`, `navigation.md` |
+| Test file | `lex/test_project/tests/init/test_1iy_ui_batch_p.py` |
+| Test classes | `TestCluster01iy_Crumbs` (1.2090), `TestCluster01iy_Facts` (1.2091), `TestCluster01iy_Band` (1.2092), `TestCluster01iy_AccentWords` (1.2093), `TestCluster01iy_Links` (1.2094), `TestCluster01iy_Docs` (1.2095) |
+| Fixtures | `IyFunds` (invented investors), `FrameCase`, `_css`/`_rule` (lex-app's stylesheet and RFDS's own, read by rule) |
+| Tests landed | **6 pass / 0 fail**; five fail with the base commit's source (5ee6cc22) under the new test file, 1.2093 (a guard) passes there. Cluster 1 (init, initial_data included): 1879 pass / 0 fail / 15 skipped; docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch P (roadmap decision 76): five items from the screenshots of a private, bare lex.ui app before a showcase. An
+area named as the crumb after it is said once ("Investors > Investors" is "Investors"; the list's crumb stays, the
+area's goes). A fact's "?" adds no height to its label, so the facts of a record's header stand level (measured: the
+value under a "?" sat 4px lower, now level). A header with nothing under its title draws no empty slot (the record's
+8px gap, `data-lex-head` marking its parts), and a list page's table follows its title at 16px instead of RFDS's 32px
+section gap (title to toolbar 44px before, 28px after). The default accent's words were measured in a browser before
+any change: a primary button and a navigation count read 5.90:1 in light and 6.97:1 in dark, so no colour changed --
+1.2093 guards it. A table's links keep their underline, thin (1px), 0.22em off the words and at 40% of the link's
+colour at rest, the full colour at 2px on hover and focus (`look.LINK`). Before/after screenshots of a neutral demo
+(invented data, CPU-only sandboxed Chrome): `~/.cache/lex-rigs/batchP/shots/`.
+
