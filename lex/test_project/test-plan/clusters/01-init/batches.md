@@ -6700,3 +6700,27 @@ Review round 2 (`review-O-r1.md`, two Minors; 1.2124-1.2125 in `test_1iz_ui_batc
 dialog's reading when the run was its load (`runs.sweep` -> `forms.read_ended`); O-r1-2 a label shared by a disabled
 and an enabled option is refused as typed text whatever the rows' order (a disabled option's digest wins). Both fail
 at a03751d5. Cluster 1 after round 2: 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+### Batch 1ja — Batch Q: a job's own words, rules across fields, a repeat drawn once, viewing as someone ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2126 – 1.2136 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/handlers.py` (`@ui.job(words=)`, `@ui.action(words=, while_viewing=)`, `_session` asking `viewing.settle`), `ui/runs.py` (`declare_words`, `declared_words`, `words_of`), `ui/forms.py` (`Check`, `failing`, `crossed`, `Receives.checks`, `receive`, `_missing`), `ui/pages/forms.py` (`ui.check`, `form/fields(checks=)`, `missing_line`, `Repeat.control` drawn over the browser's list, `_RowLoop`, `_RowHeld`, `_Numbered`, `ROW_SLOT`, `job_progress`), `ui/viewing.py` (new: `ui.view_as`, `ui.Person`, the read-only refusals, the private store), `ui/context.py` (`Session.acting`, `Api` writes refused while viewing, `api_of`), `ui/state.py` (`ui_viewing`, set when a page opens), `ui/pages/frame.py` (`user_menu=` buttons, `banner_action=`, `ui.view_as.said`), `lex/lex_app/reflex/shell.py` (menu entries and their dialogs, the banner's button), `lex/ui.py`, `docs_site/content/let-people-act/forms.md`, `long-running-work/jobs.md`, `make-it-your-app/navigation.md`, `docs_site/docs_site/reference.py` |
+| Test file | `lex/test_project/tests/init/test_1ja_ui_batch_q.py` |
+| Test classes | `TestCluster01ja_JobWords` (1.2126), `TestCluster01ja_Rules` (1.2127-1.2128), `TestCluster01ja_RepeatDrawn` (1.2129-1.2131), `TestCluster01ja_Docs` (1.2132), `TestCluster01ja_ViewAs` (1.2133-1.2134), `TestCluster01ja_FrameParts` (1.2135), `TestCluster01ja_DocsViewAs` (1.2136) |
+| Fixtures | `JaDesk`, `JaMeeting`, `JaAgenda`, `JaSupport`, `JaAccount`, `NotesApi` (invented plans, meetings, agendas and people); `testing.Harness`; `GO` (a run held until set); `FrameCase` (1eb) |
+| Tests landed | **11 pass / 0 fail**; all 11 fail with the base commit's source (db012ec6): the module cannot be collected there. Moved: 1cm 1.783 (`check`, `view_as`, `Person` are public), 1gd 1.1260, 1id 1.1590 and 1if 1.1639 (a repeat's row drawn once, over the browser's list, named by its number). Cluster 1 (lex/test_project/tests/init, initial_data included): 1955 pass / 0 fail / 15 skipped; 1ja 11 pass (all fail at the base commit db012ec6); docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch Q (roadmap decision 78): G78-G80, and the addendum G81-G83. `@ui.job(words=)` names the hold, the working line,
+the refusals and the bar (G78). `ui.check(words, holds, fields=)` in `checks=`: a rule across fields judged on the
+server -- at the press marked at its first field, live in "Still missing:" after the empty fields (G79). `ui.repeat`
+draws its row once over the browser's list of row numbers: the compiled page of a nine-kind row measured 739,508 /
+7,231,624 / 18,124,356 bytes at 20 / 200 / 500 rows before and 68,614 / 68,790 / 68,790 after; every server check is
+unchanged (G80). `ui.view_as(may=)` names an acting person beside the signed-in one, who decides everything; the tab is
+read-only while viewing (G81). A user-menu entry may be a button opening a dialog (G82); the banner may carry one button
+(G83). The browser side of G80 was driven in CPU-only headless Chrome on a neutral demo (`~/.cache/lex-rigs/batchQ/qdemo`):
+rows added, typed, picked, ticked, removed in the middle (the others keep their input), refused per row and drawn again
+from a draft after a reload; no console error from the rows.

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2125
+max_scenario: 2136
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4179,3 +4179,26 @@ letters:
       test_1iz_ui_batch_o_review_2.py): these fail when the sweep clears a dead load's run and the dialog keeps
       reading (1.2124, O-r1-1), or typed text with a label shared by a disabled and an enabled option is accepted in
       one row order (1.2125, O-r1-2). Both fail at a03751d5. After round 2: cluster 1 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
+  ja:
+    title: 'Batch Q: a job''s own words, rules across fields, a repeat drawn once, viewing as someone'
+    scenarios: '1.2126-1.2136'
+    status: complete
+    tests:
+      pass: 11
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch Q (roadmap decision 78; 2026-12-03). Letter "ja" (the next after "iz"), scenarios from 1.2126
+      (max_scenario 2125 + 1). These tests fail when a job's hold, refusal or bar says its first button's label instead
+      of its words= (1.2126), a rule across fields does not stop the press at its field, runs on a value empty or wrong
+      by its own rules, or is judged for a side button that does not need its fields (1.2127), it is missing from the
+      live "Still missing:" line or listed before the empty fields (1.2128), a repeat's compiled page grows with its cap,
+      draws its row more than once, or a hook outside the browser's loop reads the row (1.2129), a row's name, problem
+      key or draft key is not its own number's (1.2130), rows numbered past the cap are not checked as any (1.2131), the
+      acting person of ui.view_as reaches anything the signed-in person's token and permissions would not, an action, a
+      job or a self.api write runs while viewing (1.2133), a view begins without may=, for oneself, crosses to another
+      tab or another signed-in person, or outlives a revoked rule for a write (1.2134), a user-menu button or a banner
+      button is not drawn, not decided by its handler's requires= or not refused when declared wrongly (1.2135), or the
+      docs do not say it (1.2132, 1.2136). All 11 fail with the base commit's source (db012ec6): the test module cannot
+      be collected there. Moved: 1cm 1.783, 1gd 1.1260, 1id 1.1590, 1if 1.1639 (the repeat's row drawn once).
+      Cluster 1 (lex/test_project/tests/init, initial_data included): 1955 pass / 0 fail / 15 skipped; 1ja 11 pass (all fail at the base commit db012ec6); docs site 211 pass

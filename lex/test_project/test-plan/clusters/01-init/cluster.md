@@ -3959,3 +3959,21 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2125 | A label shared with a disabled option is refused as typed text | in either row order the typed label is refused in the reason's words; the enabled option picked is taken |
 
 **Scenario range:** 1.2106 – 1.2125 (1.2117 – 1.2123: review round 1; 1.2124 – 1.2125: round 2). **Test files:** `lex/test_project/tests/init/test_1iz_ui_batch_o.py`, `test_1iz_ui_batch_o_review.py`, `test_1iz_ui_batch_o_review_2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iz](batches.md).
+
+### 1ja. Batch Q: a job's own words, rules across fields, a repeat drawn once, viewing as someone ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2126 | A job says its own words, not its first button's | `@ui.job(words=)`: the hold, `ui.hold.words` and the refusal say "Sending the plan" (never "Send"); its bar names it; a `limit=` refusal says "Exporting the readers is running."; `@ui.action(words=)` taken; a bad `words=` is a TypeError |
+| 1.2127 | A rule across fields stops the press at its field | `ui.check` marks its words at its first field and the handler does not run; kept, it runs; a rule over rows; `needs=` judges only the rules it needs; `ui.fields(checks=)`; a rule that raises takes nothing (logged) |
+| 1.2128 | A rule joins the live "Still missing:" line | listed (`check.<n>`) after the empty fields; not judged on an empty or wrong field; gone once kept; the line words it; wrong declarations refused |
+| 1.2129 | A repeat weighs the same for 20 rows or 500 | compiled pages within 1 KB of each other; the row drawn once; no hook outside the loop reads the row; node parses the page |
+| 1.2130 | Each row drawn is named by its own number | names, problem keys and draft keys `items."+String(n)+".<field>`; no quoted placeholder left; Add greyed by the rows shown; grow below the cap |
+| 1.2131 | Rows numbered past the cap are checked as any | rows 4, 37, 912 arrive in order; a row's problem at its name; a fourth row refused "At most 3 rows."; a side button's kind check at its row; `on_change=` for row 912's place |
+| 1.2132 | The docs name G78-G80 | lex.ui's docstring; forms.md (`ui.check(`, `checks=`, "drawn once"); jobs.md (`words=`) |
+| 1.2133 | Viewing as someone reads as them and changes nothing | a load runs as the signed-in person (id, roles, token) with the acting person beside; actions, jobs and `self.api` writes refused in words, never reaching the API; reads go through; the end restores |
+| 1.2134 | The acting person never widens anything | `may=` refuses in its words; viewing as yourself refused; another tab acts for nobody; another person signing in finds no view; a revoked rule: reads act for nobody, writes refused until the end; wrong declarations refused |
+| 1.2135 | The user menu opens a dialog; the banner holds a button | `ui.button(opens=)` in `user_menu=` and its dialog in the page; a guarded entry decided by its handler's `requires=`; `banner_action=` and `ui.view_as.said` drawn; wrong parts refused |
+| 1.2136 | The docs name G81-G83 | lex.ui's docstring; navigation.md (`ui.view_as(`, `while_viewing=True`, `banner_action=`, a menu button opening a dialog) |
+
+**Scenario range:** 1.2126 – 1.2136. **Test file:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1ja](batches.md).
