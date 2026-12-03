@@ -3862,5 +3862,8 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2045 | An empty search box offers nothing to clear | the clear slot drawn only while the box holds text (a box, a table's) |
 | 1.2046 | A watching job's bar hides Stop; on_end runs without a workspace | `stop=False` no Stop; `stop=` takes True/False; `on_end` ran with "done" |
 | 1.2047 | A refusal in place is amber, a failure red | `ui_failed_refused`; a section's warning and danger branches; a table's `refused_read` true for a refusal, false for a failure |
+| 1.2048 | A reload waits for a fresh answer | the browser's answer counts only on its own connection (`ui_access_for` against the router's session id); a second connection is answered again |
+| 1.2049 | A guarded page always gets an answer | a requirement that is no permission string refused when declared; a guarded page answered "no" for a person without the grant |
+| 1.2050 | A page load reads the grants once | one read; RFDS's `ui_permissions` filled in the same event; no second hand-off |
 
-**Scenario range:** 1.2030 – 1.2047. **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).
+**Scenario range:** 1.2030 – 1.2050 (1.2048 – 1.2050: the review's minors). **Test file:** `lex/test_project/tests/init/test_1iw_ui_batch_s.py`. **Type:** U. **Status:** ✅ Complete (2026-12-03). Batch: [1iw](batches.md).

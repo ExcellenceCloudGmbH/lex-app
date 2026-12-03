@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2047
+max_scenario: 2050
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4065,10 +4065,10 @@ letters:
       neutral demo with every part, light and dark, 1440 and 390 wide: ~/.cache/lex-rigs/batchT/shots/.
   iw:
     title: 'Batch S: what a bare lex.ui app showed the day before a showcase (grants first, dates, keys, an even look)'
-    scenarios: '1.2030-1.2047'
+    scenarios: '1.2030-1.2050'
     status: complete
     tests:
-      pass: 18
+      pass: 21
       skip: 0
       xfail: 0
     note: >-
@@ -4086,4 +4086,7 @@ letters:
       without workspace= are refused (1.2046), or a refusal in place is red (1.2047). All 18 fail with the base
       commit's source (d8687ec7). Moved: 1dy 1.940, 1es 1.1026, 1fo 1.1203 (where the behaviour intentionally
       changed). Cluster 1: 1865 pass / 0 fail / 15 skipped; docs site 211 pass. Shots:
-      ~/.cache/lex-rigs/batchS/shots/.
+      ~/.cache/lex-rigs/batchS/shots/. Review S minors (1.2048-1.2050, each failing at the merge
+      407a9487): an answer per connection, a requirement that is no permission string refused when declared and every
+      guarded page answered, the grants read once per page load (1bt 1.701 moved). After the merge: cluster 1 1873 pass / 0 fail / 15 skipped;
+      docs site 211 pass.

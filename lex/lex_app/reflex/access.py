@@ -225,7 +225,7 @@ class GrantsRefreshMiddleware(Middleware):
 
 
 class LexAccessState(rx.State):
-    """Loads the user's Keycloak grants, then RFDS's ``AccessState`` from them.
+    """Loads the user's Keycloak grants, then RFDS's ``AccessState`` from them, in one event.
 
     Every :func:`~lex.lex_app.reflex.shell.lex_page` loads it, so ``rfds.auth.can``
     and the navigation's permissions are right on the first paint after the
@@ -242,10 +242,10 @@ class LexAccessState(rx.State):
         identity = current_identity(self)
         if identity is not None:
             remember_grants(identity, await current_permissions(self))
-            # RFDS's copy of the grants is filled here, in this event, before the page's opener runs (the last of its
-            # load events): a page's check in the browser then never meets grants still on their way once the server
-            # has granted the page (batch S, S1). The hand-off below loads it again, as RFDS expects of a page load.
-            get_state = getattr(self, "get_state", None)
-            if get_state is not None:
-                await AccessState.load.fn(await get_state(AccessState))
-        return AccessState.load       # the hand-off counter leaves with the page load (the session middleware)
+        # RFDS's copy of the grants is filled here, in this event, before the page's opener runs (the last of its load
+        # events): a page's check in the browser never meets grants still on their way once the server has granted
+        # the page (batch S, S1). Once per page load (review m-3): no second hand-off to AccessState.load.
+        get_state = getattr(self, "get_state", None)
+        if get_state is not None:
+            await AccessState.load.fn(await get_state(AccessState))
+        return None

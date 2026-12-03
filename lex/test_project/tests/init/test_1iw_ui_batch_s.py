@@ -14,7 +14,7 @@ once (in the header), an empty search box offers nothing to clear, a watching jo
 works without ``workspace=``, and a part refused in place is amber while a failure is red.
 
 A regression brings any of these back. Data in these tests is invented (funds, suppliers).
-Cluster 1iw -- scenarios 1.2030-1.2047. Type: U (Reflex's own event processor through ui.testing; parts built and
+Cluster 1iw -- scenarios 1.2030-1.2050 (1.2048-1.2050: the review's minors). Type: U (Reflex's own event processor through ui.testing; parts built and
 compiled; lex-app's stylesheet read; node runs the browser-side date).
 Covers: lex/lex_app/reflex/shell.py (lex_page, _decided, deciding_notice, _any_shown, header_actions, header_search),
 lex/lex_app/reflex/access.py (LexAccessState.load), lex/lex_app/reflex/ui/state.py (_ui_start, ui_frame_open,
@@ -825,3 +825,107 @@ class TestCluster01iw_InPlace(SimpleTestCase):
         self.assertIn("refused_read", drawn)
         pressed = testing.run(IwFunds, "refused")
         self.assertTrue(pressed.refused or pressed.toasts, "a load's refusal is no error")
+
+
+class TestCluster01iw_ReviewMinors(FrameCase):
+    """1.2048-1.2049: batch S review -- an answer per connection, always an answer."""
+
+    # -- 1.2048 --------------------------------------------------------
+    def test_1_2048_a_reload_waits_for_a_fresh_answer(self) -> None:
+        """
+        Scenario 1.2048: a guarded page reloaded (a new connection) while the tab holds its last "yes".
+        Given: /s1/reports requires lex_app.Report:read; anna holds it.
+        When:  the page opens on connection c1, then again on connection c2 (a reload: the stored state is hydrated).
+        Then:  the browser takes the stored answer only when it was given on its own connection (`ui_access_for`
+               against the router's session id) -- c2 never shows the page on c1's "yes"; the opener answers again
+               on c2, for c2.
+        """
+        _reports_page()
+        declare.finalize()
+        decided = str(shell._granted("/s1/reports"))
+        for needle in ("ui_access_for", "session_id", "ui_access"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, decided, "the answer counts only on its own connection")
+
+        async def steps(h):
+            seen = []
+            for sid in ("c1", "c2"):
+                data = {**testing._router_data("/s1/reports", token=h.token), "sid": sid}
+                await (await h.send(State, "ui_open", _router_data=data, page="/s1/reports"))
+                state = await h._state(State)
+                seen.append((state.ui_access_for, dict(state.ui_access)))
+            return seen
+
+        seen = _session(steps, url="/s1/reports", user="anna", grants=[REPORT_READ])
+        yes = {"/s1/reports": {"granted": "yes", "message": ""}}
+        self.assertEqual(seen, [("c1", yes), ("c2", yes)], "answered again for the new connection")
+
+    # -- 1.2049 --------------------------------------------------------
+    def test_1_2049_a_guarded_page_always_gets_an_answer(self) -> None:
+        """
+        Scenario 1.2049: the two lists of a page's requirements (the browser's strings, the server's registry).
+        Given: lex_page with a requirement that is no permission string; a page with a permission string.
+        When:  each is declared; the second is opened by a person without the grant.
+        Then:  a requirement that is no permission string is refused when the page is declared (never a page that
+               waits forever on an answer); the guarded page is answered by the opener -- here "no".
+        """
+        with self.assertRaises(TypeError) as wrong:
+            shell.lex_page("/s2/odd", title="Odd", requires=[object()])
+        self.assertIn("permission strings", str(wrong.exception))
+        _reports_page("/s2/reports")
+        declare.finalize()
+
+        async def steps(h):
+            await (await h.send(State, "ui_open", page="/s2/reports"))
+            return dict((await h._state(State)).ui_access)
+
+        self.assertEqual(_session(steps, url="/s2/reports", user="carl"),
+                         {"/s2/reports": {"granted": "no", "message": ""}})
+
+
+class TestCluster01iw_GrantsOnce(SimpleTestCase):
+    """1.2050: a page load reads the person's grants once."""
+
+    # -- 1.2050 --------------------------------------------------------
+    def test_1_2050_a_page_load_reads_the_grants_once(self) -> None:
+        """
+        Scenario 1.2050: LexAccessState.load at the start of a page.
+        Given: a signed-in identity whose grants are counted as they are read.
+        When:  the load runs with a state that reaches RFDS's AccessState.
+        Then:  the grants are read once, RFDS's copy (ui_permissions) is filled in the same event, and nothing is
+               handed on to load them a second time.
+        """
+        from unittest.mock import patch
+
+        from lex.lex_app.reflex import access
+
+        from rfds.auth import Identity
+
+        user = Identity(sub="anna", issuer="https://kc.example.test/realms/lex", email="anna@example.test",
+                        name="Anna", roles=frozenset(), groups=frozenset(), auth_time=None)
+        reads: list = []
+
+        async def grants(_state):
+            reads.append(1)
+            return [{"rsname": "lex_app.Fund", "scopes": ["read"]}]
+
+        copy = SimpleNamespace()
+
+        async def get_state(_cls):
+            return copy
+
+        async def nothing(_identity):
+            return frozenset()
+
+        try:
+            with patch("rfds.auth.current_identity", return_value=user), \
+                    patch("rfds.auth.access.current_identity", return_value=user), \
+                    patch("rfds.auth.access.load_entitlements", nothing), \
+                    patch("rfds.auth.access.permissions_of", access.lex_permission_resolver), \
+                    patch("lex.lex_app.reflex.auth.current_permissions", grants):
+                handed = asyncio.run(access.LexAccessState.load.fn(SimpleNamespace(get_state=get_state)))
+        finally:
+            access.forget_grants()
+        self.assertIsNone(handed, "no second hand-off to AccessState.load")
+        self.assertEqual(len(reads), 1, "the grants read once")
+        self.assertEqual(copy.ui_permissions, ["lex_app.Fund:read"], "RFDS's copy filled in this event")

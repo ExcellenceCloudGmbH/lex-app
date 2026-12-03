@@ -628,10 +628,16 @@ not_found_page.__lex_built__ = True       # lex-app's own page, not learned as a
 
 
 def _granted(route: str) -> Any:
-    """What the opener answered for the page at ``route``: "yes", "no", or '' until it has."""
+    """What the opener answered for the page at ``route`` on this connection: "yes", "no", or '' until it has.
+
+    An answer given on another connection -- a reload, or a reconnect, hydrates the stored one -- counts as none: the
+    page waits for the opener's fresh answer (batch S review m-1)."""
+    import reflex as rx
+
     from lex.lex_app.reflex.ui.state import State as UiState
 
-    return UiState.ui_access.get(route, {}).get("granted", "").to(str)
+    given = UiState.ui_access.get(route, {}).get("granted", "").to(str)
+    return rx.cond(UiState.ui_access_for == UiState.router.session.session_id.to(str), given, "")
 
 
 def deciding_notice() -> Any:
@@ -806,6 +812,11 @@ def lex_page(
     check_route(route)              # a route argument named like a ui.State helper would hide it
 
     needed = (requires,) if isinstance(requires, str) else tuple(requires or ())
+    if any(not isinstance(one, str) or not one for one in needed):
+        # The server answers a page by the same requirements the browser checks: one that is no permission string
+        # would leave them apart -- refused when the page is declared, never a page waiting for an answer (m-2).
+        raise TypeError(f"lex_page({route!r}, requires=) takes permission strings such as 'lex_app.Fund:read' "
+                        f"(access.permission(Fund, 'read')); got {requires!r}")
 
     def decorator(page_fn: Callable[[], Any]) -> Callable[[], Any]:
         import reflex as rx

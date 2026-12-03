@@ -353,6 +353,9 @@ class State(rx.State, metaclass=_StateMeta):
     #: Whether the server has decided the frame for this user yet: until then a guarded area of the navigation shows
     #: a quiet placeholder, not "Overview" alone (batch S, S1).
     ui_frame_decided: bool = False
+    #: The connection (``router.session.session_id``) the guarded page's answer in ``ui_access`` was given on: the
+    #: browser shows the page only on an answer of its own connection, so a reload waits for a fresh one (review m-1).
+    ui_access_for: str = ""
 
     _ui_boots: dict[str, str] = {}
     _ui_pending_loads: list[str] = []
@@ -513,6 +516,8 @@ class State(rx.State, metaclass=_StateMeta):
 
         if not changed and page == self._ui_page and steps.only_moved(page, self._ui_location, location):
             self._ui_location = location            # another step of the same page: not a new visit
+            if self.ui_access_for != str(self.router.session.session_id or ""):
+                await self._ui_decide(page, handlers.page_of(page))     # a new connection: its answer is new too
             if swept:
                 await leave.after_job(self)
             searched = finds.adopted(self, page, location)      # a link's other search: the box follows the address
@@ -614,34 +619,7 @@ class State(rx.State, metaclass=_StateMeta):
                 tables.append(OutcomeView.load())
         # A table whose rows the stored state left out (a reconnect sent the browser the whole state again).
         tables += [one for one in rows_table.restore_events(page) if one not in tables]
-        refused = entry is None or not await _page_permitted(self, entry.requires)
-        from lex.lex_app.reflex.ui.pages import frame
-
-        # What was decided for another page is not this visit's: a guarded page shown again waits for its answer
-        # (batch S, S1), never showing itself -- or its refusal -- on an answer of an earlier visit.
-        if any(route != page for route in dict(self.ui_access)):
-            self.ui_access = {route: one for route, one in dict(self.ui_access).items() if route == page}
-        # A page shown as missing when refused (ui.frame(denied_as_missing=True)) is decided here for its
-        # permissions too: the browser is told only yes or no.
-        concealed = entry is not None and frame.current().denied_as_missing and bool(
-            entry.rules or frame._strings(entry.requires))
-        if not concealed and entry is not None and not (not refused and entry.rules) and (
-                entry.rules or frame._strings(entry.requires)):
-            # A page guarded by permissions (or refused by them before its rules are asked): the browser waits for
-            # this answer, decided with the person's grants, and shows nothing of the page until it is yes.
-            self.ui_access = {**dict(self.ui_access), page: {"granted": "no" if refused else "yes", "message": ""}}
-        if concealed or (not refused and entry.rules):  # the project's rules, asked on the server
-            refusal = "" if refused else (await _page_refusal(self, entry.rules) if entry.rules else None)
-            from lex.lex_app.reflex.ui import offers, results
-
-            rule_said = isinstance(refusal, results.Refuse)
-            self.ui_access = {**dict(self.ui_access),
-                              page: {"granted": "yes" if refusal is None else "no",
-                                     "message": "" if concealed else
-                                     (handlers.said(refusal) if rule_said else refusal or "")}}
-            # A rule's ui.Refuse(action=): its button on the notice; never on a page shown as missing.
-            offers.note(self, offers.page_place(page), refusal.action if rule_said and not concealed else ())
-            refused = refusal is not None
+        refused = await self._ui_decide(page, entry)
         if refused:
             self._ui_pending_loads, self._ui_optional_loads, self._ui_started = [], [], []
             return None
@@ -659,6 +637,48 @@ class State(rx.State, metaclass=_StateMeta):
 
             await frame.page_opened(self, page, handlers._location(self))
         return [*starting, *tables]
+
+    async def _ui_decide(self, page: str, entry: Any) -> bool:
+        """Decide on the server whether the person may see ``page`` (its registry ``entry``); True when refused.
+
+        Every guarded page -- permissions, rules or both -- gets its answer in ``ui_access``, for this connection
+        (``ui_access_for``, batch S review m-1/m-2): the browser shows a guarded page only on an answer given on its own
+        connection, so a reload (a new connection holding the stored "yes") waits for a fresh one, and no guarded page
+        is ever left without an answer.
+        """
+        from lex.lex_app.reflex.ui import handlers
+
+        refused = entry is None or not await _page_permitted(self, entry.requires)
+        from lex.lex_app.reflex.ui.pages import frame
+
+        # What was decided for another page is not this visit's: a guarded page shown again waits for its answer
+        # (batch S, S1), never showing itself -- or its refusal -- on an answer of an earlier visit.
+        if any(route != page for route in dict(self.ui_access)):
+            self.ui_access = {route: one for route, one in dict(self.ui_access).items() if route == page}
+        guarded = entry is not None and bool(entry.rules or entry.requires)
+        connection = str(self.router.session.session_id or "")
+        if guarded and self.ui_access_for != connection:
+            self.ui_access_for = connection
+        # A page shown as missing when refused (ui.frame(denied_as_missing=True)) is decided here for its
+        # permissions too: the browser is told only yes or no.
+        concealed = guarded and frame.current().denied_as_missing
+        if guarded and not concealed and not (not refused and entry.rules):
+            # A page guarded by permissions (or refused by them before its rules are asked): the browser waits for
+            # this answer, decided with the person's grants, and shows nothing of the page until it is yes.
+            self.ui_access = {**dict(self.ui_access), page: {"granted": "no" if refused else "yes", "message": ""}}
+        if concealed or (not refused and entry.rules):  # the project's rules, asked on the server
+            refusal = "" if refused else (await _page_refusal(self, entry.rules) if entry.rules else None)
+            from lex.lex_app.reflex.ui import offers, results
+
+            rule_said = isinstance(refusal, results.Refuse)
+            self.ui_access = {**dict(self.ui_access),
+                              page: {"granted": "yes" if refusal is None else "no",
+                                     "message": "" if concealed else
+                                     (handlers.said(refusal) if rule_said else refusal or "")}}
+            # A rule's ui.Refuse(action=): its button on the notice; never on a page shown as missing.
+            offers.note(self, offers.page_place(page), refusal.action if rule_said and not concealed else ())
+            refused = refusal is not None
+        return refused
 
     @rx.event
     async def ui_retry(self, load: str):

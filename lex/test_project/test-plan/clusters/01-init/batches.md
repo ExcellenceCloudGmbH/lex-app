@@ -6569,7 +6569,7 @@ more" as a card, replacing round 2's hiding; m-3 look.md says the fonts come fro
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2030 – 1.2047 (1.2014 – 1.2029 reserved for batch T's fix round) |
+| Scenario range | 1.2030 – 1.2050 (review minors 1.2048 – 1.2050; 1.2014 – 1.2029 reserved for batch T) |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/shell.py` (`lex_page`, `_decided`, `deciding_notice`, `_any_shown`, `header_actions`, `header_search`), `access.py` (`LexAccessState.load`), `dashboards.py` (`overview`, `dashboard_page`), `data.py` (`local_day`, `time_zone`, `_fetch_page`, `ReadAgain.refused_read`), `ui/state.py` (`_ui_start`, `ui_frame_decided`, `ui_failed_refused`), `ui/context.py` (`record_keys`, `Api.list`), `ui/runs.py` (`note_failed`), `ui/rows.py`, `ui/handlers.py` (`on_end`), `ui/pages/tree.py` (new), `tables.py`, `rows_table.py`, `cards.py`, `finds.py`, `declare.py` (`_route_parent`), `calculation.py`, `vocab.py`, `kinds.py`, `steps.py`, `forms.py`, `jobparts.py`, `_js/lex_rfds.css`, `docs_site/docs_site/sandbox/api.py`, `docs_site/content` |
 | Test file | `lex/test_project/tests/init/test_1iw_ui_batch_s.py` |
@@ -6590,3 +6590,11 @@ virtual time raced past the overview's extra round trip, which is gone now. Move
 changed: 1dy 1.940 (a name column has no fixed width), 1es 1.1026 (`fields=` keeps `id`), 1fo 1.1203 (a section's
 "?" after its title, not in its actions). Before/after screenshots of a neutral demo (invented data, CPU-only
 sandboxed Chrome): `~/.cache/lex-rigs/batchS/shots/`.
+
+Review S (`~/.cache/lex-rigs/review-final/review-S.md`, approved with three Minors; 1.2048-1.2050, each failing at the
+merge 407a9487 first): m-1 a guarded page's answer is tied to the connection it was given on (`State.ui_access_for`
+against the router's session id), so a reload or a reconnect hydrating the stored "yes" waits for the opener's fresh
+answer -- also on a step-only move of a reloaded page; m-2 a `lex_page` requirement that is no permission string is
+refused when the page is declared, and the opener answers every page with permissions or rules (`State._ui_decide`);
+m-3 `LexAccessState.load` reads the grants once and fills RFDS's copy in its own event, with no second hand-off
+(1bt 1.701 moved). After the merge into feat/reflex-ui-lifecycle and these: cluster 1 1873 pass / 0 fail / 15 skipped; docs site 211 pass.

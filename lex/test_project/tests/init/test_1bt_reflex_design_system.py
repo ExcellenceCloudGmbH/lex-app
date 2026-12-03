@@ -246,14 +246,12 @@ class TestCluster01bt_Access(SimpleTestCase):
         Given: a signed-in identity whose Keycloak grants are known, and an anonymous visitor.
         When:  ``LexAccessState.load`` runs.
         Then:  the signed-in user's grants are remembered for the resolver and
-               the handler continues with ``AccessState.load``; for nobody
+               RFDS's ``AccessState`` is filled in the same event (1.2050), no second load; for nobody
                signed in nothing is remembered; and on a page left open,
                ``GrantsRefreshMiddleware`` refreshes grants older than a minute
                before an event (once per freshness window), and a failed
                refresh never stops the event.
         """
-        from rfds.auth import AccessState
-
         user = _identity()
 
         async def grants(_state):
@@ -263,7 +261,8 @@ class TestCluster01bt_Access(SimpleTestCase):
         with patch("rfds.auth.current_identity", return_value=user), \
                 patch("lex.lex_app.reflex.auth.current_permissions", grants):
             follow_up = asyncio.run(handler(SimpleNamespace()))
-        self.assertIs(follow_up, AccessState.load)
+        # Batch S review m-3: RFDS's copy is filled in this event (when the state can reach it); no second hand-off.
+        self.assertIsNone(follow_up)
         self.assertEqual(access.lex_permission_resolver(user), frozenset({"lex_app.Fund:edit"}))
 
         access.forget_grants()

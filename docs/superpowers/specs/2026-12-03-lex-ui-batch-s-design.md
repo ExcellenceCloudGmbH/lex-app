@@ -83,3 +83,16 @@ decision 74. The look stays batch T's: no colour is written here, every rule rea
 Neutral demo (`~/.cache/lex-rigs/batchS/sdemo`, invented funds), served from the base commit's copy and from the
 fix, shot with `shot-safe.sh` (CPU-only, sandboxed) at 1440 and 390: `~/.cache/lex-rigs/batchS/shots/before-*`,
 `after-*`. Each test of 1iw fails against the base commit's source (the test file mounted over it).
+
+## Review S: the three Minors (tests 1.2048-1.2050)
+
+- **m-1 A reload waits for a fresh answer.** `State.ui_access_for` holds the connection (`router.session.session_id`)
+  the guarded page's answer was given on; `shell._granted` counts the answer only on that connection. A reload or a
+  reconnect hydrates the stored "yes" on a new connection, so the page shows its loading state until the opener
+  answers again (`State._ui_decide`, also run on a step-only move of a reloaded page). The navigation's placeholder
+  keeps its own rule (`ui_frame_decided`): its entries are links, every page decides itself.
+- **m-2 Always an answer.** `lex_page` refuses a requirement that is no permission string when the page is declared,
+  and the opener answers every page whose registry entry has permissions or rules: the browser's list and the
+  server's can no longer disagree.
+- **m-3 The grants once.** `LexAccessState.load` fills RFDS's `AccessState` in its own event and hands nothing on:
+  one read of the grants per page load (1bt 1.701 moved).
