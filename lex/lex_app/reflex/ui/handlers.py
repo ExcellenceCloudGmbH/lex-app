@@ -87,11 +87,38 @@ def _handed_on(key: str, found: list) -> None:
 #: Set while a dialog's ``check=`` runs as the check (:func:`run_check`): its role is a read of lex.ui's, which runs
 #: while the tab views the app as someone. The same action pressed on a page is no read (M-r1-3).
 _AS_CHECK: contextvars.ContextVar = contextvars.ContextVar("lex_ui_as_check", default=False)
+#: The ``name=`` of the dialog whose check runs (:func:`run_check`): the check's ``self.dialog_name`` (G88).
+_CHECK_NAME: contextvars.ContextVar = contextvars.ContextVar("lex_ui_check_name", default="")
 
 
-async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
+def _dialog_name(state: Any, fn: Any) -> str:
+    """What ``self.dialog_name`` reads in this run of ``fn`` (G88): the dialog whose check runs, else the dialog the
+    server holds open when ``fn`` is one of its handlers; ``""`` otherwise. Never a value of the event. Call holding
+    the tab's lock."""
+    if _AS_CHECK.get():
+        return _CHECK_NAME.get()
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return dialogs.running_for(state, fn)
+
+
+def _kept_open(state: Any, fn: Any) -> str:
+    """The opening of the ``stays_open=True`` dialog open on the tab whose submit ``fn`` is, else ``""`` (G89)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return dialogs.kept_open(state, fn)
+
+
+def _still_open(state: Any, opening: str) -> bool:
+    """Whether the dialog opening ``opening`` is still the one open on the tab (G89)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return dialogs.still_open(state, opening)
+
+
+async def run_check(state: Any, handler: Any, args: list, *, name: str = "") -> tuple[list, bool]:
     """Run a dialog's check -- an ``@ui.action`` -- as a press runs it, with ``args``: the events it sends, and
-    whether it passed.
+    whether it passed. ``name`` is the dialog's ``name=``: what the check reads as ``self.dialog_name`` (G88).
 
     Passed means its body ran and ended without a refusal, a denial or a failure. That is decided by how the run
     ended, never by its words: a ``ui.Refuse("")`` refuses as any refusal does, and a check that ran nothing (its
@@ -106,12 +133,14 @@ async def run_check(state: Any, handler: Any, args: list) -> tuple[list, bool]:
     endings: dict = {}
     token = _ENDINGS.set(endings)
     checking = _AS_CHECK.set(True)
+    named = _CHECK_NAME.set(str(name or ""))
     events: list = []
     try:
         async for event in handler.fn(owner, *args):
             if event is not None:
                 events.append(event)
     finally:
+        _CHECK_NAME.reset(named)
         _AS_CHECK.reset(checking)
         _ENDINGS.reset(token)
     key = runs.key_of(handler)
@@ -1337,7 +1366,8 @@ def action(fn: Callable[..., Any] | None = None, *, requires: Any = None, exclus
             if failure is None:
                 try:                                 # the state to return to
                     inv = context.Invocation(handler=key, kind="action", session=session,
-                                             loop=asyncio.get_running_loop(), live=self, orm=requirements is not None)
+                                             loop=asyncio.get_running_loop(), live=self, orm=requirements is not None,
+                                             dialog=_dialog_name(self, fn))
                     inv.saved[id(self)] = (self, workcopy.snapshot(self))
                 except Exception as exc:  # noqa: BLE001 - reported below, like a failure of the body
                     failure = exc
@@ -1778,6 +1808,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             claimed = False
             review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
             sent_taken: bool | None = None                 # a dialog's submit: whether its start took the send (M-r2-1)
+            dialog_named = ""                              # self.dialog_name: the dialog it runs for, the server's (G88)
+            opening = ""                                   # stays_open=True: the dialog opening it runs for (G89)
             review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
             ends_with_on_end = False                       # an on_end follows the run: a reset waiting goes after it
@@ -1880,6 +1912,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 failure = busy = exc
                     if failure is None:                   # a quick look first; checked again as the run starts
                         async with self:
+                            dialog_named = _dialog_name(self, fn)     # before its dialog closes (G88)
                             if review_key:                # a reviewed start is told, whoever holds the page
                                 about_own = about_own or _exclusive_own(self, key)
                                 failure = busy = _late_refusal(self, key, fn)
@@ -1961,6 +1994,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         async with self:
                             try:
                                 owner = await forms.owner_of(self, receives)    # the submit's state
+                                opening = _kept_open(self, fn)    # its dialog stays open for it (G89)
                                 args, arg, go = forms.receive(self, key, fn, receives, args, kwargs, kind="job",
                                                               run=run_ident, owner=owner)
                                 kwargs = {}
@@ -2023,15 +2057,16 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                                 from lex.lex_app.reflex.ui import follow as follows
 
                                 follows.began(_user_id(session), key, token)   # the person's other tabs may follow it
-                                if receives is not None and not stop_on_leave:
+                                if receives is not None and not stop_on_leave and not opening:
                                     # Running now, past the last refusals, and leaving will not stop it: the
-                                    # form's input is taken (a guarded form is clean again).
+                                    # form's input is taken (a guarded form is clean again). A dialog kept open for
+                                    # it takes its input only once it is done (G89).
                                     forms.accepted(self, key)
                     if failure is not None:
                         raise failure
                     inv = context.Invocation(handler=key, kind="job", session=session,
                                              loop=asyncio.get_running_loop(), live=self,
-                                             orm=requirements is not None, operation=op)
+                                             orm=requirements is not None, operation=op, dialog=dialog_named)
                     if area is not None:
                         inv.areas[job_workspace.name] = area      # self.workspace(WS) in the body: this area
                     inv.drafts[own] = draft
@@ -2099,7 +2134,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                             yield event
                     if receives is not None and not stopped:
                         async with self:
-                            forms.done(self, key, run=run_ident)
+                            # A dialog kept open for the job closes now, when it is the same opening (G89).
+                            forms.done(self, key, run=run_ident, close=_still_open(self, opening))
                             leaving = _sending_on(self, fn, final_events)   # a guarded form is clean before it is left
                     else:
                         leaving = results.to_events(final_events)
@@ -2124,7 +2160,8 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     if (receives is not None and receives.dialog and receives.marks and outcome.kind != "error"
                             and exc is not busy):
                         async with self:
-                            written = forms.written_by(self, key)
+                            # ... and a dialog kept open for the job, the same opening still open (G89)
+                            written = forms.written_by(self, key) or _still_open(self, opening)
                     if (_in_place(outcome, receives, "job") or written) and exc is not busy:
                         async with self:
                             if _keeps_tab(self, session, run):

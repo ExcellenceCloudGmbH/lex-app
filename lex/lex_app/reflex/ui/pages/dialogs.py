@@ -36,6 +36,9 @@ class Dialog:
     disabled: tuple | None = None   # (a state value, the reason): the submit waits while it holds (G84)
     cancel_label: Any = None    # Cancel's words (G85)
     on_dismiss: Any = None      # an @ui.action run when the dialog is dismissed unsent (G86)
+    enter_submits: bool = True  # False: Enter in a one-line input does not send it (G87)
+    name: str = ""              # what its handlers read as ``self.dialog_name``, from the server (G88)
+    stays_open: bool = False    # its @ui.job submit runs with the dialog open: a refusal stands in it (G89)
 
 
 #: Dialog id (as a page was built) -> the declared dialog: the browser names the id, the server runs its check.
@@ -74,7 +77,8 @@ def name_of(declared: Dialog) -> str:
     ticks = ".".join(str(one) for one in declared.ack_field or ()) if declared.ack_field else ""
     return digest("dialog", declared.title, declared.body, _named(declared.submit), _named(declared.check),
                   "" if declared.submit_label is None else str(declared.submit_label), keys, ticks,
-                  _named(declared.load), "once" if declared.once else "")
+                  _named(declared.load), "once" if declared.once else "", declared.name,
+                  "stays" if declared.stays_open else "")
 
 
 def on_page(name: str, page: str) -> tuple[str, Dialog] | None:
@@ -243,7 +247,8 @@ def _kind(handler: Any) -> str:
 
 def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_label: Any = None,
            check: Any = None, acknowledge: Any = None, load: Any = None, once: bool = False, disabled: Any = None,
-           cancel_label: Any = None, on_dismiss: Any = None) -> Dialog:
+           cancel_label: Any = None, on_dismiss: Any = None, enter_submits: bool = True, name: Any = None,
+           stays_open: bool = False) -> Dialog:
     """A dialog with fields, declared once and opened by a button: no open flag, no open or close handler.
 
     ::
@@ -310,6 +315,13 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
     ``cancel_label=`` is Cancel's words. ``on_dismiss=State.drop_hold`` (with ``check=`` or ``ui.open_dialog``) is
     an ``@ui.action`` taking nothing, run when the dialog is dismissed unsent; never while its send runs -- for an
     ``@ui.job`` submit, from the send until the job ends -- nor after a write.
+
+    ``enter_submits=False``: Enter in a one-line input does not send the dialog (its submit button still does).
+    ``name="deadline"``: what the dialog's check, submit, ``load=`` and buttons read as ``self.dialog_name`` while they
+    run for it -- taken from the dialog the server holds open, never from the browser -- so several dialogs of one
+    shape share one handler; ``""`` in a run that is no named dialog's. ``stays_open=True`` (an ``@ui.job`` submit):
+    the dialog stays open while the job runs, its bar in it; a ``ui.Refuse`` stands in the dialog with what was typed,
+    and the job's success closes it -- only the opening that sent it; a second send while it runs runs nothing.
     """
     if not (isinstance(title, rx.Var) or (isinstance(title, str) and title.strip())):
         raise ValueError(f"ui.dialog() takes its title first, a sentence or a state value: ui.dialog(\"Change the "
@@ -325,6 +337,9 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
         raise TypeError(f"ui.dialog({title!r}, once=) is True or False; got {once!r}")
     if once and submit is None:
         raise TypeError(f"ui.dialog({title!r}, once=True) runs its submit once per opening: give it submit=.")
+    if not isinstance(enter_submits, bool):
+        raise TypeError(f"ui.dialog({title!r}, enter_submits=) is True or False; got {enter_submits!r}")
+    _stays_open(title, stays_open, submit, once)
     if load is not None and _kind(load) not in ("action", "job"):
         raise TypeError(f"ui.dialog({title!r}, load=) is an @ui.action or @ui.job taking the dialog's values, run once "
                         f"it has opened; got {called(load)}")
@@ -370,7 +385,78 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
         review.guard_dialog_button(one, check)
     return Dialog(title, tuple(body), given, submit, submit_label, check, acknowledge, ack_field, load, bool(once),
                   buttons, _disabled(title, disabled, submit), _cancel_label(title, cancel_label),
-                  _on_dismiss(title, on_dismiss))
+                  _on_dismiss(title, on_dismiss), enter_submits, _name(title, name), stays_open)
+
+
+#: The longest ``name=`` of a dialog (G88): a short word or phrase a handler compares against.
+NAME_CHARS = 100
+
+
+def _name(title: Any, given: Any) -> str:
+    """``name="deadline"`` (G88): what the dialog's handlers read as ``self.dialog_name``."""
+    if given is None:
+        return ""
+    if not (isinstance(given, str) and given.strip() and len(given) <= NAME_CHARS and "\n" not in given
+            and "\r" not in given):
+        raise TypeError(f"ui.dialog({title!r}, name=) is a short name on one line (at most {NAME_CHARS} characters) "
+                        f"its handlers read as self.dialog_name, such as name=\"deadline\"; got {given!r}")
+    return given.strip()
+
+
+def _stays_open(title: Any, given: Any, submit: Any, once: bool) -> None:
+    """``stays_open=True`` (G89): an @ui.job submit, without once=True."""
+    if not isinstance(given, bool):
+        raise TypeError(f"ui.dialog({title!r}, stays_open=) is True or False; got {given!r}")
+    if not given:
+        return
+    if submit is None or _kind(submit) != "job":
+        raise TypeError(f"ui.dialog({title!r}, stays_open=True) keeps the dialog open while its @ui.job submit runs; "
+                        f"its submit is {called(submit) if submit is not None else 'missing'}. An @ui.action's "
+                        f"dialog already stays open until it succeeds.")
+    if once:
+        raise TypeError(f"ui.dialog({title!r}, stays_open=True, once=True): once=True already keeps the dialog open, "
+                        f"showing what happened; use one of them.")
+
+
+def _open_one(state: Any) -> Dialog | None:
+    """The ``ui.dialog`` the server holds open on ``state``'s tab (``State.ui_asking``), else ``None``."""
+    try:
+        asking = str(state.ui_asking or "")
+    except Exception:  # noqa: BLE001 - a state without lex.ui's fields: no dialog open
+        return None
+    return _OPENED.get(asking) if asking else None
+
+
+def running_for(state: Any, fn: Any) -> str:
+    """The ``name=`` of the dialog the server holds open on ``state``'s tab when ``fn`` is one of its handlers -- its
+    submit, ``load=`` or a button's (G88); ``""`` otherwise. Read from the server's state, never from an event. Call
+    holding the tab's lock."""
+    from lex.lex_app.reflex.ui import forms
+
+    declared = _open_one(state)
+    if declared is None or not declared.name:
+        return ""
+    target = forms.ident(fn)
+    ours = (declared.submit, declared.load, *(button.handler for button in declared.buttons))
+    return declared.name if any(one is not None and forms.ident(one) == target for one in ours) else ""
+
+
+def kept_open(state: Any, fn: Any) -> str:
+    """The open dialog's opening (``State._ui_dialog_opening``) when it is a ``stays_open=True`` dialog whose submit
+    is ``fn`` (G89); ``""`` otherwise. Call holding the tab's lock."""
+    from lex.lex_app.reflex.ui import forms
+
+    declared = _open_one(state)
+    if declared is None or not declared.stays_open or declared.submit is None or \
+            forms.ident(declared.submit) != forms.ident(fn):
+        return ""
+    return str(state._ui_dialog_opening or "")
+
+
+def still_open(state: Any, opening: str) -> bool:
+    """Whether the dialog opening ``opening`` (:func:`kept_open`) is still the one open on ``state``'s tab. Call
+    holding the tab's lock."""
+    return bool(opening) and bool(state.ui_asking) and str(state._ui_dialog_opening or "") == opening
 
 
 def _disabled(title: Any, given: Any, submit: Any) -> tuple | None:
@@ -672,13 +758,19 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
         above = list(body) if not declared.once else []    # a written dialog keeps its body above what happened
         if declared.load is not None and _kind(declared.load) == "job":
             above.append(forms.job_progress(declared.load, stop=False))    # the read's progress (G71)
+        keys = forms._no_enter() if not declared.enter_submits else {}     # Enter kept from sending it (G87)
+        # A job the dialog stays open for (G89): its bar in the dialog, above its refusal and its buttons.
+        bar = [forms.job_progress(handler)] if declared.stays_open else []
         if live is None:
-            content = rfds.form(*above, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
-                                id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data))
+            content = rfds.form(*above, *controls, *bar, forms._refusal(handler),
+                                forms.footer(send, cancel, dialog=True), id=ident,
+                                on_submit=lambda data: State.ui_dialog_submit(ident, data),
+                                **({"custom_attrs": keys} if keys else {}))
         else:
-            content = rfds.form(*above, *controls, forms._refusal(handler), forms.footer(send, cancel, dialog=True),
-                                *live.watchers(), id=ident, on_submit=lambda data: State.ui_dialog_submit(ident, data),
-                                custom_attrs={"onInput": live.on_input()})
+            content = rfds.form(*above, *controls, *bar, forms._refusal(handler),
+                                forms.footer(send, cancel, dialog=True), *live.watchers(), id=ident,
+                                on_submit=lambda data: State.ui_dialog_submit(ident, data),
+                                custom_attrs={"onInput": live.on_input(), **keys})
         if declared.once:
             close = rfds.button(say("Close"), intent="primary", on_click=State.ui_ask_close(False))
             content = rfds.stack(*body, rx.cond(State.ui_dialog_written == ident, _outcome(handler, close), content))

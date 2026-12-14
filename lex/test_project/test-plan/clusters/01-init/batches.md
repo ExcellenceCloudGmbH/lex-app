@@ -6760,3 +6760,28 @@ spends the key takes the mark (`review.spend_bound`), the job's end ends it howe
 `State._ui_dismissed` skips `on_dismiss=` while a mark is left; dialogs.md, navigation.md and the `ui.dialog` /
 `ui.view_as` docstrings say `disabled=` refuses its submit wherever that handler is used and that a kept view record
 refuses writes until `end` runs or the state expires. Both fail at 79ae1ebb. After round 3: cluster 1 (init, initial_data included) 1975 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+### Batch 1jb — Batch R: Enter in a dialog, one handler for several dialogs, a job's refusal in its dialog, a switch for one chip ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2157 – 1.2163 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/dialogs.py` (`enter_submits=`, `name=`, `stays_open=`, `running_for`, `kept_open`, `still_open`), `ui/handlers.py` (`_dialog_name`, `run_check(name=)`, a kept-open job's refusal and end), `ui/forms.py` (`receive`, `done`), `ui/state.py` (`dialog_name`, `_ui_dialog_opening`, `ui_dialog_submit`), `ui/context.py` (`RESERVED`, `Invocation.dialog`), `ui/pages/table_parts.py` (`switch_filter(visible_when=, hidden=)`, `checked`, `views_bar`, `rows_options`), `ui/pages/rows_table.py` (`_view`, `_switch_shown`, `set_switch`, `_read_hidden`, `view_hidden`), `ui/pages/tables.py` (`_empty`, `ui.table`), docs_site dialogs.md, tables.md, what-code-knows.md, check.md, addresses.md |
+| Test file | `lex/test_project/tests/init/test_1jb_ui_batch_r.py` |
+| Test classes | `TestCluster01jb_DialogEnterAndNames` (1.2157-1.2158), `TestCluster01jb_DialogStaysOpen` (1.2159-1.2160), `TestCluster01jb_SwitchForOneChip` (1.2161-1.2162), `TestCluster01jb_Docs` (1.2163) |
+| Fixtures | `JbPlan`, `JbRequests` (invented plans, offices, requests); `testing.Harness`; `GATE` (a job held until set) |
+| Tests landed | **7 pass / 0 fail**; all 7 fail with the base commit's source (17ae95c6): the module cannot be collected there. Cluster 1 (lex/test_project/tests/init, initial_data included): 1982 pass / 0 fail / 15 skipped; 1jb 7 pass (all fail at the base commit 17ae95c6); docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch R (roadmap decision 79): G87-G90. `ui.dialog(enter_submits=False)` puts a form's Enter handler on the dialog's form
+(G87). `ui.dialog(name=)` is read as `self.dialog_name` (`Invocation.dialog`): for the check, the name `run_check` is
+given; for the submit, `load=` and buttons, the open dialog the server holds when the handler is one of its own, taken
+under the tab's lock as the run starts; `dialog_name` is reserved (G88). `ui.dialog(stays_open=True)` keeps an `@ui.job`
+submit's dialog open while the job runs (its bar in it): `forms.receive` does not close it, the job's `ui.Refuse` is
+recorded as the dialog's refusal and its success closes the dialog only while the opening that sent it
+(`State._ui_dialog_opening`, a random mark per opening) is still open; a second send while it runs runs nothing (G89).
+`ui.switch_filter(visible_when=, hidden=)`: the switch drawn and read on only for its chips' values; an empty table asks
+its handler once more with the `hidden=` switch on and keeps the count (`view_hidden`) for its empty state's line (G90).
+A neutral demo (`~/.cache/lex-rigs/batchR/rdemo`, invented requests) was screenshotted CPU-only: "No open requests" /
+"3 closed hidden" with "Show closed" beside the "Open" chip, and no switch beside "Mine".

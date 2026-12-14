@@ -554,13 +554,20 @@ class Table(Part):
 
         return draw
 
-    def _empty(self) -> Any:
+    def _empty(self, state: Any = None) -> Any:
+        """The empty state (``empty=``): its title, and under it the rows a switch hides while it is off (G90) --
+        the switch's ``hidden=`` words with the server's count -- else that nothing has been added yet."""
         import rfds
+
+        from lex.lex_app.reflex.ui.pages import table_parts
 
         if self.empty is None:
             return None
-        return rfds.empty_state(kind="no_data", title=say(self.empty),
-                                description=say("Nothing has been added here yet."))
+        line = say("Nothing has been added here yet.")
+        counted = next((one for one in self.views if isinstance(one, table_parts.SwitchFilter) and one.hidden), None)
+        if counted is not None and state is not None:
+            line = rx.cond(state.view_hidden > 0, say(counted.hidden, count=state.view_hidden), line)
+        return rfds.empty_state(kind="no_data", title=say(self.empty), description=line)
 
     def _render(self, ctx: Build) -> rx.Component:
         from lex.lex_app.reflex.ui import rows as rows_mod
@@ -792,7 +799,7 @@ class Table(Part):
             props["row_href"] = links.row_href(ctx, self.open, "id")
         elif row_open:
             props["on_row_click"] = state.go
-        empty = self._empty()
+        empty = self._empty(state)
         if empty is not None:
             props["empty"] = empty
         actions = self._row_actions(ctx)
@@ -1201,6 +1208,9 @@ def table(source: Any, *, columns: Any = (), key: str | None = None, where: dict
     given = tuple(filters)
     names = tuple(one for one in given if not isinstance(one, table_parts.VIEW_PARTS))
     views = tuple(one for one in given if isinstance(one, table_parts.VIEW_PARTS))
+    if empty is None and any(isinstance(one, table_parts.SwitchFilter) and one.hidden for one in views):
+        raise ValueError("ui.switch_filter(hidden=) says its line under the table's empty state: give the table "
+                         "empty=, such as empty=\"No open requests\".")
     more = table_parts.checked(select=select, select_if=select_if, actions=actions, group_by=group_by,
                                group_actions=group_actions, more_after=more_after, expand=expand,
                                expand_columns=expand_columns, remember=remember, total_row=total_row,

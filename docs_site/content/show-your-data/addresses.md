@@ -41,7 +41,7 @@ What each argument does:
   the page's loads read it from `self.params`, so the page function itself takes no arguments.
   Only plain arguments are supported, not optional or catch-all ones. An argument may not be
   named like a state helper (`user`, `api`, `params`, `can`, `state`, `tab_id`, `progress`,
-  `workspace`), and
+  `workspace`, `dialog_name`), and
   no argument or parameter may be named `to`, `record`, `href`, `visible`, `label`, `handler`,
   `tone`, `icon`, `badge` or `requires`, the words a link or button uses itself; the error says what to rename. Nor
   may it share its name with a field of any state: see

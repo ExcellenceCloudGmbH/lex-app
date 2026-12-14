@@ -1358,7 +1358,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     a problem -- the messages are kept for the fields -- or while a wizard has steps left: its
     Continue button sends the same form, and only the last step's reaches the body. The form's last
     refusal and result leave: they were for other input. A dialog that starts a job closes now, so
-    the user keeps working; one that runs an action stays open until it succeeds (:func:`done`).
+    the user keeps working -- unless it is declared ``stays_open=True`` (G89); one that runs an action stays open
+    until it succeeds (:func:`done`).
     ``run`` names this start of a job: the files the form hands it are its own (``uploads.sending``), released
     when it ends however it ends, never by another run of the same handler. ``owner``: the state the checks read
     (:func:`owner_of`), ``state`` when not given.
@@ -1409,8 +1410,8 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
     if written:                     # once=True: this opening's write has started; the dialog shows what happens (G71)
         state.ui_dialog_written, state.ui_dialog_results = str(state.ui_asking), []
         _written_once(state, fn)
-    if go and kind == "job" and state.ui_asking and not written:    # the dialog that asked closes
-        state._ui_close_asking()
+    if go and kind == "job" and state.ui_asking and not written and not _stays_open_for(state, fn):
+        state._ui_close_asking()                    # the dialog that asked closes (not one kept open for it, G89)
     if go:
         sent = files_in(receives, values)
         if sent:                                    # a success empties their fields (``done``)
@@ -1418,6 +1419,13 @@ def receive(state: Any, key: str, fn: Any, receives: Receives, args: tuple, kwar
 
             uploads.sending(state, key, sent, run=run)
     return (*others, values), arg, go
+
+
+def _stays_open_for(state: Any, fn: Any) -> bool:
+    """Whether the open dialog of ``state``'s tab is a ``ui.dialog(stays_open=True)`` whose submit is ``fn`` (G89)."""
+    from lex.lex_app.reflex.ui.pages import dialogs
+
+    return bool(dialogs.kept_open(state, fn))
 
 
 def writes_once(state: Any, fn: Any) -> bool:
@@ -1489,7 +1497,8 @@ def refused(state: Any, key: str, title: str, message: str) -> None:
 def done(state: Any, key: str, *, close: bool = False, run: str | None = None) -> None:
     """The handler's body finished: what the form shows after a successful submit appears.
 
-    ``close``: the handler is an action whose dialog asked; it closes now that the action succeeded. ``run``: the
+    ``close``: the handler is an action whose dialog asked, or a job whose ``stays_open=True`` dialog is still the
+    opening that sent it (G89); it closes now that the handler succeeded. ``run``: the
     job's start that finished (:func:`receive`): only the files handed to it leave their fields.
     """
     state.ui_done = {**dict(state.ui_done), key: True}

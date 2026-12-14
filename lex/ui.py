@@ -223,7 +223,10 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             confirmation the server runs; ``submit_label=`` may be a state value;
                             ``disabled=(State.flag, "reason")`` holds the submit back (refused on the
                             server too); ``cancel_label=`` Cancel's words; ``on_dismiss=`` an action run
-                            when it is dismissed unsent
+                            when it is dismissed unsent; ``enter_submits=False``; ``name="deadline"``
+                            read as ``self.dialog_name`` by its handlers (from the server: one handler,
+                            several dialogs); ``stays_open=True`` its job submit runs with it open, a
+                            refusal standing in it
 ``ui.steps/next_bar``       a page walked through in steps: ``ui.step(title, body=[...], done=,
                             locked=)``, the open one in the address (``?step=``), a locked one
                             refused on the server; a sticky bar with the next action
@@ -252,7 +255,9 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             ``FIND.found_in(State.rows)`` follow it (``otherwise=`` a line where
                             nothing was found); ``ui.column(tag="records")`` a tag beside a cell's text
 ``ui.chips/switch_filter``  a table's choices the rows handler reads as ``view``: chips (with
-                            counts) and a switch, in ``filters=[...]``
+                            counts) and a switch, in ``filters=[...]``; a switch's
+                            ``visible_when=("queue", "open")`` for one chip, ``hidden="{count} closed
+                            hidden"`` what an empty table hides
 ``ui.cards/toggle``         items as cards in a grid (title, facts, status, actions, a switch),
                             read and paged on the server like a table's rows; ``icon=``,
                             ``picture=``, ``open=`` (the whole card is one link)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 import reflex as rx
@@ -248,8 +249,9 @@ class State(rx.State, metaclass=_StateMeta):
     """The base class of a page state: handler status for views, and the body's helpers.
 
     Inside a handler body: ``self.user``, ``self.api``, ``self.params``, ``self.can(Model, scope)``,
-    ``self.state(Other)`` and ``self.tab_id`` (the browser tab, for a project's per-tab store); in a
-    job, ``self.progress(fraction, message)`` -- the only one that is safe from another thread (a
+    ``self.state(Other)``, ``self.tab_id`` (the browser tab, for a project's per-tab store) and
+    ``self.dialog_name`` (the ``ui.dialog(name=)`` it runs for, from the server); in a job,
+``self.progress(fraction, message)`` -- the only one that is safe from another thread (a
     library's callback): such a thread reads and writes no other part of ``self``. They are
     properties, so the browser cannot call them. Their names are reserved: a subclass declaring a
     field, computed var or method with one of them is refused when the class is defined.
@@ -318,6 +320,9 @@ class State(rx.State, metaclass=_StateMeta):
     _ui_dialog_args: list = []
     #: The person the open ``ui.dialog`` was opened for (its live handlers run only for them).
     _ui_dialog_for: str = ""
+    #: This opening of the open ``ui.dialog``: a random mark, new at each opening, never sent. A ``stays_open=True``
+    #: dialog's job takes it as it starts; its refusal stands in, and its success closes, only that opening (G89).
+    _ui_dialog_opening: str = ""
     #: The open ``ui.dialog(once=True)`` whose submit has started for this opening ('' while it has not): a second
     #: send and its buttons run nothing; it shows what happened instead of its fields (G71).
     ui_dialog_written: str = ""
@@ -496,6 +501,9 @@ class State(rx.State, metaclass=_StateMeta):
     progress = property(_progress)
     #: The tool's holding area for this tab and person: ``self.workspace(SYNC)`` (``ui.workspace``).
     workspace = property(lambda self: _reach_workspace)
+    #: The ``name=`` of the ``ui.dialog`` the handler runs for (its check, submit, load or a button), from the server;
+    #: ``""`` otherwise (G88).
+    dialog_name = property(lambda self: context.current().dialog)
 
     @rx.event
     def ui_find(self, feed: str, text: str):
@@ -948,6 +956,8 @@ class State(rx.State, metaclass=_StateMeta):
             self._ui_dialog_args = []
         if self._ui_dialog_for:
             self._ui_dialog_for = ""
+        if self._ui_dialog_opening:
+            self._ui_dialog_opening = ""
         if self.ui_asking_ticks:
             self.ui_asking_ticks = []
         if self.ui_dialog_written or self.ui_dialog_results:
@@ -1007,7 +1017,7 @@ class State(rx.State, metaclass=_StateMeta):
         from lex.lex_app.reflex.ui.pages import dialogs
 
         if declared.check is not None:
-            events, passed = await handlers.run_check(self, declared.check, values)
+            events, passed = await handlers.run_check(self, declared.check, values, name=declared.name)
             for event in events:
                 yield event
             if not passed:                       # refused (with words or without), denied, failed, or ran nothing
@@ -1023,6 +1033,7 @@ class State(rx.State, metaclass=_StateMeta):
         self.ui_asking, self.ui_asking_args = dialog, []        # the values stay here: the browser never needs them
         self._ui_dialog_args = values
         self._ui_dialog_for = context.user_id_of(self)
+        self._ui_dialog_opening = secrets.token_urlsafe(12)     # this opening's own mark (G89)
         self.ui_asking_ticks = ticks
         self.ui_invalid, self.ui_refused = {}, {}
         self.ui_dialog_written, self.ui_dialog_results, self.ui_dialog_reading = "", [], ""
@@ -1065,7 +1076,7 @@ class State(rx.State, metaclass=_StateMeta):
             return
         args = list(self._ui_dialog_args)
         if declared.check is not None:
-            events, passed = await handlers.run_check(self, declared.check, args)
+            events, passed = await handlers.run_check(self, declared.check, args, name=declared.name)
             for event in events:
                 yield event
             if not passed:
@@ -1143,6 +1154,8 @@ class State(rx.State, metaclass=_StateMeta):
             return
         if declared.once and self.ui_dialog_written == dialog:
             return                                  # written once for this opening: a second send runs nothing
+        if declared.stays_open and dict(self.ui_running).get(runs.key_of(declared.submit)):
+            return                                  # its job runs with the dialog open: one send at a time (G89)
         if declared.load is not None and (self.ui_dialog_reading == dialog or
                                           dict(self.ui_running).get(runs.key_of(declared.load))):
             from lex.lex_app.reflex.ui import results
@@ -1169,7 +1182,7 @@ class State(rx.State, metaclass=_StateMeta):
                 return
             self.ui_invalid = kept
         if declared.check is not None:
-            events, passed = await handlers.run_check(self, declared.check, args)   # what held may not hold now
+            events, passed = await handlers.run_check(self, declared.check, args, name=declared.name)
             for event in events:
                 yield event
             if not passed:

@@ -147,6 +147,10 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
     #: ``ui.chips`` / ``ui.switch_filter``: ((name, "chips", (values...)) | (name, "switch", ())), in order.
     view_spec: ClassVar[tuple] = ()
     takes_view: ClassVar[bool] = False              # the rows handler takes ``view``
+    #: ``ui.switch_filter(visible_when=)``: ((the switch, the chips, (the values that show it)), ...) (G90).
+    switch_when: ClassVar[tuple] = ()
+    #: ``ui.switch_filter(hidden=)``: the switch whose hidden rows an empty table counts (G90).
+    hidden_switch: ClassVar[str] = ""
     remember: ClassVar[bool] = False                # ``remember="browser"``: the filters kept in the browser
     #: ``ui.table(total_row=State.total)``: the owner's rows handler giving the data's own total row.
     total_handler: ClassVar[str] = ""
@@ -357,13 +361,40 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             return kept[1]
         rows = await self._read_all(query)
         total = await self._read_total() if cls.total_handler else None
+        hidden = await self._read_hidden(query) if cls.hidden_switch and not rows else 0
         if cls.takes_search and key[3]:
             # A handler that searches for itself: the rows of the search shown and the unsearched ones (what
             # ``totals_of_all`` sums) are kept, never one copy per search typed.
             for one in [k for k in _KEPT if k[:3] == key[:3] and k[4] == key[4] and k[3] not in (key[3], "")]:
                 _KEPT.pop(one, None)
-        _KEPT[key] = [now, rows, total]
+        _KEPT[key] = [now, rows, total, hidden]
         return rows
+
+    def _kept_hidden(self, query: str) -> int:
+        """How many rows the switch with ``hidden=`` hides, counted when the rows ``query`` gave were read (G90)."""
+        kept = _KEPT.get(_kept_key(self, query))
+        return int(kept[3]) if kept is not None and len(kept) > 3 else 0
+
+    async def _read_hidden(self, query: str) -> int:
+        """The handler gave no rows: how many it gives with the switch that says ``hidden=`` on, while that switch is
+        off and shown (G90). Read as the user, as the rows are; only the count is kept. A failure counts nothing."""
+        import logging
+
+        cls = type(self)
+        name = cls.hidden_switch
+        view = self._view()
+        if view.get(name) is not False or not self._switch_shown(name, view):
+            return 0
+        handler = getattr(cls.owner, cls.handler_name)
+        try:
+            owner = await self.get_state(cls.owner)
+            raw = await rows_mod.read(handler, owner, search=query if cls.takes_search else "",
+                                      view={**view, name: True})
+            return len(raw)
+        except Exception:  # noqa: BLE001 - the rows were read; the line about the hidden ones is left out
+            logging.getLogger(__name__).info("lex.ui: %s could not count the rows %r hides", handler.fn.__ui_key__,
+                                             name, exc_info=True)
+            return 0
 
     def _kept_total(self, query: str) -> list[dict]:
         """The data's own total row (``total_row=``) read with the rows ``query`` gave, as RFDS's total row."""
@@ -542,6 +573,10 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             filters = {k: v for k, v in (filters or {}).items() if k not in crowded}
         found = self._matching(rows, sort=sort, filters=filters, query=query)
         cls = type(self)
+        if cls.hidden_switch:                   # the empty table's line: what its switch hides (G90)
+            hidden = self._kept_hidden(query)
+            if hidden != self.view_hidden:
+                self.view_hidden = hidden
         searched = bool(query) and cls.searchable
         if cls.remember:
             self._keep_in_browser()
@@ -627,9 +662,19 @@ class LexRowsTableState(DataTableMixin, ExportMixin, ChosenColumns, RowsNotStore
             if kind == "chips":
                 got = str(chips.get(name, ""))
                 out[name] = got if got in values else values[0]
-            else:
-                out[name] = bool(switches.get(name, False))
-        return out
+        for name, kind, _ in cls.view_spec:
+            if kind == "switch":     # a switch for one chip's value is off while the chips hold another (G90)
+                out[name] = bool(switches.get(name, False)) and self._switch_shown(name, out)
+        return {name: out[name] for name, _, _ in cls.view_spec}
+
+    def _switch_shown(self, name: str, view: dict | None = None) -> bool:
+        """Whether the switch ``name`` is shown: always, or while its chips hold a value it is for
+        (``ui.switch_filter(visible_when=)``, G90). ``view``: the chips as :meth:`_view` reads them."""
+        for switch, group, values in type(self).switch_when:
+            if switch == name:
+                held = (view if view is not None else self._view()).get(group)
+                return held in values
+        return True
 
     # -- selection (``select=``) --------------------------------------------------------------------
     async def _tickable(self, ids: Sequence[str]) -> list[str]:
@@ -1094,6 +1139,8 @@ class ViewRows(rx.State, mixin=True):
 
     view_chips: dict[str, str] = {}
     view_switches: dict[str, bool] = {}
+    #: How many rows the switch with ``hidden=`` hides while the handler gives none: the server's count (G90).
+    view_hidden: int = 0
 
     @rx.event
     async def set_chip(self, name: str, value: str):
@@ -1107,6 +1154,8 @@ class ViewRows(rx.State, mixin=True):
     async def set_switch(self, name: str, on: bool):
         if not any(one[0] == name and one[1] == "switch" for one in type(self).view_spec):
             return
+        if not self._switch_shown(name):
+            return                              # not shown for the chips' value now: nothing to switch (G90)
         self.view_switches = {**self.view_switches, name: bool(on)}
         await self._view_changed()
 

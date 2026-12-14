@@ -17,7 +17,7 @@ LOOP_TIMEOUT_SECONDS = 60.0
 #: The body's helpers on ``self`` (``ui.State``). A field, method or computed var of a ``ui.State``
 #: may not take these names, nor may a page route's dynamic argument (Reflex makes it a field of
 #: every state, which it reads before the helper).
-RESERVED = ("user", "api", "params", "can", "state", "tab_id", "progress", "workspace")
+RESERVED = ("user", "api", "params", "can", "state", "tab_id", "progress", "workspace", "dialog_name")
 
 #: lex.ui's handler decorators, as ``ui.<name>``: a public method of a ``ui.State`` that carries one of them is a
 #: lex.ui handler. Any other public method is one Reflex lets the browser call, which ``lex reflex check`` reports;
@@ -278,6 +278,7 @@ class Invocation:
     saved: dict = dataclasses.field(default_factory=dict)    # live state object id -> (state, snapshot) (action)
     operation: Any = None           # the claim holder of a run: a job's Operation
     areas: dict = dataclasses.field(default_factory=dict)    # workspace name -> the area a job pinned
+    dialog: str = ""                # the name= of the ui.dialog it runs for, from the server: self.dialog_name (G88)
 
     def on_loop(self, coro: Awaitable[Any]) -> Any:
         """Run ``coro`` on the event loop from the body's thread and wait for it."""

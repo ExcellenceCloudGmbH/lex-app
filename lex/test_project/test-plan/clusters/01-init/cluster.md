@@ -3997,3 +3997,17 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2143 | The docs list what is not guarded | navigation.md: the ORM, `@ui.custom`, raw Reflex handlers, `LexApi`, `self.api._call`, "has ended", a file dropped, "fails closed"; `while_viewing=`'s docstring |
 
 **Scenario range:** 1.2126 – 1.2156 (1.2137 – 1.2143: review round 1; 1.2144 – 1.2148: dialogs; 1.2149 – 1.2154: review round 2; 1.2155 – 1.2156: review round 3). **Test files:** `lex/test_project/tests/init/test_1ja_ui_batch_q.py`, `test_1ja_ui_batch_q_review.py`, `test_1ja_ui_batch_q_dialogs.py`, `test_1ja_ui_batch_q_review_2.py`, `test_1ja_ui_batch_q_review_3.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1ja](batches.md).
+
+### 1jb. Batch R: Enter in a dialog, one handler for several dialogs, a job's refusal in its dialog, a switch for one chip ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2157 | Enter in a dialog's field does not send it | `ui.dialog(enter_submits=False)`: the form carries lex.ui's Enter handler (`data-lex-enter="off"`); a dialog without it does not; a non-bool refused |
+| 1.2158 | One handler learns its dialog from the server | `name=` read as `self.dialog_name` by the shared check and submit in each dialog, by a job's body after its dialog closed; `""` from a page button; `dialog_name` reserved; a wrong `name=` refused |
+| 1.2159 | A job's refusal stands in the open dialog | `stays_open=True`: the job's bar drawn in the dialog; a `ui.Refuse` keeps it open with its words and at the field, no toast; the next send's success closes it |
+| 1.2160 | Only the opening that sent it, one send at a time | a second send while the job runs runs nothing; dismissed meanwhile, the refusal is a toast; closed and opened again, the job's success leaves the new opening open; on an action or with `once=True` refused |
+| 1.2161 | A switch belongs to one chip | `ui.switch_filter(visible_when=("queue", "open"))`: drawn for that chip; the handler reads it off for another chip whatever was sent; chips or values the table lacks refused |
+| 1.2162 | An empty table says what its switch hides | `hidden="{count} closed hidden"`: the handler asked once more with the switch on, the count (`view_hidden`) 3 under `empty=`; 0 with the switch on; without `{count}`, without `empty=`, or on two switches refused |
+| 1.2163 | The docs name batch R | dialogs.md, tables.md, what-code-knows.md, lex.ui's docstring |
+
+**Scenario range:** 1.2157 – 1.2163. **Test files:** `lex/test_project/tests/init/test_1jb_ui_batch_r.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jb](batches.md).

@@ -39,6 +39,7 @@ Inside a handler, `self` has helpers for the request it is running for:
 | `self.params` | the page's route and query values: `self.params.key`, `self.params["key"]`, or `self.params.get("w")` for an optional one |
 | `self.state(Other)` | another state of the same user, to read or change |
 | `self.tab_id` | the browser tab the handler runs for, for a per-tab store of your own |
+| `self.dialog_name` | the `name=` of the [dialog](/let-people-act/dialogs#one-handler-for-several-dialogs) the handler runs for, from the server; `""` outside one |
 | `self.progress(fraction, message)` | in a `@ui.job` only: shows its progress, also when a library calls it ([`@ui.job`](/long-running-work/jobs#progress-from-a-library)) |
 | `self.workspace(WS)` | the tab's and the person's area of a [workspace](/long-running-work/workspace): working data and staged files |
 
@@ -138,8 +139,8 @@ def pick(self, pk: int):
 
 ## What a state may hold
 
-- A field may not be called `user`, `api`, `params`, `can`, `state`, `tab_id`, `progress` or
-  `workspace`: those names are the helpers. A state that declares one is refused when the class is defined, with a message saying
+- A field may not be called `user`, `api`, `params`, `can`, `state`, `tab_id`, `progress`, `workspace` or
+  `dialog_name`: those names are the helpers. A state that declares one is refused when the class is defined, with a message saying
   what to rename.
 - lex-app copies a state's fields - to undo a failed action, and as a job's working copy - so a
   field cannot hold something that cannot be copied, such as a lock or a client. Keep those outside

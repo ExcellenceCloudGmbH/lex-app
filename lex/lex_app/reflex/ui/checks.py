@@ -13,7 +13,7 @@ The analysis is static (``ast``): project code is never imported or run.
   kind anywhere in the files given. Bases are matched by their last name component, by name across
   the project: a class that shares the name of a ui state may be over-reported, never missed.
 * A field, computed var or method of a ``ui.State`` named like one of the body's helpers -- ``user``,
-  ``api``, ``params``, ``can``, ``state``, ``tab_id``, ``progress`` or ``workspace``
+  ``api``, ``params``, ``can``, ``state``, ``tab_id``, ``progress``, ``workspace`` or ``dialog_name``
   (``context.RESERVED``) -- is an error: it would hide that helper.
 * ``self.<handler>(...)`` in a method of a ``ui.State``, where ``<handler>`` is a lex.ui handler of
   that state (its own, or a base's that the check follows), is an error: a handler called from

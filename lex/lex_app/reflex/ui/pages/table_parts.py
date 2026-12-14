@@ -39,6 +39,8 @@ class SwitchFilter:
 
     name: str
     label: Any
+    visible_when: tuple = ()            # (the chips' name, the values that show it), G90
+    hidden: str = ""                    # the empty table's line, "{count} closed hidden", G90
 
 
 VIEW_PARTS = (Chips, SwitchFilter)
@@ -80,17 +82,35 @@ def chips(name: str, options: dict, *, counts: Any = None, label: Any = None) ->
     return Chips(name, tuple(pairs), counts, label)
 
 
-def switch_filter(name: str, label: str) -> SwitchFilter:
+def switch_filter(name: str, label: str, *, visible_when: Any = None, hidden: Any = None) -> SwitchFilter:
     """On or off above a table: ``ui.switch_filter("closed", "Show closed")``.
 
     It goes in ``ui.table(filters=[...])``. It starts off; the table's ``@ui.rows`` handler takes ``view`` and
     reads ``view["closed"]`` (``True`` or ``False``), and is asked again when it changes. Use it for one choice that
     widens or narrows what the handler returns. The way out: ``rfds.switch`` in a ``ui.custom_block``.
+
+    ``visible_when=("queue", "open")`` (or a list of values) shows it only while the table's chips ``queue`` hold
+    that value; otherwise the handler reads it off, whatever was switched. ``hidden="{count} closed hidden"``: when
+    the handler returns no rows while the switch is off, the server asks it once more with the switch on and the
+    table's empty state says these words under its ``empty=``, ``{count}`` the rows it would show.
     """
     name = _name("ui.switch_filter(", name)
     if not (isinstance(label, str) and label.strip()):
         raise TypeError(f"ui.switch_filter({name!r}, label) takes the words beside the switch: \"Show closed\"")
-    return SwitchFilter(name, label)
+    when: tuple = ()
+    if visible_when is not None:
+        listed = visible_when[1] if isinstance(visible_when, tuple) and len(visible_when) == 2 else None
+        values = tuple(listed) if isinstance(listed, (list, tuple)) else (listed,)
+        if not (isinstance(visible_when, tuple) and len(visible_when) == 2 and isinstance(visible_when[0], str)
+                and visible_when[0].isidentifier() and values and all(isinstance(one, str) and one for one in values)):
+            raise TypeError(f"ui.switch_filter({name!r}, visible_when=) is (the chips' name, the value that shows it), "
+                            f"such as visible_when=(\"queue\", \"open\"), or a list of values; got {visible_when!r}")
+        when = (visible_when[0], values)
+    if hidden is not None and not (isinstance(hidden, str) and "{count}" in hidden and "\n" not in hidden
+                                   and len(hidden) <= 120):
+        raise TypeError(f"ui.switch_filter({name!r}, hidden=) is the line an empty table says about the rows the switch "
+                        f"hides, with {{count}} in it: hidden=\"{{count}} closed hidden\"; got {hidden!r}")
+    return SwitchFilter(name, label, when, hidden or "")
 
 
 # -- the card's toggle -----------------------------------------------------------------------------------------
@@ -230,6 +250,16 @@ def checked(*, select: Any, select_if: Any, actions: Any, group_by: Any, group_a
     names = [one.name for one in views]
     if len(set(names)) != len(names):
         raise ValueError(f"ui.table(filters=): two chips or switches are called {names[0]!r}; give each its own name")
+    chips_of = {one.name: {value for value, _ in one.options} for one in views if isinstance(one, Chips)}
+    for one in views:
+        if isinstance(one, SwitchFilter) and one.visible_when:
+            group, values = one.visible_when
+            if group not in chips_of or not set(values) <= chips_of[group]:
+                raise ValueError(f"ui.switch_filter({one.name!r}, visible_when={one.visible_when!r}) names chips of the "
+                                 f"same table and values they offer; the table's chips are "
+                                 f"{ {name: sorted(held) for name, held in chips_of.items()} }")
+    if len([one for one in views if isinstance(one, SwitchFilter) and one.hidden]) > 1:
+        raise ValueError("ui.table(filters=): one switch of a table may say hidden=: the empty table says one line.")
     return {"select": select, "select_if": select_if, "actions": acts, "group_by": group_by,
             "group_actions": grouped, "more_after": more_after, "expand": expand, "expand_columns": cols,
             "views": tuple(views), "remember": remember, "total_row": total_row, "sticky_header": sticky_header,
@@ -385,6 +415,13 @@ def rows_options(ctx: Build, table: Any, cols: list) -> dict:
             raise ctx.fail(f"`{clash[0]}` is both a column's filter and a chip or switch.", "Give the chips another name.")
         out["view_spec"] = tuple((one.name, "chips", tuple(value for value, _ in one.options)) if isinstance(one, Chips)
                                  else (one.name, "switch", ()) for one in table.views)
+        when = tuple((one.name, *one.visible_when) for one in table.views
+                     if isinstance(one, SwitchFilter) and one.visible_when)
+        if when:                                # a switch for one chip's value: off in the view otherwise (G90)
+            out["switch_when"] = when
+        counted = next((one.name for one in table.views if isinstance(one, SwitchFilter) and one.hidden), "")
+        if counted:                             # what the switch hides, counted when the rows are none (G90)
+            out["hidden_switch"] = counted
     if rows_mod.takes_view(handler):
         out["takes_view"] = True
     if table.remember:
@@ -510,10 +547,19 @@ def views_bar(ctx: Build, state: Any, views: tuple) -> list:
                                    class_name="rfds-field", custom_attrs={"data-rfds-label-position": "side"}))
         else:
             # A switch draws its words beside itself: RFDS's side label would put it in a second column.
-            shown.append(rfds.switch(checked=state.view_switches.get(one.name, False).to(bool),
-                                     on_change=lambda on, name=one.name: state.set_switch(name, on),
-                                     name=f"{state.__name__}-{one.name}", label=say(one.label),
-                                     width="sm"))     # unique on a page of tables
+            switch = rfds.switch(checked=state.view_switches.get(one.name, False).to(bool),
+                                 on_change=lambda on, name=one.name: state.set_switch(name, on),
+                                 name=f"{state.__name__}-{one.name}", label=say(one.label),
+                                 width="sm")     # unique on a page of tables
+            if one.visible_when:                # shown for its chips' value only; the server reads it so too (G90)
+                group, values = one.visible_when
+                first = next(chips.options[0][0] for chips in views if isinstance(chips, Chips) and chips.name == group)
+                held = state.view_chips.get(group, first).to(str)
+                shows = held == values[0]
+                for value in values[1:]:
+                    shows = shows | (held == value)
+                switch = rx.cond(shows, switch)
+            shown.append(switch)
     return shown
 
 

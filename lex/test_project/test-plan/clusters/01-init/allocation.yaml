@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2156
+max_scenario: 2163
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4228,3 +4228,22 @@ letters:
       the write is not made exactly once (1.2155, M-r2-1), or the docs and docstrings do not say that disabled=
       refuses its submit wherever that handler is used and that a kept view record refuses writes until end runs or
       the state expires (1.2156). Both fail at 79ae1ebb. After round 3: cluster 1 (init, initial_data included) 1975 pass / 0 fail / 15 skipped; docs site 211 pass.
+  jb:
+    title: 'Batch R: Enter in a dialog, one handler for several dialogs, a job''s refusal in its dialog, a switch for one chip'
+    scenarios: '1.2157-1.2163'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch R (roadmap decision 79; 2026-12-14). Letter "jb" (the next after "ja"), scenarios from 1.2157
+      (max_scenario 2156 + 1). These tests fail when a ui.dialog cannot keep Enter in a one-line input from sending it
+      (1.2157), a handler shared by several dialogs cannot tell which one it runs for from the server -- its check,
+      its submit, a job's body after the dialog closed -- or reads a name outside a dialog (1.2158), a stays_open=True
+      dialog's job refusal is a toast or closes the dialog instead of standing in it at its fields, or its success
+      leaves it open (1.2159), a kept-open job runs twice for a second send, keeps a refusal for a dismissed dialog or
+      closes another opening (1.2160), a switch with visible_when= is read on for another chip's value (1.2161), an
+      empty table does not say how many rows its hidden= switch hides (1.2162), or the docs do not say it (1.2163).
+      All 7 fail with the base commit's source (17ae95c6): the test module cannot be collected there.
+      Cluster 1 (lex/test_project/tests/init, initial_data included): 1982 pass / 0 fail / 15 skipped; 1jb 7 pass (all fail at the base commit 17ae95c6); docs site 211 pass

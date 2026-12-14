@@ -1101,6 +1101,14 @@ ui.table(
   first. `counts=State.currency_counts` (a state value such as `{"EUR": 4, "USD": 2}`) shows a
   count on each chip. `view["currency"]` is always one of the values.
 - **`ui.switch_filter(name, label)`**: off at first; `view["closed"]` is `True` or `False`.
+- **A switch for one chip**: `ui.switch_filter("closed", "Show closed", visible_when=("queue", "open"))`
+  shows the switch only while the chips `queue` hold `"open"` (or one of a list of values). The
+  server decides what the handler reads: while the chips hold another value, `view["closed"]` is
+  `False`, whatever was switched, and a switch sent meanwhile is ignored.
+- **What the switch hides**: with `hidden="{count} closed hidden"` and the table's `empty="No open
+  requests"`, a handler that returns no rows while the switch is off is asked once more with it on,
+  and the empty state says "No open requests" with "3 closed hidden" under it. Only the count is
+  kept, and only for an empty table; one switch of a table may say `hidden=`.
 - A value the table does not offer, sent from the browser, is ignored. Use a column's dropdown
   (`filters=["status"]`) for a column's values, and chips for what only the handler knows, such as
   "For me".

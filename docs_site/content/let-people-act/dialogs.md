@@ -628,6 +628,73 @@ MOVE = ui.dialog("Move the booking", fields=[ui.field("room")], submit=Rooms.mov
   dialog with `on_dismiss=` needs `check=` (or only `ui.open_dialog` opens it), so its send is keyed
   and can be ended. It is an action like any: what it drops, it finds in the server's state.
 
+## Enter in a field
+
+`ui.dialog(..., enter_submits=False)` keeps Enter in a one-line input from sending the dialog, as
+`ui.form(enter_submits=False)` does for a form: the submit button still sends it, and Enter in a text
+area is still a new line. Use it where a person types several values and a stray Enter would save
+half of them.
+
+## One handler for several dialogs
+
+Dialogs of one shape may share their check and submit. Give each a `name=`; the handlers read it as
+`self.dialog_name`:
+
+```python
+DEADLINE = ui.dialog("Change the deadline", fields=[ui.field("day", kind="date")], submit=Plan.set_day,
+                     check=Plan.may_edit, name="deadline")
+START = ui.dialog("Change the start", fields=[ui.field("day", kind="date")], submit=Plan.set_day,
+                  check=Plan.may_edit, name="start")
+
+
+class Plan(ui.State):
+    days: dict[str, str] = {}
+
+    @ui.action
+    def may_edit(self, key):
+        if self.dialog_name not in ("deadline", "start"):
+            raise ui.Refuse("This day cannot be changed here.")
+
+    @ui.action
+    def set_day(self, key, values):
+        self.days = {**self.days, self.dialog_name: str(values["day"])}
+```
+
+The name comes from the server: it is the dialog the server holds open when the handler runs as its
+submit, its `load=` or one of its buttons, or the dialog whose check runs. The browser sends no
+name and nothing it sends is read as one. A job's body still reads it after its dialog closed. A
+handler that runs for no named dialog (a button on the page) reads `""`. `name=` is a short name on
+one line.
+
+## A job's save that may still refuse
+
+A dialog's `@ui.job` submit runs off the tab's lock, and its dialog closes when the job starts.
+When the job checks something slow first (an address looked up elsewhere) and may refuse,
+`stays_open=True` keeps the dialog open while it runs:
+
+```python
+ADDRESS = ui.dialog("Change the address", fields=[ui.field("street"), ui.field("city")],
+                    submit=Office.move, check=Office.may_move, stays_open=True)
+
+
+class Office(ui.State):
+    @ui.job
+    def move(self, key, values):
+        if not address_book.has(values["street"], values["city"]):      # seconds, off the tab's lock
+            raise ui.Refuse("That street is not in that city.", fields={"city": "Not found for that street."})
+        self.api.update(Site, key, {"street": values["street"], "city": values["city"]})
+```
+
+- While the job runs, the submit spins and the job's bar (its message, Stop) shows in the dialog; the
+  page stays free. A second send of the dialog meanwhile runs nothing.
+- Its `ui.Refuse` stands in the dialog, above its submit and at its fields (`fields=`), and the
+  fields keep what was typed: the person corrects it and sends again.
+- When the job is done the dialog closes. A failure (not a refusal) is a toast, and the dialog stays.
+- Only the opening that sent it: the dialog closed meanwhile (Cancel, the page left) or opened again
+  is never closed by the job, and its refusal is then a toast.
+- It needs an `@ui.job` submit (an action's dialog already stays open until it succeeds), and not
+  `once=True`, which keeps the dialog to show what happened instead of its fields.
+
 ## When to use something else
 
 - A whole page of input, or input in steps: [`ui.form`](/let-people-act/forms).
