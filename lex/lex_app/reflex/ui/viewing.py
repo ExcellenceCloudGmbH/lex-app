@@ -345,7 +345,10 @@ def _closed_for_switch(ui: Any, tab: str) -> None:
 
 
 class ViewAs:
-    """``ui.view_as``: declare who may view the app as whom; begin and end it in a handler; read who is acting."""
+    """``ui.view_as``: declare who may view the app as whom; begin and end it in a handler; read who is acting.
+
+    A server process without the declaration that finds a tab's view record cannot judge it: it keeps the record
+    and refuses writes until end runs or the state expires (``ui.view_as.end(self)``, M-r1-1)."""
 
     def __call__(self, *, may: Callable[[Any, Person], Any], writes: bool = False) -> None:
         """``ui.view_as(may=may_view_as)``, once, at module level: ``may_view_as(user, person)`` -- ``user`` the

@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2154
+max_scenario: 2156
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4181,10 +4181,10 @@ letters:
       one row order (1.2125, O-r1-2). Both fail at a03751d5. After round 2: cluster 1 1944 pass / 0 fail / 15 skipped; docs site 211 pass.
   ja:
     title: 'Batch Q: a job''s own words, rules across fields, a repeat drawn once, viewing as someone'
-    scenarios: '1.2126-1.2154'
+    scenarios: '1.2126-1.2156'
     status: complete
     tests:
-      pass: 29
+      pass: 31
       skip: 0
       xfail: 0
     note: >-
@@ -4223,3 +4223,8 @@ letters:
       record (1.2151, M-r1-1), a removed row's problem or live digest outlives it (1.2152, M-r1-2), a dialog's check
       pressed on a page runs while viewing (1.2153, M-r1-3), or the docs do not say it (1.2154). All 6 fail at
       ebb5db2c. After round 2: cluster 1 (init, initial_data included) 1973 pass / 0 fail / 15 skipped; docs site 211 pass.
+      Review round 3 (review-Q-r2.md: 1 Minor, 2 notes; test_1ja_ui_batch_q_review_3.py, 1.2155-1.2156): these fail
+      when a dismissal between a job submit's send and its run (the job waiting for its claim) runs on_dismiss= or
+      the write is not made exactly once (1.2155, M-r2-1), or the docs and docstrings do not say that disabled=
+      refuses its submit wherever that handler is used and that a kept view record refuses writes until end runs or
+      the state expires (1.2156). Both fail at 79ae1ebb. After round 3: cluster 1 (init, initial_data included) 1975 pass / 0 fail / 15 skipped; docs site 211 pass.

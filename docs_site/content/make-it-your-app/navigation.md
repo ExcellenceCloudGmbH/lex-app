@@ -423,7 +423,9 @@ ui.frame(banner=ui.message(ui.view_as.said), banner_action=ui.button("Exit", Sup
   acting (the signed-in person's own view), the banner clears, and the person's next write is
   refused once: "Viewing the app as Anna Berg has ended: nothing was changed." When the record
   cannot be reached at all, or a server process without the `ui.view_as` declaration finds one,
-  every write is refused and the record is kept.
+  every write is refused and the record is kept. Such a process cannot judge the record's times, so
+  it keeps refusing writes until `end` runs or the state expires: `ui.view_as.end(self)` in your
+  `while_viewing=True` action is the way out.
 - **The view belongs to the tab and the signed-in person.** Another tab views as the signed-in
   person; another person, or a new sign-in, on the tab finds no view. The tab's private values,
   drafts and runs stay the signed-in person's.

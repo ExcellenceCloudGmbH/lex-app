@@ -235,3 +235,19 @@ See the batch's session file (`progress/sessions/2026-12-03-batch-q.md`) for tal
 - **M-r1-3.** A dialog's `check=` is a read only while it runs as the check (`handlers._AS_CHECK`, set by
   `run_check`); pressed on a page it is refused while viewing like any action. A dialog's `load=` is guarded (it runs
   only from its dialog), so it is a read wherever it runs.
+
+## Review round 3 (review-Q-r2.md: 0 Critical, 0 Important, 1 Minor and 2 notes; tests 1.2155-1.2156)
+
+- **M-r2-1.** A `@ui.job` submit spends its key outside the tab's lock and is marked running only once it has its place
+  and claim, so a dismissal in between found neither an armed key nor a running mark. `State.ui_dialog_submit` now marks
+  a job submit as sending for the tab and the person (`review.mark_sending`) before arming its key; the start that
+  spends the key takes the mark in the same step (`review.spend_bound`), and the job's end -- refused, failed, stopped
+  or done, after its running mark goes -- ends it (`review.end_sending`). `State._ui_dismissed` ends the armed, unspent
+  starts first (which also ends the marks no start took), then skips `on_dismiss=` while a mark is left. Chosen over
+  having the job re-check that its dialog is still open: that would refuse a send the person already made, and the
+  dismissal would still have to know which outcome won. An action submit needs no mark: it runs under the tab's lock.
+- **`disabled=` reaches beyond the dialog.** Kept (it over-refuses, which is safe) and documented: dialogs.md and
+  `ui.dialog`'s docstring say it refuses its submit wherever that handler is used, a form's submit elsewhere included,
+  so such a dialog wants a submit of its own.
+- **A kept record ends only by `end`.** Kept (fail-closed by design) and documented: navigation.md and `ui.view_as`'s
+  docstring say a process without the declaration refuses writes until `end` runs or the state expires.

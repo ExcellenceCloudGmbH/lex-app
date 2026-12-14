@@ -572,24 +572,84 @@ def arm_for(*, tab: str, owner: str, job: str, call: str) -> str:
 
 def cancel_armed(*, tab: str, owner: str, job: str) -> int:
     """Every armed, unspent key of ``tab`` and ``owner`` for ``job`` (any call) ends: the write they were armed for was
-    recorded already (``ui.dialog(once=True)``, O-1). Returns how many."""
+    recorded already (``ui.dialog(once=True)``, O-1), or the dialog was dismissed. The sends marked for them
+    (:func:`mark_sending`) that no start took end too: none of them can start now. Returns how many keys."""
     with _LOCK:
         gone = [key for key in _BY_TAB.get((tab, owner), ()) if _KEYS[key].job == job and _KEYS[key].state == "armed"]
         for key in gone:
             _drop(key)
+        marks = _SENDING.get((tab, owner, job))
+        if marks is not None:
+            _keep_sending((tab, owner, job), [one for one in marks if one[1]])
     return len(gone)
 
 
 def spend_bound(*, tab: str, owner: str, job: str, call: str) -> str:
     """Spend the armed key for ``job`` called with ``call``: ``"ok"``; ``"spent"`` when only a spent one is there (a
-    second press: ignore it); ``"stale"`` without one (refuse)."""
+    second press: ignore it); ``"stale"`` without one (refuse). Spent, a dialog's send marked for the job is taken by
+    this start in the same step (:func:`mark_sending`): it holds until the job ends (:func:`end_sending`)."""
     with _LOCK:
         found = [held for _, held in _bound(tab, owner, job, call, _now())]
         for held in found:
             if held.state == "armed":
                 held.state = "spent"
+                marks = _SENDING.get((tab, owner, job)) or []
+                waiting = next((one for one in marks if not one[1]), None)
+                if waiting is not None:
+                    waiting[1] = True
                 return "ok"
         return "spent" if any(held.state == "spent" for held in found) else "stale"
+
+
+#: (tab, person, job) -> a ``ui.dialog``'s sends of a ``@ui.job`` submit not yet ended, each ``[marked at, taken]``
+#: (M-r2-1). A job spends its key outside the tab's lock and marks itself running a few steps later; a dismissal
+#: in between finds neither an armed key nor a running mark -- this mark is what it finds then.
+_SENDING: dict[tuple[str, str, str], list[list]] = {}
+#: The most sends one tab's person keeps marked for one job, not yet taken (a dialog sent in a loop).
+MOST_SENDING = 20
+
+
+def _keep_sending(at: tuple[str, str, str], marks: list[list]) -> None:
+    """Keep ``marks`` for ``at``: a send no start took goes after :data:`ARMED_SECONDS` (its key no longer starts
+    anything), and past :data:`MOST_SENDING` the oldest of those go. Hold the lock."""
+    now = _now()
+    marks = [one for one in marks if one[1] or now - one[0] <= ARMED_SECONDS]
+    waiting = [one for one in marks if not one[1]]
+    for one in waiting[:max(0, len(waiting) - MOST_SENDING)]:
+        marks.remove(one)
+    if marks:
+        _SENDING[at] = marks
+    else:
+        _SENDING.pop(at, None)
+
+
+def mark_sending(*, tab: str, owner: str, job: str) -> None:
+    """A ``ui.dialog`` armed its ``@ui.job`` submit's key and sends it (``State.ui_dialog_submit``): from now until
+    the job ends -- refused, failed, stopped or done -- a dismissal of the dialog does not run its ``on_dismiss=``."""
+    with _LOCK:
+        at = (tab, owner, job)
+        _keep_sending(at, [*_SENDING.get(at, []), [_now(), False]])
+
+
+def sending(*, tab: str, owner: str, job: str) -> bool:
+    """Whether a send of ``job`` marked for ``tab`` and ``owner`` has not ended: taken by its start, or not yet
+    reached by one (ask after :func:`cancel_armed`, which ends the sends that can no longer start)."""
+    with _LOCK:
+        at = (tab, owner, job)
+        _keep_sending(at, list(_SENDING.get(at, [])))
+        return bool(_SENDING.get(at))
+
+
+def end_sending(*, tab: str, owner: str, job: str, taken: bool) -> None:
+    """A ``@ui.job`` start ended, however: the send it took ends (``taken``), or -- it took none, refused before or
+    at its key -- one that no start took, so no mark outlives the start it was for."""
+    with _LOCK:
+        at = (tab, owner, job)
+        marks = list(_SENDING.get(at, []))
+        mine = next((one for one in marks if bool(one[1]) == taken), None)
+        if mine is not None:
+            marks.remove(mine)
+        _keep_sending(at, marks)
 
 
 def _verdict(key: str | None, tab: str, owner: str, job: str, call: str, *,
@@ -636,6 +696,7 @@ def forget_tab(tab: str) -> int:
 
 def clear() -> None:
     with _LOCK:
+        _SENDING.clear()
         _VALUE_BYTES.clear()
         _KEYS.clear()
         _BY_TAB.clear()

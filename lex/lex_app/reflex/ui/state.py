@@ -921,18 +921,24 @@ class State(rx.State, metaclass=_StateMeta):
         self._ui_asking_key = review.issue(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
                                            call=_guarded_call(handler, held))
 
-    async def _ui_arm_run(self, handler: Any, values: list | None = None) -> bool:
+    async def _ui_arm_run(self, handler: Any, values: list | None = None, sending: bool = False) -> bool:
         """The open dialog was sent and the server's checks passed: arm a key the guarded ``handler`` spends as it
         starts, for the values held for the dialog (``values``; ``ui_asking_args`` when not given). ``False`` when
-        the dialog's own key is no longer current (cancelled, another opened, too old)."""
+        the dialog's own key is no longer current (cancelled, another opened, too old).
+
+        ``sending``: a ``ui.dialog``'s submit, sent now. A ``@ui.job`` submit is marked as sending, for this tab and
+        person, before its key can be spent; the mark holds until the job ends, and a dismissal meanwhile skips
+        ``on_dismiss=`` (M-r2-1). An action submit needs no mark: it runs under the tab's lock."""
         from lex.lex_app.reflex.ui import handlers, review
 
         session = await context.resolve(self)
         if not review.live(self._ui_asking_key, tab=session.tab, owner=session.user.id):
             return False
         held = self.ui_asking_args if values is None else values
-        review.arm_for(tab=session.tab, owner=session.user.id, job=handlers.load_id(handler),
-                       call=_guarded_call(handler, held))
+        job = handlers.load_id(handler)
+        if sending and getattr(getattr(handler, "fn", handler), "__ui_kind__", "") == "job":
+            review.mark_sending(tab=session.tab, owner=session.user.id, job=job)
+        review.arm_for(tab=session.tab, owner=session.user.id, job=job, call=_guarded_call(handler, held))
         return True
 
     def _ui_close_asking(self) -> None:
@@ -1175,7 +1181,7 @@ class State(rx.State, metaclass=_StateMeta):
                 for event in self._ui_no_longer_current():
                     yield event
                 return
-        if dialogs.keyed(declared) and not await self._ui_arm_run(declared.submit, args):
+        if dialogs.keyed(declared) and not await self._ui_arm_run(declared.submit, args, sending=True):
             for event in self._ui_no_longer_current():
                 yield event
             return
@@ -1277,8 +1283,11 @@ class State(rx.State, metaclass=_StateMeta):
             if dict(self.ui_running).get(runs.key_of(declared.submit)):
                 return []                           # its send is running: a dismiss never follows a write (I-r1-2)
             # A send not started yet ends here: its armed start runs nothing, so the dismissal is the one outcome.
-            review.cancel_armed(tab=str(self.router.session.client_token or ""), owner=context.user_id_of(self),
-                                job=handlers.load_id(declared.submit))
+            tab, owner, job = (str(self.router.session.client_token or ""), context.user_id_of(self),
+                               handlers.load_id(declared.submit))
+            review.cancel_armed(tab=tab, owner=owner, job=job)
+            if review.sending(tab=tab, owner=owner, job=job):
+                return []                           # a job's start took the send, not yet running: it ends first (M-r2-1)
         return [declared.on_dismiss()]
 
 

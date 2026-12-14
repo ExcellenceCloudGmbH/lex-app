@@ -1777,6 +1777,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
             pinned = False
             claimed = False
             review_pending = False                         # confirm=: checked, not yet spent; a refusal ends it
+            sent_taken: bool | None = None                 # a dialog's submit: whether its start took the send (M-r2-1)
             review_spent = False                           # confirm=: its key was spent for this start
             follow_up: list = []                           # workspace=: what runs once the run is wound up
             ends_with_on_end = False                       # an on_end follows the run: a reset waiting goes after it
@@ -1858,6 +1859,7 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                         failure = busy = _again_refusal(fn)
                     if failure is None:                   # guarded by a dialog or a confirmation: its key, spent now
                         verdict = _spend_guard(fn, key, session, args, kwargs)
+                        sent_taken = verdict == "ok"      # spent: the dialog's send is this start's until it ends
                         if verdict == "spent":
                             return                        # a second press of what was confirmed once: ignored
                         if verdict == "stale":
@@ -2171,6 +2173,10 @@ def job(fn: Callable[..., Any] | None = None, *, requires: Any = None, stop_on_l
                     follow_up.insert(0, queueparts.QueueView.load(key))
             finally:                                      # also on cancellation: nothing is left running
                 await _shielded(wind_up())
+                if sent_taken is not None and session is not None and reviews.guarded(fn) == "dialog":
+                    # The dialog's send ends with the start, however it ended: a dismissal runs on_dismiss= again,
+                    # after the running mark went (wind_up) -- never in between (M-r2-1).
+                    reviews.end_sending(tab=session.tab, owner=session.user.id, job=place, taken=sent_taken)
             if follow_up and not await _reaches_tab(self, session, run):
                 return                                    # the outcome's card and on_end are the starter's only
             for event in follow_up:                       # after the wind-up: a follow-up finds the claim released

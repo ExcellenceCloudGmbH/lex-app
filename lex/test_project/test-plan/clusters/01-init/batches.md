@@ -6752,3 +6752,11 @@ keyed submit (refused at build without `check=`); M-r1-1 a process without the d
 whose record says it views, and keeps the record; M-r1-2 Remove sends `State.ui_row_removed`, dropping that row's
 problems and live digests; M-r1-3 a dialog's check is a read only while it runs as the check (`handlers._AS_CHECK`). All
 6 fail at ebb5db2c. After round 2: cluster 1 (init, initial_data included) 1973 pass / 0 fail / 15 skipped; docs site 211 pass.
+
+Review round 3 (`review-Q-r2.md`, 1 Minor, 2 notes; 1.2155-1.2156 in `test_1ja_ui_batch_q_review_3.py`, classes
+`TestCluster01ja_ReviewRound3`, `_ReviewRound3Docs`; fixtures `JeRooms`, workspace `PLAN`): M-r2-1 `State.ui_dialog_submit`
+marks a `@ui.job` submit as sending for the tab and person (`review.mark_sending`) before arming its key, the start that
+spends the key takes the mark (`review.spend_bound`), the job's end ends it however it ended (`review.end_sending`), and
+`State._ui_dismissed` skips `on_dismiss=` while a mark is left; dialogs.md, navigation.md and the `ui.dialog` /
+`ui.view_as` docstrings say `disabled=` refuses its submit wherever that handler is used and that a kept view record
+refuses writes until `end` runs or the state expires. Both fail at 79ae1ebb. After round 3: cluster 1 (init, initial_data included) 1975 pass / 0 fail / 15 skipped; docs site 211 pass.

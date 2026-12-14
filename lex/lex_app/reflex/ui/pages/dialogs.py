@@ -303,6 +303,13 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
     opening -- a second send runs nothing -- and the dialog then shows what happened (a job's progress, the submit's
     ``ui.results``, its refusal) with Close. With ``submit=`` and no fields it is a confirmation the server runs (it
     needs ``check=`` or ``ui.open_dialog``); its body may list what it reaches. ``submit_label`` may be a state value.
+
+    ``disabled=(State.flag, "reason")`` holds the submit back while the state value holds: greyed with the reason,
+    and refused on the server in the same words wherever that handler is used -- the dialog's send, its event sent
+    straight, a form's submit elsewhere or another dialog's -- so give such a dialog a submit of its own.
+    ``cancel_label=`` is Cancel's words. ``on_dismiss=State.drop_hold`` (with ``check=`` or ``ui.open_dialog``) is
+    an ``@ui.action`` taking nothing, run when the dialog is dismissed unsent; never while its send runs -- for an
+    ``@ui.job`` submit, from the send until the job ends -- nor after a write.
     """
     if not (isinstance(title, rx.Var) or (isinstance(title, str) and title.strip())):
         raise ValueError(f"ui.dialog() takes its title first, a sentence or a state value: ui.dialog(\"Change the "
