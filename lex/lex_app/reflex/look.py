@@ -19,6 +19,8 @@ variable cannot express; no other module writes a colour. The names follow the d
 ``accent-ink``  text on the accent
 ``ok`` / ``warn`` / ``bad``  a status's words, with ``*-bg`` its tint
 ``info-bg``  the accent's tint: an info notice, a selected row, the accent's soft badge
+``stripe``  every second row of zebra rows (``ui.field_rows(zebra=True)``): apart from the canvas and the panel; the ink
+            and the muted words read at 4.5:1 on it (light 14.6 and 5.2:1, dark 13.4 and 6.4:1)
 ``on-bad``  text on a danger button (dark text in dark mode: 4.5:1 at least); ``thumb`` a switch's knob
 ========== =====================================================================================
 
@@ -42,6 +44,7 @@ LIGHT: dict[str, str] = {
     "accent": "#2f5bd3", "accent-ink": "#ffffff", "accent-hover": "#2649b0",
     "ok": "#1f7a4d", "ok-bg": "#e3f4eb", "warn": "#9a5b00", "warn-bg": "#fdf1dc",
     "bad": "#b42318", "bad-bg": "#fde8e6", "on-bad": "#ffffff", "info-bg": "#e8eefc", "thumb": "#ffffff",
+    "stripe": "#f0f2f5",
 }
 
 #: The dark mode's colours.
@@ -50,6 +53,7 @@ DARK: dict[str, str] = {
     "accent": "#7d9cf0", "accent-ink": "#0d1320", "accent-hover": "#9bb3f4",
     "ok": "#5fcf98", "ok-bg": "#16352a", "warn": "#f0b35a", "warn-bg": "#3a2c14",
     "bad": "#f2887d", "bad-bg": "#3d1c19", "on-bad": "#11151b", "info-bg": "#1c2640", "thumb": "#ffffff",
+    "stripe": "#1c222b",
 }
 
 COLOURS: dict[str, dict[str, str]] = {"light": LIGHT, "dark": DARK}

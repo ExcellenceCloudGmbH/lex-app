@@ -275,7 +275,9 @@ before it runs.
 - **Its fields are a form's**: every kind, `on_change=`, file fields read as dropped, `ui.repeat`
   rows and `ui.field_rows`, each checked on the server as a form's. `submit=` is an `@ui.action` or
   `@ui.job` taking `values`; the button is named after it, or `submit_label=`. `buttons=`,
-  `missing=True` and `workspace=` are `ui.form`'s.
+  `missing=True`, `workspace=` and `guard=` are `ui.form`'s: `guard=True` asks "Leave without
+  sending?" before the page is left with unsent input in this form (`guard="save"` offers Save and
+  continue), and the page keeps its own heading.
 - **The step's lock holds for it.** Its submit, its `buttons=` and its fields' `on_change=` handlers
   are the step's: while the step is locked each is refused on the server with the step's reason, and
   a file dropped on one of its fields is refused at the field, with the same reason, before a byte is
@@ -283,7 +285,7 @@ before it runs.
 - It goes in a step's body or any section, a [record page](/show-your-data/one-record#sections)'s
   too; not inside `ui.each` (one form per part) and not in a dialog's body (a dialog has `fields=`).
 
-When not to use it: a page that is a form - a title, a result, a wizard, `keep=` or `guard=` - is a
+When not to use it: a page that is a form - a title, a result, a wizard, `keep=` or `draft=` - is a
 [`ui.form`](/let-people-act/forms); one or two values before a click are a button's `ask=`. The way
 out: RFDS's inputs in a `ui.custom_block` with an `@ui.custom` handler of your own, which checks what
 it receives and its step's lock itself.

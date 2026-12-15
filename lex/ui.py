@@ -205,10 +205,13 @@ button/link``               ``requires=`` (drawn only for users who meet it, dec
                             each row's line, ``"hidden": True`` a row still saved but not shown;
                             ``"allow_new": True`` a choice keeping typed text; ``opens=DIALOG`` and a row of
                             the kind ``"dialog"``: its value a button opening the dialog for that row
+                            (one dialog may serve several rows lists); a row's ``"finding"`` drawn at it;
+                            ``headings=``, ``zebra=True``; ``visible=State.flag`` read at the send
 ``ui.fields``               a form as a part: in a section or a step of ``ui.steps``, whose lock
                             refuses its handlers and its drops; ``ui.form(buttons=[...])`` and
                             ``ui.fields(buttons=)`` act on what the form holds without sending it
-                            (``ui.button(..., needs=["title"])``: only those fields must be filled)
+                            (``ui.button(..., needs=["title"])``: only those fields must be filled);
+                            ``guard=True`` / ``"save"`` the leave question, without a page heading
 ``ui.confirm``              ``confirm=ui.confirm("Delete this draft?", body=[...], irreversible=True,
                             acknowledge=[...])``: what will happen, and boxes the server counts
 ``ui.dialog``               a dialog declared once with its body, ``fields=``, ``submit=`` and a

@@ -4011,3 +4011,17 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2163 | The docs name batch R | dialogs.md, tables.md, what-code-knows.md, lex.ui's docstring |
 
 **Scenario range:** 1.2157 – 1.2163. **Test files:** `lex/test_project/tests/init/test_1jb_ui_batch_r.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jb](batches.md).
+
+### 1jc. Batch R part 2: a part's leave question, a finding at a row, headings and zebra rows, sections ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2164 | A part's form asks before the page is left | `ui.fields(guard=True)` draws the leave question on its form, guarded navigation; `guard="save"` Save and continue; no page heading; on a job refused when built; a wrong value refused |
+| 1.2165 | A finding stays at its row | a row's `"finding"` is the slot's error while the send left no problem there (`ROW_PROBLEM_JS`, run by node); it does not stop a send; not text or over 300 characters: the handler does not run |
+| 1.2166 | Rows show column headings and zebra stripes | `headings=` over the input and `beside=` columns; `zebra=True` stripes every second shown row (`STRIPE_JS`, run by node; a hidden row counts for nothing) with `var(--lex-stripe)`; a wrong number of headings or a non-bool zebra refused |
+| 1.2167 | The stripe is a token of the look | `look` light and dark `stripe`, apart from the panel; ink and muted at 4.5:1 on it; `--lex-stripe` in both modes |
+| 1.2168 | A rows list the server hides sends and checks nothing | `visible=State.flag`: drawn under it; off at the send, the handler gets `{}` and a required row is not checked; on, the rows are read as always; a non-state value refused |
+| 1.2169 | One dialog serves several rows lists | `opens=` on two rows lists of one state: the page builds, the dialog opens and saves for the second list's row; a key neither holds opens and runs nothing; a handler shared with a `ui.each` list still refused |
+| 1.2170 | The docs name batch R part 2 | forms.md (guard=, "finding", headings=, zebra=, visible=, several rows lists, no placeholder), the spec's Part 2 with G92, roadmap 79 |
+
+**Scenario range:** 1.2164 – 1.2170. **Test files:** `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jc](batches.md).

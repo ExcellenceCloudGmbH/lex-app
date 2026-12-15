@@ -934,7 +934,9 @@ value." is at that row, and nothing is saved.
 
 - **A row** is `{"key", "label", "kind", "value"}`, with `"required": True` to ask for it,
   `"options"` (a list, or a dict of value to words) for a choice and `"help"` for a sentence under it.
-  `kind` is `text` (the default), `number`, `date`, `year`, `bool` or `choice`.
+  `kind` is `text` (the default), `number`, `date`, `year`, `bool` or `choice`. A row takes no
+  placeholder: RFDS keeps hints out of the input, where they vanish as the person types, so what helps
+  the person fill a row in is its `"help"` line under it.
 - **The server decides what each row is**: when the form is sent it reads the rows the state holds
   then, and checks each value by that row's kind, `required` and options. The browser sends only the
   values, each beside its row's key; when the rows changed after the page drew them - another key at a
@@ -1076,6 +1078,68 @@ When not to use it: cells that are only read, with an action per row, are a [tab
 row's cells in a `ui.custom_block` beside a `ui.field_rows` without `beside=`, or RFDS's inputs with an
 `@ui.custom` handler.
 
+### A finding at a row, headings, zebra rows and sections
+
+```python
+class EventSetup(ui.State):
+    morning: list[dict] = []
+    evening: list[dict] = []
+    evening_shown: bool = False
+    evening_title: str = ""
+    morning_saved: dict = {}
+
+    @ui.load
+    def open(self):
+        self.morning = [
+            {"key": "m-headcount", "label": "Headcount", "kind": "number", "value": 120,
+             "finding": "More than the hall seats.", "state": "check"},
+            {"key": "m-guests", "label": "Guests", "kind": "dialog", "value": "", "state": "open"},
+        ]
+        self.evening = [{"key": "e-guests", "label": "Guests", "kind": "dialog", "value": "", "state": "open"}]
+        self.evening_shown, self.evening_title = True, "Evening"
+
+    @ui.action
+    def save_setup(self, values):
+        self.morning_saved = values["morning"]  # {"m-headcount": 120, "m-guests": "Ada, Grace"}
+
+    @ui.action
+    def save_guests(self, key, values):     # one dialog for the guests rows of both lists
+        for name in ("morning", "evening"):
+            setattr(self, name, [{**row, "value": values["names"]} if row["key"] == key else row
+                                 for row in getattr(self, name)])
+
+
+GUESTS = ui.dialog("Guests", fields=[ui.field("names", required=True)], submit=EventSetup.save_guests)
+
+ui.fields([
+    ui.field_rows("morning", EventSetup.morning, label="Morning", opens=GUESTS, headings=["Setting", "State"],
+                  zebra=True, beside=lambda row: ui.status(row["state"])),
+    ui.field_rows("evening", EventSetup.evening, label=EventSetup.evening_title, opens=GUESTS,
+                  visible=EventSetup.evening_shown),
+], submit=EventSetup.save_setup, guard=True)
+```
+
+- **`"finding"`** on a row is a sentence the server worked out about it - "More than the hall seats." - drawn
+  at the row as a problem is, while the last send left no problem there (a problem from the send takes its
+  place until the next send). It stays until the server drops it from the row, and it does not stop a send. It
+  is text of at most 300 characters; anything else is a mistake in the code (the handler does not run).
+- **`headings=["Setting", "State"]`** draws a heading over each column: the rows' inputs, then `beside=`'s parts
+  - one heading without `beside=`, two with it; another number is refused when the page is declared.
+- **`zebra=True`** lays every second shown row on the look's stripe (`stripe` in the
+  [look's tokens](/make-it-your-app/look), light and dark, the ink and the muted words at 4.5:1 or more on it).
+  A row the server hides counts for nothing, so the stripes stay even.
+- **`visible=EventSetup.evening_shown`** shows the whole list only while that True/False field of the rows'
+  state holds. The server reads it when the form is sent, whatever the browser drew: while it does not hold,
+  the handler gets the list empty (`{}`) and nothing in it is read or checked. Rows a list holds while it is
+  hidden are still the state's, as a hidden row's are: a filter, never a secret.
+- **Sections defined at run time**: with `label=` a state value and `visible=`, declare as many lists as the
+  form may need and let the load fill and show the ones it uses.
+- **One dialog for several rows lists**: `opens=GUESTS` on each list draws the same dialog for their dialog
+  rows. Its key is checked against the rows each of those lists of one state holds now - a key none holds opens
+  nothing and runs nothing - so give the rows keys of their own across the lists (`"e-guests"`) and find the row
+  by its key in the handler. The same goes for a `beside=` button's handler shared by several rows lists. A
+  handler of a `ui.each` list's or a table's buttons still takes that list's keys only.
+
 ## Choose or add new
 
 `allow_new=True` on a choice lets the user keep what they typed when it is not an option: RFDS's
@@ -1152,6 +1216,9 @@ form whose `@ui.job` was started counts as sent from then on, unless the job is
 account form above is guarded: type a name and click a link in the navigation. What a page step
 holds starts over when its step closes (see [Steps on a page](/let-people-act/steps-and-confirmations#steps-on-a-page)):
 the guard is what keeps it from being lost by a step change.
+
+A form that is a part of a page asks the same: `ui.fields([...], submit=..., guard=True)` (or `guard="save"`)
+puts the leave question on that form, and the page keeps its own heading - the part adds none.
 
 `guard="save"` asks with three answers: **Save and continue**, **Discard** and **Back to editing**.
 Save and continue sends the form exactly as its button does and leaves only once the server says it

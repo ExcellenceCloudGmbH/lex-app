@@ -65,6 +65,9 @@ class Expect:
     when: tuple = ()                    # ``visible_when=``: (the other field's key, the values that show it, as text)
     new: bool = False                   # ``allow_new=True``: a value not among the options is the user's own
     most: int = 0                       # ``max_length=``: the most characters a text takes (0: none of its own)
+    #: ``ui.field_rows(visible=)``: the field of the handler's state saying whether the rows are shown (G95); while
+    #: it does not hold, the rows arrive empty and nothing in them is read.
+    shown_field: str = ""
     #: Judged for a side button that does not need it (``ui.button(needs=[...])``): nothing in it is required --
     #: a ``ui.field_rows`` row's own ``required`` too -- and every value is still read by its kind.
     relaxed: bool = False
@@ -856,6 +859,8 @@ def _rows(expect: Expect, given: dict, state: Any) -> tuple[list, dict]:
 ROW_KINDS = ("text", "number", "date", "year", "bool", "choice", "dialog")
 #: A server row's key: what its value is filed under, and part of the name its input is sent by.
 _ROW_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
+#: The most characters of a row's ``"finding"`` (G93): a sentence the server worked out, drawn at the row.
+ROW_FINDING_MOST = 300
 #: A row's key sent beside its value: ``<field>.<slot>`` + this.
 ROW_KEY = ".__key"
 
@@ -888,6 +893,10 @@ def server_rows(expect: Expect, state: Any) -> list[dict]:
             raise ValueError(f"{where}: row {index} is a choice without options")
         if not isinstance(row.get("hidden", False), bool):
             raise ValueError(f"{where}: row {index}'s hidden is {row.get('hidden')!r}; it is True or False")
+        finding = row.get("finding")
+        if finding is not None and not (isinstance(finding, str) and len(finding) <= ROW_FINDING_MOST):
+            raise ValueError(f"{where}: row {index}'s finding is not a sentence of at most {ROW_FINDING_MOST} "
+                             f"characters")
         seen.add(key)
     return [dict(row) for row in rows]
 
@@ -975,6 +984,9 @@ def check(receives: Receives, raw: Any, state: Any = None) -> tuple[dict, dict]:
             problems.update(wrong)
             continue
         if expect.kind == "rows":                   # ui.field_rows: the server's rows, each by its own kind
+            if expect.shown_field and state is not None and not getattr(state, expect.shown_field, False):
+                values[expect.key] = {}             # a list the state hides (G95): not drawn, not read
+                continue
             values[expect.key], wrong = _field_rows(expect, given, state)
             problems.update(wrong)
             continue

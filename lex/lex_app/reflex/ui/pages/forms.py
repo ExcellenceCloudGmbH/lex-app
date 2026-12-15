@@ -1278,6 +1278,17 @@ FIELD_ROWS = 20
 FIELD_ROWS_MOST = 50
 
 
+#: Whether the row at ``n`` lies on a stripe (``zebra=True``, G94): every second row shown, counted from the first
+#: shown one -- a row the server hides is no line of the stripes.
+STRIPE_JS = ("((rows, n) => { const list = Array.isArray(rows) ? rows : []; const row = list[n]; "
+             "if (!row || row.hidden) return false; let shown = 0; "
+             "for (let i = 0; i < n; i++) { if (list[i] && !list[i].hidden) shown += 1; } return shown % 2 === 1; })")
+#: What a row's slot shows as its error (G93): the last send's problem at the slot when there is one, else the row's
+#: ``"finding"`` -- a sentence the server worked out, kept in the state until the server drops it -- else nothing.
+ROW_PROBLEM_JS = ("((problem, finding) => (problem != null && String(problem) !== '') ? String(problem) "
+                  ": (typeof finding === 'string' ? finding : ''))")
+
+
 @dataclasses.dataclass(eq=False)
 class FieldRows(Part):
     """Rows the server gives, each its own field: ``ui.field_rows("steps", State.steps)``."""
@@ -1291,6 +1302,9 @@ class FieldRows(Part):
     help: Any = None
     beside: Any = None
     opens: Any = None                   # {dialog name: ui.dialog}: what a row of the kind "dialog" opens
+    headings: tuple | None = None       # the columns' headings: the rows' inputs, then beside='s parts (G94)
+    zebra: bool = False                 # every second shown row on the look's stripe (G94)
+    visible: Any = None                 # a bool field of the rows' state: the list is drawn, sent and read only then (G95)
     is_a: ClassVar[str] = "rows"
     allow_new: ClassVar[bool] = False
     on_change: ClassVar[Any] = None
@@ -1318,7 +1332,16 @@ class FieldRows(Part):
             raise ctx.fail(f"`ui.field_rows({self.key!r})` takes its rows from another state than its form's handler.",
                            "The rows are a field of the state whose handler receives the form: the server checks each "
                            "value against the rows that state holds.")
-        return rules.Expect(self.key, "rows", False, options_field=source[1], high=self.most)
+        shown = ""
+        if self.visible is not None:
+            held = state_field(self.visible)
+            if held is None or held[0].get_full_name() != handler.state_full_name:
+                raise ctx.fail(f"`ui.field_rows({self.key!r}, visible=)` is {called(self.visible)}, not a field of "
+                               "the state whose handler receives the form.",
+                               "The server reads whether the rows are shown when the form is sent: give a True/False "
+                               f"field (or computed var) of that state, `visible=State.{self.key}_shown`.")
+            shown = held[1]
+        return rules.Expect(self.key, "rows", False, options_field=source[1], high=self.most, shown_field=shown)
 
     def _cell(self, expr: str, kind: type = str) -> rx.Var:
         return rx.Var(_js_expr=expr, _var_type=kind, _var_data=self.rows._get_all_var_data())
@@ -1349,9 +1372,13 @@ class FieldRows(Part):
                                  f"label: String(one)}})) : Object.entries(given || {{}}).map(([one, words]) => "
                                  f"({{value: String(one), label: String(words)}})))({row}.options)",
                                  list[dict[str, str]])
+            problem = State.ui_invalid.get(f"{runs.key_of(handler)}|{name}", "")
             common: dict[str, Any] = {
                 "name": name, "label": self._cell(f"String({row}.label ?? {row}.key ?? '')"),
-                "error": State.ui_invalid.get(f"{runs.key_of(handler)}|{name}", ""),
+                # The last send's problem at the slot, else the row's finding (G93): both the server's.
+                "error": rx.Var(_js_expr=f"({ROW_PROBLEM_JS})({problem}, {row}.finding)", _var_type=str,
+                                _var_data=rx.vars.VarData.merge(problem._get_all_var_data(),
+                                                                self.rows._get_all_var_data())),
             }
             date_held, box_held, choice_held = (held_in_browser("lexRowDay", ""),
                                                 held_in_browser("lexRowBox", False),
@@ -1387,7 +1414,7 @@ class FieldRows(Part):
             style: dict[str, Any] = {"display": rx.cond(self._cell(f"(Boolean({row}.hidden) || {row}.kind === 'dialog')",
                                                                 bool), "none", "block")}
             if self.gridded:         # its line of the grid: the input first, its parts beside it
-                style.update(gridColumn="1", gridRow=str(number + 1), paddingBottom="var(--rfds-space-3)")
+                style.update(gridColumn="1", gridRow=str(number + 1 + self.top), **self.cell_room)
             slot = rx.el.div(control, rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
                              rx.el.input(type="hidden", name=f"{name}{rules.ROW_KEY}",
                                          value=self._cell(f"String({row}.key ?? '')")),
@@ -1402,16 +1429,58 @@ class FieldRows(Part):
         else:
             drawn = (self._dialog_rows(ctx, handler) if self.opens else []) + ([self._beside(ctx)] if self.beside is not None
                                                                                 else [])
-            rows = rx.el.div(*slots, *drawn, custom_attrs={"data-lex-rows-grid": self.key},
+            rows = rx.el.div(*self._stripes(listed), *self._headings(), *slots, *drawn,
+                             custom_attrs={"data-lex-rows-grid": self.key},
                              style={"display": "grid", "gridTemplateColumns": "minmax(0, 1fr) auto",
                                     "columnGap": "var(--rfds-space-4)", "alignItems": "start"})
-        return rx.el.fieldset(*heading, rx.cond(problem != "", rfds.inline_message(problem, tone="danger")),
-                              rows, custom_attrs={"data-lex-field-rows": self.key}, class_name="rfds-form-section")
+        drawn = rx.el.fieldset(*heading, rx.cond(problem != "", rfds.inline_message(problem, tone="danger")),
+                               rows, custom_attrs={"data-lex-field-rows": self.key}, class_name="rfds-form-section")
+        # A list the state hides (G95) is not drawn: none of its inputs is in the form, and the server reads it empty.
+        return rx.cond(self.visible.to(bool), drawn) if self.visible is not None else drawn
 
     @property
     def gridded(self) -> bool:
-        """Whether the rows are a grid: parts beside them, or rows edited in a dialog drawn over their slots."""
-        return self.beside is not None or bool(self.opens)
+        """Whether the rows are a grid: parts beside them, rows edited in a dialog drawn over their slots, headings over
+        the columns or zebra stripes behind the rows."""
+        return self.beside is not None or bool(self.opens) or bool(self.headings) or self.zebra
+
+    @property
+    def top(self) -> int:
+        """The grid lines above the first row: one for the headings."""
+        return 1 if self.headings else 0
+
+    @property
+    def cell_room(self) -> dict:
+        """A cell's spacing on its line: room on every side on a stripe, else only below."""
+        if self.zebra:
+            return {"padding": "var(--rfds-space-2) var(--rfds-space-3)"}
+        return {"paddingBottom": "var(--rfds-space-3)"}
+
+    def _headings(self) -> list:
+        """``headings=``: each column's heading on the grid's first line (G94)."""
+        if not self.headings:
+            return []
+        return [rx.el.div(say(words), class_name="rfds-field-label", custom_attrs={"data-lex-rows-heading": "true"},
+                          style={"gridColumn": str(column + 1), "gridRow": "1", "color": "var(--lex-muted)",
+                                 "fontWeight": "600", **self.cell_room})
+                for column, words in enumerate(self.headings)]
+
+    def _stripes(self, listed: str) -> list:
+        """``zebra=True``: a band behind every slot's line, the look's stripe on every second shown row (G94)."""
+        if not self.zebra:
+            return []
+        bands = []
+        for number in range(self.most):
+            striped = self._cell(f"({STRIPE_JS})({listed}, {number})", bool)
+            held = self._cell(f"({listed}.length > {number} && !({listed}[{number}] || {{}}).hidden)", bool)
+            bands.append(rx.el.div(custom_attrs={"data-lex-rows-stripe": str(number), "aria-hidden": "true"},
+                                   # Stretched to its line's height (the grid starts its items at the top).
+                                   style={"gridColumn": "1 / -1", "gridRow": str(number + 1 + self.top),
+                                          "alignSelf": "stretch",
+                                          "borderRadius": "var(--lex-r-control)",
+                                          "background": rx.cond(striped, "var(--lex-stripe)", "transparent"),
+                                          "display": rx.cond(held, "block", "none")}))
+        return bands
 
     def _dialog_rows(self, ctx: Build, handler: Any) -> list:
         """A row of the kind ``"dialog"``: its label, its value as the button that opens its dialog (the value its
@@ -1419,6 +1488,8 @@ class FieldRows(Part):
         item's (``ui.each(key=)``) -- its help and its problem. Built once over the rows per dialog (a foreach on the
         grid, as ``beside=``): one dialog serves every row. Its value is the state's: the form never sends it."""
         from lex.lex_app.reflex.ui.state import State
+
+        from lex.lex_app.reflex.ui import picks
 
         owner, field = state_field(self.rows)
         at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
@@ -1437,18 +1508,20 @@ class FieldRows(Part):
                 hint = rx.Var(_js_expr=f"String(({row})?.help ?? '')", _var_type=str, _var_data=data)
                 invalid = State.ui_invalid
                 slot = f"{json.dumps(runs.key_of(handler) + '|' + self.key + '.')} + String({index})"
-                problem = rx.Var(_js_expr=f"String((({invalid}) || {{}})[{slot}] ?? '')", _var_type=str,
+                problem = rx.Var(_js_expr=f"({ROW_PROBLEM_JS})((({invalid}) || {{}})[{slot}], ({row})?.finding)",
+                                 _var_type=str,
                                  _var_data=rx.vars.VarData.merge(invalid._get_all_var_data(),
-                                                                 index._get_all_var_data()))
+                                                                 index._get_all_var_data(), data))
                 button = vocab.item_parts(at, vocab.button(words, row["key"], opens=declared), row,
-                                          (owner, field, "key", (("kind", "dialog"),) if single else
-                                           (("kind", "dialog"), ("dialog", name))), "ui.field_rows(opens=)")
+                                          (owner, field, "key", (("kind", "dialog"), picks.ROWS) if single else
+                                           (("kind", "dialog"), ("dialog", name), picks.ROWS)),
+                                          "ui.field_rows(opens=)")
                 return rx.el.div(rx.el.p(label, class_name="rfds-field-label"), button,
                                  rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
                                  rx.cond(problem != "", rx.el.p(problem, class_name="rfds-field-error",
                                                                 role="alert")),
                                  key=row["key"].to(str), custom_attrs={"data-lex-dialog-row": name},
-                                 style={"gridColumn": "1", "gridRow": index + 1, "paddingBottom": "var(--rfds-space-3)",
+                                 style={"gridColumn": "1", "gridRow": index + 1 + self.top, **self.cell_room,
                                         "display": rx.cond(shown, "block", "none")})
 
             return one
@@ -1460,6 +1533,7 @@ class FieldRows(Part):
     def _beside(self, ctx: Build) -> rx.Component:
         """``beside=``'s parts for every row, built once (a foreach over the rows), each group on its row's line of
         the grid. The rows are keyed by ``"key"``: a pick and a keyed button there are checked against them."""
+        from lex.lex_app.reflex.ui import picks
         from lex.lex_app.reflex.ui.pages import vocab
 
         owner, field = state_field(self.rows)
@@ -1467,11 +1541,11 @@ class FieldRows(Part):
 
         def one(row: Any, index: Any) -> rx.Component:
             hidden = rx.Var(_js_expr=f"Boolean(({row})?.hidden)", _var_type=bool, _var_data=row._get_all_var_data())
-            drawn = vocab.item_parts(at, self.beside(row), row, (owner, field, "key"), "ui.field_rows(beside=)",
-                                     across=True)
+            drawn = vocab.item_parts(at, self.beside(row), row, (owner, field, "key", (picks.ROWS,)),
+                                     "ui.field_rows(beside=)", across=True)
             return rx.el.div(drawn, key=row["key"].to(str),
                              custom_attrs={"data-lex-row-beside": "true"},
-                             style={"gridColumn": "2", "gridRow": index + 1, "paddingBottom": "var(--rfds-space-3)",
+                             style={"gridColumn": "2", "gridRow": index + 1 + self.top, **self.cell_room,
                                     "display": rx.cond(hidden, "none", "block")})
 
         return rx.foreach(self.rows.to(list[dict[str, Any]]), one)
@@ -1482,7 +1556,8 @@ class FieldRows(Part):
 
 
 def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None,  # noqa: A002 - the design's word
-               help: Any = None, beside: Any = None, opens: Any = None) -> FieldRows:  # noqa: A002
+               help: Any = None, beside: Any = None, opens: Any = None, headings: Any = None,  # noqa: A002
+               zebra: bool = False, visible: Any = None) -> FieldRows:
     """Rows the server gives, each its own field, edited in place and sent with the form:
     ``ui.field_rows("steps", CloseState.steps)``.
 
@@ -1490,7 +1565,9 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     per row: ``{"key": "valuation", "label": "Valuation date", "kind": "date", "value": "2026-03-31",
     "required": True}``, with ``"options"`` (a list, or a dict of value to words) for a choice and ``"help"``
     for a sentence under it. ``kind`` is ``text`` (the default), ``number``, ``date``, ``year``, ``bool`` or
-    ``choice``. Each row is drawn as its own input, starting from its value; the handler receives
+    ``choice``. A row takes no placeholder: what helps the person fill it in is its ``"help"`` line under it (RFDS
+    keeps hints out of the input, where they would vanish as the person types). Each row is drawn as its own
+    input, starting from its value; the handler receives
     ``values["steps"]`` as ``{row key: value}`` in the rows' order, each read by its row's kind, ``required``
     and options -- the rows the state holds when the form is sent, never what the browser says a row is. A
     value that does not pass is marked at its row and the handler does not run. Rows that changed after the
@@ -1520,6 +1597,23 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     refused while it is empty ("Fill this in."). Several dialogs: ``opens={"people": PEOPLE, "accounts":
     ACCOUNTS}`` and ``"dialog": "people"`` on the row.
 
+    ``"finding": "More than the hall seats."`` on a row is a sentence the server worked out about it (at most
+    300 characters), drawn at the row as its problem is -- while the last send left no problem there -- and kept
+    until the server drops it from the row. It does not stop a send.
+
+    ``headings=["Shift", "State"]`` draws a heading over each column: the rows' inputs, then ``beside=``'s parts (one
+    heading without ``beside=``, two with it). ``zebra=True`` lays every second shown row on the look's stripe (a
+    row the server hides counts for nothing).
+
+    ``visible=State.evening_shown`` (a True/False field of the rows' state): the list is drawn only while it holds;
+    while it does not, the handler gets the list empty and nothing in it is read or checked -- the server reads the
+    field when the form is sent, whatever the browser drew. With ``label=`` a state value, a form can hold sections
+    the project defines at run time: declare as many lists as it may need, each shown by its field. One dialog may
+    serve the dialog rows of several rows lists of one state (``opens=PEOPLE`` on each): its key is checked against
+    the rows each of those lists holds now, so give the rows keys of their own across the lists
+    (``"evening-guests"``) and find the row by its key in the handler. The same holds for a ``beside=`` button's
+    handler shared by several rows lists.
+
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
     with its own date, choice or note. For rows the person adds and removes, all of one shape, use
     ``ui.repeat``; for a value among thousands, a searched ``ui.field``. The way out: RFDS's inputs in a
@@ -1545,7 +1639,19 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
             isinstance(name, str) and name and isinstance(one, Dialog) for name, one in opens.items())):
         raise TypeError(f"ui.field_rows({key!r}, opens=) is the ui.dialog a row of the kind \"dialog\" opens, or "
                         f"{{name: ui.dialog}} for rows naming theirs (\"dialog\": name); got {opens!r}")
-    return FieldRows(key, rows, max, label, help, beside, dict(opens) if opens else None)
+    columns = 2 if beside is not None else 1
+    if headings is not None and not (isinstance(headings, (list, tuple)) and len(headings) == columns and all(
+            isinstance(one, rx.Var) or (isinstance(one, str) and one.strip()) for one in headings)):
+        raise TypeError(f"ui.field_rows({key!r}, headings=) is one heading per column -- the rows' inputs"
+                        + (", then beside='s parts" if beside is not None else "") + f": {columns} sentence"
+                        + ("s" if columns > 1 else "") + f"; got {headings!r}")
+    if not isinstance(zebra, bool):
+        raise TypeError(f"ui.field_rows({key!r}, zebra=) is True or False; got {zebra!r}")
+    if visible is not None and not isinstance(visible, rx.Var):
+        raise TypeError(f"ui.field_rows({key!r}, visible=) is a True/False field of the rows' state, which the server "
+                        f"reads when the form is sent: `visible=State.{key}_shown`; got {visible!r}")
+    return FieldRows(key, rows, max, label, help, beside, dict(opens) if opens else None,
+                     tuple(headings) if headings is not None else None, zebra, visible)
 
 
 @dataclasses.dataclass(eq=False)
@@ -1563,6 +1669,7 @@ class Fields(Part):
     visible: Any = None
     enter_submits: bool = True
     checks: tuple = ()
+    guard: Any = False
 
     def _render(self, ctx: Build) -> rx.Component:
         import rfds
@@ -1587,6 +1694,10 @@ class Fields(Part):
                                   checks=_checks(ctx.at("checks"), self.checks, found))
         _register(ctx.at("submit"), handler, receives)
         form_id = slug(key)
+        if self.guard == "save" and handler.fn.__ui_kind__ != "action":
+            raise ctx.at("guard").fail("`guard=\"save\"` offers Save and continue on a job's form.",
+                                       "Save and continue sends the form and leaves once it succeeded: it needs an "
+                                       "`@ui.action` submit. Write `guard=True` here.")
         live = live_of(ctx.at("fields"), handler, receives, form_id, found, self.missing)
         with form_scope(form_id):
             controls = _controls(ctx.at("fields"), handler, found, held={}, live=live)
@@ -1605,6 +1716,10 @@ class Fields(Part):
             parts.extend(live.watchers())
             attrs["onInput"] = live.on_input()
         shown_parts: list = [rfds.form(*parts, id=form_id, on_submit=handler, custom_attrs=attrs)]
+        if self.guard == "save":         # the page's leave question on this form, no heading of its own (G91)
+            shown_parts.append(_save_guard(form_id, handler, False))
+        elif self.guard:
+            shown_parts.append(_guard(form_id, handler))
         if handler.fn.__ui_kind__ == "job":
             shown_parts.append(job_progress(handler))
         return rfds.stack(*shown_parts)
@@ -1624,7 +1739,8 @@ def _no_enter() -> dict:
 
 
 def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons: Any = (), missing: bool = False,
-           workspace: Any = None, visible: Any = None, enter_submits: bool = True, checks: Any = ()) -> Fields:
+           workspace: Any = None, visible: Any = None, enter_submits: bool = True, checks: Any = (),
+           guard: Any = False) -> Fields:
     """A form as a part of a page: its fields and its submit button, in a section or a step of ``ui.steps``.
 
     ``ui.fields([ui.field("fund", options=FUNDS, on_change=Tool.fund_changed), ui.field("statements",
@@ -1632,14 +1748,17 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
     are ``ui.form``'s -- every kind, ``on_change=``, file fields read as dropped, ``ui.repeat`` rows,
     ``ui.field_rows`` -- checked on the server as a form's; ``submit=`` is the ``@ui.action`` or ``@ui.job``
     receiving ``values``, its button named after it or ``submit_label=``; its refusal shows above the button.
-    ``buttons=``, ``missing=True``, ``checks=``, ``workspace=`` and ``enter_submits=False`` are ``ui.form``'s.
+    ``buttons=``, ``missing=True``, ``checks=``, ``workspace=`` and ``enter_submits=False`` are ``ui.form``'s,
+    and so is ``guard=``: ``guard=True`` asks "Leave without sending?" before the page is left while this form
+    holds what was not sent, ``guard="save"`` (an ``@ui.action`` submit) offers Save and continue -- the page's
+    heading stays the page's; the part adds none.
 
     In a step's body its handlers -- the submit, the buttons, the fields' ``on_change=`` -- are the step's:
     while the step is locked each is refused on the server with the step's reason, and so is a file dropped on
     one of its fields. A submit may move on: ``return ui.goto("?step=decide")``.
 
     Use it where input belongs to a part of a page: a tool's setup step, a record's settings section. For a
-    page that is a form, use ``ui.form`` (title, result, wizard, ``keep=``, ``guard=``); for a few values a
+    page that is a form, use ``ui.form`` (title, result, wizard, ``keep=``, ``draft=``); for a few values a
     button asks for, ``ask=`` or a ``ui.dialog``. Not inside ``ui.each`` or a dialog. The way out: RFDS's
     inputs in a ``ui.custom_block`` with an ``@ui.custom`` handler.
     """
@@ -1661,8 +1780,11 @@ def fields(items: Any, *, submit: Any = None, submit_label: Any = None, buttons:
             raise TypeError(f"ui.fields(workspace=) is a ui.workspace declared at module level; got {workspace!r}")
     if not isinstance(enter_submits, bool):
         raise TypeError(f"ui.fields(enter_submits=) is True or False; got {enter_submits!r}")
+    if not (guard is True or guard is False or guard == "save"):
+        raise TypeError(f"ui.fields(guard=) is True, False or \"save\" (Save and continue, Discard, Back to editing); "
+                        f"got {guard!r}")
     return Fields(kinds._many(items), submit, submit_label, kinds._many(buttons), missing, workspace, visible,
-                  enter_submits, _given_checks("ui.fields", checks))
+                  enter_submits, _given_checks("ui.fields", checks), guard)
 
 
 def check(words: str, holds: Any, *, fields: Any) -> rules.Check:

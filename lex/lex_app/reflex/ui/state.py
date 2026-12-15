@@ -1002,7 +1002,7 @@ class State(rx.State, metaclass=_StateMeta):
             from lex.lex_app.reflex.ui import picks, results
 
             values = list(args or []) if isinstance(args, (list, tuple)) else []
-            if not values or not await picks.key_held(self, item, values[0]):
+            if not values or not await picks.key_held_any(self, item, values[0]):
                 for event in results.to_events([results.Toast(results.message(*picks.GONE), "warning")]):
                     yield event
                 return

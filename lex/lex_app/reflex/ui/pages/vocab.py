@@ -1320,14 +1320,16 @@ def keyed_by(ctx: Build, args: tuple) -> Any:
         return None
     owner, field, key_name, *rest = ctx.each
     item, where = rest[-1], (rest[0] if len(rest) == 2 else ())     # where: what else the item must hold
+    from lex.lex_app.reflex.ui import picks
+
+    rows = picks.ROWS in tuple(where)                               # a ui.field_rows list (G95)
+    where = tuple(one for one in where if one != picks.ROWS)
     # A table's cell (no field): the row's key is its own key field, and also "id", which holds that same key in the
     # browser (``rows_table._wire``) -- either names the row.
     names = {str(item[key_name])} | ({str(item["id"])} if not field else set())
     if not isinstance(args[0], rx.Var) or str(args[0]) not in names:
         return None
-    from lex.lex_app.reflex.ui import picks
-
-    return picks.Held(owner.get_full_name(), field, key_name, None, tuple(where))
+    return picks.Held(owner.get_full_name(), field, key_name, None, tuple(where), rows=rows)
 
 
 def pressed(events: Any) -> Any:

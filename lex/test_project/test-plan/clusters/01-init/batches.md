@@ -6785,3 +6785,27 @@ recorded as the dialog's refusal and its success closes the dialog only while th
 its handler once more with the `hidden=` switch on and keeps the count (`view_hidden`) for its empty state's line (G90).
 A neutral demo (`~/.cache/lex-rigs/batchR/rdemo`, invented requests) was screenshotted CPU-only: "No open requests" /
 "3 closed hidden" with "Show closed" beside the "Open" chip, and no switch beside "Mine".
+
+### Batch 1jc — Batch R part 2: a part's leave question, a finding at a row, headings and zebra rows, sections ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2164 – 1.2170 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`fields(guard=)`, `field_rows(headings=, zebra=, visible=)`, `ROW_PROBLEM_JS`, `STRIPE_JS`, `FieldRows._headings/_stripes`), `ui/forms.py` (`Expect.shown_field`, `server_rows`'s finding, `check`), `ui/picks.py` (`Held.rows`, `ROWS`, `place_key`, `key_held_any`), `ui/pages/vocab.py` (`keyed_by`), `ui/pages/dialogs.py` (`_ITEMS` per dialog, several lists), `ui/state.py` (`ui_dialog`), `reflex/look.py` (`stripe`), docs_site forms.md, steps-and-confirmations.md, look.md |
+| Test file | `lex/test_project/tests/init/test_1jc_ui_batch_r2.py` |
+| Test classes | `TestCluster01jc_FieldsGuard` (1.2164), `TestCluster01jc_Finding` (1.2165), `TestCluster01jc_HeadingsAndZebra` (1.2166-1.2167), `TestCluster01jc_Sections` (1.2168-1.2169), `TestCluster01jc_Docs` (1.2170) |
+| Fixtures | `JcVenue`, `JcCatering`, `JcHelpers`, `JcSections`, `JcOther` (invented event set-up, venues, helpers); `testing.Harness`; node for the browser's expressions |
+| Tests landed | **7 pass / 0 fail**; 1.2164-1.2170 fail at the base commit ff6ea066. Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped (with the review's 1.2171-1.2174); 1jc 7 pass (all fail at the base commit ff6ea066); docs site 211 pass |
+| Status | ✅ Complete |
+
+Batch R part 2 (roadmap decision 79): G91, G93-G95; G92 declined. `ui.fields(guard=)` puts `ui.form`'s leave question
+(`_guard` / `_save_guard`) on a part's form without a page heading (G91). A row's `"finding"` is the slot's error
+while the last send left none there, checked by `server_rows` (text, at most 300 characters) (G93). `field_rows(headings=,
+zebra=True)` draw headings on the grid's first line and a band per slot, the look's new `stripe` token (light #f0f2f5,
+dark #1c222b; ink 14.6/13.4:1, muted 5.2/6.4:1) on every second shown row (G94). `field_rows(visible=)` hides a list,
+read by the server at the send (`Expect.shown_field`: the list arrives `{}`, unchecked); a ui.field_rows list's keyed
+items are marked (`picks.Held.rows`), so one dialog or `beside=` handler takes keys of several rows lists, each checked
+(`key_held_any`), the dialog's lists kept per dialog (`dialogs._ITEMS`) (G95). A neutral demo
+(`~/.cache/lex-rigs/batchR2/rdemo`, invented helper shifts) was screenshotted CPU-only before (ff6ea066) and after, light
+and dark.

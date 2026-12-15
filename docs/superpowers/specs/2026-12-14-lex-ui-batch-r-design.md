@@ -114,3 +114,65 @@ A neutral demo (`~/.cache/lex-rigs/batchR/rdemo`, invented support requests) was
 Chrome (sandboxed, no GPU): a table whose open queue holds only closed requests says "No open requests" with "3 closed
 hidden" under it, "Show closed" beside the "Open" chip; a table opening on "Mine" draws no switch. See the batch's
 session file (`progress/sessions/2026-12-14-batch-r.md`) for tallies.
+
+## Part 2: a part's leave question, a finding at a row, headings and zebra rows, sections (G91, G93-G95)
+
+Four more gaps an internal tool ran into, around `ui.fields` and `ui.field_rows`. Tests: cluster 1, batch 1jc
+(1.2164 onwards). Same rules: the server decides, a value comes from the server, what is kept is bound to the tab,
+the person and the page, memory is bounded, and `look.py` is the only colour source.
+
+### G91: `ui.fields(guard=)`
+
+`ui.fields([...], submit=..., guard=True)` puts `ui.form(guard=True)`'s leave question on a part's form ("Leave
+without sending?", the same RFDS guard, the same snapshot taken again after each success and visit, the handler's
+navigation waiting for it through `GUARDED`); `guard="save"` offers Save and continue, Discard, Back to editing, for
+an `@ui.action` submit (a job's form is refused when built). The part draws no page heading: the page keeps its
+own. Chosen over an embedded `ui.form` (which brings a page header) and over a guard as its own part (it would have
+to name the form it watches, which the part already is). Checked when declared: `True`, `False` or `"save"`.
+
+### G92: declined
+
+A row placeholder is not added. RFDS keeps hints out of the input, where they vanish as the person types; the
+lex.ui way is the row's `"help"` line under its input. The docs say so where the rows are described.
+
+### G93: a row's `"finding"`
+
+A row may carry `"finding": "More than the hall seats."`, a sentence the server worked out about it (a load, a
+check, a rows read). The slot draws it as its error (RFDS's field error) while the last send left no problem at
+that slot; a problem from a send takes its place until the next send (`ROW_PROBLEM_JS`: problem, else finding, else
+nothing; anything but text draws nothing). It stays as long as the state's row holds it, so a send that clears the
+send's problems leaves it drawn; it never stops a send. A dialog row draws it the same way. `server_rows` checks it:
+text of at most 300 characters (`ROW_FINDING_MOST`), else the project's mistake (the handler does not run).
+Chosen over a refusal kept across sends: a refusal is the send's answer, a finding is the row's state.
+
+### G94: `headings=` and `zebra=True`
+
+- `headings=["Shift", "State"]`: one heading per column -- the rows' inputs, then `beside=`'s parts -- on the
+  grid's first line, the rows one line lower. One heading without `beside=`, two with it; checked when declared.
+- `zebra=True`: a band behind each slot's line (`gridColumn: 1 / -1`, drawn first so the cells lie over it), the
+  look's `stripe` on every second shown row (`STRIPE_JS`: a row the server hides counts for nothing), cells given
+  room on every side. Either makes the rows a grid, as `beside=` does.
+- `stripe` is a new token in `look.py`: light `#f0f2f5`, dark `#1c222b`, apart from the canvas and the panel (a section stands on the canvas); the ink reads at
+  14.6:1 (light) and 13.4:1 (dark) on it, the muted words at 5.2:1 and 6.4:1. It reaches the page as `--lex-stripe`
+  like every token; lex.ui's parts name the variable, never a colour.
+
+### G95: `visible=` per rows list, a dialog for several rows lists
+
+- `ui.field_rows(..., visible=State.evening_shown)`: a True/False field (or computed var) of the rows' state -- the
+  handler's state, checked when built. The list is drawn only while it holds; the server reads the field when the
+  form is sent (`Expect.shown_field`): while it does not hold, the handler gets the list empty and nothing in it is
+  read or checked, whatever the browser sent. With `label=` a state value, a form holds sections the project
+  defines at run time: as many lists as it may need, each shown by its field.
+- One dialog (`opens=`) or one `beside=` button handler may serve several `ui.field_rows` lists. A keyed handler
+  still took one list's keys only (`picks.place_key`); a `ui.field_rows` list's keyed items are now marked
+  (`picks.Held.rows`), and a handler may take the keys of several such lists: `_KEYED` holds the lists per place,
+  and a key is checked against each (`picks.key_held_any`) -- the dialog's opening (`dialogs._ITEMS`, the lists per
+  dialog) and its submit alike. A key none of those lists holds now opens nothing and runs nothing. Any other mix
+  -- a `ui.each` list's or a table's buttons beside a rows list -- is still refused when built.
+- The handler is not told which list the key came from: the rows' keys are kept apart across the lists by the
+  project, which finds the row by its key. Chosen over a value naming the list sent with the press (a browser value)
+  and over a new run value like `dialog_name` (the lists' keys already name the row).
+
+### Left
+
+Nothing of G91, G93-G95; G92 declined.

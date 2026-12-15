@@ -58,7 +58,7 @@ _BUTTONS: dict[str, dict[str, str]] = {}
 _PINNED: dict[str, tuple] = {}
 #: The id of a dialog a keyed item's button opens (its first value the item's key) -> that list (``picks.Held``):
 #: ``State.ui_dialog`` opens it only for a key the list holds now, before its check runs.
-_ITEMS: dict[str, Any] = {}
+_ITEMS: dict[str, tuple] = {}
 #: The name of the box group of a dialog with ``acknowledge=``: its form sends the ticked boxes' numbers under it.
 #: A field's key never starts with ``_``, so no field of the project's can take it.
 TICKS = "_ack"
@@ -192,8 +192,9 @@ def forget(where: str) -> None:
 
 
 def item_list(ident: str) -> Any:
-    """The list (``picks.Held``) whose item a keyed item's button opens the dialog ``ident`` for, else ``None``."""
-    return _ITEMS.get(str(ident or ""))
+    """The lists (``picks.Held``) whose item a keyed item's button opens the dialog ``ident`` for -- one, or several
+    ``ui.field_rows`` lists (G95) -- else ``None``."""
+    return _ITEMS.get(str(ident or "")) or None
 
 
 def reads(handler: Any) -> bool:
@@ -684,6 +685,9 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     steps.placed(ctx, declared.check)
     written = ("dialog", id(declared), str(button.label), tuple(str(one) for one in button.args))
     if written in ctx.asked:
+        built = ctx.asked.get(("ident", written))
+        if item is not None and built in _ITEMS and item not in _ITEMS[built]:
+            _ITEMS[built] = (*_ITEMS[built], item)    # the same row button over another rows list (G95)
         return ctx.asked[written]
     at = ctx.at(f"{ctx.slot}.opens" if ctx.slot else "opens")
     ident = dialog_id(ctx, "dialog", declared.title, _named(declared.submit), _named(declared.check), *written[2:],
@@ -786,13 +790,14 @@ def opened(ctx: Build, button: Any, follow: bool = False) -> list:
     ctx.overlays.append(shown)
     _OPENED[ident] = declared
     if item is not None:
-        _ITEMS[ident] = item
+        _ITEMS[ident] = (*(one for one in _ITEMS.get(ident, ()) if one != item), item)
     if follow:
         _FOLLOW_ONLY.add(ident)
     from lex.lex_app.reflex.ui import table_actions
 
     _BUILT_ON.setdefault(table_actions.where(ctx), set()).add(ident)
     ctx.asked[written] = [*resets, State.ui_dialog(ident, list(button.args))]
+    ctx.asked[("ident", written)] = ident
     return ctx.asked[written]
 
 

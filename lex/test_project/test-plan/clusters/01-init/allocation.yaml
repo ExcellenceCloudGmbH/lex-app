@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2163
+max_scenario: 2170
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4247,3 +4247,22 @@ letters:
       empty table does not say how many rows its hidden= switch hides (1.2162), or the docs do not say it (1.2163).
       All 7 fail with the base commit's source (17ae95c6): the test module cannot be collected there.
       Cluster 1 (lex/test_project/tests/init, initial_data included): 1982 pass / 0 fail / 15 skipped; 1jb 7 pass (all fail at the base commit 17ae95c6); docs site 211 pass
+  jc:
+    title: 'Batch R part 2: a part''s leave question, a finding at a row, headings and zebra rows, sections'
+    scenarios: '1.2164-1.2170'
+    status: complete
+    tests:
+      pass: 7
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch R part 2 (roadmap decision 79; 2026-12-14). Letter "jc" (the next after "jb"), scenarios from 1.2164
+      (max_scenario 2163 + 1). These tests fail when ui.fields cannot ask the leave question (guard=True / "save")
+      or draws a page heading for it (1.2164), a row's "finding" is not drawn at its slot while no problem stands
+      there, stops a send, or is taken when it is not a sentence of at most 300 characters (1.2165), field_rows cannot
+      draw column headings or zebra stripes over the shown rows (1.2166), the look has no stripe token readable at
+      4.5:1 in both modes (1.2167), a rows list the state hides is read or checked at the send (1.2168), one dialog
+      cannot serve the dialog rows of several rows lists or opens or runs for a key none holds (1.2169), or the docs
+      do not say it, G92's placeholder declined included (1.2170). All 7 fail at the base commit ff6ea066.
+      G92 (a row placeholder) declined: the row's help line is the way.
+      Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped (with the review's 1.2171-1.2174); 1jc 7 pass (all fail at the base commit ff6ea066); docs site 211 pass

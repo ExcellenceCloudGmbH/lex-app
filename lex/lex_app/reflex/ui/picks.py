@@ -24,6 +24,11 @@ class Held:
     key: str                        # the item's field naming it
     options: tuple | None           # the values a choice may take; ``None``: a tick (True or False)
     where: tuple = ()               # (field, value) pairs the item must also hold (a ui.field_rows dialog row's kind)
+    rows: bool = False              # a ``ui.field_rows`` list: a handler may take the keys of several such lists (G95)
+
+
+#: What a ``ui.field_rows`` adds to the ``where`` of its keyed items (``Build.each``): its lists are rows lists.
+ROWS = ("", "ui.field_rows")
 
 
 #: The handler (module and qualified name) -> what a ``ui.pick`` hands it.
@@ -96,10 +101,13 @@ async def checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> tuple[tuple
 # that places it elsewhere -- another page's button, a form's submit, a list of another state -- is refused when it
 # is built, in either order. A hand-on (``return State.remove(key)``) is checked as a press is. A ``@ui.rows`` table's
 # cell button (``ui.column(show=)``, first value ``row["id"]``) is held the same way, its list the table's rows
-# (``Held.field`` empty), checked by the table's own ``row_key`` -- as a table's held actions are.
+# (``Held.field`` empty), checked by the table's own ``row_key`` -- as a table's held actions are. The one exception
+# (G95): a handler of the buttons (or the dialog) of several ``ui.field_rows`` lists -- sections a project defines at
+# run time -- takes a key any of those lists holds now; never a key of a list of another kind.
 
-#: The handler (module and qualified name) -> where (a route, or ``part:<name>``) -> the list it takes keys from.
-_KEYED: dict[str, dict[str, Held]] = {}
+#: The handler (module and qualified name) -> where (a route, or ``part:<name>``) -> the lists it takes keys from: one,
+#: or several ``ui.field_rows`` lists (G95).
+_KEYED: dict[str, dict[str, tuple[Held, ...]]] = {}
 #: The handler -> where it is placed otherwise (a plain button, a form's submit, a dialog...).
 _PLAIN: dict[str, set[str]] = {}
 
@@ -137,10 +145,13 @@ def place_key(ctx: Any, handler: Any, held: Held) -> None:
     plain = sorted(_PLAIN.get(name, ()))
     if plain:
         raise _clash(ctx, handler, route, held, plain[0])
-    for where, known in sorted(_KEYED.get(name, {}).items()):
-        if known != held:
-            raise _clash(ctx, handler, where, known, f"{route} as a button of another list, `{_list_of(held)}`")
-    _KEYED.setdefault(name, {})[route] = held
+    for where, helds in sorted(_KEYED.get(name, {}).items()):
+        for known in helds:
+            if known != held and not (known.rows and held.rows):
+                raise _clash(ctx, handler, where, known, f"{route} as a button of another list, `{_list_of(held)}`")
+    places = _KEYED.setdefault(name, {})
+    if held not in places.get(route, ()):
+        places[route] = (*places.get(route, ()), held)
 
 
 def place_plain(ctx: Any, handler: Any) -> None:
@@ -151,7 +162,7 @@ def place_plain(ctx: Any, handler: Any) -> None:
     name, route = ident(handler), table_actions.where(ctx)
     keyed_at = sorted(_KEYED.get(name, {}).items())
     if keyed_at:
-        raise _clash(ctx, handler, keyed_at[0][0], keyed_at[0][1], route)
+        raise _clash(ctx, handler, keyed_at[0][0], keyed_at[0][1][0], route)
     _PLAIN.setdefault(name, set()).add(route)
 
 
@@ -199,12 +210,22 @@ async def key_held(state: Any, held: Held, key: Any) -> bool:
 async def key_checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> None:
     """Raise ``ui.Refuse`` ("This item is no longer here.") unless the first value of this call of ``fn`` is the key
     of an item its list holds now. The values are left as they are: the handler gets what it was given."""
-    held = next(iter(_KEYED[f"{fn.__module__}.{fn.__qualname__}"].values()))
+    helds = list(dict.fromkeys(one for places in _KEYED[f"{fn.__module__}.{fn.__qualname__}"].values()
+                               for one in places))
     try:
         bound = inspect.signature(fn).bind_partial(None, *args, **kwargs)
     except TypeError:
         raise results.Refuse(results.message(*GONE)) from None
     names = list(bound.arguments)[1:]
     first = list(inspect.signature(fn).parameters)[1:2]
-    if not names or not first or names[0] != first[0] or not await key_held(state, held, bound.arguments[names[0]]):
+    if not names or not first or names[0] != first[0] or not await key_held_any(state, helds,
+                                                                                 bound.arguments[names[0]]):
         raise results.Refuse(results.message(*GONE))
+
+
+async def key_held_any(state: Any, helds: Any, key: Any) -> bool:
+    """Whether one of the lists ``helds`` holds ``key`` now (several only for ``ui.field_rows`` lists, G95)."""
+    for held in helds:
+        if await key_held(state, held, key):
+            return True
+    return False
