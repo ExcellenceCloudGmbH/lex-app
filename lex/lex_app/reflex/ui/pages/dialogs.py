@@ -320,9 +320,12 @@ def dialog(title: Any, *body: Any, fields: Any = (), submit: Any = None, submit_
     ``enter_submits=False``: Enter in a one-line input does not send the dialog (its submit button still does).
     ``name="deadline"``: what the dialog's check, submit, ``load=`` and buttons read as ``self.dialog_name`` while they
     run for it -- taken from the dialog the server holds open, never from the browser -- so several dialogs of one
-    shape share one handler; ``""`` in a run that is no named dialog's. ``stays_open=True`` (an ``@ui.job`` submit):
+    shape share one handler; ``""`` in a run that is no named dialog's. For a dialog without ``check=`` that
+    includes its submit's event sent on its own while it is open; never another dialog's name.
+    ``stays_open=True`` (an ``@ui.job`` submit):
     the dialog stays open while the job runs, its bar in it; a ``ui.Refuse`` stands in the dialog with what was typed,
-    and the job's success closes it -- only the opening that sent it; a second send while it runs runs nothing.
+    and the job's success closes it -- only the opening that sent it; a second send while it runs (also of another
+    dialog sharing the job) runs nothing, and a toast says the job is running.
     """
     if not (isinstance(title, rx.Var) or (isinstance(title, str) and title.strip())):
         raise ValueError(f"ui.dialog() takes its title first, a sentence or a state value: ui.dialog(\"Change the "

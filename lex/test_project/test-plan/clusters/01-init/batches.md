@@ -6790,13 +6790,13 @@ A neutral demo (`~/.cache/lex-rigs/batchR/rdemo`, invented requests) was screens
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2164 – 1.2170 |
+| Scenario range | 1.2164 – 1.2174 |
 | Type | U |
-| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`fields(guard=)`, `field_rows(headings=, zebra=, visible=)`, `ROW_PROBLEM_JS`, `STRIPE_JS`, `FieldRows._headings/_stripes`), `ui/forms.py` (`Expect.shown_field`, `server_rows`'s finding, `check`), `ui/picks.py` (`Held.rows`, `ROWS`, `place_key`, `key_held_any`), `ui/pages/vocab.py` (`keyed_by`), `ui/pages/dialogs.py` (`_ITEMS` per dialog, several lists), `ui/state.py` (`ui_dialog`), `reflex/look.py` (`stripe`), docs_site forms.md, steps-and-confirmations.md, look.md |
-| Test file | `lex/test_project/tests/init/test_1jc_ui_batch_r2.py` |
-| Test classes | `TestCluster01jc_FieldsGuard` (1.2164), `TestCluster01jc_Finding` (1.2165), `TestCluster01jc_HeadingsAndZebra` (1.2166-1.2167), `TestCluster01jc_Sections` (1.2168-1.2169), `TestCluster01jc_Docs` (1.2170) |
-| Fixtures | `JcVenue`, `JcCatering`, `JcHelpers`, `JcSections`, `JcOther` (invented event set-up, venues, helpers); `testing.Harness`; node for the browser's expressions |
-| Tests landed | **7 pass / 0 fail**; 1.2164-1.2170 fail at the base commit ff6ea066. Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped (with the review's 1.2171-1.2174); 1jc 7 pass (all fail at the base commit ff6ea066); docs site 211 pass |
+| Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`fields(guard=)`, `field_rows(headings=, zebra=, visible=)`, `ROW_PROBLEM_JS`, `STRIPE_JS`, `FieldRows._headings/_stripes`), `ui/forms.py` (`Expect.shown_field`, `server_rows`'s finding, `check`), `ui/picks.py` (`Held.rows`, `ROWS`, `place_key`, `key_held_any`), `ui/pages/vocab.py` (`keyed_by`), `ui/pages/dialogs.py` (`_ITEMS` per dialog, several lists), `ui/state.py` (`ui_dialog_submit`'s toast, `DIALOG_RUNNING`), `reflex/look.py` (`stripe`), docs_site forms.md, steps-and-confirmations.md, look.md, dialogs.md, tables.md |
+| Test file | `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py` |
+| Test classes | `TestCluster01jc_FieldsGuard` (1.2164), `TestCluster01jc_Finding` (1.2165), `TestCluster01jc_HeadingsAndZebra` (1.2166-1.2167), `TestCluster01jc_Sections` (1.2168-1.2169), `TestCluster01jc_Docs` (1.2170), `TestCluster01jc_ReviewR` (1.2171-1.2172), `TestCluster01jc_ReviewRDocs` (1.2173-1.2174) |
+| Fixtures | `JcVenue`, `JcCatering`, `JcHelpers`, `JcSections`, `JcOther`, `JcRooms` (invented event set-up, venues, helpers, bookings); `testing.Harness`; node for the browser's expressions |
+| Tests landed | **11 pass / 0 fail**; 1.2164-1.2170 fail at the base commit ff6ea066; of the review's, 1.2171, 1.2173 and 1.2174 fail there and 1.2172 passes (already covered). Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped; 1jc 11 pass (1.2164-1.2171, 1.2173, 1.2174 fail at the base commit ff6ea066; 1.2172 passes there); docs site 211 pass |
 | Status | ✅ Complete |
 
 Batch R part 2 (roadmap decision 79): G91, G93-G95; G92 declined. `ui.fields(guard=)` puts `ui.form`'s leave question
@@ -6808,4 +6808,4 @@ read by the server at the send (`Expect.shown_field`: the list arrives `{}`, unc
 items are marked (`picks.Held.rows`), so one dialog or `beside=` handler takes keys of several rows lists, each checked
 (`key_held_any`), the dialog's lists kept per dialog (`dialogs._ITEMS`) (G95). A neutral demo
 (`~/.cache/lex-rigs/batchR2/rdemo`, invented helper shifts) was screenshotted CPU-only before (ff6ea066) and after, light
-and dark.
+and dark. Review of part 1: R-1 and R-4 are docs lines; R-2 toasts "... is running. Send it again when it has finished." for a send ignored while the shared job runs; R-3 was already covered by batch Q's sending mark, now pinned by 1.2172.

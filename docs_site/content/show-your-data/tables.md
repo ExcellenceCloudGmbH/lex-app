@@ -1108,7 +1108,9 @@ ui.table(
 - **What the switch hides**: with `hidden="{count} closed hidden"` and the table's `empty="No open
   requests"`, a handler that returns no rows while the switch is off is asked once more with it on,
   and the empty state says "No open requests" with "3 closed hidden" under it. Only the count is
-  kept, and only for an empty table; one switch of a table may say `hidden=`.
+  kept, and only for an empty table; one switch of a table may say `hidden=`. So an empty table reads its
+  rows handler a second time - on each refresh and search that comes back empty - bounded by the rows the
+  switch would show.
 - A value the table does not offer, sent from the browser, is ignored. Use a column's dropdown
   (`filters=["status"]`) for a column's values, and chips for what only the handler knows, such as
   "For me".

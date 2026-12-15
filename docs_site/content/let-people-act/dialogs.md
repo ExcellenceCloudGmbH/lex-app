@@ -664,7 +664,10 @@ The name comes from the server: it is the dialog the server holds open when the 
 submit, its `load=` or one of its buttons, or the dialog whose check runs. The browser sends no
 name and nothing it sends is read as one. A job's body still reads it after its dialog closed. A
 handler that runs for no named dialog (a button on the page) reads `""`. `name=` is a short name on
-one line.
+one line. The name is the open dialog's while the handler is one of its handlers: for a dialog without
+`check=`, whose submit is a plain handler, that includes the submit's event sent on its own while the
+dialog is open (it is that dialog's submit, its values checked as a send's). A handler can never read
+another dialog's name - never another dialog's than the one open, and only for its own handlers.
 
 ## A job's save that may still refuse
 
@@ -686,7 +689,8 @@ class Office(ui.State):
 ```
 
 - While the job runs, the submit spins and the job's bar (its message, Stop) shows in the dialog; the
-  page stays free. A second send of the dialog meanwhile runs nothing.
+  page stays free. A second send meanwhile runs nothing - also of another dialog sharing that job - and
+  a toast says the job is running.
 - Its `ui.Refuse` stands in the dialog, above its submit and at its fields (`fields=`), and the
   fields keep what was typed: the person corrects it and sends again.
 - When the job is done the dialog closes. A failure (not a refusal) is a toast, and the dialog stays.

@@ -17,6 +17,7 @@ ERROR_ROUTE = "/ui-error"
 DIALOG_STALE = ("lex.ui.dialog.stale", "This dialog is no longer current. Open it again.")
 #: A dialog sent while what it reaches is still being read (``ui.dialog(load=)``, G71).
 DIALOG_READING = ("lex.ui.dialog.reading", "Still checking.")
+DIALOG_RUNNING = ("lex.ui.dialog.running", "{words} is running. Send it again when it has finished.")
 
 #: The shortest time between two decisions of the frame for one tab and user, in seconds: the frame's
 #: decision runs the project's rules and functions on the shared ``interactive`` pool, and its event can
@@ -1155,7 +1156,14 @@ class State(rx.State, metaclass=_StateMeta):
         if declared.once and self.ui_dialog_written == dialog:
             return                                  # written once for this opening: a second send runs nothing
         if declared.stays_open and dict(self.ui_running).get(runs.key_of(declared.submit)):
-            return                                  # its job runs with the dialog open: one send at a time (G89)
+            from lex.lex_app.reflex.ui import results
+
+            # Its job runs (for this dialog, or another sharing it): one send at a time (G89), and the toast says why
+            # nothing happened (R-2).
+            for event in results.to_events([results.Toast(results.message(
+                    *DIALOG_RUNNING, words=runs.words_of(declared.submit.fn)), "warning")]):
+                yield event
+            return
         if declared.load is not None and (self.ui_dialog_reading == dialog or
                                           dict(self.ui_running).get(runs.key_of(declared.load))):
             from lex.lex_app.reflex.ui import results

@@ -4023,5 +4023,9 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2168 | A rows list the server hides sends and checks nothing | `visible=State.flag`: drawn under it; off at the send, the handler gets `{}` and a required row is not checked; on, the rows are read as always; a non-state value refused |
 | 1.2169 | One dialog serves several rows lists | `opens=` on two rows lists of one state: the page builds, the dialog opens and saves for the second list's row; a key neither holds opens and runs nothing; a handler shared with a `ui.each` list still refused |
 | 1.2170 | The docs name batch R part 2 | forms.md (guard=, "finding", headings=, zebra=, visible=, several rows lists, no placeholder), the spec's Part 2 with G92, roadmap 79 |
+| 1.2171 | A send ignored while the shared job runs says why | two `stays_open=True` dialogs sharing one job: the second's send while the first's job runs runs nothing and toasts "... is running" (R-2) |
+| 1.2172 | A kept-open job's dismissal on its way skips on_dismiss | `stays_open=True` with `on_dismiss=`: a dismissal after the key is spent and before the run never runs `on_dismiss=`; the write once (R-3) |
+| 1.2173 | The docs say where a dialog's name reaches | dialogs.md and `ui.dialog`'s docstring: a check-less dialog's submit sent on its own reads its name, never another dialog's (R-1) |
+| 1.2174 | The docs say an empty table reads twice | tables.md: the hidden count reads the rows handler a second time (R-4) |
 
-**Scenario range:** 1.2164 – 1.2170. **Test files:** `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jc](batches.md).
+**Scenario range:** 1.2164 – 1.2174 (1.2171 – 1.2174: review of part 1). **Test files:** `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jc](batches.md).
