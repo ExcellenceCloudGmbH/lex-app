@@ -6711,7 +6711,7 @@ at a03751d5. Cluster 1 after round 2: 1944 pass / 0 fail / 15 skipped; docs site
 | Test file | `lex/test_project/tests/init/test_1ja_ui_batch_q.py` |
 | Test classes | `TestCluster01ja_JobWords` (1.2126), `TestCluster01ja_Rules` (1.2127-1.2128), `TestCluster01ja_RepeatDrawn` (1.2129-1.2131), `TestCluster01ja_Docs` (1.2132), `TestCluster01ja_ViewAs` (1.2133-1.2134), `TestCluster01ja_FrameParts` (1.2135), `TestCluster01ja_DocsViewAs` (1.2136) |
 | Fixtures | `JaDesk`, `JaMeeting`, `JaAgenda`, `JaSupport`, `JaAccount`, `NotesApi` (invented plans, meetings, agendas and people); `testing.Harness`; `GO` (a run held until set); `FrameCase` (1eb) |
-| Tests landed | **11 pass / 0 fail**; all 11 fail with the base commit's source (db012ec6): the module cannot be collected there. Moved: 1cm 1.783 (`check`, `view_as`, `Person` are public), 1gd 1.1260, 1id 1.1590 and 1if 1.1639 (a repeat's row drawn once, over the browser's list, named by its number). Cluster 1 (lex/test_project/tests/init, initial_data included): 1955 pass / 0 fail / 15 skipped; 1ja 11 pass (all fail at the base commit db012ec6); docs site 211 pass |
+| Tests landed | **16 pass / 0 fail**; all 11 fail with the base commit's source (db012ec6): the module cannot be collected there. Moved: 1cm 1.783 (`check`, `view_as`, `Person` are public), 1gd 1.1260, 1id 1.1590 and 1if 1.1639 (a repeat's row drawn once, over the browser's list, named by its number). Cluster 1 (lex/test_project/tests/init, initial_data included): 1955 pass / 0 fail / 15 skipped; 1ja 11 pass (all fail at the base commit db012ec6); docs site 211 pass Review round R2: 1.2175-1.2179 all fail at 977b0697. Cluster 1 (lex/test_project/tests/init, initial_data included): 1998 pass / 0 fail / 15 skipped; 1jc 16 pass (1.2175-1.2179 all fail at 977b0697); docs site 211 pass |
 | Status | ✅ Complete |
 
 Batch Q (roadmap decision 78): G78-G80, and the addendum G81-G83. `@ui.job(words=)` names the hold, the working line,
@@ -6790,11 +6790,11 @@ A neutral demo (`~/.cache/lex-rigs/batchR/rdemo`, invented requests) was screens
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 1.2164 – 1.2174 |
+| Scenario range | 1.2164 – 1.2179 |
 | Type | U |
 | Files covered | `lex/lex_app/reflex/ui/pages/forms.py` (`fields(guard=)`, `field_rows(headings=, zebra=, visible=)`, `ROW_PROBLEM_JS`, `STRIPE_JS`, `FieldRows._headings/_stripes`), `ui/forms.py` (`Expect.shown_field`, `server_rows`'s finding, `check`), `ui/picks.py` (`Held.rows`, `ROWS`, `place_key`, `key_held_any`), `ui/pages/vocab.py` (`keyed_by`), `ui/pages/dialogs.py` (`_ITEMS` per dialog, several lists), `ui/state.py` (`ui_dialog_submit`'s toast, `DIALOG_RUNNING`), `reflex/look.py` (`stripe`), docs_site forms.md, steps-and-confirmations.md, look.md, dialogs.md, tables.md |
-| Test file | `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py` |
-| Test classes | `TestCluster01jc_FieldsGuard` (1.2164), `TestCluster01jc_Finding` (1.2165), `TestCluster01jc_HeadingsAndZebra` (1.2166-1.2167), `TestCluster01jc_Sections` (1.2168-1.2169), `TestCluster01jc_Docs` (1.2170), `TestCluster01jc_ReviewR` (1.2171-1.2172), `TestCluster01jc_ReviewRDocs` (1.2173-1.2174) |
+| Test file | `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py`, `test_1jc_ui_batch_r2_review.py` |
+| Test classes | `TestCluster01jc_FieldsGuard` (1.2164), `TestCluster01jc_Finding` (1.2165), `TestCluster01jc_HeadingsAndZebra` (1.2166-1.2167), `TestCluster01jc_Sections` (1.2168-1.2169), `TestCluster01jc_Docs` (1.2170), `TestCluster01jc_ReviewR` (1.2171-1.2172), `TestCluster01jc_ReviewRDocs` (1.2173-1.2174), `TestCluster01jc_ReviewR2` (1.2175-1.2177), `TestCluster01jc_ReviewR2DocsAndLook` (1.2178-1.2179) |
 | Fixtures | `JcVenue`, `JcCatering`, `JcHelpers`, `JcSections`, `JcOther`, `JcRooms` (invented event set-up, venues, helpers, bookings); `testing.Harness`; node for the browser's expressions |
 | Tests landed | **11 pass / 0 fail**; 1.2164-1.2170 fail at the base commit ff6ea066; of the review's, 1.2171, 1.2173 and 1.2174 fail there and 1.2172 passes (already covered). Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped; 1jc 11 pass (1.2164-1.2171, 1.2173, 1.2174 fail at the base commit ff6ea066; 1.2172 passes there); docs site 211 pass |
 | Status | ✅ Complete |
@@ -6809,3 +6809,10 @@ items are marked (`picks.Held.rows`), so one dialog or `beside=` handler takes k
 (`key_held_any`), the dialog's lists kept per dialog (`dialogs._ITEMS`) (G95). A neutral demo
 (`~/.cache/lex-rigs/batchR2/rdemo`, invented helper shifts) was screenshotted CPU-only before (ff6ea066) and after, light
 and dark. Review of part 1: R-1 and R-4 are docs lines; R-2 toasts "... is running. Send it again when it has finished." for a send ignored while the shared job runs; R-3 was already covered by batch Q's sending mark, now pinned by 1.2172.
+
+Review round R2 (review-R2.md): a list hidden by `visible=` holds no key for its dialog or `beside=` buttons
+(`picks.Held.shown`, carried by `FieldRows._marks`, read by `key_held`) (R2-1); `picks.key_refusal` refuses and logs a
+key two of a shared handler's lists hold, at the dialog's opening and at every keyed run (R2-2); a bad finding is dropped
+and logged (`forms._finding_checked`), never stopping a send, and the browser draws none over 300 characters (R2-3);
+dialogs.md says a job refused before it ran leaves what the dialog held (R2-4); the light stripe is #e5e7eb, 1.16:1
+against the canvas and 1.24:1 against the panel, muted 4.7:1 on it (R2-5).

@@ -4027,5 +4027,10 @@ A `@ui.rows` table whose filtered column comes to hold more than 50 values (R60,
 | 1.2172 | A kept-open job's dismissal on its way skips on_dismiss | `stays_open=True` with `on_dismiss=`: a dismissal after the key is spent and before the run never runs `on_dismiss=`; the write once (R-3) |
 | 1.2173 | The docs say where a dialog's name reaches | dialogs.md and `ui.dialog`'s docstring: a check-less dialog's submit sent on its own reads its name, never another dialog's (R-1) |
 | 1.2174 | The docs say an empty table reads twice | tables.md: the hidden count reads the rows handler a second time (R-4) |
+| 1.2175 | A hidden list's rows open nothing and run nothing | `visible=` false: its dialog stays closed, its submit and `beside=` handler run nothing ("no longer here"); shown, both run (R2-1) |
+| 1.2176 | A key two shared lists hold is refused | the shared dialog opens nothing and the shared handler runs nothing for it; a toast says two lists, the log names the key; a key one list holds runs (R2-2) |
+| 1.2177 | A bad finding is dropped, the send goes on | a finding not text, or of 301 characters: saved anyway, logged; the browser draws none over 300 characters (R2-3) |
+| 1.2178 | The docs say a refused job's dismissal leaves the hold | dialogs.md: refused or failed before it ran, `on_dismiss=` never ran, what it held stays held (R2-4) |
+| 1.2179 | The light stripe shows | light stripe at 1.15:1 or more against canvas and panel; ink, muted and red at 4.5:1 or more on it (R2-5) |
 
-**Scenario range:** 1.2164 – 1.2174 (1.2171 – 1.2174: review of part 1). **Test files:** `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jc](batches.md).
+**Scenario range:** 1.2164 – 1.2179 (1.2171 – 1.2174: review of part 1; 1.2175 – 1.2179: review round R2). **Test files:** `lex/test_project/tests/init/test_1jc_ui_batch_r2.py`, `test_1jc_ui_batch_r_review.py`, `test_1jc_ui_batch_r2_review.py`. **Type:** U. **Status:** ✅ Complete (2026-12-14). Batch: [1jc](batches.md).

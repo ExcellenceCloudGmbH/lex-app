@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import logging
 from typing import Any
 
 from lex.lex_app.reflex.ui import results
@@ -25,16 +26,20 @@ class Held:
     options: tuple | None           # the values a choice may take; ``None``: a tick (True or False)
     where: tuple = ()               # (field, value) pairs the item must also hold (a ui.field_rows dialog row's kind)
     rows: bool = False              # a ``ui.field_rows`` list: a handler may take the keys of several such lists (G95)
+    shown: str = ""                 # ``ui.field_rows(visible=)``: the state's field that must hold for a key (R2-1)
 
 
 #: What a ``ui.field_rows`` adds to the ``where`` of its keyed items (``Build.each``): its lists are rows lists.
 ROWS = ("", "ui.field_rows")
+#: The first of the pair a ``ui.field_rows(visible=)`` list adds to ``where``: ``(SHOWN, field)`` (R2-1).
+SHOWN = "\x00shown"
 
 
 #: The handler (module and qualified name) -> what a ``ui.pick`` hands it.
 _HELD: dict[str, Held] = {}
 
 GONE = ("lex.ui.pick.gone", "This item is no longer here.")
+TWICE = ("lex.ui.pick.twice", "This row's key is in two lists. Nothing was done.")
 NOT_OFFERED = ("lex.ui.pick.not_offered", "That choice is not offered.")
 
 
@@ -201,7 +206,10 @@ async def key_held(state: Any, held: Held, key: Any) -> bool:
             return False
         return True
     live = workcopy.raw(state)
-    items = getattr(live if isinstance(live, owner) else await state.get_state(owner), held.field)
+    holder = live if isinstance(live, owner) else await state.get_state(owner)
+    if held.shown and not getattr(holder, held.shown, False):
+        return False                            # a list the state hides: none of its keys is held (R2-1)
+    items = getattr(holder, held.field)
     held_keys = {str(item.get(held.key)) for item in (items or ()) if isinstance(item, dict) and held.key in item
                  and all(item.get(name) == value for name, value in held.where)}
     return str(key) in held_keys
@@ -218,14 +226,23 @@ async def key_checked(state: Any, fn: Any, args: tuple, kwargs: dict) -> None:
         raise results.Refuse(results.message(*GONE)) from None
     names = list(bound.arguments)[1:]
     first = list(inspect.signature(fn).parameters)[1:2]
-    if not names or not first or names[0] != first[0] or not await key_held_any(state, helds,
-                                                                                 bound.arguments[names[0]]):
+    if not names or not first or names[0] != first[0]:
         raise results.Refuse(results.message(*GONE))
+    refused = await key_refusal(state, helds, bound.arguments[names[0]], f"{fn.__module__}.{fn.__qualname__}")
+    if refused is not None:
+        raise results.Refuse(results.message(*refused))
 
 
-async def key_held_any(state: Any, helds: Any, key: Any) -> bool:
-    """Whether one of the lists ``helds`` holds ``key`` now (several only for ``ui.field_rows`` lists, G95)."""
-    for held in helds:
-        if await key_held(state, held, key):
-            return True
-    return False
+async def key_refusal(state: Any, helds: Any, key: Any, what: str = "") -> tuple | None:
+    """``None`` when exactly one of the lists ``helds`` holds ``key`` now (several lists only for ``ui.field_rows``,
+    G95); else what refuses it: :data:`GONE` (none holds it), or :data:`TWICE` (two hold it -- shared lists keep their
+    keys apart, so the handler is never handed a row of the wrong list; the log names the key, R2-2)."""
+    holding = [held for held in helds if await key_held(state, held, key)]
+    if not holding:
+        return GONE
+    if len(holding) > 1:
+        logging.getLogger("lex.ui.picks").error(
+            "lex.ui: the key %r is held by %d rows lists that %s shares (%s); refused -- give the rows keys of their "
+            "own across the lists", key, len(holding), what or "a dialog", ", ".join(_list_of(one) for one in holding))
+        return TWICE
+    return None

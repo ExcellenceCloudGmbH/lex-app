@@ -157,7 +157,7 @@ class TestCluster01jc_Finding(SimpleTestCase):
                sent with good values; the state then holds a finding that is not a sentence and the form is sent
         Then:  every slot's error is that choice -- the last send's problem at the slot when there is one, else the
                row's finding, else nothing (a finding that is not text draws nothing); a finding does not stop a send;
-               a finding that is not text, or longer than 300 characters, is the project's mistake: nothing is saved
+               a finding that is not text, or longer than 300 characters, is dropped and the send goes on (R2-3)
         """
         from lex.lex_app.reflex.ui.pages import forms as page_forms
 
@@ -182,7 +182,7 @@ class TestCluster01jc_Finding(SimpleTestCase):
                                 values={"steps.0.__key": "headcount", "steps.0": "1"})).wait_all()
 
         _session(steps, CATERING)
-        self.assertEqual(SAVED, [{"headcount": 120, "menu": "Buffet"}])
+        self.assertEqual(SAVED, [{"headcount": 120, "menu": "Buffet"}, {"headcount": 1}, {"headcount": 1}])
 
 
 # -- G94: column headings and zebra rows -----------------------------------------------------------------------------
@@ -339,7 +339,7 @@ class TestCluster01jc_Sections(SimpleTestCase):
     def test_1_2169_one_dialog_serves_the_dialog_rows_of_several_rows_lists(self) -> None:
         """
         Scenario 1.2169: ui.field_rows(..., opens=PEOPLE) on two rows lists of one state
-        Given: two sections, each with a participants row edited in the same dialog
+        Given: two sections, both shown, each with a participants row edited in the same dialog
         When:  the page is built; the dialog is opened for the second list's row and saved; it is opened for a key
                neither list holds; its submit is sent for such a key; the same handler also runs from a keyed list
                that is no rows list
@@ -351,6 +351,7 @@ class TestCluster01jc_Sections(SimpleTestCase):
         idents = _idents(text)
 
         async def steps(h):
+            await h.set_fields(JcSections, second_shown=True)      # a hidden list's rows open nothing (R2-1)
             opened = []
             for ident in idents:
                 await (await h.send(State, "ui_dialog", dialog=ident, args=["b-people"])).wait_all()

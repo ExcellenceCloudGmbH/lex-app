@@ -893,12 +893,22 @@ def server_rows(expect: Expect, state: Any) -> list[dict]:
             raise ValueError(f"{where}: row {index} is a choice without options")
         if not isinstance(row.get("hidden", False), bool):
             raise ValueError(f"{where}: row {index}'s hidden is {row.get('hidden')!r}; it is True or False")
-        finding = row.get("finding")
-        if finding is not None and not (isinstance(finding, str) and len(finding) <= ROW_FINDING_MOST):
-            raise ValueError(f"{where}: row {index}'s finding is not a sentence of at most {ROW_FINDING_MOST} "
-                             f"characters")
         seen.add(key)
-    return [dict(row) for row in rows]
+    return [_finding_checked(where, index, row) for index, row in enumerate(rows)]
+
+
+def _finding_checked(where: str, index: int, row: dict) -> dict:
+    """A copy of ``row``; a ``"finding"`` that is not text of at most :data:`ROW_FINDING_MOST` characters is dropped
+    and logged -- a finding never stops a send (R2-3)."""
+    import logging
+
+    row = dict(row)
+    finding = row.get("finding")
+    if finding is not None and not (isinstance(finding, str) and len(finding) <= ROW_FINDING_MOST):
+        logging.getLogger("lex.ui.forms").error("lex.ui: %s: row %d's finding is not a sentence of at most %d "
+                                                "characters; dropped", where, index, ROW_FINDING_MOST)
+        row.pop("finding")
+    return row
 
 
 #: The most characters of a choice row's own text (``"allow_new": True``).

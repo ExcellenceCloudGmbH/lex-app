@@ -104,7 +104,7 @@ colour.
 | `bad` | #b42318 | #f2887d | failed, overdue, danger |
 | `bad-bg` | #fde8e6 | #3d1c19 | its tint |
 | `info-bg` | #e8eefc | #1c2640 | information, a ticked row, the accent's tint |
-| `stripe` | #f0f2f5 | #1c222b | every second row of zebra rows (`ui.field_rows(zebra=True)`); ink and muted words at 4.5:1 or more on it |
+| `stripe` | #e5e7eb | #1c222b | every second row of zebra rows (`ui.field_rows(zebra=True)`); ink and muted words at 4.5:1 or more on it |
 
 - **Type.** Inter (400, 500, 600 and 700) at 15px with a 1.55 line height; IBM Plex Mono for code.
   Both are loaded from Google Fonts (fonts.googleapis.com), the way lex-app loads Inter, so each

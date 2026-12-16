@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2174
+max_scenario: 2179
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -4249,10 +4249,10 @@ letters:
       Cluster 1 (lex/test_project/tests/init, initial_data included): 1982 pass / 0 fail / 15 skipped; 1jb 7 pass (all fail at the base commit 17ae95c6); docs site 211 pass
   jc:
     title: 'Batch R part 2: a part''s leave question, a finding at a row, headings and zebra rows, sections'
-    scenarios: '1.2164-1.2174'
+    scenarios: '1.2164-1.2179'
     status: complete
     tests:
-      pass: 11
+      pass: 16
       skip: 0
       xfail: 0
     note: >-
@@ -4265,4 +4265,11 @@ letters:
       cannot serve the dialog rows of several rows lists or opens or runs for a key none holds (1.2169), or the docs
       do not say it, G92's placeholder declined included (1.2170). All 7 fail at the base commit ff6ea066.
       G92 (a row placeholder) declined: the row's help line is the way. Review of part 1 (review-R.md: 4 Minors; test_1jc_ui_batch_r_review.py, 1.2171-1.2174): these fail when a send of a stays_open=True dialog ignored because its shared job still runs (for another dialog) says nothing (1.2171, R-2), a kept-open job submit's dismissal between its send and its run runs on_dismiss= or the write is not made exactly once (1.2172, R-3), or the docs do not say that a check-less dialog names itself to its submit's event sent on its own and never another dialog (1.2173, R-1) or that an empty table reads its rows handler a second time (1.2174, R-4). 1.2171, 1.2173 and 1.2174 fail at ff6ea066; 1.2172 passes there: batch Q's sending mark (ui_dialog_submit -> _ui_arm_run(sending=True)) already covers a stays_open job submit, which needs check= to have on_dismiss=; the test keeps it so.
-      Cluster 1 (lex/test_project/tests/init, initial_data included): 1993 pass / 0 fail / 15 skipped; 1jc 11 pass (1.2164-1.2171, 1.2173, 1.2174 fail at the base commit ff6ea066; 1.2172 passes there); docs site 211 pass
+      Review round (review-R2.md: 1 Important, 4 Minors; test_1jc_ui_batch_r2_review.py, 1.2175-1.2179): these fail
+      when a list hidden by visible= still opens its dialog or runs its submit or beside= buttons for its rows (1.2175,
+      R2-1), a key two shared rows lists hold is acted on instead of refused in words and logged (1.2176, R2-2), a
+      finding that is not text or over 300 characters stops the send instead of being dropped and logged (1.2177,
+      R2-3), dialogs.md does not say a job refused before it ran leaves what the dialog held (1.2178, R2-4), or the
+      light stripe reads under 1.15:1 against the canvas or the panel (1.2179, R2-5). All 5 fail at 977b0697. 1.2165
+      and 1.2169 changed with it: a bad finding now saves, and the shared dialog is opened for a shown list.
+      Cluster 1 (lex/test_project/tests/init, initial_data included): 1998 pass / 0 fail / 15 skipped; 1jc 16 pass (1.2175-1.2179 all fail at 977b0697); docs site 211 pass

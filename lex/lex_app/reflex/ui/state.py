@@ -1003,8 +1003,10 @@ class State(rx.State, metaclass=_StateMeta):
             from lex.lex_app.reflex.ui import picks, results
 
             values = list(args or []) if isinstance(args, (list, tuple)) else []
-            if not values or not await picks.key_held_any(self, item, values[0]):
-                for event in results.to_events([results.Toast(results.message(*picks.GONE), "warning")]):
+            refused = await picks.key_refusal(self, item, values[0], f"the dialog {declared.title!r}") if values \
+                else picks.GONE
+            if refused is not None:
+                for event in results.to_events([results.Toast(results.message(*refused), "warning")]):
                     yield event
                 return
         async for event in self._ui_opening(dialog, declared, list(args or [])):

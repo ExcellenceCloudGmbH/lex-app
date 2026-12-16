@@ -1286,7 +1286,7 @@ STRIPE_JS = ("((rows, n) => { const list = Array.isArray(rows) ? rows : []; cons
 #: What a row's slot shows as its error (G93): the last send's problem at the slot when there is one, else the row's
 #: ``"finding"`` -- a sentence the server worked out, kept in the state until the server drops it -- else nothing.
 ROW_PROBLEM_JS = ("((problem, finding) => (problem != null && String(problem) !== '') ? String(problem) "
-                  ": (typeof finding === 'string' ? finding : ''))")
+                  ": (typeof finding === 'string' && finding.length <= 300 ? finding : ''))")
 
 
 @dataclasses.dataclass(eq=False)
@@ -1444,6 +1444,14 @@ class FieldRows(Part):
         the columns or zebra stripes behind the rows."""
         return self.beside is not None or bool(self.opens) or bool(self.headings) or self.zebra
 
+    def _marks(self) -> tuple:
+        """What the list adds to its keyed items' ``where``: that it is a rows list (G95) and, with ``visible=``, the
+        state's field a key of it needs to hold (R2-1)."""
+        from lex.lex_app.reflex.ui import picks
+
+        held = state_field(self.visible) if self.visible is not None else None
+        return (picks.ROWS, *(((picks.SHOWN, held[1]),) if held is not None else ()))
+
     @property
     def top(self) -> int:
         """The grid lines above the first row: one for the headings."""
@@ -1513,8 +1521,8 @@ class FieldRows(Part):
                                  _var_data=rx.vars.VarData.merge(invalid._get_all_var_data(),
                                                                  index._get_all_var_data(), data))
                 button = vocab.item_parts(at, vocab.button(words, row["key"], opens=declared), row,
-                                          (owner, field, "key", (("kind", "dialog"), picks.ROWS) if single else
-                                           (("kind", "dialog"), ("dialog", name), picks.ROWS)),
+                                          (owner, field, "key", (("kind", "dialog"), *self._marks()) if single
+                                           else (("kind", "dialog"), ("dialog", name), *self._marks())),
                                           "ui.field_rows(opens=)")
                 return rx.el.div(rx.el.p(label, class_name="rfds-field-label"), button,
                                  rx.cond(hint != "", rx.el.p(hint, class_name="rfds-field-hint")),
@@ -1541,7 +1549,7 @@ class FieldRows(Part):
 
         def one(row: Any, index: Any) -> rx.Component:
             hidden = rx.Var(_js_expr=f"Boolean(({row})?.hidden)", _var_type=bool, _var_data=row._get_all_var_data())
-            drawn = vocab.item_parts(at, self.beside(row), row, (owner, field, "key", (picks.ROWS,)),
+            drawn = vocab.item_parts(at, self.beside(row), row, (owner, field, "key", self._marks()),
                                      "ui.field_rows(beside=)", across=True)
             return rx.el.div(drawn, key=row["key"].to(str),
                              custom_attrs={"data-lex-row-beside": "true"},
@@ -1599,7 +1607,8 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
 
     ``"finding": "More than the hall seats."`` on a row is a sentence the server worked out about it (at most
     300 characters), drawn at the row as its problem is -- while the last send left no problem there -- and kept
-    until the server drops it from the row. It does not stop a send.
+    until the server drops it from the row. It never stops a send: one that is not text, or longer, is dropped and
+    logged.
 
     ``headings=["Shift", "State"]`` draws a heading over each column: the rows' inputs, then ``beside=``'s parts (one
     heading without ``beside=``, two with it). ``zebra=True`` lays every second shown row on the look's stripe (a
@@ -1610,9 +1619,10 @@ def field_rows(key: str, rows: Any, *, max: int | None = None, label: Any = None
     field when the form is sent, whatever the browser drew. With ``label=`` a state value, a form can hold sections
     the project defines at run time: declare as many lists as it may need, each shown by its field. One dialog may
     serve the dialog rows of several rows lists of one state (``opens=PEOPLE`` on each): its key is checked against
-    the rows each of those lists holds now, so give the rows keys of their own across the lists
-    (``"evening-guests"``) and find the row by its key in the handler. The same holds for a ``beside=`` button's
-    handler shared by several rows lists.
+    the rows each of those lists holds now -- a list hidden by its ``visible=`` holds none -- and a key two of them
+    hold is refused ("This row's key is in two lists.") and logged: give the rows keys of their own across the
+    lists (``"evening-guests"``) and find the row by its key in the handler. The same holds for a ``beside=``
+    button's handler shared by several rows lists.
 
     Use it for a fixed list of settings of different kinds saved together -- the steps of a closing, each
     with its own date, choice or note. For rows the person adds and removes, all of one shape, use

@@ -152,8 +152,8 @@ Chosen over a refusal kept across sends: a refusal is the send's answer, a findi
 - `zebra=True`: a band behind each slot's line (`gridColumn: 1 / -1`, drawn first so the cells lie over it), the
   look's `stripe` on every second shown row (`STRIPE_JS`: a row the server hides counts for nothing), cells given
   room on every side. Either makes the rows a grid, as `beside=` does.
-- `stripe` is a new token in `look.py`: light `#f0f2f5`, dark `#1c222b`, apart from the canvas and the panel (a section stands on the canvas); the ink reads at
-  14.6:1 (light) and 13.4:1 (dark) on it, the muted words at 5.2:1 and 6.4:1. It reaches the page as `--lex-stripe`
+- `stripe` is a new token in `look.py`: light `#e5e7eb` (R2-5; first `#f0f2f5`), dark `#1c222b`, apart from the canvas and the panel; the ink reads at
+  13.3:1 (light) and 13.4:1 (dark) on it, the muted words at 4.7:1 and 6.4:1. It reaches the page as `--lex-stripe`
   like every token; lex.ui's parts name the variable, never a colour.
 
 ### G95: `visible=` per rows list, a dialog for several rows lists
@@ -176,3 +176,17 @@ Chosen over a refusal kept across sends: a refusal is the send's answer, a findi
 ### Left
 
 Nothing of G91, G93-G95; G92 declined.
+
+### Review round (review-R2.md)
+
+- **R2-1:** a list hidden by `visible=` is out of reach of its keyed handlers too. The list's field rides in its keyed
+  items (`picks.Held.shown`, from `FieldRows._marks`), and `picks.key_held` holds no key of a list whose field does
+  not hold: its dialog opens nothing and its submit and `beside=` buttons run nothing ("This item is no longer here.").
+- **R2-2:** disjoint keys are a rule for shared lists: `picks.key_refusal` refuses a key two of a handler's lists hold
+  ("This row's key is in two lists. Nothing was done.") and logs it, at the dialog's opening and at every keyed run.
+- **R2-3:** a finding that is not text of at most 300 characters is dropped and logged (`forms._finding_checked`); the
+  send goes on. The browser draws no finding over 300 characters either.
+- **R2-4:** dialogs.md: a job refused or failed before it ran never ran `on_dismiss=`, so what the dialog held stays
+  held.
+- **R2-5:** the light stripe is `#e5e7eb`: 1.16:1 against the canvas and 1.24:1 against the panel; ink 13.3:1, muted
+  4.7:1, the error's red 5.3:1 on it.

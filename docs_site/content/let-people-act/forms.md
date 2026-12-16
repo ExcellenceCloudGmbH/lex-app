@@ -1121,8 +1121,9 @@ ui.fields([
 
 - **`"finding"`** on a row is a sentence the server worked out about it - "More than the hall seats." - drawn
   at the row as a problem is, while the last send left no problem there (a problem from the send takes its
-  place until the next send). It stays until the server drops it from the row, and it does not stop a send. It
-  is text of at most 300 characters; anything else is a mistake in the code (the handler does not run).
+  place until the next send). It stays until the server drops it from the row, and it never stops a send. It
+  is text of at most 300 characters; anything else is a mistake in the code: it is dropped (not drawn) and the
+  log says which row, and the send goes on.
 - **`headings=["Setting", "State"]`** draws a heading over each column: the rows' inputs, then `beside=`'s parts
   - one heading without `beside=`, two with it; another number is refused when the page is declared.
 - **`zebra=True`** lays every second shown row on the look's stripe (`stripe` in the
@@ -1130,13 +1131,15 @@ ui.fields([
   A row the server hides counts for nothing, so the stripes stay even.
 - **`visible=EventSetup.evening_shown`** shows the whole list only while that True/False field of the rows'
   state holds. The server reads it when the form is sent, whatever the browser drew: while it does not hold,
-  the handler gets the list empty (`{}`) and nothing in it is read or checked. Rows a list holds while it is
-  hidden are still the state's, as a hidden row's are: a filter, never a secret.
+  the handler gets the list empty (`{}`) and nothing in it is read or checked. Its dialog and its `beside=`
+  buttons open nothing and run nothing for its rows while it is hidden ("This item is no longer here."). The
+  rows themselves still reach the browser, as a hidden row's do: a filter, never a secret.
 - **Sections defined at run time**: with `label=` a state value and `visible=`, declare as many lists as the
   form may need and let the load fill and show the ones it uses.
 - **One dialog for several rows lists**: `opens=GUESTS` on each list draws the same dialog for their dialog
   rows. Its key is checked against the rows each of those lists of one state holds now - a key none holds opens
-  nothing and runs nothing - so give the rows keys of their own across the lists (`"e-guests"`) and find the row
+  nothing and runs nothing, and a key two of them hold is refused ("This row's key is in two lists. Nothing was
+  done.") and logged - so give the rows keys of their own across the lists (`"e-guests"`) and find the row
   by its key in the handler. The same goes for a `beside=` button's handler shared by several rows lists. A
   handler of a `ui.each` list's or a table's buttons still takes that list's keys only.
 

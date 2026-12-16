@@ -626,7 +626,9 @@ MOVE = ui.dialog("Move the booking", fields=[ui.field("room")], submit=Rooms.mov
   until the job ends, its wait for a claim or a place included, so a dismissal in that time skips
   the handler too. It does not run after a successful send, nor after a `once=True` write. A
   dialog with `on_dismiss=` needs `check=` (or only `ui.open_dialog` opens it), so its send is keyed
-  and can be ended. It is an action like any: what it drops, it finds in the server's state.
+  and can be ended. It is an action like any: what it drops, it finds in the server's state. A job
+  refused or failed before it ran still had its send under way, so a dismissal meanwhile never ran
+  `on_dismiss=`: what the dialog held stays held - drop it in the job's own refusal path, or let it expire.
 
 ## Enter in a field
 
