@@ -126,12 +126,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         """The keys the grants let the user read under the default ``permission_read``; ``None`` for every record.
 
         ``scope``: another right to ask for, such as ``"export"`` under the default ``permission_export``.
-        An API key has its rights for every record, not by grants.
         """
-        api_key = UserContext._api_key_context(request)
-        if api_key is not None:
-            return None if scope in api_key.keycloak_scopes else []
-
         resource_name = f"{target_model._meta.app_label}.{target_model.__name__}"
         user_permissions = getattr(request, "user_permissions", ()) or ()
 

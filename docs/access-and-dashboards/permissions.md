@@ -198,7 +198,7 @@ The rule for a record holds wherever the record appears, not only in its own tab
 - **An overridden `can_read`** counts beside `permission_read`. A record it shows nothing of doesn't exist for the user: its page, its history and its audit entries answer as for a missing record, and lists and value lists show its key instead of its name.
 - **A record of a model that inherits from another model** is also a row of that parent model. If the user may not read the record, the parent's list, page and history don't show it either.
 - **A new link** to a record the user may not read is refused as if the record didn't exist. A link that is already there may stay.
-- **API keys** have their rights for every record. **Superusers** may link to, and see the names of, records whose model leaves the decision to Keycloak, also without a grant of their own.
+- **Superusers and API keys** have no grants of their own in many projects. They may link to, and see the names of, related records whose model leaves the decision to Keycloak.
 
 `LEX_SEC_NOT_FOUND=false` switches this off, except for the audit entries, which follow `LEX_SEC_READ_SURFACES`.
 

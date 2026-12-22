@@ -1,7 +1,7 @@
 ---
 date: 2026-12-22
 clusters: [2, 4, 5, 6, 13, 14]
-tests_added: "88 new scenarios (2.135-2.138, 2.143-2.151, 4.280-4.282, 5.130-5.138, 13.53-13.73, 14.87-14.128), batches 2o, 4ai, 5p, 13k, 13l, 14m, 14n, 14o and 14p"
+tests_added: "89 new scenarios (2.135-2.138, 2.143-2.152, 4.280-4.282, 5.130-5.138, 13.53-13.73, 14.87-14.128), batches 2o, 4ai, 5p, 13k, 13l, 14m, 14n, 14o and 14p"
 suite_tally: "queries, crud_api, exports, permissions and history on SQLite: 467 pass, 1 fail (4.92, the global search, which needs PostgreSQL and passes there), 27 skip, 1 xfail, test_4n not collected (reflex_enterprise is not installed). On PostgreSQL 18, exports, 14m-14p, 4h, 4o, 4ai, 5c, 5i and 10p: 131 pass, 1 skip"
 ---
 

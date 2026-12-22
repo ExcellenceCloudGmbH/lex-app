@@ -174,11 +174,16 @@ def shows_nothing(result) -> bool:
 def names_any_record(request, model_class) -> bool:
     """Whether the caller may link to, and see the name of, every record of ``model_class``.
 
-    A superuser may where the model leaves the decision to the grants: administrators often have none.
+    Where the model leaves the decision to the grants, a superuser may, who often has none, and an API key with the read
+    right, which it has for every record.
     """
     from lex.api.views.model_entries.FilterValues import uses_default_read_permission
+    from lex.core.models.LexModel import UserContext
 
-    return is_superuser(request) and uses_default_read_permission(model_class)
+    if not uses_default_read_permission(model_class):
+        return False
+    api_key = UserContext._api_key_context(request)
+    return is_superuser(request) or api_key is not None and "read" in api_key.keycloak_scopes
 
 
 def is_readable(request, instance) -> bool:

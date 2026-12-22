@@ -202,8 +202,9 @@ class TestCluster13l_KeysAndRights(read_rules.ReadRulesCase):
             self.assertEqual([row["name"] for row in rows], [None, "open"])
             self.assertTrue(all(row["id"] for row in rows))
         with self._granted([{"rsname": "lex_app.FastExportItem", "resource_set_id": str(kept.pk), "scopes": ["export"]}]):
-            rows = self._rows(self._grid("name", model=FAST))
-        self.assertEqual([(row["id"], row["name"]) for row in rows], [(kept.pk, "kept"), (other.pk, None)])
+            rows = self._rows(self._grid("name", "short_description", "compute_amount_times_count", model=FAST))
+        self.assertEqual([list(row.values()) for row in rows], [
+            [kept.pk, "kept", str(kept), 0], [other.pk, None, None, None]])
 
     # -- 13.72 ---------------------------------------------------------
     def test_13_72_an_export_right_on_the_history_table(self):

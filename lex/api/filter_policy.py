@@ -362,7 +362,7 @@ def known_unreadable(model_class, request) -> Optional[list]:
 def readable_keys(model_class, request) -> Optional[list]:
     """Under the default rule: the keys the grants name, or ``None`` when they cover the whole model.
 
-    ``None`` for a superuser too, who sees the names of all these records (``names_any_record``).
+    ``None`` for whoever sees the names of all these records too (``names_any_record``).
     """
     from lex.api.security import names_any_record
     from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend

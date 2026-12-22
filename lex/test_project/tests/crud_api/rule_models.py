@@ -114,6 +114,7 @@ class RulePlace(LexModel):
     """Every decision is left to the grants."""
 
     name = models.CharField(max_length=50)
+    code = models.CharField(max_length=10, unique=True, null=True, blank=True)
 
     class Meta:
         app_label = "lex_app"
@@ -126,6 +127,8 @@ class RulePlace(LexModel):
 class RuleVisit(LexModel):
     note = models.CharField(max_length=50, blank=True, default="")
     place = models.ForeignKey(RulePlace, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    coded = models.ForeignKey(
+        RulePlace, to_field="code", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     places = models.ManyToManyField(RulePlace, blank=True, related_name="+")
     asset = models.ForeignKey(RuleAsset, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
 

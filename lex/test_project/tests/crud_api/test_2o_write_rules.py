@@ -13,13 +13,18 @@ from __future__ import annotations
 
 import functools
 import os
+from io import BytesIO
 from types import SimpleNamespace
 from unittest import mock
 
+import pandas as pd
 import pytest
+from django.db import connection
+from rest_framework.test import APIRequestFactory
 
 from lex.api.serializers.base_serializers import model2serializer
 from lex.api.utils.api_key_requests import APIKeyRequestIdentity
+from lex.api.views.global_search_for_models.Search import Search
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.core.mixins.ModelModificationRestriction import ModelModificationRestriction
 from lex.core.models.LexModel import LexModel, PermissionResult
@@ -126,6 +131,13 @@ class TestCluster2o_Fields(RuleCase):
         self.as_boss(False)
         self.assertEqual(answers(), [[404, 404], [200, 200]])
 
+        def by_name(desk, uc):
+            return PermissionResult.allow_all_except(set() if desk.name == "Alder" else {"team"}, "rule tests")
+
+        with mock.patch.object(RuleDesk, "permission_read", by_name):  # the fields of the stored record, too
+            entry = self.client.get(self.url_detail("auditlog", entries[1].pk)).json()
+        self.assertEqual(entry["payload"]["team"], "explodes")
+
 
 class TestCluster2o_RelatedRecords(RuleCase):
     # -- 2.143 ---------------------------------------------------------
@@ -185,6 +197,9 @@ class TestCluster2o_RelatedRecords(RuleCase):
         self.assertEqual(names(), ([None, "Alder, limit 0"],) * 2)
         self.as_boss()
         self.assertEqual(names(), (["hidden, limit 900", "Alder, limit 0"],) * 2)
+        RulePlace.objects.create(name="Farm", code="7")
+        visit = RuleVisit.objects.create(coded=RulePlace.objects.create(name="Mill", code="1"))  # a key by another column
+        self.assertEqual(self.client.get(self.url_detail("rulevisit", visit.pk)).json()["coded__short_description"], "Place<Mill>")
 
     # -- 2.145 ---------------------------------------------------------
     def test_2_145_a_record_of_a_more_special_model_keeps_that_models_rules(self):
@@ -365,7 +380,7 @@ class TestCluster2o_WhoMayName(RuleCase):
     def test_2_150_an_api_key_and_a_superuser_name_the_records_the_grants_decide_on(self):
         """
         Scenario 2.150: a related model whose rights are left to the grants.
-        Given: a place, and visits; an API key, which has its rights for every record; a superuser and a person, both
+        Given: a place, and visits; an API key with all rights; a superuser and a person, both
               without a grant
         When: each links a visit to the place, by foreign key and by many-to-many field, and reads the visit, the
               list, a list filtered, grouped and sorted by the place's name, and the list of its values
@@ -398,7 +413,7 @@ class TestCluster2o_WhoMayName(RuleCase):
         self.as_boss(False)
         self.authenticate_as_api_key(name="Callback")
         self.assertEqual(answers(), shown)
-        self.assertEqual(len(self.extract_results(self.client.get(self.url_list("ruleplace")).data)), 1)
+        self.assertEqual(len(self.extract_results(self.client.get(self.url_list("ruleplace")).data)), 0)
         without = functools.partial(APIKeyRequestIdentity, scopes=frozenset({"edit"}))
         with mock.patch("lex.api.utils.api_key_requests.APIKeyRequestIdentity", without):
             self.assertEqual(answers(), unknown)
@@ -442,3 +457,56 @@ class TestCluster2o_WhoMayName(RuleCase):
                          {"Lorry", "Mill"})
         with mock.patch.dict(os.environ, {"LEX_SEC_NOT_FOUND": "false"}):
             self.assertEqual(self.client.get(self.url_detail("ruleasset", van.pk)).status_code, 200)
+
+    # -- 2.152 ---------------------------------------------------------
+    def test_2_152_an_api_key_and_a_model_left_to_the_grants(self):
+        """
+        Scenario 2.152: what an API key reads of a model with the default permissions.
+        Given: two places, visits to one of them, and an API key
+        When: it reads the places' list, page, count, total, list of values, history and exports, and one place;
+              then the visits' export with the place, and with the place's name
+        Then: a table of places is empty for it and has no export, one place is answered, and the related place is named
+        """
+        for name in ("Mill", "Farm"):
+            RulePlace.objects.create(name=name)
+        mill = RulePlace.objects.get(name="Mill")
+        RuleVisit.objects.create(note="one", place=mill)
+        self.authenticate_as_api_key(name="Callback")
+
+        def grid(model, **request):
+            answer = self.client.post(self.url_list(model), {"startRow": 0, "endRow": 10, **request}, format="json")
+            return answer.status_code, answer.json().get("rowCount"), len(answer.json().get("rowData") or [])
+
+        def sheet(model, *columns):
+            payload = {"ag_export": {"columns": [{"dataKey": name, "headerName": name} for name in columns], "request": {
+                "startRow": 0, "endRow": 10, "rowGroupCols": [], "groupKeys": [], "pivotCols": [], "pivotMode": False,
+                "valueCols": [], "sortModel": [], "filterModel": {}}, "includeColumnLabels": True}} if columns else {}
+            answer = self.client.post(self.url_export(model), payload, format="json")
+            if answer.status_code != 200:
+                return answer.status_code
+            rows = pd.read_excel(BytesIO(b"".join(answer.streaming_content)))
+            return [[row[name] for name in columns or ("name",)] for row in rows.to_dict("records")]
+
+        found = {
+            "list": len(self.extract_results(self.client.get(self.url_list("ruleplace")).data)),
+            "page": grid("ruleplace"),
+            "total": grid("ruleplace", rowGroupCols=[{"id": "name", "field": "name"}],
+                          valueCols=[{"id": "id", "field": "id", "aggFunc": "sum"}]),
+            "values": self.client.post("/api/model_entries/ruleplace/filter_values", {"field": "name"}, format="json").json(),
+            "history": len(self.extract_results(self.client.get(self.url_list("historicalruleplace")).data)),
+            "one": self.client.get(self.url_detail("ruleplace", mill.pk)).status_code,
+            "exports": [sheet("ruleplace"), sheet("ruleplace", "name")],
+            "related": [sheet("rulevisit", "note", "place"), sheet("rulevisit", "note", "place.name")],
+        }
+        if connection.vendor == "postgresql":
+            container = SimpleNamespace(
+                id="ruleplace", title="Place", model_class=RulePlace, get_modification_restriction=lambda: None)
+            view = Search.as_view(model_collection=SimpleNamespace(all_containers=[container]))
+            with mock.patch("lex.api.views.global_search_for_models.Search.UserPermission"):
+                request = APIRequestFactory().get("/", **self.client._credentials)
+                self.assertEqual(view(request, query="Mill").data, "No match found")
+        self.assertEqual(found, {
+            "list": 0, "page": (200, 0, 0), "total": (200, 0, 0), "values": {"values": [], "truncated": False},
+            "history": 0, "one": 200, "exports": [404, 404],
+            "related": [[["one", "Place<Mill>"]], [["one", "Mill"]]],
+        })
