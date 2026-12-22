@@ -255,3 +255,34 @@ class TestCluster05p_VersionsJudgedOneByOne(E2ETestCase):
         slot = HistSlot.objects.create(title="One")
         self.assertEqual(_wrap_custom_serializer(Own, HistSlot)(slot).data["id"], f"slot-{slot.pk}")
         self.assertNotIn("id", _wrap_custom_serializer(Plain, HistSlot)(slot).data)
+
+    # -- 5.137 ---------------------------------------------------------
+    def test_5_137_a_refused_version_keeps_its_records_to_itself(self):
+        """
+        Scenario 5.137: a version that was corrected to a closed one
+        Given: an open record, whose version was first recorded as open and corrected to closed
+        When: its history is read
+        Then: the version has neither values nor reason, nor the earlier records it could be read by
+        """
+        slot = self._slot(("One", "open"))
+        row = HistSlot.history.model.objects.get(number=slot.pk)
+        row.status, row.history_change_reason = "closed", "Private reason"
+        row.save()
+        HistSlot.objects.filter(pk=slot.pk).update(status="open")
+        version, = self._history(slot.pk)
+        self.assertEqual((version["snapshot"], version["system_history"], version["change_reason"]), ({}, [], None))
+
+    # -- 5.138 ---------------------------------------------------------
+    def test_5_138_one_version_that_cannot_be_built(self):
+        """
+        Scenario 5.138: a model that refuses the values of one version
+        Given: an open record with two versions, the first with a title its ``__init__`` refuses
+        When: its history and the table of versions are read
+        Then: that version comes without values, and is missing in the table; the other is there
+        """
+        slot = self._slot(("Odd", "open"), ("Two", "open"))
+        HistSlot.refuses = "Odd"
+        with self.assertLogs("lex.api", "ERROR"):
+            self.assertEqual([row["snapshot"].get("title") for row in self._history(slot.pk)], ["Two", None])
+            grid = self.client.get(self.url_list("historicalhistslot"))
+        self.assertEqual([row["title"] for row in self.extract_results(grid.data)], ["Two"])

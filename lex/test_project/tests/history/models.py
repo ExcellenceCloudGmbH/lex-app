@@ -101,14 +101,15 @@ class HistSlot(LexModel):
     title = models.CharField(max_length=50)
     status = models.CharField(max_length=20, default="open")
 
-    refuses = ""  # "names": keyword values; "all": any value, so that no record can be built
+    refuses = ""  # "names": keyword values; "all": any value, so that no record can be built; else that value
     built: list = []  # what permission_read was asked for: whether the record counts as new
 
     class Meta:
         app_label = "lex_app"
 
     def __init__(self, *args, **kwargs):
-        if (HistSlot.refuses == "names" and kwargs) or (HistSlot.refuses == "all" and args):
+        if (HistSlot.refuses == "names" and kwargs) or (HistSlot.refuses == "all" and args) or (
+                HistSlot.refuses and HistSlot.refuses in args):
             raise TypeError("HistSlot takes no such values")
         super().__init__(*args, **kwargs)
 
