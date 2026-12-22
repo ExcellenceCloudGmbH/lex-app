@@ -35,6 +35,7 @@ from typing import Any, Iterator, Optional, Set, Tuple
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import F
 from django.db.models.expressions import OrderBy
+from django.db.models.manager import BaseManager
 
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -243,9 +244,12 @@ def hidden_fields(serializer, instance, request) -> Set[str]:
 
 def _survey(model_class, request, every: bool = False) -> _Survey:
     """Judge every record of ``model_class`` once per request. ``every``: also those its manager leaves out."""
+    manager = getattr(model_class, "objects", model_class._default_manager)
+    # A plain manager leaves nothing out: both ways to ask are one, and the records are judged once.
+    every = every and type(manager).get_queryset is not BaseManager.get_queryset
     cache, key = _cache(request), ("records", model_class, every)
     if key not in cache:
-        manager = model_class._base_manager if every else getattr(model_class, "objects", model_class._default_manager)
+        manager = model_class._base_manager if every else manager
         cache[key] = _judge(manager.all(), request)
     return cache[key]
 

@@ -206,3 +206,27 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
             listed = self._rows(self.client.get(self.url_list("querybuilding"), {"ordering": f"{sign}{key}"}))
             self.assertEqual([row["id"] for row in listed], expected)
         self.assertRefused(self._grid("querybuilding", sortModel=[{"colId": "name", "sort": "asc"}]))
+
+    # -- 14.124 --------------------------------------------------------
+    def test_14_124_the_records_are_judged_once(self):
+        """
+        Scenario 14.124: a request that asks about the records in more than one way
+        Given: five records with an order each
+        When: the records are filtered by a field of their own and by one reached through their orders
+        Then: the rule is asked once per record, not once per way
+        """
+        for n in range(5):
+            QuerySealedOrder.objects.create(name=f"o{n}", item=QuerySealedItem.objects.create(name=f"n{n}"))
+        real, asked = QuerySealedItem.permission_read, []
+
+        def counted(record, uc):
+            if record.pk is not None:  # a blank record is asked what the rule hides from everyone
+                asked.append(record.pk)
+            return real(record, uc)
+
+        with mock.patch.object(QuerySealedItem, "permission_read", counted), mock.patch.object(
+            QuerySealedItem, "lex_filterable_fields", ["orders"], create=True,
+        ):
+            resp = self.client.get(self.url_list(SEALED_ITEM), {"name": "n1", "orders__item__name": "n1"})
+        self.assertEqual([row["name"] for row in self._rows(resp)], ["n1"])
+        self.assertEqual(len(asked), 5)
