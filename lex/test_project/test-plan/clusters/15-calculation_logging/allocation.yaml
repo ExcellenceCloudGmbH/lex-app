@@ -1,7 +1,7 @@
 cluster: 15
 slug: calculation_logging
 title: Calculation Logging Surface
-max_scenario: 89
+max_scenario: 98
 letters:
   a:
     title: LexLogger builder API and content shape
@@ -288,3 +288,16 @@ letters:
       leaf; 15.84 multiple roots and no foreign run; 15.85 subtree == the old flag; 15.86 scope wins;
       15.87 an unknown scope is an audited 400, never a quiet single log; 15.88 the audit payload;
       15.89 truncation.
+  s:
+    title: The calculation-log table follows the read rights of its record
+    scenarios: 15.90-15.98
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      BUG-081. The table calculationlog follows the rule of the log tree and its PDFs (LEX_SEC_INTERNAL): every way it is
+      read (15.90, 15.91), groups, sorts and value lists (15.92), lines without a record, of a deleted one or of several,
+      as the tree answers them (15.93), who reads all of them (15.94), writes and history (15.95), grants (15.96), the
+      number of queries (15.97) and a line that names a line of the log (15.98).

@@ -275,3 +275,20 @@ With `calc_and_save` pushing a model already on top, 15.72, 15.73 and 15.75 – 
 15.63, 15.64 and 15.71. 15.75 passes without the fix: it guards that the routes agree.
 
 ---
+
+## Batch 15s: the calculation log follows the read rights of its record
+
+- **Scenarios:** 15.90 – 15.98
+- **Type:** E
+- **Files covered:** `lex/api/views/model_entries/filter_backends.py`, `lex/api/views/model_entries/CalculationLogTreeView.py`
+- **Test file:** `lex/test_project/tests/calculation_logging/test_15s_log_table_follows_the_record.py`
+- **Class:** `TestCluster15s_LogTableFollowsTheRecord`
+- **Fixtures:** `E2ETestCase`; `LogGuardedCalc` (read by the person it names) and `LogGrantedCalc` (left to the grants) in
+  `calculation_logging/models.py`
+- **Status:** complete, 9 pass (BUG-081)
+
+One rule, `visible_calculations`, now answers for the log tree, its PDFs and the table: a calculation is visible when one of
+its logs belongs to a record the caller may read. The tree asked the records of the first fifty lines one by one; now each
+model is asked once, for all of its records with a log, so a readable record after the fiftieth line counts too (15.93).
+
+---

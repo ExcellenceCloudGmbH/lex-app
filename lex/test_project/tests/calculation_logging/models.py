@@ -747,3 +747,45 @@ DECORATED_RUN_MODELS = [
     LogCeleryMiddleSavedCalc,
     LogCeleryRootCalc,
 ]
+
+
+class LogGuardedCalc(CalculationModel):
+    """A calculation only the user it names may read (cluster 15s)."""
+
+    name = models.CharField(max_length=100)
+    reader = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self):
+        return self.name
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    def permission_read(self, user_context):
+        if self.reader and getattr(user_context.user, "username", None) == self.reader:
+            return PermissionResult.allow_all("cluster 15s")
+        return PermissionResult.deny("cluster 15s")
+
+    def permission_list(self, user_context):
+        return True
+
+
+class LogGrantedCalc(CalculationModel):
+    """A calculation that leaves its rights to the grants (cluster 15s)."""
+
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self):
+        return self.name
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+
+GUARDED_LOG_MODELS = [LogGuardedCalc, LogGrantedCalc]

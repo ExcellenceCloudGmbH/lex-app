@@ -1,5 +1,8 @@
 from collections import defaultdict
 
+from django.core.exceptions import ValidationError
+from django.db.models import IntegerField, Q
+
 from lex.api.views.model_entries.serializers.CalculationLogTreeSerializer import CalculationLogTreeSerializer
 # import CalculationLog
 from lex.audit_logging.models.CalculationLog import CalculationLog
@@ -8,35 +11,71 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from lex.api.utils.api_key_requests import HasAPIKey
 
+from lex.api.utils.api_key_requests import is_api_key_request
 from lex.core.security_flags import superuser_only
 
-#: How many logs of one calculation are inspected to find a record the caller may read.
-_VISIBILITY_PROBE = 50
+
+def visible_calculations(request, logs=None):
+    """The ids of the calculations whose logs the caller may read, as a query.
+
+    A calculation is visible when one of its logs belongs to a record the caller
+    may read; its other logs come with it (the sections, the records it calculated
+    on the way). One whose logs name no record, or only records that are gone, is
+    operator data. ``logs``: the calculations of these logs only.
+
+    One rule for the log tree, its PDF and the ``calculationlog`` table. Each model
+    is judged once, for all of its records that have a log.
+    """
+    from django.contrib.contenttypes.models import ContentType
+
+    logged = CalculationLog.objects.exclude(content_type=None).exclude(object_id=None)
+    if logs is not None:
+        logged = logged.filter(calculationId__in=logs.order_by().values("calculationId"))
+    readable = Q()
+    for content_type_id in list(logged.order_by().values_list("content_type", flat=True).distinct()):
+        model = ContentType.objects.get_for_id(content_type_id).model_class()
+        if model is None or model is CalculationLog:
+            continue
+        keys = _readable_keys(request, model, logged.filter(content_type=content_type_id).order_by())
+        if keys is not None:
+            readable |= Q(content_type=content_type_id, object_id__in=keys)
+    if not readable:
+        return CalculationLog.objects.none().values("calculationId")
+    return logged.filter(readable).order_by().values("calculationId")
 
 
-def log_target_readable(request, log) -> bool:
-    """Whether the record a calculation log belongs to is one the caller may read."""
+def _readable_keys(request, model, logs):
+    """The keys of the records of ``model`` with one of ``logs`` that the caller may read; ``None`` for none."""
     from lex.api.security import is_readable
+    from lex.api.views.model_entries.filter_backends import apply_read_restriction
 
-    if log.content_type_id is None or log.object_id is None:
-        return False
-    model = log.content_type.model_class()
-    if model is None:
-        return False
-    instance = model._default_manager.filter(pk=log.object_id).first()
-    return instance is not None and is_readable(request, instance)
+    key = model._meta.pk
+    while key.remote_field is not None:            # a child model's key is its parent's
+        key = key.target_field
+    records = model._default_manager.all()
+    if isinstance(key, IntegerField) and records.db == logs.db:
+        records = records.filter(pk__in=logs.values("object_id"))
+    else:                                          # a key the database does not compare with a number
+        numbers = []
+        for number in logs.values_list("object_id", flat=True).distinct():
+            try:
+                numbers.append(key.to_python(number))
+            except ValidationError:
+                continue
+        records = records.filter(pk__in=numbers)
+    if is_api_key_request(request):                # a key has no grants to filter by: its records are asked one by one
+        return [record.pk for record in records.iterator() if is_readable(request, record)] or None
+    readable = apply_read_restriction(records, request).order_by()
+    if isinstance(key, IntegerField) and records.db == logs.db:
+        return readable.values("pk")
+    return [int(pk) for pk in readable.values_list("pk", flat=True)] or None
 
 
 def calculation_visible(request, calculation_id) -> bool:
     """A calculation's logs are visible when one of them belongs to a record the caller may read."""
     if not calculation_id:
         return False
-    logs = (
-        CalculationLog.objects.filter(calculationId=calculation_id)
-        .exclude(content_type=None)
-        .select_related("content_type")
-    )
-    return any(log_target_readable(request, log) for log in logs[:_VISIBILITY_PROBE])
+    return visible_calculations(request, CalculationLog.objects.filter(calculationId=calculation_id)).exists()
 
 
 class CalculationLogTreeView(APIView):

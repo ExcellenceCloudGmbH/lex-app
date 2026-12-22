@@ -15,7 +15,8 @@ from rest_framework import filters
 
 from lex.api import filter_policy
 from lex.api.security import can_read_shows, is_auth_outage, names_any_record, remember, shows_nothing
-from lex.core.security_flags import strict
+from lex.api.utils.api_key_requests import is_instance_api_key_request
+from lex.core.security_flags import strict, superuser_only
 
 logger = logging.getLogger(__name__)
 
@@ -51,12 +52,10 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         """Return the rows of ``queryset`` the requesting user may read."""
         name = name or queryset.model.__name__
 
-        # CalculationLog's handler always permits every row, so skip the
-        # per-row loop entirely for it.
         if name == "AuditLogStatus":
             return self._handle_auditlogstatus(request, queryset)
         if name == "CalculationLog":
-            return queryset
+            return self._handle_calculationlog(request, queryset)
         if name == "AuditLog":
             return self._handle_auditlog(request, queryset)
         return self._handle_lexmodel_default(request, queryset)
@@ -242,6 +241,14 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         audit_logs = AuditLog.objects.filter(pk__in=queryset.values("audit_log_id"))
         readable = self._handle_auditlog(request, audit_logs).values("pk")
         return queryset.filter(audit_log_id__in=readable).select_related("audit_log__content_type")  # its record decides
+
+    def _handle_calculationlog(self, request, queryset):
+        """A log is readable as in the calculation-log tree: with a record of its calculation (LEX_SEC_INTERNAL)."""
+        if not superuser_only(request) or is_instance_api_key_request(request):
+            return queryset
+        from lex.api.views.model_entries.CalculationLogTreeView import visible_calculations
+
+        return queryset.filter(calculationId__in=visible_calculations(request, queryset if queryset.query.where else None))
 
     def _handle_auditlog(self, request, queryset):
         handled_resources, allowed_q = self._build_auditlog_db_visibility_filters(request)

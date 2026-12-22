@@ -90,6 +90,7 @@
 | BUG-078 | **An audit entry, its state and their exports told more of a record than the payload.** | High | 6 (6z) | `test_6_189` … `test_6_194` | **Resolved** (2026-12-22: name, state, error and traceback follow the decision made for the payload, and an export gives what the API gives). |
 | BUG-079 | **Text in an export could become a formula or a link.** | Medium | 13 (13l) | `test_13_79` | **Resolved** (2026-12-22: text is written as text on every path). |
 | BUG-080 | **A related record shown by its text, by a value or as a nested record was not judged by its own rule.** | High | 2 (2q) | `test_2_164` … `test_2_168`, `test_2_170` | **Resolved** (2026-12-22: every such field asks the record it shows, behind `LEX_SEC_NOT_FOUND`; a nested serializer that writes asks its `permission_edit`). |
+| BUG-081 | **The calculation-log table did not follow the rule of the calculation-log tree.** | High | 15 (15s) | `test_15_90` … `test_15_98` | **Resolved** (2026-12-22: the table, the tree and the PDFs ask one function). |
 
 ---
 
