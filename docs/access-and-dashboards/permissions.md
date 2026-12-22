@@ -69,6 +69,15 @@ class MyModel(LexModel):
 > [!note]
 > When `permission_create` returns `False`, the API responds with **401 Unauthorized** for unauthenticated requests and **403 Forbidden** for authenticated-but-denied requests — not a generic 400. A 401 means "sign in" (`{"error": "not_authenticated" | "session_expired"}`), a 403 means "not allowed" (`{"code": "permission_denied"}`) and never ends the sign-in, and a 503 `auth_unavailable` means Keycloak could not be reached: retry. See [[access-and-dashboards/sign-in and sessions#For frontends and API clients|For frontends and API clients]].
 
+### What a Change Checks
+
+- `permission_edit` decides about every field that changes, **many-to-many fields included**. Sending the stored value is no change, and the order of related records doesn't matter. A field the user may neither read nor edit is refused whatever value is sent.
+- A record the user may not read answers *not found*, and can't be linked to either: a foreign key or a many-to-many field that points at it is answered as if it did not exist. A link that is already there may stay, but the record's name is not shown beside it.
+- With multi-table inheritance, a record that is changed or deleted through its parent model keeps the rules of its own model as well.
+- The audit entry of a change that failed is shown to whoever may read the record. When several records are changed together and one fails, the entries say so without the reason; the reason is in the server log.
+
+Refusals and switches: see [[reference/Environment Variables#Security]].
+
 ### `PermissionResult` Factory Methods
 
 | Method                                      | Behavior                          |

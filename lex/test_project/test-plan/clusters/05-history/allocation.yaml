@@ -1,7 +1,7 @@
 cluster: 5
 slug: history
 title: History & Bitemporal
-max_scenario: 129
+max_scenario: 134
 letters:
   a:
     title: ''
@@ -136,3 +136,14 @@ letters:
       skip: 0
       xfail: 0
     note: "the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md"
+  p:
+    title: Each version, and each record of a version, by its own values
+    scenarios: 5.130-5.134
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record
+      that never existed (5.134)

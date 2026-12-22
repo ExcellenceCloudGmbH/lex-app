@@ -97,3 +97,11 @@
 **Scenario range:** 2.117 – 2.121. **Test file:** `lex/test_project/tests/crud_api/test_2m_api_key_query_param.py`. **Type:** E. **Status:** ✅ Complete. 2.117 a query key alone creates an entry as the API-key caller; 2.118 a wrong header key is refused despite a valid query key; 2.119 a valid header key wins over a wrong query key; 2.120 a wrong query key is refused; 2.121 an empty or blank one is refused. Covers `lex/api/utils/api_key_requests.py`, `lex/api/views/model_entries/One.py`.
 
 ---
+
+### 2o. What decides a write, and what the answer says ✅
+
+**Gap:** a rule holds for what is written. A field the person may not change is refused, a list of related records included, and the answer tells nobody a value or a name they may not read.
+
+**Scenario range:** 2.135 – 2.138, 2.143 – 2.146. **Test file:** `lex/test_project/tests/crud_api/test_2o_write_rules.py`. **Type:** E. **Status:** ✅ Complete. 2.135 a many-to-many field is a field; 2.136 and 2.137 a refusal tells no hidden value or name; 2.138 a failed change's audit entry is read by who reads the record; 2.143 no link to a record one may not read; 2.144 its name is not shown; 2.145 a record written through its parent model keeps its own rules; 2.146 the same in the bulk endpoint.
+
+---

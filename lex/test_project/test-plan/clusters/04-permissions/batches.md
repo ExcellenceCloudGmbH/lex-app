@@ -292,6 +292,6 @@ must not open a check on the whole model.
 | Test classes | `TestCluster04ai_FileEndpointsReadRules` |
 | Fixtures | `SecretDocument` (4o), `PartlySecretDocument` (new); SharePoint mocked |
 | Tests landed | **3 pass / 0 fail** |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---

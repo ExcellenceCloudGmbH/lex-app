@@ -76,6 +76,13 @@
 | BUG-064 | **An export's filter tree accepted names the filter check did not know**, such as `pk` paths and values a manager adds. | High | 14 (14p) | `test_14_121`, `test_14_122` | **Resolved** (2026-12-22: `pk` is followed to the model's key; a name that can't be resolved is refused). |
 | BUG-065 | **The global search looked at fields the API never returns, failed on the audit log, and answered in the model's own order.** | High | 14 (14p) | `test_14_125` … `test_14_128` | **Resolved** (2026-12-22: `searchable_fields`; an order by a field that some records hide is replaced by the key). |
 | BUG-066 | **The SharePoint file endpoints did not apply the read rules.** | High | 4 (4ai) | `test_4_280`, `test_4_281` | **Resolved** (2026-12-22: they find the file the way `file-download` does, behind `LEX_SEC_READ_SURFACES`). |
+| BUG-067 | **`permission_edit` was not asked about many-to-many fields.** | High | 2 (2o) | `test_2_135` | **Resolved** (2026-12-22: they are compared by their keys, behind `LEX_SEC_EDIT`). |
+| BUG-068 | **A refused change could tell a value or a name the caller may not read.** | Medium | 2 (2o) | `test_2_136`, `test_2_137`, `test_2_146` | **Resolved** (2026-12-22: readability is asked first; a field that may be neither read nor edited is always refused). |
+| BUG-069 | **The audit entry of a failed change was judged by the values that were sent, and a failed batch wrote its error on every entry.** | Medium | 2 (2o), 6 (6e) | `test_2_138`, `test_6_52` | **Resolved** (2026-12-22: the stored record decides; with several records the error goes to the log). |
+| BUG-070 | **A record could be linked to a record the caller may not read, whose name was then shown.** | High | 2 (2o) | `test_2_143`, `test_2_144` | **Resolved** (2026-12-22: answered as a record that does not exist, no name, behind `LEX_SEC_NOT_FOUND`). |
+| BUG-071 | **A record written through its parent model was judged by the parent model's rules alone.** | High | 2 (2o) | `test_2_145`, `test_2_146` | **Resolved** (2026-12-22: `as_children`, behind `LEX_SEC_EDIT`). |
+| BUG-072 | **In a record's history, the corrections of a version were shown whatever they said.** | Medium | 5 (5p) | `test_5_130` | **Resolved** (2026-12-22: each is judged by its own values, behind `LEX_SEC_READ_SURFACES`). |
+| BUG-073 | **A model whose key is not called `id` answered 500 on every read through the API.** | Medium | 5 (5p) | `test_5_134` | **Resolved** (2026-12-22: the serializers name `id` only where the model has it). |
 
 ---
 

@@ -108,6 +108,6 @@ writing-plan batch blocks were recorded for this cluster.
 | Test classes | `TestCluster13k_ReadRules` |
 | Fixtures | `ExportSealedItem`, `ExportSealedOrder`, `ExportRuledItem` (new), `FastExportItem`, `QueryDefaultPermissionItem` (cluster 14) |
 | Tests landed | **13 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---

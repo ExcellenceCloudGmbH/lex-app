@@ -341,17 +341,24 @@ migrate step by step; they are not meant to stay off.
 
 What each flag does:
 
-- `FAIL_CLOSED` — a permission method that raises denies instead of allowing.
+- `FAIL_CLOSED` — a permission method that raises denies instead of allowing. A
+  version whose record can't be built from its stored values is withheld, and the
+  log names the model.
 - `NOT_FOUND` — a record the caller may not read answers 404 on the record,
   history and bulk endpoints (it used to answer 200 with `{}`); a bulk read
   leaves unreadable ids out; `permission_list` returning false makes the list
-  and its value lists 404; an unknown path under `api/` is a JSON 404, not the
+  and its value lists 404. Such a record can't be linked to (the answer is the
+  one for a record that does not exist), and a foreign key that already points
+  at it shows no name; an unknown path under `api/` is a JSON 404, not the
   app's index page.
 - `READ_SURFACES` — history, global search, export and file download apply read
   permission. An export holds what the user may both read and export, record by
   record; see [[access-and-dashboards/permissions#What an Export Contains]].
+  A history shows each version, and each correction of it, by its own values; the
+  history of a record that never existed is a 404 too.
 - `EDIT` — `permission_edit`, `permission_delete` and `permission_create` run on
-  PATCH, PUT, bulk and `run_step`. A refusal is a 400 with
+  PATCH, PUT, bulk and `run_step`, for many-to-many fields too, and with the rules
+  of the record's own model when it is written through a parent model. A refusal is a 400 with
   `{code, detail, error}` (`EDIT_NOT_ALLOWED`, `DELETE_NOT_ALLOWED`,
   `CREATE_NOT_ALLOWED`), never a 403: bundled frontends released before the
   sign-out fix signed the user out on any 403.

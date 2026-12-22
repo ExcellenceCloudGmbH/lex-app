@@ -11,10 +11,10 @@
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
 | 1. Init — Project Bootstrap | 69 | 694 | 707 | 3 | 0 |
-| 2. CRUD via REST API | 13 | 121 | 29 | 0 | 0 |
+| 2. CRUD via REST API | 14 | 146 | 37 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 25 | 282 | 106 | 2 | 0 |
-| 5. History & Bitemporal | 14 | 129 | 35 | 6 | 3 |
+| 5. History & Bitemporal | 15 | 134 | 40 | 6 | 3 |
 | 6. Audit Logging | 22 | 175 | 43 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
@@ -133,6 +133,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 2k | A create that starts a calculation answers straight away | 2.108-2.109 | complete | 2 | 0 | 0 | 2.108 a POST to a calculate_on_create model answers 201 with is_calculated IN_PROGRESS while the run is still held open, and the run finishes in SUCCESS afterwards; 2.109 a calculation model without the flag answers NOT_CALCULATED, as before. |
 | 2l | A closed record - Calculate is refused with its reason, the rest stays editable | 2.110-2.116 | complete | 7 | 0 | 0 | 2.110 the Calculate PATCH on a record whose calculation_closed_reason() answers a reason gets 409 with that reason in detail, the key the frontend shows; the record keeps its status and no run is marked in progress. 2.111 an open record still gets 202; 2.112 a method answering True gets the framework's default message. 2.113 a closed record's other fields stay editable and the edit keeps its status; 2.114 closing a record through an edit keeps its status; 2.115 reopening it resets it like any edit of an open record; 2.116 an open record's edit still resets it to NOT_CALCULATED. |
 | 2m | An API key in the ?api_key= query parameter | 2.117-2.121 | complete | 5 | 0 | 0 | 2.117 a valid key in ?api_key= alone creates a model entry through the real middleware, the view's HasAPIKey and the API-key identity (created_by = API-key audit actor); 2.118 a wrong key in the Api-Key header is refused even with a valid query key (the header wins); 2.119 a valid header key is not spoiled by a wrong query key; 2.120 a wrong query key and 2.121 an empty or blank one are refused and create nothing. |
+| 2o | What decides a write - which fields, which records, and what the answer says | 2.135-2.138, 2.143-2.146 | complete | 8 | 0 | 0 | permission_edit and many-to-many fields (2.135), refusals and hidden values and names (2.136, 2.137), the audit entry of a failed change (2.138), links to and names of records that may not be read (2.143, 2.144), records written through a parent model, alone and in bulk (2.145, 2.146). The other numbers up to 2.142 are allocated to batches on other branches. |
 
 ## 3. Validation Hooks (`validation_hooks`)
 
@@ -194,6 +195,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 5m | Edit-time correctness + as_of time-travel round trip | 5.98-5.103 | complete | 5 | 0 | 1 | end-to-end edited_at → Z serialization → parse_as_of_datetime → get_queryset_as_of chain; 5.101 xfail(strict) pins BUG-026 (edited_at vs valid_from/sys_from clock-read gap) |
 | 5n | Reconcile floor (PR #695, in flight; reserved, not on this branch) | 5.104-5.109 | in-flight | 0 | 0 | 0 | allocated by PR #695 (feat/bitemporal-activation-reconcile); reserved here so 5o cannot collide with it when both merge |
 | 5o | In-database activation applier (pg_cron → lex_apply_due_activations()) | 5.110-5.129 | complete | 20 | 0 | 0 | the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md |
+| 5p | Each version, and each record of a version, by its own values | 5.130-5.134 | complete | 5 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134) |
 
 ## 6. Audit Logging (`audit_logging`)
 

@@ -125,7 +125,7 @@
 | Test classes | `TestCluster14m_StablePaging` |
 | Fixtures | `QueryItem`, `QueryCategory` |
 | Tests landed | **10 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---
 
@@ -141,7 +141,7 @@
 | Fixtures | `QuerySealedItem`, `QuerySealedOrder` (new), `QueryMaskedItem` |
 | Tests landed | **16 pass / 0 fail / 1 skip** on SQLite; **17 pass** on PostgreSQL 18 |
 | Also changed | 14.62, 14.65, 14.73, 14.75, 4.164, 4.166, 4.172 and 4.174 cover the count per record with `LEX_SEC_FILTERS=false`; the default refuses these columns |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---
 
@@ -156,7 +156,7 @@
 | Test classes | `TestCluster14o_VersionsJudgedApart` |
 | Fixtures | `QuerySealedItem` (14n) |
 | Tests landed | **6 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---
 
@@ -171,6 +171,6 @@
 | Test classes | `TestCluster14p_WhatAListWorksWith` |
 | Fixtures | `QueryOwnCanReadItem`, `QueryBothRulesItem`, `QueryAsset`, `QueryBuilding`, `QueryDoubledItem` (new) |
 | Tests landed | **6 pass / 0 fail / 3 skip** on SQLite; **9 pass** on PostgreSQL 18 |
-| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---

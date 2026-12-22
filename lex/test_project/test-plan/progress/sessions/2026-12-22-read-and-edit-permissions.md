@@ -1,7 +1,7 @@
 ---
 date: 2026-12-22
-clusters: [4, 13, 14]
-tests_added: "58 new scenarios (4.280-4.282, 13.53-13.65, 14.87-14.128), batches 4ai, 13k, 14m, 14n, 14o and 14p"
+clusters: [2, 4, 5, 6, 13, 14]
+tests_added: "71 new scenarios (2.135-2.138, 2.143-2.146, 4.280-4.282, 5.130-5.134, 13.53-13.65, 14.87-14.128), batches 2o, 4ai, 5p, 13k, 14m, 14n, 14o and 14p"
 suite_tally: "queries, crud_api, exports, permissions and history on SQLite: 467 pass, 1 fail (4.92, the global search, which needs PostgreSQL and passes there), 27 skip, 1 xfail, test_4n not collected (reflex_enterprise is not installed). On PostgreSQL 18, exports, 14m-14p, 4h, 4o, 4ai, 5c, 5i and 10p: 131 pass, 1 skip"
 ---
 
@@ -32,3 +32,10 @@ may be read but not exported keeps its keys, as 4.40 pins.
 resolve BUG-063 to BUG-066, found in the review of batch 14n: records hidden by an overridden `can_read`,
 names an export's filter tree accepted, what the global search looks at, and the SharePoint file endpoints.
 An order by a model's own relation key works again, and a request judges the records of a model once.
+
+[Batch 2o](../../clusters/02-crud_api/batches.md) resolves BUG-067 to BUG-071: what `permission_edit` decides
+about a change, and what a refusal, a link and an audit entry tell. 6.52 now also reads what the entries of a
+failed batch say.
+
+[Batch 5p](../../clusters/05-history/batches.md) resolves BUG-072 and BUG-073: the corrections of a version,
+serializers and models with code of their own, and models whose key is not called `id`.

@@ -78,3 +78,15 @@
 | 5.127 | Idempotence | Second tick applies 0; Python task after the applier changes nothing |
 | 5.128 | Poison record | Healthy record applied; poison stays `SCHEDULED`; heartbeat `failed=1`; `WARNING` names it |
 | 5.129 | The boundary | One `SELECT` between save and final state; Python entry points instrumented to fail; three tables final |
+
+### 5p. Each version, and each record of a version, by its own values ✅
+
+**Scenario range:** 5.130 – 5.134. **Test file:** `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py`. **Type:** E.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 5.130 | A version that was corrected | Only the records the caller may read by their own values |
+| 5.131 | A project's serializer that reads `self.instance` | Its own version each time; more versions read the user's groups no more often |
+| 5.132 | A model with an `__init__` of its own | Built with `from_db`; the rule never sees a new record |
+| 5.133 | A record that can't be built | Withheld, the log names the model; raised with `LEX_SEC_FAIL_CLOSED=false` |
+| 5.134 | A key not called `id`; a record that never existed | Read under its own key name; 404 like a record one may not read |
