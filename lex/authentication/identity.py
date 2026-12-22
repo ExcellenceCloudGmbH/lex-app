@@ -27,12 +27,14 @@ PROTOCOL_CLAIMS = frozenset({
 
 def person_name(user: Any) -> str:
     """How ``user`` is named to a reader, never blank: the first and last name, whichever there are, else the e-mail
-    address, else the username -- last, because a sign-in through Keycloak makes it from a hash of the e-mail address.
+    address, else the username -- last, because a sign-in through Keycloak makes it from a hash of the e-mail address --
+    else "Unknown User".
 
     ``str(user)`` says it for ``auth.User`` (``ModelRegistration.register_models``), and with it ``created_by``,
     ``edited_by`` and the author of an audit entry."""
     names = (str(getattr(user, name, "") or "").strip() for name in ("first_name", "last_name"))
-    return " ".join(name for name in names if name) or getattr(user, "email", "") or user.get_username()
+    return " ".join(name for name in names if name) or getattr(user, "email", "") or user.get_username() \
+        or "Unknown User"
 
 
 def oidc_context(request: Any):
@@ -66,7 +68,7 @@ def _from_user_record(user: Any) -> Dict[str, Any]:
         "preferred_username": username or "",
         "given_name": first,
         "family_name": last,
-        "name": " ".join(part for part in (first, last) if part) or username or "",
+        "name": person_name(user) if getattr(user, "pk", None) else "",
         "client_roles": [],
     }
 

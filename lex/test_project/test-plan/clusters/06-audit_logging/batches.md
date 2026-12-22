@@ -169,15 +169,15 @@ This is the biggest single chunk — 18 files. Split into **three** batches so r
 
 ---
 
-### Batch 6w — A person without a first and last name ✅
+### Batch 6y — A person without a first and last name ✅
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 6.176 – 6.179 |
+| Scenario range | 6.185 – 6.188 |
 | Type | E |
 | Files covered | `lex/authentication/identity.py` (`person_name`), `lex/process_admin/utils/model_registration.py`, `lex/api/views/model_entries/mixins/ModelEntryProviderMixin.py` (`UserModelSerializer`) |
-| Test file | `lex/test_project/tests/audit_logging/test_6w_person_without_a_name.py` |
-| Test classes | `TestCluster06w_PersonWithoutAName` |
+| Test file | `lex/test_project/tests/audit_logging/test_6y_person_without_a_name.py` |
+| Test classes | `TestCluster06y_PersonWithoutAName` |
 | Fixtures | the e2e user, renamed: both names, one of them, only an e-mail address, neither |
 | Tests landed | **4 pass / 0 fail**; all four fail before the fix |
 | Also changed | 6.7 loses its expected-failure marker (BUG-007 resolved) |

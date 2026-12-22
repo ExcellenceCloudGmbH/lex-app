@@ -1,7 +1,7 @@
 cluster: 10
 slug: api_layer
 title: API Layer
-max_scenario: 189
+max_scenario: 219
 letters:
   a:
     title: ''
@@ -329,3 +329,12 @@ letters:
       branch was open, so the batch moved to the next free letter on merge.
       Renumbered on merging lex-app-v2 (2026-11-12): 10r and its scenarios were taken there, so it is 10ae,
       the first letter free on lex-app-v2 and every remote branch, with a range above the highest max_scenario.
+  aj:
+    title: "The signed-in person's own name"
+    scenarios: 10.218-10.219
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: "with 6y: one rule for a person's name (lex.authentication.identity.person_name). Letter and scenarios are past those of the branches in flight."

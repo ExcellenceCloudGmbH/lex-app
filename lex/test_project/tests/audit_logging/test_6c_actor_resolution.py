@@ -41,7 +41,7 @@ class TestCluster06c_ActorResolution(E2ETestCase):
         the user email (or username).
 
         Was BUG-007: the test user has no first and last name, and such
-        an account was named " ", so nobody was recorded (see 6w).
+        an account was named " ", so nobody was recorded (see 6y).
         """
         resp = self.client.post(
             self.url_create(AUDIT_SIMPLE),

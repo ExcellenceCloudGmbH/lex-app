@@ -208,3 +208,18 @@ say exactly one thing (`hide_actions_column`) and nothing about a column.
 **Scenario range:** 10.188-10.189. **Test file:** `lex/test_project/tests/api_layer/test_10ae_fields_value_list_flag.py`. **Type:** U. **Status:** ✅ Complete (2026-10-16; the filter bar withdrawn 2026-10-20). Covers `lex/api/views/model_info/Fields.py` (`Fields.get`'s `value_list` and `list_ui`, `create_list_ui_info`), `lex/api/serializers/base_serializers.py` (`get_list_ui_options`), `lex/api/utils/filterable_fields.py` (`value_list_field`). Batch: [10ae](batches.md).
 
 ---
+
+---
+
+### 10aj. The signed-in person's own name ✅
+
+**What it tests:** one person has one name in lex-app: first and last name, else the e-mail address, else the username.
+
+**Why a regression matters:** without a name the person was shown by a username that Keycloak sign-ins make from a hash.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 10.218 | `api/user/` without a sign-in through Keycloak | `name` as above; the other fields unchanged |
+| 10.219 | the feedback widget's token | the same `name`; `sub` and `email` unchanged; no token without an address |
+
+**Scenario range:** 10.218 – 10.219. **Test file:** `lex/test_project/tests/api_layer/test_10aj_one_name_for_a_person.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [10aj](batches.md).

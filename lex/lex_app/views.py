@@ -10,6 +10,7 @@ from django.http import JsonResponse
 from django.views import View
 from django.views.decorators.http import require_POST
 
+from lex.authentication.identity import person_name
 from lex.lex_app.runtime_health import build_health_payload
 
 
@@ -47,9 +48,6 @@ def quackback_widget_token(request):
     if not email:
         return JsonResponse({"error": "Authenticated user does not have an email"}, status=400)
 
-    get_full_name = getattr(user, "get_full_name", None)
-    full_name = get_full_name() if callable(get_full_name) else ""
-    name = full_name or getattr(user, "username", "") or email
     now = int(time.time())
 
     return JsonResponse(
@@ -58,7 +56,7 @@ def quackback_widget_token(request):
                 {
                     "sub": str(user.pk),
                     "email": email,
-                    "name": name,
+                    "name": person_name(user),
                     "exp": now + 300,
                 }
             )

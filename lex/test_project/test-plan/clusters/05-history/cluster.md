@@ -78,3 +78,18 @@
 | 5.127 | Idempotence | Second tick applies 0; Python task after the applier changes nothing |
 | 5.128 | Poison record | Healthy record applied; poison stays `SCHEDULED`; heartbeat `failed=1`; `WARNING` names it |
 | 5.129 | The boundary | One `SELECT` between save and final state; Python entry points instrumented to fail; three tables final |
+
+---
+
+### 5q. The history names a person as every other place does ✅
+
+**What it tests:** one person has one name in lex-app: first and last name, else the e-mail address, else the username.
+
+**Why a regression matters:** without a name the person was shown by a username that Keycloak sign-ins make from a hash.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 5.135 | the person's name in the history | `user` = {id, e-mail, name}: first and last name, else e-mail address, else username, else "Unknown User" |
+| 5.136 | a change by an API key | `user` is null and `created_by` is "Technical User", as before |
+
+**Scenario range:** 5.135 – 5.136. **Test file:** `lex/test_project/tests/history/test_5q_who_changed_it.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [5q](batches.md).
