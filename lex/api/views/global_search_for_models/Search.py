@@ -1,5 +1,5 @@
 from django.contrib.postgres.search import SearchVector
-from lex.api.filter_policy import judged_by_record, hidden_fields
+from lex.api.filter_policy import hidden_fields, judged_by_record, safe_default_order, searchable_fields
 from lex.api.serializers.base_serializers import LexSerializer
 from lex.api.views.model_entries.filter_backends import apply_read_restriction
 from lex.api.views.permissions.UserPermission import UserPermission
@@ -28,9 +28,12 @@ class Search(APIView):
         for model in self.model_collection.all_containers:
             temp_view = APIView(kwargs={'model_container': model})
             if model.id not in EXCLUDED_MODELS and UserPermission().has_permission(request=request, view=temp_view):
-                fields = model.model_class._meta.get_fields(include_parents=False)
-                names = [f.name for f in fields if f.get_internal_type() not in EXCLUDED_TYPES]
+                names = self._searched_names(model, request)
+                if not names:
+                    continue
                 tempMatch = model.model_class.objects.annotate(search=SearchVector(*names)).filter(search=query)
+                # The model's own order may follow a field that some records hide.
+                tempMatch = safe_default_order(tempMatch, request)
                 if strict("READ_SURFACES"):
                     # Only rows the caller may read are search results (LEX_SEC_READ_SURFACES).
                     tempMatch = apply_read_restriction(tempMatch, request)
@@ -50,6 +53,17 @@ class Search(APIView):
             return Response(result)
         else:
             return Response("No match found")
+
+    @staticmethod
+    def _searched_names(container, request) -> list:
+        """The model's own fields this search looks at (LEX_SEC_FILTERS: only what the API gives out)."""
+        fields = container.model_class._meta.get_fields(include_parents=False)
+        if strict("FILTERS"):
+            given = searchable_fields(container, request)
+            fields = [field for field in fields if field in given]
+        else:
+            fields = [field for field in fields if field.concrete and not field.many_to_many]
+        return [field.name for field in fields if field.get_internal_type() not in EXCLUDED_TYPES]
 
     @staticmethod
     def _matched_in_sight(matches, names, query, request):

@@ -142,6 +142,32 @@ def _exposed_fields(model_class) -> Set[str]:
     return {name for name in allowed if not is_sensitive_field_name(name)}
 
 
+def searchable_fields(container, request) -> list:
+    """The columns of ``container``'s model a search over all records may look at for this caller.
+
+    Only those a serializer gives out exactly as stored, without credentials and links, and that the caller may
+    filter by. A caller judges each match by the fields the record shows (``readable_field_names``), and picks the
+    column types it can search.
+    """
+    from lex.api.serializers.sensitive_fields import is_sensitive_field_name
+    from lex.api.utils.filterable_fields import _renders_value_as_stored, renders_rows_as_stored
+
+    model_class, given = container.model_class, set()
+    for serializer_class in (container.get_serializers_map() or {}).values():
+        if renders_rows_as_stored(serializer_class):
+            given |= {
+                name for name, field in serializer_class().fields.items()
+                if not getattr(field, "write_only", False) and field.source == name and _renders_value_as_stored(field)
+            }
+    if model_class._meta.model_name == "auditlog":
+        given.discard("payload")  # its values are left out entry by entry, by the rule of the record each entry names
+    return [
+        field for field in model_class._meta.concrete_fields
+        if field.name in given and not field.is_relation and not is_sensitive_field_name(field.name)
+        and path_allowed(model_class, field.name, request)
+    ]
+
+
 def allowed_fields(model_class, request) -> Optional[Set[str]]:
     """Top-level field names ``model_class`` may be filtered by, or ``None`` for "any"."""
     if not strict("FILTERS") or _is_exempt(model_class):

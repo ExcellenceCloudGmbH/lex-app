@@ -230,3 +230,69 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
             resp = self.client.get(self.url_list(SEALED_ITEM), {"name": "n1", "orders__item__name": "n1"})
         self.assertEqual([row["name"] for row in self._rows(resp)], ["n1"])
         self.assertEqual(len(asked), 5)
+
+    # -- 14.125 --------------------------------------------------------
+    def test_14_125_the_fields_a_search_looks_at(self):
+        """
+        Scenario 14.125: ``searchable_fields``
+        Given: a model with a credential, and the audit log
+        When: the policy is asked for the fields a search may look at
+        Then: they are the stored fields the API gives out, without credentials, links and the payload
+        """
+        from lex.process_admin.settings import processAdminSite
+
+        request = SimpleNamespace(user=self.user, user_permissions=(), query_params={}, client_roles=[])
+
+        def names(model):
+            container = processAdminSite.model_collection.get_container(model._meta.model_name)
+            return {field.name for field in filter_policy.searchable_fields(container, request)}
+
+        self.assertLessEqual({"name", "note", "summary"}, names(QueryItem))
+        self.assertFalse(names(QueryItem) & {"api_key", "category"})
+        self.assertNotIn("api_key", names(QueryDoubledItem))
+        self.assertNotIn("payload", names(AuditLog))
+
+    # -- 14.126 --------------------------------------------------------
+    @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")
+    def test_14_126_the_search_finds_what_the_api_gives_out(self):
+        """
+        Scenario 14.126: a value the API never returns
+        Given: a record with a credential
+        When: the search is asked for the credential, and for the name
+        Then: only the name finds it
+        """
+        item = QueryDoubledItem.objects.create(name="lantern", api_key="zebracrossing")
+        self.assertEqual(self._search(QueryDoubledItem, "zebracrossing"), [])
+        self.assertEqual(self._search(QueryDoubledItem, "lantern"), [str(item.pk)])
+
+    # -- 14.127 --------------------------------------------------------
+    @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")
+    def test_14_127_the_search_reads_the_audit_log(self):
+        """
+        Scenario 14.127: a model with fields that can't be searched
+        Given: an audit entry with an author and a payload
+        When: the search is asked for the author and for a word of the payload
+        Then: it answers; the author finds the entry and the payload does not
+        """
+        AuditLog.objects.create(author="marabou", resource="queryitem", action="create", payload={"name": "pelican"})
+        with self._granted(QueryItem):
+            self.assertEqual(self._search(AuditLog, "pelican"), [])
+            self.assertEqual(len(self._search(AuditLog, "marabou")), 1)
+
+    # -- 14.128 --------------------------------------------------------
+    @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")
+    def test_14_128_the_order_of_a_search_tells_nothing(self):
+        """
+        Scenario 14.128: a model ordered by a field that some records hide
+        Given: three records that share a word, two of them with a hidden name
+        When: they are searched for, and once more after the hidden names change places
+        Then: they come in the same order
+        """
+        first = QueryAsset.objects.create(name="a", state="sealed")
+        QueryAsset.objects.create(name="m", state="sealed")
+        third = QueryAsset.objects.create(name="z", state="sealed")
+        before = self._search(QueryAsset, "sealed")
+        QueryAsset.objects.filter(pk=first.pk).update(name="z")
+        QueryAsset.objects.filter(pk=third.pk).update(name="a")
+        self.assertEqual(len(before), 3)
+        self.assertEqual(self._search(QueryAsset, "sealed"), before)

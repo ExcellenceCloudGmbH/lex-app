@@ -406,9 +406,11 @@ class TestCluster14n_FieldsHiddenOnSomeRecords(E2ETestCase):
         Then: the open record is found by its region, the sealed one by its name only
         """
         from lex.api.views.global_search_for_models.Search import Search
+        from lex.process_admin.settings import processAdminSite
 
         view = Search()
-        container = SimpleNamespace(id=SEALED_ITEM, title="Item", model_class=QuerySealedItem)
+        maps = processAdminSite.model_collection.get_container(SEALED_ITEM).get_serializers_map
+        container = SimpleNamespace(id=SEALED_ITEM, title="Item", model_class=QuerySealedItem, get_serializers_map=maps)
         view.model_collection = SimpleNamespace(all_containers=[container])
         request = self.client.get("/").wsgi_request
         found = {}
