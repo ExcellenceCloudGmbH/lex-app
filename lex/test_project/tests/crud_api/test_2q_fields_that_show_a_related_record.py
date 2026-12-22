@@ -3,7 +3,7 @@
 Intent: a related record's own rule holds for its text, its values and the record itself, however the serializer asks
 for them; a form that sends back what it got is saved; and a serializer that can't be built without a request takes
 nothing away from the audit log.
-Cluster 2q -- scenarios 2.162-2.170. Type: E.
+Cluster 2q -- scenarios 2.162-2.170, 2.177-2.180. Type: E.
 Covers: lex/api/serializers/related_fields.py, lex/api/serializers/base_serializers.py, lex/api/security.py,
 lex/api/utils/field_sources.py, lex/api/views/model_entries/mixins/PermissionAwareSerializerMixin.py.
 Run: python -m lex pytest lex/test_project/tests/crud_api/test_2q_fields_that_show_a_related_record.py -v
@@ -374,6 +374,245 @@ class TestCluster2q_RelatedRecords(RuleCase):
             self.assertEqual(self.patch(link, desks=both[:1]).status_code, 200)
         self.assertEqual(sorted(RuleDesk.objects.values_list("name", "limit")),
                          [("Cedar", 90090090), ("hidden", 90090090)])
+
+    # -- 2.177 ---------------------------------------------------------
+    def test_2_177_nested_rows_that_hide_a_field(self):
+        """
+        Scenario 2.177: rows that a serializer's own `update()` deletes and writes anew, and what it got is sent back.
+        Given: rows whose limit is hidden, alone or below another nested field; the same without an `update()`, and
+               with a serializer that only shows them or doesn't name the limit
+        When: they are read; and the whole answer is sent back, with PATCH and PUT
+        Then: rows that would lose the limit are left out whole, and keep it; the others are shown without it
+        """
+        class Row(serializers.ModelSerializer):
+            class Meta:
+                model = RuleDesk
+                fields = ["name", "limit"]
+
+        class Short(Row):
+            class Meta(Row.Meta):
+                fields = ["name", "team"]
+
+        class Shows(serializers.ModelSerializer):
+            desks = Row(many=True, required=False)
+
+            class Meta:
+                fields = ["id", "desks"]
+
+        class Writes(Shows):
+            def update(self, instance, validated_data):
+                if "desks" in validated_data:
+                    instance.desks.all().delete()
+                    instance.desks.set([RuleDesk.objects.create(**one) for one in validated_data["desks"]])
+                return instance
+
+        class Reads(Writes):
+            desks = Row(many=True, read_only=True)
+
+        class Brief(Writes):
+            desks = Short(many=True, required=False)
+
+        class Note(serializers.ModelSerializer):
+            class Meta:
+                model = RuleNote
+                fields = ["name", "limit"]
+
+        class Middle(Note):
+            next = Note(required=False)
+
+            class Meta(Note.Meta):
+                fields = ["name", "next"]
+
+        class Outer(serializers.ModelSerializer):
+            next = Middle(required=False)
+
+            class Meta:
+                fields = ["id", "next"]
+
+            def update(self, instance, validated_data):
+                raise AssertionError("nothing of it is sent")
+
+        link = RuleLink.objects.create()
+        link.desks.set([self.desk])
+        for serializer, seen in ((Shows, {"name": "Alder"}), (Writes, None), (Reads, {"name": "Alder"}),
+                                 (Brief, {"name": "Alder", "team": ""})):
+            with self.subTest(serializer=serializer.__name__), shown_as(RuleLink, serializer):
+                self.assertEqual(self._row(link).get("desks"), seen and [seen])
+        with shown_as(RuleLink, Writes):
+            for send in (self.client.patch, self.client.put):
+                got = {name: value for name, value in self._row(link).items() if name in ("id", "desks")}
+                answer = send(self.url_detail("rulelink", link.pk, "run-1"), got, format="json")
+                self.assertEqual(answer.status_code, 200, answer.content)
+                self.assertEqual(list(link.desks.values_list("name", "limit")), [("Alder", 90090090)])
+            with mock.patch.object(RuleDesk, "permission_read", lambda desk, uc: PermissionResult.allow_all("2q")):
+                self.assertEqual(self._row(link)["desks"], [{"name": "Alder", "limit": 90090090}])
+        middle = RuleNote.objects.create(name="middle", next=RuleNote.objects.create(name="last", limit=7))
+        first = RuleNote.objects.create(name="first", next=middle)
+        with shown_as(RuleNote, Outer):
+            self.assertNotIn("next", self._row(first))
+            RuleNote.objects.filter(pk=middle.pk).update(next=None)
+            self.assertEqual(self._row(first)["next"], {"name": "middle", "next": None})
+
+    # -- 2.178 ---------------------------------------------------------
+    def test_2_178_the_whole_form_with_put(self):
+        """
+        Scenario 2.178: PUT without a field that the answer left out.
+        Given: a desk the person may not read, linked by a field with a default, by one that must be sent, and in a
+               list of values
+        When: what was read is sent back with PUT, as JSON and as a form; then without fields that were shown
+        Then: the links stay as they are; a field that was shown is asked for, or gets its default
+        """
+        class Linked(serializers.ModelSerializer):
+            place = serializers.SlugRelatedField(
+                source="desk", slug_field="name", queryset=RuleDesk.objects.all(), allow_null=True, default=None)
+            names = serializers.SlugRelatedField(
+                source="desks", slug_field="name", many=True, queryset=RuleDesk.objects.all())
+
+            class Meta:
+                fields = ["id", "place", "names"]
+
+        link = RuleLink.objects.create(desk=self.hidden)
+        link.desks.set([self.desk, self.hidden])
+        url = self.url_detail("rulelink", link.pk, "run-1")
+        with shown_as(RuleLink, Linked):
+            for form in ("json", "multipart"):
+                with self.subTest(form=form):
+                    self.assertEqual({"place", "names"} & set(self._row(link)), set())
+                    answer = self.client.put(url, {"id": link.pk}, format=form)
+                    self.assertEqual(answer.status_code, 200, answer.content)
+                    link.refresh_from_db()
+                    self.assertEqual((link.desk_id, link.desks.count()), (self.hidden.pk, 2))
+            link.desks.set([self.desk])
+            self.assertEqual(self.client.put(url, {"id": link.pk}, format="json").json(),
+                             {"names": ["This field is required."]})
+            RuleLink.objects.filter(pk=link.pk).update(desk=self.desk)
+            self.assertEqual(self.client.put(url, {"names": ["Alder"]}, format="json").status_code, 200)
+            link.refresh_from_db()
+            self.assertIsNone(link.desk_id)
+
+    def _closed_desk(self):
+        """Nobody may change a desk; it has a badge that no column holds."""
+        no = PermissionResult.deny("2q")
+        for name, value, more in (("permission_edit", lambda desk, uc: no, {}),
+                                  ("badge", property(lambda desk: "B-" + desk.name), {"create": True})):
+            patched = mock.patch.object(RuleDesk, name, value, **more)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+        class Desk(serializers.ModelSerializer):
+            id = serializers.IntegerField(required=False)
+            title = serializers.CharField(source="name", required=False)
+            badge = serializers.CharField(required=False)
+
+            class Meta:
+                model = RuleDesk
+                fields = ["id", "title", "badge"]
+
+        return Desk
+
+    # -- 2.179 ---------------------------------------------------------
+    def test_2_179_a_nested_record_that_may_not_be_changed(self):
+        """
+        Scenario 2.179: a nested desk whose `permission_edit` refuses every change.
+        Given: a serializer that writes it, as Django REST framework's documentation does; also a hidden field that it
+               only takes
+        When: the desk is sent back as it was shown, whole or in part, with a new name for the record; then with any
+              other value, and with one for the hidden limit, the stored one among them; as JSON and as a form
+        Then: the first are saved, and the desk is not written: no version, no entry; the others are refused alike
+        """
+        class Desk(self._closed_desk()):
+            limit = serializers.IntegerField(required=False, write_only=True)
+
+            class Meta:
+                model = RuleDesk
+                fields = ["id", "title", "badge", "limit"]
+
+        class Pay(serializers.ModelSerializer):
+            there = Desk(source="desk", required=False)
+
+            class Meta:
+                fields = ["id", "name", "there"]
+
+            def update(self, instance, validated_data):
+                for name, value in (validated_data.pop("desk", None) or {}).items():
+                    setattr(instance.desk, name, value)
+                    instance.desk.save()
+                return super().update(instance, validated_data)
+
+        class Strict(Pay):
+            def update(self, instance, validated_data):
+                validated_data.pop("desk")
+                raise AssertionError("not to be reached")
+
+        def stored():
+            return (RuleDesk.history.count(), AuditLog.objects.filter(resource="ruledesk").count(),
+                    list(RuleDesk.objects.order_by("pk").values_list("name", "limit", "edited_at")))
+
+        def as_form(sent):
+            return self.client.patch(self.url_detail("rulepay", self.pay.pk, "run-1"),
+                                     {f"there.{name}": value for name, value in sent.items()}, format="multipart")
+
+        key, before = self.desk.pk, stored()
+        with shown_as(RulePay, Pay):
+            whole = self._row(self.pay)["there"]
+            self.assertEqual(whole, {"id": key, "title": "Alder", "badge": "B-Alder"})
+            for place, same in enumerate((whole, {"title": "Alder"}, {"id": key}, {})):
+                self.assertEqual(self.patch(self.pay, name=f"Lee {place}", there=same).status_code, 200, same)
+                self.pay.refresh_from_db()
+                self.assertEqual(self.pay.name, f"Lee {place}")
+            self.assertEqual(as_form(whole).status_code, 200)
+            for other in ({"title": "Birch"}, {"badge": "x"}, {"title": "alder"}, {**whole, "limit": 5},
+                          {"id": self.hidden.pk, "title": "hidden"}):
+                with self.subTest(sent=other):
+                    self.refused(self.patch(self.pay, there=other), there=1)
+                    self.refused(as_form(other), there=1)
+            self.assertEqual(self.patch(self.pay, there={"limit": 90090090}).json(),
+                             self.patch(self.pay, there={"limit": 1}).json())
+        with shown_as(RulePay, Strict):  # it can't do without the desk
+            answer = self.patch(self.pay, name="Max", there=whole)
+            self.assertEqual((answer.status_code, answer.json()), (400, {"there": ["Not editable."]}))
+        self.assertEqual(stored(), before)
+
+    # -- 2.180 ---------------------------------------------------------
+    def test_2_180_nested_rows_that_may_not_be_changed(self):
+        """
+        Scenario 2.180: a list of desks, one of which may be changed and two not.
+        Given: a serializer whose `update()` writes the rows that are sent
+        When: the rows are sent back as shown, and in another order; then with a value changed, with a row missing,
+              twice the same row, and with a new row
+        Then: the first two are accepted and nothing is written; the others are refused, as a desk that may not be
+              changed would be written with them
+        """
+        Desk, written = self._closed_desk(), []
+
+        class Link(serializers.ModelSerializer):
+            desks = Desk(many=True, required=False)
+
+            class Meta:
+                fields = ["id", "desks"]
+
+            def update(self, instance, validated_data):
+                written.extend(validated_data)
+                return instance
+
+        everything = PermissionResult.allow_all("2q")
+        no = RuleDesk.permission_edit
+        link = RuleLink.objects.create()
+        link.desks.set([self.desk, RuleDesk.objects.create(name="Birch"), RuleDesk.objects.create(name="open")])
+        with shown_as(RuleLink, Link), mock.patch.object(
+                RuleDesk, "permission_edit", lambda desk, uc: everything if desk.name == "open" else no(desk, uc)):
+            rows = self._row(link)["desks"]
+            self.assertEqual(len(rows), 3)
+            for same in (rows, rows[::-1]):
+                for send in (self.client.patch, self.client.put):
+                    answer = send(self.url_detail("rulelink", link.pk, "run-1"), {"desks": same}, format="json")
+                    self.assertEqual(answer.status_code, 200, answer.content)
+            changed = [{**one, "title": "new"} for one in rows]
+            for other in (changed, rows[:2], rows[1:], [*rows, rows[0]], [*rows, {"title": "new"}],
+                          [rows[0], rows[0], rows[1]]):
+                with self.subTest(sent=other):
+                    self.refused(self.patch(link, desks=other), desks=1)
+        self.assertEqual((written, link.desks.count()), ([], 3))
 
     # -- 2.168 ---------------------------------------------------------
     def test_2_168_the_records_on_the_way(self):

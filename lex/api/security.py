@@ -28,6 +28,7 @@ so a record the caller may not read is 404 and a field it may not edit is 400.
 from __future__ import annotations
 
 import functools
+import json
 import logging
 import re
 from typing import Any, Callable, Iterable, Mapping, Optional
@@ -38,6 +39,7 @@ from rest_framework import status
 from rest_framework.relations import ManyRelatedField
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer, ListSerializer
+from rest_framework.utils.encoders import JSONEncoder
 
 from lex.api.utils.field_sources import field_behind, related_path, source_of
 from lex.core.security_flags import expose_tracebacks, is_superuser, strict
@@ -376,7 +378,7 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     skip = set(CONTROL_KEYS) | set(ignore)
     violations = []
     other_key = set(changed_keys(instance, data, serializer))
-    for key, raw in (data or {}).items():
+    for key, raw in _sent(serializer, data):
         if key in other_key:
             source = source_of(key, serializer.fields.get(key) if serializer is not None else None)
             name = field_behind(type(instance), source) if source is not None else _field_name(key, model_fields)
@@ -389,6 +391,8 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
         source = source_of(key, given)
         if given is not None and given.read_only and (source is not None or related_path(key, given)):
             continue  # nothing is written
+        if nested_unchanged(request, instance, given, raw):
+            continue
         nested = _nested_write_refused(request, instance, source or key, raw, given)
         if nested is not None:
             if nested:
@@ -412,11 +416,75 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
             continue
         if name in editable:
             continue
-        if field.many_to_many and hasattr(data, "getlist"):
+        if field.many_to_many and hasattr(data, "getlist") and key in data:
             raw = data.getlist(key)  # A form sends one value per related record.
         if name not in readable or value_changed(serializer, key, raw, instance, name, dotted):
             violations.append(key)
     return violations
+
+
+def is_sent(name: str, field, data) -> bool:
+    """Whether ``data`` has a value for ``field``. A form names a nested one's values ``name.x`` or ``name[0]x``."""
+    return name in data or isinstance(field, BaseSerializer) and hasattr(data, "getlist") and any(
+        key.startswith((f"{name}.", f"{name}[")) for key in data)
+
+
+def _sent(serializer, data) -> list:
+    """The names and values in ``data``, with the nested records that a form sends in pieces."""
+    found = list((data or {}).items())
+    if serializer is not None and hasattr(data, "getlist"):
+        found += [(name, field.get_value(data)) for name, field in serializer.fields.items()
+                  if isinstance(field, BaseSerializer) and name not in data and is_sent(name, field, data)]
+    return found
+
+
+def _as_shown(shown: Any, raw: Any) -> bool:
+    """Whether ``raw`` is the value ``shown`` in an answer, as JSON or as the text a form makes of it."""
+    try:
+        shown = json.loads(json.dumps(shown, cls=JSONEncoder))
+    except (TypeError, ValueError):
+        return False
+    if isinstance(shown, (dict, list)) or shown is None or isinstance(raw, (dict, list)) or raw is None:
+        return shown == raw
+    return str(raw) == (str(shown).lower() if isinstance(shown, bool) and isinstance(raw, str) else str(shown))
+
+
+def nested_unchanged(request, instance, given, raw: Any) -> bool:
+    """Whether ``raw`` is what the caller was shown of the nested record or records ``given``, one of which they may
+    not change at all. Then it is accepted and nothing of it is written; anything else is judged as a change.
+
+    A list must have every row once, in any order. A PATCH may send some of a row's fields.
+    """
+    many = isinstance(given, ListSerializer)
+    nested = given.child if many else given
+    if not isinstance(nested, BaseSerializer) or not hasattr(nested, "fields") or given.read_only:
+        return False
+    sent = list(raw) if many and isinstance(raw, (list, tuple)) else [raw]
+    link = field_behind(type(instance), given.source)
+    if not all(isinstance(one, Mapping) for one in sent) or link and link not in readable_names(request, instance, {link}):
+        return False
+    try:
+        found = given.get_attribute(instance)
+        records = list(found.all() if hasattr(found, "all") else found) if many else [found]
+        if len(records) != len(sent) or not all(hasattr(one, "_meta") for one in records) or all(
+                _violations(request, one, {}, nested) is not None for one in records):
+            return False
+        left = list(given.to_representation(found)) if many else [given.to_representation(found)]
+    except Exception:  # left out of the answer as well, or the project's own code fails
+        return False
+    written = {name for name, field in nested.fields.items() if not field.read_only}
+
+    def same(row, one) -> bool:
+        names = written & set(one)
+        return names <= set(row) and (request.method == "PATCH" or written & set(row) <= names) and all(
+            _as_shown(row[name], one[name]) for name in names)
+
+    for one in sent:
+        place = next((place for place, row in enumerate(left) if same(row, one)), None)
+        if place is None:
+            return False
+        left.pop(place)
+    return True
 
 
 def _nested_write_refused(request, instance, source: str, raw: Any, given) -> Optional[bool]:

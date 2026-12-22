@@ -7,18 +7,49 @@ does, so the related record's own rule holds for them too (``LEX_SEC_NOT_FOUND``
 * is ``None`` where a value or a nested record would be,
 * is missing from a list of nested records or of values.
 
-A field that also takes values is left out instead: a form that sends back what it got would remove the link.
+A field that also takes values is left out instead: a form that sends back what it got would remove the link. So is a
+nested serializer whose own code writes the record, where the record hides a field that it writes.
 A field or a serializer with a ``to_representation`` of its own is the project's code. Of a nested one, that holds for
 a record the caller may read.
 """
 
 from __future__ import annotations
 
+import functools
+
 from django.db.models import ForeignKey, Manager, Model, QuerySet
 from rest_framework import serializers
 from rest_framework.relations import ManyRelatedField
 
 from lex.api.utils.field_sources import field_behind, source_of
+
+
+class LeftOut(serializers.SkipField):
+    """The field is left out of the answer because of what the caller may read."""
+
+
+def left_out(field, record) -> bool:
+    """Whether the answer about ``record`` leaves out ``field``, one that also takes values, by the related record's rule."""
+    if not isinstance(field, (serializers.RelatedField, ManyRelatedField, serializers.BaseSerializer)):
+        return False
+    try:
+        field.get_attribute(record)
+    except LeftOut:
+        return True
+    except Exception:
+        return False  # there is no such record
+    return False
+
+
+def _writes(field) -> bool:
+    """Whether a serializer around ``field`` has an ``update`` or ``save`` of the project's own, which may write it."""
+    around = field.parent
+    while around is not None:
+        for step in type(around).__mro__:
+            if not step.__module__.startswith(("rest_framework.", "lex.api.")) and {"update", "save"} & set(vars(step)):
+                return True
+        around = around.parent
+    return False
 
 
 def judge_related(owner, serializer, fields) -> None:
@@ -64,6 +95,19 @@ def _judge_text(owner, field, target: str) -> None:
 def _judge_records(owner, field, path: str | None = None) -> None:
     """Let ``field`` reach only records whose ``path`` the caller may read; without one, readable records."""
     given = field.get_attribute
+    nested = field.child if isinstance(field, serializers.ListSerializer) else field
+    written = path is None and not field.read_only
+
+    def loses(record) -> bool:
+        """Whether ``record`` hides a field that ``nested`` writes: sent back without it, its value might be lost."""
+        request = owner.context.get("request")
+        fields = owner.fields_of_related(request, record)
+        if fields is None:
+            return False
+        getattr(nested, "_lex_judge_fields", lambda: None)()
+        return any(
+            not owner.source_shown(record, source_of(name, one) or name, fields, request) or left_out(one, record)
+            for name, one in nested.fields.items() if not one.read_only and not one.write_only)
 
     def shown(record) -> bool:
         request = owner.context.get("request")
@@ -78,18 +122,23 @@ def _judge_records(owner, field, path: str | None = None) -> None:
         found = given(instance)
         if isinstance(found, Model):
             if shown(found):
+                if written and _writes(field) and loses(found):
+                    raise LeftOut()
                 return found
             if field.read_only:
                 return None
-            raise serializers.SkipField()
+            raise LeftOut()
         if not isinstance(found, (Manager, QuerySet, list, tuple)):
             return found
         rows = found.all() if isinstance(found, Manager) else found
         seen = [record for record in rows if shown(record)]
         if len(seen) == len(rows):
+            if written and seen and _writes(field) and any(
+                    loses(record) for record in seen if isinstance(record, Model)):
+                raise LeftOut()
             return rows
         if not field.read_only:
-            raise serializers.SkipField()  # what is sent back would take the missing ones away
+            raise LeftOut()  # what is sent back would take the missing ones away
         own_list = isinstance(field, serializers.ListSerializer) and not type(
             field).to_representation.__module__.startswith("rest_framework.")
         return rows.filter(pk__in=[one.pk for one in seen]) if own_list and isinstance(rows, QuerySet) else seen
@@ -101,14 +150,13 @@ def _judge_fields(owner, nested) -> None:
     """Take from what ``nested`` gives of a record the fields that this record hides."""
     from lex.api.serializers.base_serializers import LexSerializer
 
-    if isinstance(nested, LexSerializer):
-        return  # it judges its records itself
-    given, judged = nested.to_representation, []
+    if isinstance(nested, LexSerializer) or getattr(nested, "_lex_judged", False):
+        return  # it judges its records itself; or it does already
+    nested._lex_judged, given = True, nested.to_representation
+    judge = nested.__dict__["_lex_judge_fields"] = functools.cache(lambda: judge_related(owner, nested, nested.fields))
 
     def to_representation(record):
-        if not judged:  # now, not before: a serializer may be nested in itself
-            judged.append(True)
-            judge_related(owner, nested, nested.fields)
+        judge()  # now, not before: a serializer may be nested in itself
         found, request = given(record), owner.context.get("request")
         shown = owner.fields_of_related(request, record) if isinstance(record, Model) else None
         if shown is None or not isinstance(found, dict):
