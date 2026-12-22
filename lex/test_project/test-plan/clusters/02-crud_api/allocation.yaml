@@ -1,7 +1,7 @@
 cluster: 2
 slug: crud_api
 title: CRUD via REST API
-max_scenario: 170
+max_scenario: 176
 letters:
   a:
     title: Create (POST)
@@ -184,3 +184,14 @@ letters:
       a form sent back through the decorator (2.162); a serializer that needs a request (2.163); a related record's text,
       value and nested form (2.164), several of them (2.165), a model left to the grants (2.166); a nested serializer
       that writes (2.167); the records on the way (2.168); queries (2.169); names in an audit entry (2.170).
+  r:
+    title: A record's key stays
+    scenarios: 2.171-2.176
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      another key is refused, whoever asks (2.171), the same one is accepted (2.172); a renamed key and several records
+      (2.173); the parent model's key (2.174); a uuid (2.175); a key called id that people give (2.176).

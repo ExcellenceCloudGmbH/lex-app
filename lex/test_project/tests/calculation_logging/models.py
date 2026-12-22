@@ -788,4 +788,35 @@ class LogGrantedCalc(CalculationModel):
         return None
 
 
-GUARDED_LOG_MODELS = [LogGuardedCalc, LogGrantedCalc]
+class LogCodedCalc(CalculationModel):
+    """Like ``LogGuardedCalc``, with a text for a key (cluster 15s)."""
+
+    code = models.CharField(max_length=20, primary_key=True)
+    reader = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    permission_read = LogGuardedCalc.permission_read
+    permission_list = LogGuardedCalc.permission_list
+
+
+class LogDatedCalc(CalculationModel):
+    """Everybody reads it, and its key is a day, which no number is (cluster 15s)."""
+
+    day = models.DateField(primary_key=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    def permission_read(self, user_context):
+        return PermissionResult.allow_all("cluster 15s")
+
+
+GUARDED_LOG_MODELS = [LogGuardedCalc, LogGrantedCalc, LogCodedCalc, LogDatedCalc]

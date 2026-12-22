@@ -140,5 +140,7 @@ When the change was triggered by a calculation, the audit entry's `calculation_i
 | 6.193 | Export and filter | Neither tells it |
 | 6.194 | Every way to export both tables | What the API gives |
 | 6.195 | An entry that cannot be judged | Its key alone, no payload and no traceback |
+| 6.196 | The entries of one record, by its key | What the reader may read; every other comparison is refused |
+| 6.197 | The run a record failed with | Of a readable record only |
 
-**Scenario range:** 6.189 – 6.195. **Test file:** `lex/test_project/tests/audit_logging/test_6z_entry_texts_follow_the_payload.py`. **Type:** E. **Status:** ✅ Complete. Batch: [6z](batches.md).
+**Scenario range:** 6.189 – 6.197. **Test file:** `lex/test_project/tests/audit_logging/test_6z_entry_texts_follow_the_payload.py`. **Type:** E. **Status:** ✅ Complete. Batch: [6z](batches.md).

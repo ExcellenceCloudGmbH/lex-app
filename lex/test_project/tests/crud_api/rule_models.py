@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from django.db import models
 from rest_framework import serializers
 
@@ -208,6 +210,57 @@ class RulePay(LexModel):
         return PermissionResult.allow_all_except({"salary", "grade", "tags"}, "rule tests")
 
 
+@_open
+class RuleCode(LexModel):
+    """Its key is a number that people give; only ``text`` may be changed, and nobody may add one."""
+
+    code = models.IntegerField(primary_key=True)
+    text = models.CharField(max_length=20, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_create(self, uc):
+        return False
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_fields({"text"}, "rule tests")
+
+
+@_open
+class RuleSubCode(RuleCode):
+    size = models.IntegerField(default=0)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_all("rule tests")
+
+
+@_open
+class RuleTicket(LexModel):
+    """A uuid for a key, and everything may be changed."""
+
+    number = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    text = models.CharField(max_length=20, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+
+@_open
+class RuleNumbered(LexModel):
+    """Its key is called ``id``, and people give it."""
+
+    id = models.IntegerField(primary_key=True)
+    text = models.CharField(max_length=20, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+
 RULE_MODELS = [
     WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote, RuleVan, RulePlace, RuleVisit, RuleShop,
-    RulePay]
+    RulePay, RuleCode, RuleSubCode, RuleTicket,
+    RuleNumbered]

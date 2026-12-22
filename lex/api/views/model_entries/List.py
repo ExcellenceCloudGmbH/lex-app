@@ -34,7 +34,14 @@ from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from lex.api.filter_policy import check_order, check_path, check_records, path_allowed, safe_default_order
+from lex.api.filter_policy import (
+    check_filter,
+    check_order,
+    check_path,
+    check_records,
+    path_allowed,
+    safe_default_order,
+)
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.filterable_fields import is_plain_text_field
 from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
@@ -582,7 +589,7 @@ def apply_query_param_filters(
             continue
         if request is not None:
             # Only fields the caller can see may filter (LEX_SEC_FILTERS).
-            check_path(model_class, resolved[0], request)
+            check_filter(model_class, resolved[0], resolved[1], request, negated)
 
         q = _build_query_from_values(resolved, values)
         if q is None:

@@ -173,13 +173,13 @@ This is the biggest single chunk — 18 files. Split into **three** batches so r
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 6.189 – 6.195 |
+| Scenario range | 6.189 – 6.197 |
 | Type | E |
 | Files covered | `AuditLogSerializer.py`, `base_serializers.py`, `security.py` (`reason_shown`), `filter_policy.py`, `filter_backends.py`, `ModelExport.py` (`_value_of`) |
 | Test file | `lex/test_project/tests/audit_logging/test_6z_entry_texts_follow_the_payload.py` |
 | Test classes | `TestCluster06z_EntryTextsFollowThePayload` |
 | Fixtures | `AuditReasonHidden`, `AuditEntryPointer` in `audit_logging/models.py` |
-| Tests landed | **7 pass / 0 fail** |
+| Tests landed | **9 pass / 0 fail** |
 | Status | ✅ Complete — BUG-078 |
 
 ---

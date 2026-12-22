@@ -475,6 +475,18 @@ def check_records(model_class, field_path: str, request, varying: bool = False) 
             raise FilterNotAllowed(field_path)
 
 
+#: How the Audit Log tab of a record's page asks for that record's entries. An entry always shows this key to whoever
+#: may read the entry, and the others are left out of the answer whatever the filter.
+_ENTRY_KEY_LOOKUPS = frozenset({"payload__id", "payload__id__exact", "payload__id__in"})
+
+
+def check_filter(model_class, field_path: str, lookup_path: str, request, negated: bool = False) -> None:
+    """:func:`check_path` for a filter that compares ``lookup_path``."""
+    by_record = model_class._meta.model_name == "auditlog" and lookup_path in _ENTRY_KEY_LOOKUPS and not negated
+    if not by_record:
+        check_path(model_class, field_path, request)
+
+
 def check_order(model_class, field_path: str, request) -> None:
     """:func:`check_records` for an order, which for a foreign key follows the related model's own ordering."""
     check_records(model_class, field_path, request)

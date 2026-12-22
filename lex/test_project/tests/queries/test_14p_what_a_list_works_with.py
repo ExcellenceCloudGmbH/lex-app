@@ -6,7 +6,7 @@ that is no field the API gives out can't be used to ask about one that is
 hidden. An order by a model's own key is an order by that key alone. The records
 are judged once per request. The search looks only at fields the API gives out
 as they are stored, and its order says nothing of a hidden value.
-Cluster 14p — scenarios 14.120–14.129. Type: E.
+Cluster 14p — scenarios 14.120–14.130. Type: E.
 Covers: lex/api/filter_policy.py, lex/api/views/model_entries/filter_backends.py (``judged_rows``),
 lex/api/views/model_entries/List.py (orders), lex/api/views/file_operations/ModelExport.py
 (``_check_export_fields``), lex/api/views/global_search_for_models/Search.py.
@@ -251,6 +251,35 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
         self.assertFalse(names(QueryItem) & {"api_key", "category"})
         self.assertNotIn("api_key", names(QueryDoubledItem))
         self.assertNotIn("payload", names(AuditLog))
+
+    # -- 14.130 --------------------------------------------------------
+    def test_14_130_what_the_frontend_asks_by_itself(self):
+        """
+        Scenario 14.130: the lists that open with a table, a record's page, a form and a log, before anybody filters
+        Given: models that hide a field on some records
+        When: each is asked for as the frontend does, by the model's key and by the run a log belongs to
+        Then: none is refused
+        """
+        item = QuerySealedItem.objects.create()
+        asked = [
+            (SEALED_ITEM, {"ordering": "-id"}),
+            (SEALED_ITEM, {"ordering": "id", "pk_only": "true"}),
+            (SEALED_ITEM, {"page": 1, "perPage": -1, "ordering": "-id"}),
+            (SEALED_ITEM, {"ordering": "-id", "as_of": "2030-01-01T00:00:00Z"}),
+            (f"historical{SEALED_ITEM}", {"ordering": "-history_id", "id": item.pk}),
+            (QueryAsset._meta.model_name, {"ordering": "-id"}),
+            (QueryBuilding._meta.model_name, {"ordering": "-queryasset_ptr"}),
+            ("calculationlog", {"calculationId__startswith": "queryasset_1_", "ordering": "-id"}),
+            ("calculationlog", {"calculation_id": "queryasset_1_x", "ordering": "id"}),
+            ("auditlogstatus", {"ordering": "-id"}),
+        ]
+        for model, query in asked:
+            with self.subTest(model=model, query=query), self._granted(QueryItem):
+                answer = self.client.get(self.url_list(model), {"page": 1, "perPage": 100, **query})
+                self.assertEqual(answer.status_code, 200, answer.content[:200])
+                field = query["ordering"].lstrip("-")
+                grid = self._grid(model, sortModel=[{"colId": field, "sort": "desc"}])
+                self.assertEqual(grid.status_code, 200, grid.content[:200])
 
     # -- 14.126 --------------------------------------------------------
     @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")

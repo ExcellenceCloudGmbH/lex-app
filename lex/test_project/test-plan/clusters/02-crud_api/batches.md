@@ -173,3 +173,18 @@ The 2j unit fakes (`MagicMock` requests) now carry an empty `GET`, as every real
 | Status | ✅ Complete — BUG-080 |
 
 ---
+
+### Batch 2r — A record's key stays ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 2.171 – 2.176 |
+| Type | E |
+| Files covered | `lex/api/security.py` (`changed_keys`, `key_denial`, `keep_key`), `lex/api/serializers/base_serializers.py` (`run_validation`), `lex/api/views/model_entries/{One,Many}.py` |
+| Test file | `lex/test_project/tests/crud_api/test_2r_a_records_key_stays.py` |
+| Test classes | `TestCluster2r_ARecordsKeyStays` |
+| Fixtures | `RuleCode`, `RuleSubCode`, `RuleTicket`, `RuleNumbered` in `rule_models.py` |
+| Tests landed | **6 pass / 0 fail** |
+| Status | ✅ Complete — BUG-082 |
+
+---

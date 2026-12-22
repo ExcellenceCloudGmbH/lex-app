@@ -33,6 +33,7 @@ from lex.api.security import (
     error_detail,
     filled_record,
     is_readable,
+    key_denial,
     readable_names,
     write_denial,
 )
@@ -653,9 +654,10 @@ class OneModelEntry(
                 # permission_edit on every write (LEX_SEC_EDIT, BUG-010): a
                 # field the caller may not change answers 400, and a record it
                 # may not edit refuses calculate/cancel as well.
+                serializer = self.get_serializer(instance)
                 denial = write_denial(request, type(instance)) or edit_denial(
-                    request, instance, request.data, serializer=self.get_serializer(instance)
-                )
+                    request, instance, request.data, serializer=serializer
+                ) or key_denial(instance, request.data, serializer)
                 if denial is not None:
                     return denial
 

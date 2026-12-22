@@ -1,8 +1,9 @@
 import logging
 import traceback
+from collections.abc import Mapping
 
 from lex.api.filter_policy import safe_default_order
-from lex.api.security import as_children, delete_allowed, edit_denial, refusal, write_denial
+from lex.api.security import as_children, delete_allowed, edit_denial, key_denial, refusal, write_denial
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend, apply_read_restriction
 from lex.api.views.model_entries.mixins.ModelEntryProviderMixin import ModelEntryProviderMixin
 from lex.audit_logging.mixins.BulkAuditLogMixin import BulkAuditLogMixin
@@ -71,14 +72,36 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
         return None
 
     def _edit_denial(self, targets, data):
-        """permission_edit for every row a bulk PATCH touches (LEX_SEC_EDIT)."""
-        pk_name = self.kwargs['model_container'].pk_name
-        by_pk = {}
-        if isinstance(data, list):
-            by_pk = {str(item.get(pk_name)): item for item in data if isinstance(item, dict)}
+        """permission_edit for every row a bulk PATCH touches (LEX_SEC_EDIT), none of which gets another key."""
+        by_pk, unknown = {}, []
+        if isinstance(data, list) and targets:
+            pk_name = self.kwargs['model_container'].pk_name
+            known, key = {str(instance.pk) for instance in targets}, targets[0]._meta.pk
+            fields = self.get_serializer(targets[0]).fields
+            names = [name for name, field in fields.items() if field.source in (pk_name, "pk")]
+            for item in data:
+                name = next((name for name in (pk_name, *names) if isinstance(item, dict) and name in item), None)
+                if name is not None:
+                    try:
+                        value = str(key.to_python(item[name]))
+                    except Exception:
+                        value = str(item[name])  # refused below
+                    by_pk[value] = item
+                    if value not in known:
+                        unknown.append({name: item[name]})
         for instance in targets:
             changes = by_pk.get(str(instance.pk), {}) if isinstance(data, list) else data
-            denial = edit_denial(self.request, instance, changes, serializer=self.get_serializer(instance))
+            if not isinstance(changes, Mapping):
+                continue  # refused by the validation
+            serializer = self.get_serializer(instance)
+            denial = edit_denial(self.request, instance, changes, serializer=serializer) or key_denial(
+                instance, changes, serializer)
+            if denial is not None:
+                return denial
+        for item in unknown:
+            serializer = self.get_serializer(targets[0])
+            denial = edit_denial(self.request, targets[0], item, serializer=serializer) or key_denial(
+                targets[0], item, serializer)
             if denial is not None:
                 return denial
         return None

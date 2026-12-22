@@ -280,6 +280,47 @@ def value_changed(serializer, key: str, raw: Any, instance, name: str, dotted: b
     return new_value != old_value
 
 
+def _key_fields(model_class) -> set:
+    """The names of the fields that hold the primary key, those of the models it inherits from included."""
+    return {field.name for field in model_class._meta.concrete_fields
+            if field.primary_key or getattr(field.remote_field, "parent_link", False)}
+
+
+def changed_keys(instance, data: Mapping[str, Any], serializer=None) -> list:
+    """The names in ``data`` that would give ``instance`` another primary key, which an update never does.
+
+    Django stores a record with another key as a second record. The same value sent back changes nothing, and neither
+    does a field that ``serializer`` doesn't write.
+    """
+    keys = _key_fields(type(instance))
+    model_fields, found = {name: instance._meta.get_field(name) for name in keys}, []
+    for name, raw in (data or {}).items():
+        given = serializer.fields.get(name) if serializer is not None else None
+        if serializer is not None and (given is None or given.read_only):
+            continue
+        source = source_of(name, given)
+        if source is not None and "." in source:
+            continue  # another record's key, or which record is linked
+        field = field_behind(type(instance), source) if source is not None else _field_name(name, model_fields)
+        if field in keys and str(getattr(raw, "pk", raw)) != str(getattr(instance, model_fields[field].attname)):
+            if value_changed(serializer, name, raw, instance, field):
+                found.append(name)
+    return found
+
+
+def key_denial(instance, data: Mapping[str, Any], serializer=None) -> Optional[Response]:
+    """The 400 answer for an update that names another primary key, whoever asks, or ``None``."""
+    found = changed_keys(instance, data, serializer)
+    message = "The key of a record can't be changed."
+    return Response({name: [message] for name in found}, status=status.HTTP_400_BAD_REQUEST) if found else None
+
+
+def keep_key(instance, values: dict) -> None:
+    """Put ``instance``'s own key into the validated ``values`` of an update, as it is stored."""
+    for name in _key_fields(type(instance)) & set(values):
+        values[name] = getattr(instance, name)
+
+
 def readable_names(request, instance, names: set) -> set:
     """Which of the fields ``names`` the caller sees on ``instance``: the rule of the lists and the form, an overridden
     ``can_read`` included. That one names no many-to-many fields, so ``permission_read`` decides about them."""
@@ -332,7 +373,14 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     readable = readable_names(request, instance, set(model_fields))
     skip = set(CONTROL_KEYS) | set(ignore)
     violations = []
+    other_key = set(changed_keys(instance, data, serializer))
     for key, raw in (data or {}).items():
+        if key in other_key:
+            source = source_of(key, serializer.fields.get(key) if serializer is not None else None)
+            name = field_behind(type(instance), source) if source is not None else _field_name(key, model_fields)
+            if name not in editable:
+                violations.append(key)
+            continue  # whoever may edit it is told why by key_denial
         if key in skip or key.startswith(("lexReserved", "lex_reserved")) or key.endswith("__short_description"):
             continue
         given = serializer.fields.get(key) if serializer is not None else None

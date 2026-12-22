@@ -121,3 +121,11 @@
 **Scenario range:** 2.162 – 2.170. **Test file:** `lex/test_project/tests/crud_api/test_2q_fields_that_show_a_related_record.py`. **Type:** E. **Status:** ✅ Complete. 2.162 a form sent back is saved, with fields of every kind; 2.163 a serializer that can't be built without a request; 2.164 one related record, by text, value, nested and `depth`; 2.165 several of them; 2.166 a related model left to the grants; 2.167 a nested serializer that writes; 2.168 every record on the way is asked, for many-to-many fields and inheriting models too; 2.169 no further queries for a longer list; 2.170 a serializer's own names in an audit entry.
 
 ---
+
+### 2r. A record's key stays ✅
+
+**Gap:** a record stored under another key is a second record. An update never makes one, whoever sends it.
+
+**Scenario range:** 2.171 – 2.176. **Test file:** `lex/test_project/tests/crud_api/test_2r_a_records_key_stays.py`. **Type:** E. **Status:** ✅ Complete. 2.171 another key is refused at its field; 2.172 the same key sent back is accepted; 2.173 a key that a serializer renames, and several records; 2.174 the key of a parent model; 2.175 a uuid; 2.176 a key called `id` that people give.
+
+---

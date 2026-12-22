@@ -5,7 +5,7 @@ whoever may read a record it ran on, and every log to a superuser (``LEX_SEC_INT
 ordinary table, ``calculationlog``: its list, its grid, one row, several rows, its export and the values of its columns.
 They follow the same rule, so that a log is not refused in one place and given out in another.
 
-Cluster 15s -- scenarios 15.90-15.98. Type: E.
+Cluster 15s -- scenarios 15.90-15.101. Type: E.
 Covers: lex/api/views/model_entries/filter_backends.py (restrict, _handle_calculationlog),
 lex/api/views/model_entries/CalculationLogTreeView.py (visible_calculations, calculation_visible).
 Run: python -m lex pytest lex/test_project/tests/calculation_logging/test_15s_log_table_follows_the_record.py -v
@@ -29,7 +29,7 @@ from lex.audit_logging.models.CalculationLog import CalculationLog
 from lex.lex_app.tests.auth import stub_keycloak_uma
 from lex.test_project.tests._e2e_test_case import E2ETestCase, sign_in
 
-from .models import GUARDED_LOG_MODELS, LogGrantedCalc, LogGuardedCalc
+from .models import GUARDED_LOG_MODELS, LogCodedCalc, LogDatedCalc, LogGrantedCalc, LogGuardedCalc
 
 pytestmark = pytest.mark.calculation_logging
 
@@ -41,7 +41,7 @@ GRID = {"startRow": 0, "endRow": 100, "rowGroupCols": [], "groupKeys": [], "pivo
 
 
 class TestCluster15s_LogTableFollowsTheRecord(E2ETestCase):
-    """15.90-15.98: who reads which rows of ``calculationlog``."""
+    """15.90-15.101: who reads which rows of ``calculationlog``."""
 
     e2e_models = GUARDED_LOG_MODELS
     e2e_framework_models = [CalculationLog, AuditLog, AuditLogStatus]
@@ -309,3 +309,54 @@ class TestCluster15s_LogTableFollowsTheRecord(E2ETestCase):
             texts[name] = {one["calculation_log"] for one in self._grid()["rowData"]}
         self.assertEqual(texts["ada"], {"Adas line", "Adas line in a section"})
         self.assertLessEqual({"About a line", "Of a model that is gone"}, texts["root"])
+
+    # -- 15.99 ---------------------------------------------------------
+    def test_15_99_a_key_counts_for_its_own_model(self) -> None:
+        """
+        Scenario 15.99: records of two models with the same key.
+        Given: a record of Ada's and one of Bob's in one model, and in another model a record of Bob's under the key
+               of Ada's and one of Ada's under the key of Bob's; a run on each, and a line for each.
+        When:  Ada and Bob read the table.
+        Then:  each gets the lines of their own two records.
+        """
+        for key, reader, text in ((self.adas.object_id, "bob", "Bobs coded"), (self.bobs.object_id, "ada", "Adas coded")):
+            record = LogCodedCalc.objects.create(code=str(key), reader=reader)
+            self._line(f"coded_{key}_15s", text, content_type=ContentType.objects.get_for_model(LogCodedCalc),
+                       object_id=int(record.pk))
+        for name, person in (("ada", "Adas"), ("bob", "Bobs")):
+            self._as(name)
+            with self.subTest(person=name):
+                self.assertEqual({one["calculation_log"] for one in self._grid()["rowData"]},
+                                 {f"{person} line", f"{person} line in a section", f"{person} coded"})
+
+    # -- 15.100 --------------------------------------------------------
+    def test_15_100_a_number_that_is_no_key(self) -> None:
+        """
+        Scenario 15.100: a line whose number can't be a key of its model.
+        Given: a model with a day for a key, which everybody reads, and a line with a number for it.
+        When:  Ada and a superuser read the table and open the run in the log tree.
+        Then:  both answer: Ada gets the lines of her own run alone, the superuser gets this one too.
+        """
+        self._line("day_15s", "Of no day", content_type=ContentType.objects.get_for_model(LogDatedCalc), object_id=7)
+        for name, seen in (("ada", False), ("root", True)):
+            self._as(name)
+            with self.subTest(person=name):
+                self.assertEqual("Of no day" in {one["calculation_log"] for one in self._grid()["rowData"]}, seen)
+                self.assertEqual(bool(self._tree("day_15s")), seen)
+
+    # -- 15.101 --------------------------------------------------------
+    def test_15_101_a_text_for_a_key(self) -> None:
+        """
+        Scenario 15.101: records whose key is a text.
+        Given: a run on one that only Ada may read, and on one that only Bob may read.
+        When:  Ada reads the table and opens both runs in the log tree.
+        Then:  she gets the first run alone, in both.
+        """
+        kind = ContentType.objects.get_for_model(LogCodedCalc)
+        for key, reader in ((70001, "ada"), (70002, "bob")):
+            LogCodedCalc.objects.create(code=str(key), reader=reader)
+            self._line(f"code_{key}", f"Coded {reader}", content_type=kind, object_id=key)
+        self._as("ada")
+        texts = {one["calculation_log"] for one in self._grid()["rowData"]}
+        self.assertEqual({text for text in texts if text.startswith("Coded")}, {"Coded ada"})
+        self.assertEqual((len(self._tree("code_70001")), self._tree("code_70002")), (1, set()))

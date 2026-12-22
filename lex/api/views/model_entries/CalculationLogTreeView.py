@@ -60,7 +60,7 @@ def _readable_keys(request, model, logs):
         for number in logs.values_list("object_id", flat=True).distinct():
             try:
                 numbers.append(key.to_python(number))
-            except ValidationError:
+            except (ValidationError, TypeError, ValueError):
                 continue
         records = records.filter(pk__in=numbers)
     if is_api_key_request(request):                # a key has no grants to filter by: its records are asked one by one

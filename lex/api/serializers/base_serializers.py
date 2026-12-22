@@ -1,5 +1,6 @@
 import functools
 import logging
+from collections.abc import Mapping
 from datetime import datetime, date, time
 
 from django.apps import apps
@@ -1129,6 +1130,20 @@ class LexSerializer(serializers.ModelSerializer):
         """
         _, visible_fields = self._resolve_target_and_visible_fields(instance, request)
         return visible_fields
+
+    def run_validation(self, data=serializers.empty):
+        """An update keeps the record's key, whoever writes and whatever the project's own validation makes of it."""
+        from lex.api.security import key_denial, keep_key
+
+        updated = self.instance if self.parent is None and isinstance(self.instance, Model) else None
+        if updated is None or updated._state.adding or not isinstance(data, Mapping):
+            return super().run_validation(data)
+        denial = key_denial(updated, data, self)
+        if denial is not None:
+            raise serializers.ValidationError(denial.data)
+        values = super().run_validation(data)
+        keep_key(updated, values)
+        return values
 
     @cached_property
     def fields(self):

@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 129
+max_scenario: 130
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -308,10 +308,10 @@ letters:
       14.116 (as_of, one version per record) passes on both.
   p:
     title: What a list, an export and a search work with
-    scenarios: 14.120-14.129
+    scenarios: 14.120-14.130
     status: complete
     tests:
-      pass: 6
+      pass: 7
       skip: 4
       xfail: 0
     note: >-

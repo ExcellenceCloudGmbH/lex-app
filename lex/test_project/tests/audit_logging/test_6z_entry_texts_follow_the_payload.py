@@ -11,9 +11,9 @@ same values, so they are given out by the same decision, asked once per entry:
 
 Without a name to give, the entry says ``<model> #<key>``.
 
-Cluster 6z -- scenarios 6.189-6.195. Type: E.
+Cluster 6z -- scenarios 6.189-6.197. Type: E.
 Covers: lex/audit_logging/serializers/AuditLogSerializer.py, lex/api/serializers/base_serializers.py
-        (``to_representation``), lex/api/security.py (``reason_shown``), lex/api/filter_policy.py,
+        (``to_representation``), lex/api/security.py (``reason_shown``), lex/api/filter_policy.py (``check_filter``),
         lex/api/views/model_entries/filter_backends.py, lex/api/views/file_operations/ModelExport.py.
 Run: python -m lex pytest lex/test_project/tests/audit_logging/test_6z_entry_texts_follow_the_payload.py -v
 """
@@ -24,6 +24,7 @@ import base64
 import io
 import json
 from unittest import mock
+from urllib.parse import urlencode
 
 import pandas
 import pytest
@@ -44,7 +45,7 @@ NAME, WHY, TRACE = "Hiddenname", "Hiddenreason", "Traceback: Hiddenreason"
 
 
 class TestCluster06z_EntryTextsFollowThePayload(E2ETestCase):
-    """6.189-6.195: names, states, errors and tracebacks beside the payload."""
+    """6.189-6.197: names, states, errors and tracebacks beside the payload."""
 
     e2e_models = [AuditReasonHidden, AuditEntryPointer]
     e2e_framework_models = [AuditLog, AuditLogStatus]
@@ -178,6 +179,73 @@ class TestCluster06z_EntryTextsFollowThePayload(E2ETestCase):
                     self.assertEqual((seen["payload"], seen["error_traceback"]), ({}, None))
                     self.assertNotIn(NAME, json.dumps(seen))
                     self.assertIn(f"#{entry.object_id}", seen["calculation_record"]["display_name"])
+
+    # -- 6.196 ---------------------------------------------------------
+    def test_6_196_the_entries_of_one_record(self) -> None:
+        """
+        Scenario 6.196: the Audit Log tab of a record's page, which asks for the entries with the record's key.
+        Given: an entry of a record that hides its name from the reader, and one of a record they may not read.
+        When:  the reader, the clerk and a superuser list the entries of each, as rows, as keys only, in the grid, in
+               groups; and the reader compares anything else of the payload.
+        Then:  the first record's entry is there for everybody. Of the second the reader gets no entry, no group and
+               no count, like for a key that no record has. Every other comparison is refused.
+        """
+        first, second = self._entry("name"), self._entry("everything")
+        self.people["root"] = User.objects.create_superuser(username="root", password="pw")
+        groups = {"startRow": 0, "endRow": 50, "rowGroupCols": [{"id": "action", "field": "action"}], "groupKeys": []}
+
+        def found(key, lookup="payload.id"):
+            asked = {"resource": AUDIT_REASON_HIDDEN, lookup: key}
+            rows = self.client.get(self.url_list("auditlog"), {
+                **asked, "page": 1, "perPage": 1000, "ordering": "-date", "serializer": "default"}).json()
+            keys = self.client.get(self.url_list("auditlog"), {**asked, "pk_only": "true"}).json()
+            query = "?" + urlencode(asked)
+            grid = self.client.post(self.url_list("auditlog") + query, {"request": {"startRow": 0, "endRow": 50}},
+                                    format="json").json()
+            grouped = self.client.post(self.url_list("auditlog") + query, {"request": groups}, format="json").json()
+            for column in ("author", "payload"):  # this table lists no values
+                values = self.client.post(self.url_filter_values("auditlog") + query, {"field": column}, format="json")
+                self.assertEqual(values.status_code, 400, values.content[:200])
+            ids = [one["id"] for one in rows["results"]]
+            self.assertEqual((rows["count"], keys["ids"], [one["id"] for one in grid["rowData"]]), (len(ids), ids, ids))
+            self.assertEqual(len(grouped["rowData"]), len(ids))
+            return ids
+
+        for who, seen in (("reader", []), ("clerk", [second.pk]), ("root", None)):
+            sign_in(self.client, self.people[who])
+            with self.subTest(who=who):
+                for lookup in ("payload.id", "payload.id__exact", "payload.id__in"):
+                    self.assertEqual(found(first.object_id, lookup), [first.pk])
+                    if seen is not None:
+                        self.assertEqual(found(second.object_id, lookup), seen)
+                self.assertEqual(found(987654), [])
+        sign_in(self.client, self.people["reader"])
+        for lookup in ("payload.name", "payload", "payload__contains", "payload.id!", "payload.id__gt", "payload.id__isnull",
+                       "payload.id.x", "payload.updates.id", "payload.id__startswith"):
+            with self.subTest(lookup=lookup):
+                refused = self.client.get(self.url_list("auditlog"), {lookup: "1"})
+                self.assertEqual(refused.status_code, 400, refused.content[:200])
+        refused = self.client.get(self.url_list("auditlog"), {"ordering": "payload.id"})
+        self.assertEqual(refused.status_code, 400)
+
+    # -- 6.197 ---------------------------------------------------------
+    def test_6_197_the_run_a_record_failed_with(self) -> None:
+        """
+        Scenario 6.197: the page of a record whose calculation failed, which asks for its last run in the audit log.
+        Given: entries with the ids of failed runs, of a record the reader may read and of one they may not.
+        When:  the reader asks for the newest entry of each record's runs that ended in a failure.
+        Then:  they get the first one's, and none of the second's.
+        """
+        for hides, count in (("name", 1), ("everything", 0)):
+            entry = self._entry(hides)
+            run = f"{AUDIT_REASON_HIDDEN}_{entry.object_id}_"
+            AuditLog.objects.filter(pk=entry.pk).update(calculation_id=f"{run}update_1")
+            sign_in(self.client, self.people["reader"])
+            answer = self.client.get(self.url_list("auditlog"), {
+                "calculation_id__startswith": run, "status_records.status": "failure", "page": 1, "perPage": 1,
+                "ordering": "-id"})
+            self.assertEqual(answer.status_code, 200, answer.content[:200])
+            self.assertEqual(answer.json()["count"], count)
 
     # -- 6.193 ---------------------------------------------------------
     def test_6_193_neither_an_export_nor_a_filter_tells_it(self) -> None:
