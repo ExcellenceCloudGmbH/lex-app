@@ -68,7 +68,7 @@ class TestCluster2o_Fields(RuleCase):
         """
         Scenario 2.136: a field that may be neither read nor changed.
         Given: a desk with a limit of 900
-        When: a person sends 899, then 900
+        When: a person changes it, or sends it unchanged
         Then: both are refused with the same answer.
         """
         desk = RuleDesk.objects.create(name="Alder", limit=900)

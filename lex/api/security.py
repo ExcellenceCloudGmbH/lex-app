@@ -226,7 +226,7 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     Only keys that name editable model fields are checked, many-to-many fields
     included, and only when the value actually changes — the same rules as
     ``@add_permission_checks``. A field the caller may not read counts whatever
-    its value: "nothing changed" would tell them the value they guessed is right.
+    its value, so that the answer is always the same.
     """
     from lex.core.models.LexModel import PermissionResult, UserContext
 
