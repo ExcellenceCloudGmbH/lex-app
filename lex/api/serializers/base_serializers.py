@@ -426,7 +426,12 @@ class LexSerializer(serializers.ModelSerializer):
     def _get_base_user_context(self, request):
         """Get or create a base UserContext cached on this serializer instance."""
         if self._base_user_context is None:
-            self._base_user_context = UserContext.from_request_base(request)
+            # Serializers given one ``context`` answer one request: the user's groups are read once for all of them.
+            kept = self.context.get("_lex_base_user_context")
+            if kept is None or kept[0] is not request:
+                kept = (request, UserContext.from_request_base(request))
+                self.context["_lex_base_user_context"] = kept
+            self._base_user_context = kept[1]
         return self._base_user_context
 
     def _get_user_context(self, request, target_instance, original_instance=None):
@@ -519,11 +524,12 @@ class LexSerializer(serializers.ModelSerializer):
         root = _resolve_history_source_model(type(instance))
         if root is None:
             return instance
-        target = root(**{
-            field.attname: getattr(instance, field.attname)
-            for field in root._meta.concrete_fields
-            if hasattr(instance, field.attname)
-        })
+        # As Django makes a record it read: every value by position, none new. A field no version keeps has its default.
+        fields = root._meta.concrete_fields
+        target = root.from_db(instance._state.db, [field.attname for field in fields], [
+            getattr(instance, field.attname) if hasattr(instance, field.attname) else field.get_default()
+            for field in fields
+        ])
         # Every version has the record's key: a decision remembered for one must not answer for the others.
         target._lex_version_row = instance
         return target
@@ -948,8 +954,12 @@ class LexSerializer(serializers.ModelSerializer):
         """
         try:
             target_instance, target_caps = self._resolve_permission_target(instance)
-        except Exception:
-            logger.exception("%s row %s: its record cannot be made; row withheld", type(instance).__name__, instance.pk)
+        except Exception as exc:
+            if _auth_outage(exc) or not _fail_closed():
+                raise
+            logger.exception("%s cannot be made from the values of %s %s; row withheld",
+                             getattr(_resolve_history_source_model(type(instance)), "__name__", "The record"),
+                             type(instance).__name__, instance.pk)
             return instance, set()
 
         visible_fields = None
@@ -1190,6 +1200,13 @@ class RestApiModelViewSetTemplate(viewsets.ModelViewSet):
 
 # --- HELPER FUNCTIONS (Unchanged) ---
 
+def _internal_fields(model, run_fields) -> list:
+    """The fields every row carries beside the model's own. ``id`` only where the model has one: a model whose key has
+    another name has none, and DRF refuses to build a serializer that names it (``id_field`` says the key's name)."""
+    own_id = ["id"] if hasattr(model, "id") else []
+    return [ID_FIELD_NAME, SHORT_DESCR_NAME, *own_id, LEX_SCOPES_NAME, *run_fields]
+
+
 def model2serializer(model, fields=None, name_suffix=""):
     if not hasattr(model, "_meta"):
         return None
@@ -1213,9 +1230,7 @@ def model2serializer(model, fields=None, name_suffix=""):
 
     # ensure our internal fields are always present
     run_fields = _calculation_run_fields(model)
-    all_fields = list(fields) + [
-        ID_FIELD_NAME, SHORT_DESCR_NAME, "id", LEX_SCOPES_NAME, *run_fields,
-    ]
+    all_fields = list(fields) + _internal_fields(model, run_fields)
 
     return type(
         class_name,
@@ -1239,7 +1254,7 @@ def _wrap_custom_serializer(custom_cls, model_class):
     if existing_fields != "__all__":
         existing = list(existing_fields)
         # make sure all internal fields are present, including lex_reserved_scopes
-        for extra in (ID_FIELD_NAME, SHORT_DESCR_NAME, "id", LEX_SCOPES_NAME, *run_fields):
+        for extra in _internal_fields(model_class, run_fields):
             if extra not in existing:
                 existing.append(extra)
         new_fields = existing
