@@ -31,12 +31,13 @@ from lex.api.filter_policy import (
     path_steps,
     readable_keys,
     safe_default_order,
+    spelled_out,
 )
 from lex.api.filters import UserReadRestrictionFilterBackend, ForeignKeyFilterBackend
 from lex.api.filters.GenericFilters import create_filter_queries_from_tree_paths
 from lex.core.security_flags import strict
 from lex.api.utils.temporal import parse_as_of_datetime
-from lex.api.views.model_entries.List import ListModelEntries
+from lex.api.views.model_entries.List import ListModelEntries, _resolve_lookup
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend
 from lex.audit_logging.mixins.FileOperationAuditMixin import FileOperationAuditMixin
 from lex.audit_logging.utils.file_operation_audit import ACTION_EXPORT
@@ -2030,15 +2031,20 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         if tree is not None:
             lookups: Dict[str, Any] = {}
             create_filter_queries_from_tree_paths(lookups, json.loads(tree), "")
-            for lookup in lookups:
-                check_path(model, lookup, request)
+            for lookup in lookups if strict("FILTERS") else ():
+                # Django resolves more names than the API gives out: ``pk``, and what a manager adds.
+                resolved = _resolve_lookup(model, spelled_out(model, lookup))
+                if resolved is None:
+                    raise FilterNotAllowed(lookup)
+                check_path(model, resolved[0], request)
 
         ag_export = json_data.get("ag_export")
         if not isinstance(ag_export, dict) or not isinstance(ag_export.get("request"), dict):
             return
         for path in self._extract_selected_group_key_paths(ag_export):
             for step in path:
-                check_path(model, step["field"], request)
+                if self._get_model_field_for_path(model, step["field"]) is not None:  # another name selects nothing
+                    check_path(model, step["field"], request)
         ag_view = ListModelEntries()
         ag_view.request = request
         ag_view._ag_model_class = model

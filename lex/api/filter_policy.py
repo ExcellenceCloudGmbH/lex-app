@@ -32,6 +32,7 @@ import dataclasses
 import logging
 from typing import Any, Iterator, Optional, Set, Tuple
 
+from django.core.exceptions import FieldDoesNotExist
 from django.db.models import F
 from django.db.models.expressions import OrderBy
 
@@ -160,13 +161,15 @@ def path_allowed(model_class, field_path: str, request) -> bool:
     """Whether every segment of ``field_path`` (``a__b__c``) is filterable on its model."""
     current = model_class
     parts = [part for part in field_path.split("__") if part]
+    field = None
     for index, part in enumerate(parts):
         allowed = allowed_fields(current, request)
-        try:
-            field = current._meta.get_field(part)
-        except Exception:
-            return True  # not a field: a lookup suffix or JSON key, judged by its field
-        if allowed is not None and part not in allowed:
+        previous, field = field, _field_of(current, part)
+        if field is None:
+            # A lookup on the key before it (``item__isnull``) reads that key. Any other name the API doesn't give
+            # out, such as a value a manager works out from other fields.
+            return allowed is None or previous is not None and previous.get_lookup(part) is not None
+        if allowed is not None and field.name not in allowed:
             return False
         if index < len(parts) - 1:
             related = getattr(field, "related_model", None)
@@ -176,6 +179,24 @@ def path_allowed(model_class, field_path: str, request) -> bool:
                 return False  # no API exposes that model; nothing of it is visible
             current = related
     return True
+
+
+def _field_of(model_class, name: str):
+    """The field ``name`` stands for, ``pk`` included; ``None`` when it is none of the model's."""
+    try:
+        return model_class._meta.pk if name == "pk" else model_class._meta.get_field(name)
+    except FieldDoesNotExist:
+        return None
+
+
+def spelled_out(model_class, field_path: str) -> str:
+    """``field_path`` with the name of the key wherever it says ``pk``."""
+    current, names = model_class, []
+    for part in field_path.split("__"):
+        field = _field_of(current, part) if current is not None else None
+        names.append(field.name if field is not None and part == "pk" else part)
+        current = getattr(field, "related_model", None)
+    return "__".join(names)
 
 
 def check_path(model_class, field_path: str, request) -> None:
@@ -313,9 +334,8 @@ def path_steps(model_class, field_path: str) -> Iterator[Tuple[Any, Any, bool]]:
     current, own = model_class, True
     parts = [part for part in field_path.split("__") if part]
     for index, part in enumerate(parts):
-        try:
-            field = current._meta.get_field(part)
-        except Exception:
+        field = _field_of(current, part)
+        if field is None:
             return  # a lookup suffix or a JSON key, judged by its field
         yield current, field, own
         related = getattr(field, "related_model", None)

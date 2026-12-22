@@ -140,3 +140,49 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
             with self._granted(model):
                 values = self.client.post(self.url_filter_values(model._meta.model_name), {"field": "state"}, format="json")
             self.assertNotIn("sealed", values.content.decode())
+
+    # -- 14.121 --------------------------------------------------------
+    def test_14_121_an_export_filters_by_known_names_only(self):
+        """
+        Scenario 14.121: the filter tree of an export
+        Given: a model whose manager adds a value worked out from a hidden field, and a child model
+        When: an export filters by that value, and by the hidden field through ``pk``
+        Then: both are refused; a filter by ``pk`` itself works
+        """
+        def export(model, *path, entry):
+            tree = {"entries": [entry]}
+            for part in reversed(path):
+                tree = {"children": {part: tree}}
+            return self.client.post(self.url_export(model) + "?activeFilterTree=" + json.dumps(tree), {}, format="json")
+
+        QueryDoubledItem.objects.create(name="sealed", state="sealed", amount=50)
+        shown = QueryDoubledItem.objects.create(name="open", amount=1)
+        QueryBuilding.objects.create(name="sealed", state="sealed", amount=50)
+        with self._granted(QueryDoubledItem, QueryBuilding):
+            for value in (100, 101):
+                self.assertRefused(export("querydoubleditem", "doubled", entry=value))
+            for value in (50, 51):
+                self.assertRefused(export("querybuilding", "pk", "amount", entry=value))
+            self.assertEqual(export("querydoubleditem", "pk", entry=shown.pk).status_code, status.HTTP_200_OK)
+
+    # -- 14.122 --------------------------------------------------------
+    def test_14_122_the_policy_knows_what_it_allows(self):
+        """
+        Scenario 14.122: names the policy can't resolve
+        Given: a request
+        When: the policy is asked for ``pk``, a lookup on a key, a value a manager adds, and a wrong name
+        Then: it follows ``pk`` to the model's key, allows the lookup, and refuses the others
+        """
+        request = SimpleNamespace(user=self.user, user_permissions=(), query_params={}, client_roles=[])
+
+        def allowed(model, path):
+            return filter_policy.path_allowed(model, path, request)
+
+        self.assertTrue(allowed(QuerySealedOrder, "pk"))
+        self.assertTrue(allowed(QuerySealedOrder, "item__isnull"))
+        self.assertTrue(allowed(QuerySealedOrder, "item__pk"))
+        self.assertTrue(allowed(QuerySealedOrder, "name__icontains"))
+        self.assertFalse(allowed(QueryDoubledItem, "doubled"))
+        self.assertFalse(allowed(QuerySealedOrder, "item__nothing"))
+        steps = [(model.__name__, field.name) for model, field, _ in filter_policy.path_steps(QueryBuilding, "pk__amount")]
+        self.assertIn(("QueryAsset", "amount"), steps)
