@@ -20,6 +20,7 @@ Run: python -m lex pytest lex/test_project/tests/permissions/test_4ab_filter_val
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from unittest.mock import patch
 
@@ -212,13 +213,18 @@ class TestCluster04ab_FilterValuesPermissions(E2ETestCase):
         self.addCleanup(patcher.stop)
 
     # -- 4.164 ----------------------------------------------------------
+    @patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_04_121_a_field_hidden_on_some_rows_is_counted_only_where_readable(self):
         """
         Scenario 4.164: per-row field hiding
         Given: two open rows in north, two private rows (north, south) that hide region
         When: region values are asked for
-        Then: only the open rows count: north 2; south never appears
+        Then: by default the column is refused; with LEX_SEC_FILTERS=false only the open rows
+              count: north 2; south never appears
         """
+        with patch.dict(os.environ, {"LEX_SEC_FILTERS": "true"}):
+            resp = self._post(ROWS, {"field": "region"})
+            self.assertEqual((resp.status_code, resp.json()["code"]), (400, "FILTER_NOT_ALLOWED"))
         self.assertEqual(self._counts(ROWS, "region"), {"north": 2})
 
     # -- 4.165 ----------------------------------------------------------
@@ -233,12 +239,13 @@ class TestCluster04ab_FilterValuesPermissions(E2ETestCase):
         self.assertEqual(self._counts(ROWS, "is_private"), {"false": 2, "true": 2})
 
     # -- 4.166 ----------------------------------------------------------
+    @patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_04_123_a_field_readable_on_no_row_gives_an_empty_list(self):
         """
         Scenario 4.166: nothing to show is not an error
         Given: the other filters keep only the private rows, each of which hides region; region
                is still a column the caller may filter by, since the open rows show it
-        When: region values are asked for under that filter
+        When: region values are asked for under that filter, with LEX_SEC_FILTERS=false
         Then: 200 with no values. (A field withheld on every record -- one the caller may not
               filter by at all -- is refused like a field that does not exist: 4.175.)
         """

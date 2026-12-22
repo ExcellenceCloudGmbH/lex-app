@@ -1074,9 +1074,9 @@ A filter on a field reveals its value even when no response contains it. A list 
 
 **Status:** ✅ Complete (2026-10-18) — 9 pass. Batch: [14f](batches.md).
 
-### 14m. Stable paging, and fields hidden on some rows only ✅
+### 14m. Stable paging ✅
 
-Walking the pages of a list shows every row once, so no paged order may leave two rows equal. And an answer never depends on a field value the caller may not read.
+Walking the pages of a list shows every row once, so no paged order may leave two rows equal.
 
 | # | Scenario | What We Assert |
 |---|----------|----------------|
@@ -1089,8 +1089,31 @@ Walking the pages of a list shows every row once, so no paged order may leave tw
 | 14.93 | groups of a foreign key ordered by a repeated name | the foreign key's column ends the order |
 | 14.94 | `?ordering=` on a grouped grid | groups are not split |
 | 14.95 | export of a sorted grid | same order as the grid |
-| 14.96 | rows with a field hidden on some of them | the row hides it |
-| 14.97 | the same field as total, group key, pivot column, filter, sort (a–e) | the answer does not depend on it (xfail, BUG-059) |
-| 14.98 | the same field as GET filter and ordering (a–b) | the answer does not depend on it (xfail, BUG-059) |
 
-**Status:** ✅ Complete (2026-12-22) — 10 pass, 7 xfail. Batch: [14m](batches.md).
+**Status:** ✅ Complete (2026-12-22) — 9 pass. Batch: [14m](batches.md).
+
+### 14n. Fields hidden on some records ✅
+
+A field that `permission_read` hides on some records may not decide anything that is worked out over all of them.
+
+| # | Scenario | What We Assert |
+|---|----------|----------------|
+| 14.96 | lists that do not use the field | keep working; the record hides it |
+| 14.97 | grid total, group, pivot, filter, sort | 400 `FILTER_NOT_ALLOWED` naming the field |
+| 14.98 | GET filters, lookups, ordering, keys only | refused |
+| 14.99 | `filter_values` for the field and filtered by it | refused; other columns listed |
+| 14.100 | exports that filter, sort, group, total or select by it | refused; other exports written |
+| 14.101 | the request's own conditions, `as_of` included | do not change the refusal |
+| 14.102 | records the caller cannot read, or that show no field | do not count and are not listed |
+| 14.103 | a rule that raises | every field refused; `LEX_SEC_FAIL_CLOSED=false` answers |
+| 14.104 | a path through a foreign key | the related model must be readable whole; its key is free |
+| 14.105 | sorting by a foreign key | judged by the related model's own ordering |
+| 14.106 | `Meta.ordering` by the field | replaced by the primary key |
+| 14.107 | legacy `can_read` | honoured |
+| 14.108 | history tables and `as_of` | judged by their versions; own columns free |
+| 14.109 | audit log payload | refused; other columns free |
+| 14.110 | models without such a rule | same queries, rule asked as often |
+| 14.111 | `LEX_SEC_FILTERS=false` | as before |
+| 14.112 | global search (PostgreSQL) | finds a record by what it shows |
+
+**Status:** ✅ Complete (2026-12-22) — 16 pass, 1 skip on SQLite. Batch: [14n](batches.md).

@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 98
+max_scenario: 112
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -264,17 +264,31 @@ letters:
       like a bare ?salary=, the same lookups on name filter, and LEX_SEC_FILTERS=false applies
       them. 14.85 and 14.86 pin behaviour the merge already gives.
   m:
-    title: Stable paging, and fields hidden on some rows only
-    scenarios: 14.87-14.98
+    title: Stable paging
+    scenarios: 14.87-14.95
     status: complete
     tests:
-      pass: 10
+      pass: 9
       skip: 0
-      xfail: 7
+      xfail: 0
     note: >-
-      14.87-14.95: every paged order ends with a unique key (rows: the primary key, groups: the
-      group's own column) on the grid POST, the audit log, group and pivot levels, the GET list
-      and the flat exports; an ?ordering= in the URL no longer splits groups. Eight of these nine fail
-      on lex-app-v2 without the fix, on SQLite and on PostgreSQL 18; 14.88 passes on both. On
-      PostgreSQL 14.87 repeats and loses rows without the fix. 14.96 pins that a listed row hides
-      its own field; 14.97a-e and 14.98a-b are strict xfails for BUG-059.
+      Every paged order ends with a unique key (rows: the primary key, groups: the group's own
+      column) on the grid POST, the audit log, group and pivot levels, the GET list and the flat
+      exports; an ?ordering= in the URL no longer splits groups. Eight of these nine fail without
+      the fix, on SQLite and on PostgreSQL 18; 14.88 passes on both. On PostgreSQL 14.87 repeats
+      and loses rows without the fix.
+  n:
+    title: Fields hidden on some records
+    scenarios: 14.96-14.112
+    status: complete
+    tests:
+      pass: 16
+      skip: 1
+      xfail: 0
+    note: >-
+      A filter, order, group, pivot, total, value list or export may use a field only when the
+      caller may read it on every record they may read (BUG-059). Judged on all records before any
+      condition of the request, refused with FILTER_NOT_ALLOWED, behind LEX_SEC_FILTERS. 14.110
+      pins that a model without such a rule runs the same queries as before. 14.112 (global search)
+      needs PostgreSQL and passes there; it is skipped on SQLite. 14.62, 14.65, 14.73, 14.75, 4.164, 4.166,
+      4.172 and 4.174 count per record with LEX_SEC_FILTERS=false now, because the default refuses.
