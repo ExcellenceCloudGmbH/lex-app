@@ -77,11 +77,11 @@
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 5.130 – 5.138 |
+| Scenario range | 5.130 – 5.139 |
 | Type | E |
 | Files covered | `lex/api/views/model_entries/History.py`, `lex/api/serializers/base_serializers.py` (`_unwrap_instance`, `_get_base_user_context`, `model2serializer`, `_wrap_custom_serializer`) |
 | Test file | `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py` |
 | Test classes | `TestCluster05p_VersionsJudgedOneByOne` |
 | Fixtures | `HistSlot`, `HistPart` in `history/models.py` |
-| Tests landed | **9 pass / 0 fail** |
+| Tests landed | **10 pass / 0 fail** |
 | Status | ✅ Complete — BUG-072 and BUG-073; the grid of versions is batch 14o |

@@ -136,5 +136,18 @@ class RuleVisit(LexModel):
         app_label = "lex_app"
 
 
+@_open
+class RuleShop(RulePlace):
+    """A place with a rule of its own: a closed shop is not read."""
+
+    closed = models.BooleanField(default=False)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.deny("closed") if self.closed else PermissionResult.allow_all("rule tests")
+
+
 RULE_MODELS = [
-    WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote, RuleVan, RulePlace, RuleVisit]
+    WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote, RuleVan, RulePlace, RuleVisit, RuleShop]

@@ -59,10 +59,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
             return queryset
         if name == "AuditLog":
             return self._handle_auditlog(request, queryset)
-        queryset = self._handle_lexmodel_default(request, queryset)
-        for keys in self.hidden_children(request, queryset.model):
-            queryset = queryset.exclude(**{f"{self._record_key(queryset.model)}__in": keys})
-        return queryset
+        return self._handle_lexmodel_default(request, queryset)
 
     @staticmethod
     def _record_key(model_class) -> str:
@@ -77,7 +74,8 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         if not strict("NOT_FOUND"):
             return []
         found, tracked = [], _resolve_history_source_model(model_class) or model_class
-        for relation in tracked._meta.get_fields(include_hidden=True):
+        meta = getattr(tracked, "_meta", None)
+        for relation in meta.get_fields(include_hidden=True) if meta is not None else ():
             if not (isinstance(relation, OneToOneRel) and relation.parent_link):
                 continue
             child = relation.related_model
@@ -283,6 +281,13 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         return queryset
 
     def _handle_lexmodel_default(self, request, queryset):
+        """The rows the model's own rule shows, without the hidden records of the models that inherit from it."""
+        model_class, queryset = queryset.model, self._shown_by_own_rule(request, queryset)
+        for keys in self.hidden_children(request, model_class):
+            queryset = queryset.exclude(**{f"{self._record_key(model_class)}__in": keys})
+        return queryset
+
+    def _shown_by_own_rule(self, request, queryset):
         target_model, lookup_field = self._get_default_permission_target(queryset.model)
         if target_model is not None and lookup_field:
             queryset = self._apply_default_permission_read_filter(

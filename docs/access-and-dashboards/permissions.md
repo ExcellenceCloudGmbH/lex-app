@@ -198,7 +198,7 @@ The rule for a record holds wherever the record appears, not only in its own tab
 - **An overridden `can_read`** counts beside `permission_read`. A record it shows nothing of doesn't exist for the user: its page, its history and its audit entries answer as for a missing record, and lists and value lists show its key instead of its name.
 - **A record of a model that inherits from another model** is also a row of that parent model. If the user may not read the record, the parent's list, page and history don't show it either.
 - **A new link** to a record the user may not read is refused as if the record didn't exist. A link that is already there may stay.
-- **Superusers and API keys** have no grants of their own in many projects. They may link to, and see the names of, related records whose model leaves the decision to Keycloak.
+- **Superusers and API keys** have no grants of their own in many projects. They may link to, see the names of and filter by related records whose own model keeps the default permissions. Only the rule of that model counts here, not the rule of a model that inherits from it.
 
 `LEX_SEC_NOT_FOUND=false` switches this off, except for the audit entries, which follow `LEX_SEC_READ_SURFACES`.
 
@@ -209,7 +209,7 @@ An export contains what the user may both **read and export**. `permission_expor
 - A record the user may not read is left out.
 - A record the user may read but not export comes with its key alone, and with `created_by` and `edited_by` where the user may read them. So without the export right, the file lists only the keys of records you may read. If none of the chosen columns is a key, it is added in front. Groups and totals leave such a record out.
 - A cell is blank where its record hides the field from reading or from exports. If no record shows the field, a grid export leaves the column out.
-- Columns through a foreign key, such as `bonus.amount`, go by the rules of the record they come from. A related record the user may not read and export is written as its key instead of its name.
+- Columns through a foreign key, such as `bonus.amount`, go by the rules of the record they come from. A related record the user may not read and export is written as its key instead of its name. Where a related record may hide something, a column with the name of the key, such as `bonus_id`, holds the key; ask for `bonus` to get the name.
 - Groups, pivots and totals by a field that some records keep out of exports are refused with `400` and `FILTER_NOT_ALLOWED`.
 - A computed column (a property of the model, or a method named in `lex_export_methods`, that no serializer declares) is written only for records that hide nothing, because it may tell a hidden value.
 - A property that returns another record follows that record's rules, as a foreign key does. A property that returns a plain value it took from another record is written as it is: your code decides what it tells. Return the record itself, or leave such a property out, if the value isn't for everyone.

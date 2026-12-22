@@ -286,3 +286,19 @@ class TestCluster05p_VersionsJudgedOneByOne(E2ETestCase):
             self.assertEqual([row["snapshot"].get("title") for row in self._history(slot.pk)], ["Two", None])
             grid = self.client.get(self.url_list("historicalhistslot"))
         self.assertEqual([row["title"] for row in self.extract_results(grid.data)], ["Two"])
+
+    # -- 5.139 ---------------------------------------------------------
+    def test_5_139_a_deleted_record_is_judged_by_its_last_version(self):
+        """
+        Scenario 5.139: the history of a record that is gone
+        Given: two deleted records: one was closed at last, one was closed first and open at last
+        When: their histories are read
+        Then: the first isn't found, as if it had never existed; of the second the open versions have their values
+        """
+        shut, opened = self._slot(("One", "open"), ("Two", "closed")), self._slot(("Three", "closed"), ("Four", "open"))
+        keys = shut.pk, opened.pk
+        shut.delete()
+        opened.delete()
+        self.assertEqual(self.client.get(self.url_history(SLOT, keys[0])).status_code, 404)
+        titles = {row["snapshot"].get("title") for row in self._history(keys[1])}
+        self.assertEqual(titles, {"Four", None})

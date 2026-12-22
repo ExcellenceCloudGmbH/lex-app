@@ -81,7 +81,7 @@
 
 ### 5p. Each version, and each record of a version, by its own values ✅
 
-**Scenario range:** 5.130 – 5.138. **Test file:** `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py`. **Type:** E.
+**Scenario range:** 5.130 – 5.139. **Test file:** `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py`. **Type:** E.
 
 | # | Scenario | Expected |
 | --- | --- | --- |
@@ -94,3 +94,4 @@
 | 5.136 | An `id` that a serializer declares, on a model whose key has another name | Written |
 | 5.137 | A version corrected to one the caller may not read | No values, no reason, no earlier records |
 | 5.138 | One version that cannot be built | Without values, missing in the table; the others are there |
+| 5.139 | The history of a deleted record | Judged by its last version |

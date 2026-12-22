@@ -145,7 +145,9 @@ class ExportColumns:
             owner = next(cls for cls in model.__mro__ if name in vars(cls))
             return VALUE if name in given_out or not owner.__module__.startswith(_FRAMEWORK) else None
         if static is not None:
-            named = name in read or name in (getattr(model, "lex_export_methods", None) or ())
+            named = getattr(model, "lex_export_methods", None) or ()
+            # A single name in brackets without a comma is text, whose parts are no names.
+            named = name in read or name in ((named,) if isinstance(named, str) else named)
             if inspect.isfunction(static) and named and name not in _framework_names():
                 return None if getattr(static, "alters_data", False) else METHOD
             return None

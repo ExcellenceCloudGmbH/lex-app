@@ -111,6 +111,11 @@ class TestCluster13l_ComputedColumns(read_rules.ReadRulesCase):
             def get_extra(self, obj):
                 return "extra"
 
+        for text, there in (("close_books_now", False), ("close_books", True)):  # a name without a comma is text
+            ExportActingItem.DONE.clear()
+            with mock.patch.object(ExportActingItem, "lex_export_methods", text):
+                self.assertEqual("close_books" in self._acting("close_books")[0], there)
+            self.assertEqual("close_books" in ExportActingItem.DONE, there)
         with mock.patch.object(ExportActingItem, "api_serializers", {"own": Own}, create=True):
             row = self._acting("close_books", "delete", "extra")[0]
         self.assertEqual(row, {"name": "open", "close_books": "closed", "extra": None})
@@ -198,8 +203,9 @@ class TestCluster13l_KeysAndRights(read_rules.ReadRulesCase):
         self.assertTrue(all(row["history_id"] for row in versions))
 
         for model in (RULED, ExportRuledItem.history.model._meta.model_name):
-            rows = self._rows(self._grid("name", "amount", model=model))
+            rows = self._rows(self._grid("name", "amount", "short_description", model=model))
             self.assertEqual([row["name"] for row in rows], [None, "open"])
+            self.assertEqual([row["short_description"] is None for row in rows], [True, False])
             self.assertTrue(all(row["id"] for row in rows))
         with self._granted([{"rsname": "lex_app.FastExportItem", "resource_set_id": str(kept.pk), "scopes": ["export"]}]):
             rows = self._rows(self._grid("name", "short_description", "compute_amount_times_count", model=FAST))

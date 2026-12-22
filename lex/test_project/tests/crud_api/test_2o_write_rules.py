@@ -22,6 +22,7 @@ import pytest
 from django.db import connection
 from rest_framework.test import APIRequestFactory
 
+from lex.api.middleware.keycloak_permissions import KeycloakPermissionsMiddleware
 from lex.api.serializers.base_serializers import model2serializer
 from lex.api.utils.api_key_requests import APIKeyRequestIdentity
 from lex.api.views.global_search_for_models.Search import Search
@@ -30,7 +31,7 @@ from lex.core.mixins.ModelModificationRestriction import ModelModificationRestri
 from lex.core.models.LexModel import LexModel, PermissionResult
 
 from ._write_case import WriteCase
-from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink, RuleNote, RulePlace, RuleVisit
+from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink, RuleNote, RulePlace, RuleShop, RuleVisit
 from .write_models import WriteTag
 
 pytestmark = pytest.mark.crud_api
@@ -510,3 +511,37 @@ class TestCluster2o_WhoMayName(RuleCase):
             "history": 0, "one": 200, "exports": [404, 404],
             "related": [[["one", "Place<Mill>"]], [["one", "Mill"]]],
         })
+
+    # -- 2.153 ---------------------------------------------------------
+    def test_2_153_a_parent_model_left_to_the_grants(self):
+        """
+        Scenario 2.153: a parent model with the default permissions, and a child model with a rule of its own.
+        Given: a plain place, an open and a closed shop, and a person with a grant for all places
+        When: the person reads the places' list, the grid with a sort, the values of the name, the history and the export
+        Then: the closed shop is in none of them, and is answered as missing; the open one and the place are there
+        """
+        for name, closed in (("Mill", None), ("Bakery", False), ("Closed", True)):
+            RulePlace.objects.create(name=name) if closed is None else RuleShop.objects.create(name=name, closed=closed)
+        for shop in RuleShop.objects.all():
+            RulePlace.objects.get(pk=shop.pk).save()  # so that the places' history has it as well
+        grants = [{"rsname": f"lex_app.{name}", "resource_set_id": None, "scopes": ["read", "list", "export"]}
+                  for name in ("RulePlace", "HistoricalRulePlace")]
+
+        def granted(middleware, request):
+            request.user_permissions, request.userinfo, request.client_roles = grants, {}, []
+            return middleware.get_response(request)
+
+        with mock.patch.object(KeycloakPermissionsMiddleware, "__call__", granted):
+            sort = {"startRow": 0, "endRow": 10, "sortModel": [{"colId": "name", "sort": "asc"}]}
+            grid = self.client.post(self.url_list("ruleplace"), sort, format="json").json()
+            values = self.client.post("/api/model_entries/ruleplace/filter_values", {"field": "name"}, format="json").json()
+            sheet = pd.read_excel(BytesIO(b"".join(self.client.post(self.url_export("ruleplace"), {}).streaming_content)))
+            found = [
+                [row["name"] for row in self.extract_results(self.client.get(self.url_list("ruleplace")).data)],
+                [row["name"] for row in grid["rowData"]],
+                [row["name"] for row in self.extract_results(self.client.get(self.url_list("historicalruleplace")).data)],
+                [one["label"] for one in values["values"]], list(sheet["name"]),
+            ]
+            missing = self.client.get(self.url_detail("ruleplace", RulePlace.objects.get(name="Closed").pk)).status_code
+        self.assertEqual([sorted(names) for names in found], [["Bakery", "Mill"]] * 5)
+        self.assertEqual((grid["rowCount"], missing), (2, 404))
