@@ -6,7 +6,7 @@ primary key always ends a list of rows, and the group's own key always ends a
 list of groups. A regression makes rows vanish from a sorted grid on PostgreSQL,
 which may arrange equal rows differently for every page. SQLite usually keeps
 them in place, so these tests read the ORDER BY of the page query as well.
-Cluster 14m — scenarios 14.87–14.95. Type: E.
+Cluster 14m — scenarios 14.87–14.95, 14.119. Type: E.
 Covers: lex/api/views/model_entries/List.py (``with_stable_order``, ``_apply_leaf_order``,
 ``_group_order_key``, ``CustomPageNumberPagination``, ``_execute_group_level``,
 ``_execute_pivot_mode``), lex/api/views/file_operations/ModelExport.py (flat exports).
@@ -15,7 +15,9 @@ Run: python -m lex pytest lex/test_project/tests/queries/test_14m_stable_paging.
 
 from __future__ import annotations
 
+import itertools
 import re
+from datetime import date
 from unittest import mock
 
 import pytest
@@ -271,3 +273,46 @@ class TestCluster14m_StablePaging(E2ETestCase):
         self.assertEqual(
             _order_terms(captured, "lex_app_queryitem"), ["lex_app_queryitem.status ASC", "lex_app_queryitem.id ASC"],
         )
+
+    # -- 14.119 --------------------------------------------------------
+    def test_14_119_the_pages_together_are_the_unpaged_list(self):
+        """
+        Scenario 14.119: repeated and empty values, and blocks of different sizes
+        Given: 23 items on three dates and without one, and notes that are repeated, blank or missing
+        When: the grid POST and the GET list are read whole and in blocks of 1, 2, 5, 7, 22 and 23,
+              sorted by the date and by the note, up and down
+        Then: the pages put together are the unpaged list in exactly its order, in which rows with
+              the same value stand together, by id
+        """
+        QueryItem.objects.all().delete()
+        days = [None, date(2026, 1, 2), date(2026, 1, 1), None, date(2026, 1, 2)]
+        notes = ["b", None, "", "a", "b", "", None]
+        rows = [
+            QueryItem.objects.create(name=f"row {n}", created_on=days[n % 5], note=notes[n % 7]) for n in range(23)
+        ]
+        value_of = {field: {row.pk: getattr(row, field) for row in rows} for field in ("created_on", "note")}
+
+        def grid(field, down, start, size):
+            sort = [{"colId": field, "sort": "desc" if down else "asc"}]
+            return [row["id"] for row in self._post(ITEM, startRow=start, endRow=start + size, sortModel=sort)["rowData"]]
+
+        def listed(field, down, start, size):
+            params = {"ordering": f"-{field}" if down else field, "perPage": size, "page": start // size + 1}
+            resp = self.client.get(self.url_list(ITEM), params)
+            self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content[:300])
+            return [row["id"] for row in resp.json()["results"]]
+
+        for read, field, down in itertools.product((grid, listed), ("created_on", "note"), (False, True)):
+            whole = read(field, down, 0, 100)
+            values = value_of[field]
+            filled = [pk for pk in whole if values[pk] is not None]
+            empty = [pk for pk in whole if values[pk] is None]
+            by_value = sorted(sorted(filled), key=values.get, reverse=down)
+            with self.subTest(read=read.__name__, field=field, down=down):
+                self.assertEqual(filled, by_value)
+                self.assertEqual(empty, sorted(pk for pk in values if values[pk] is None))
+                self.assertIn(whole, (filled + empty, empty + filled))
+            for size in (1, 2, 5, 7, 22, 23):
+                with self.subTest(read=read.__name__, field=field, down=down, size=size):
+                    pages = [pk for start in range(0, len(rows), size) for pk in read(field, down, start, size)]
+                    self.assertEqual(pages, whole)
