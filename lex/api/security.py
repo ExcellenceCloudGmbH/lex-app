@@ -62,6 +62,8 @@ def _memo(request) -> dict:
 
 
 def _memo_key(kind: str, instance):
+    # A record made from a version's values has the record's key: its decision is kept under the version's row.
+    instance = getattr(instance, "_lex_version_row", instance)
     pk = getattr(instance, "pk", None)
     meta = getattr(type(instance), "_meta", None)
     label = getattr(meta, "label", None)

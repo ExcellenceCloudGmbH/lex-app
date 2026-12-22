@@ -96,7 +96,7 @@ class TestCluster05_11_FallbackSnapshot(SimpleTestCase):
         # ``_get_snapshot`` is a plain method — instantiate without
         # wiring a request.
         view = HistoryModelEntry()
-        return view._get_snapshot(record, serializer_class=None)
+        return view._get_snapshot(record)
 
     # -- 5.11 ----------------------------------------------------------
     def test_5_11_fallback_snapshot_contract(self) -> None:

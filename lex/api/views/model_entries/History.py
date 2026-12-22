@@ -5,7 +5,10 @@ Returns the full history of a record, optionally time-travelling to
 a specific system-time snapshot using the ``?as_of`` query parameter.
 """
 
+import logging
+
 from django.db.models import Prefetch
+from lex.api.serializers.base_serializers import LexSerializer
 from lex.api.security import is_readable, read_result
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.permissions.UserPermission import UserPermission
@@ -16,6 +19,8 @@ from rest_framework.response import Response
 from lex.api.utils.api_key_requests import HasAPIKey
 
 from lex.core.security_flags import strict
+
+logger = logging.getLogger(__name__)
 
 
 class HistoryModelEntry(ListAPIView):
@@ -59,17 +64,11 @@ class HistoryModelEntry(ListAPIView):
             request, HistoryModel, pk_name, pk
         )
 
-        # ── Serialize ──
-        data = []
-        for record in history_qs:
-            entry = self._serialize_record(
-                record,
-                serializer_class=serializer_class,
-                serializer_context=serializer_context,
-            )
-            data.append(entry)
+        # One serializer for every version: it reads the user's groups once, not once a version.
+        serializer = serializer_class(context=serializer_context) if serializer_class else None
 
-        return Response(data)
+        # ── Serialize ──
+        return Response([self._serialize_record(record, serializer=serializer) for record in history_qs])
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -84,7 +83,12 @@ class HistoryModelEntry(ListAPIView):
         latest = HistoryModel.objects.filter(**{pk_name: pk}).order_by("-valid_from", "-history_id").first()
         if latest is None:
             return True
-        return bool(read_result(request, latest.instance).allowed)
+        try:
+            last = LexSerializer._unwrap_instance(latest)
+        except Exception:
+            logger.exception("%s %s: its last version cannot be judged; its history is withheld", model_class.__name__, pk)
+            return False
+        return bool(read_result(request, last).allowed)
 
     def _get_history_queryset(self, request, HistoryModel, pk_name, pk):
         """Build the queryset, switching between valid-time and system-time."""
@@ -130,7 +134,7 @@ class HistoryModelEntry(ListAPIView):
 
         return queryset
 
-    def _serialize_record(self, record, serializer_class=None, serializer_context=None):
+    def _serialize_record(self, record, serializer=None):
         """Serialize a single history or meta-history record."""
 
         # Determine effective record (meta wraps history, but copies fields)
@@ -140,19 +144,15 @@ class HistoryModelEntry(ListAPIView):
         user_info = self._get_user_info(effective_record)
 
         # ── Snapshot data ──
-        snapshot = self._get_snapshot(
-            effective_record,
-            serializer_class=serializer_class,
-            serializer_context=serializer_context,
-        )
+        snapshot = self._get_snapshot(effective_record, serializer=serializer)
 
         # ── System history (Level 2 meta records) ──
         system_history = self._get_system_history(record)
 
         change_reason = record.history_change_reason
-        if strict("READ_SURFACES") and serializer_class and not snapshot:
-            # A version the caller may not read: no editor or reason either.
-            user_info, change_reason = None, None
+        if strict("READ_SURFACES") and serializer is not None and not snapshot:
+            # A version the caller may not read: no editor, reason or records of it either.
+            user_info, change_reason, system_history = None, None, []
 
         return {
             "history_id": record.history_id,
@@ -193,11 +193,10 @@ class HistoryModelEntry(ListAPIView):
             "name": name,
         }
 
-    def _get_snapshot(self, record, serializer_class=None, serializer_context=None):
+    def _get_snapshot(self, record, serializer=None):
         """Serialize the data fields of a history record."""
-        if serializer_class:
-            serializer = serializer_class(record, context=serializer_context or {})
-            return serializer.data
+        if serializer is not None:
+            return serializer.to_representation(record)
 
         # Fallback: manual field serialization
         CONTROL_FIELDS = {

@@ -441,34 +441,22 @@ class LexSerializer(serializers.ModelSerializer):
     # ------------------------------------------------------------------
     @staticmethod
     def _unwrap_instance(instance):
-        """Unwrap History / MetaHistory wrappers to reach the concrete model."""
-        target = instance
+        """The record a History / MetaHistory row describes, made from the row's own values.
 
-        # 1. Unwrap Meta wrapper if present (Level 2 -> Level 1)
-        if hasattr(target, 'history_object') and target.history_object:
-            target = target.history_object
-
-        # 2. Unwrap History wrapper (Level 1 -> Main)
-        unwrapped = False
-        try:
-            possible = getattr(target, 'instance', None)
-            if possible:
-                target = possible
-                unwrapped = True
-        except Exception:
-            pass
-
-        if not unwrapped and hasattr(target, 'instance_type'):
-            try:
-                ModelClass = target.instance_type
-                init_kwargs = {}
-                for field in ModelClass._meta.fields:
-                    if hasattr(target, field.attname):
-                        init_kwargs[field.attname] = getattr(target, field.attname)
-                target = ModelClass(**init_kwargs)
-            except Exception:
-                pass
-
+        A version is judged by what it says itself: never by the row it points to, which may have been corrected or
+        deleted since. An instance that is no such row is returned as it is. A row the record cannot be made from
+        raises: the caller withholds it.
+        """
+        root = _resolve_history_source_model(type(instance))
+        if root is None:
+            return instance
+        target = root(**{
+            field.attname: getattr(instance, field.attname)
+            for field in root._meta.concrete_fields
+            if hasattr(instance, field.attname)
+        })
+        # Every version has the record's key: a decision remembered for one must not answer for the others.
+        target._lex_version_row = instance
         return target
 
     # ------------------------------------------------------------------
@@ -887,7 +875,11 @@ class LexSerializer(serializers.ModelSerializer):
         A hook that raises withholds the record when ``LEX_SEC_FAIL_CLOSED``
         is on (the default) and propagates when it is off.
         """
-        target_instance, target_caps = self._resolve_permission_target(instance)
+        try:
+            target_instance, target_caps = self._resolve_permission_target(instance)
+        except Exception:
+            logger.exception("%s row %s: its record cannot be made; row withheld", type(instance).__name__, instance.pk)
+            return instance, set()
 
         visible_fields = None
 
