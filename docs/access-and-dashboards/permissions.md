@@ -182,7 +182,8 @@ Models that keep the default `permission_read` and `can_read` are not affected. 
 
 An export contains what the user may both **read and export**. `permission_export` narrows `permission_read`, it never widens it:
 
-- A record the user may not read, or not export, is left out.
+- A record the user may not read is left out.
+- A record the user may read but not export comes with its key alone, and with `created_by` and `edited_by` where the user may read them. So without the export right, the file lists only the keys of records you may read. Groups and totals leave such a record out.
 - A cell is blank where its record hides the field from reading or from exports. If no record shows the field, a grid export leaves the column out.
 - Columns through a foreign key, such as `bonus.amount`, go by the rules of the record they come from. A related record the user may not read and export is written as its key instead of its name.
 - Groups, pivots and totals by a field that some records keep out of exports are refused with `400` and `FILTER_NOT_ALLOWED`.
@@ -272,6 +273,6 @@ Permissions are enforced at every layer:
 - **Grid cells** — fields the user can't read are hidden; fields they can't edit are read-only
 - **Action buttons** — the Create and Delete buttons are hidden if the user doesn't have those permissions
 - **Inline editing** — attempting to edit a restricted field shows it as disabled
-- **Exports** — records and fields the user can't both read and export are left out of the file
+- **Exports** — records the user can't read are left out of the file, and so are the values they can't both read and export
 
 See [[using-the-app/the-grid/index|The Grid]] for how permissions appear in the user interface.

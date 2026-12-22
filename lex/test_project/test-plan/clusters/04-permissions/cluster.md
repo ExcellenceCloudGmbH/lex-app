@@ -25,7 +25,7 @@
 | 4.10 | `UserContext.from_request` builds correct context | Groups, scopes, roles, email correctly populated |
 | 4.11 | API key context | `client_roles` includes "api_key", scopes from key identity |
 | 4.12 | `with_instance` resolves instance-specific Keycloak scopes | Scopes matched by `rsname` and `resource_set_id` |
-| 4.40 | `permission_export` full deny at the export endpoint (sub-cluster 4h) | POST `/api/<model>/export` → 404, nothing to export: a record needs the read right and the export right (BUG-062). With `LEX_SEC_READ_SURFACES=false` the rows come with every domain field blank, as before. |
+| 4.40 | `permission_export` full deny at the export endpoint (sub-cluster 4h) | POST `/api/<model>/export` → 200 with rows present (read open) but every domain field blanked; only the framework's `{id, created_by, edited_by}` columns may carry data. Pins the union behaviour in `ModelExportView.get_exportable_fields_for_object` against both over-restrictive (rows dropped) and over-permissive (domain leaks) drift. |
 | 4.41 | Full `permission_read` deny at the detail endpoint (sub-cluster 4e) | GET `/api/<model>/<id>/` for a row whose `permission_read` returns `deny` → 404 by default (LEX_SEC_NOT_FOUND); with `LEX_LEGACY_SECURITY=true` the old 200 with `{}` and no domain fields / `id` leakage. List endpoints already drop denied rows; this pins the serializer guard for guessed detail URLs. |
 
 ---

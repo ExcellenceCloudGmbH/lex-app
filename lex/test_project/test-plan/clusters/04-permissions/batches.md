@@ -292,7 +292,6 @@ must not open a check on the whole model.
 | Test classes | `TestCluster04ai_FileEndpointsReadRules` |
 | Fixtures | `SecretDocument` (4o), `PartlySecretDocument` (new); SharePoint mocked |
 | Tests landed | **3 pass / 0 fail** |
-| Also changed | 4.40 and 4.93 follow BUG-062: an export needs the export right as well |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
 
 ---

@@ -47,6 +47,8 @@ from rest_framework.permissions import IsAuthenticated
 from lex.api.utils.api_key_requests import HasAPIKey
 
 MAX_AG_EXPORT_ROWS = 1_000_000
+#: Who created and edited a record: exported with its key, where the caller may read them.
+EXPORT_AUTHORS = frozenset({"created_by", "edited_by"})
 AG_GROUP_HIERARCHY_COLUMN = "__ag_group_hierarchy_label"
 AG_GROUP_HIERARCHY_DEPTH_COLUMN = "__ag_group_hierarchy_depth"
 
@@ -177,19 +179,30 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
     def get_exportable_fields_for_object(self, obj, request):
         """The fields of ``obj`` the caller may read and export; an empty set leaves the record out.
 
+        A record they may read but not export keeps its keys, and who created and edited it where they may read that.
         The read rule applies under LEX_SEC_READ_SURFACES; without it the export rule decides alone, as before.
         """
         if not strict("READ_SURFACES"):
-            return self._fields_by_export_rule(obj, request)
+            granted = self._fields_by_export_rule(obj, request)
+            return set() if granted is None else granted | {'id'} | EXPORT_AUTHORS
         fields = {f.name for f in obj._meta.fields}
         # A version of a record is exported by the record's rule; its own columns (who, when) go with it.
         target, _ = self._judge()._resolve_permission_target(obj)
-        exportable = self._fields_by_export_rule(target, request)
-        shown = exportable & self._judge().readable_field_names(obj, request)
-        if not shown:
+        granted = self._fields_by_export_rule(target, request)
+        readable = self._judge().readable_field_names(obj, request)
+        if granted is None or not readable:
             return set()
+        keys = {"id", obj._meta.pk.name} | EXPORT_AUTHORS & readable
+        shown = granted & readable
+        if not shown:
+            return keys
         own = fields - {f.name for f in target._meta.fields} if target is not obj else set()
-        return shown | own | {"id", obj._meta.pk.name}
+        return shown | own | keys
+
+    @staticmethod
+    def _has_only_keys(obj, fields: Set[str]) -> bool:
+        """Whether ``fields`` say no more of ``obj`` than its keys: the caller may not export it."""
+        return fields <= {"id", obj._meta.pk.name} | EXPORT_AUTHORS
 
     def _judge(self):
         """The serializer that says what a record shows. It reads the user's groups once for all records."""
@@ -199,7 +212,8 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             self._export_serializer = LexSerializer()
         return self._export_serializer
 
-    def _fields_by_export_rule(self, obj, request):
+    def _fields_by_export_rule(self, obj, request) -> Optional[Set[str]]:
+        """The fields the export rule grants; ``None`` when it raised and the record is withheld."""
         try:
             # Use new permission system if available
             if hasattr(obj, 'permission_export'):
@@ -230,18 +244,16 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
                     "permission_export of %s raised; row withheld from the export (LEX_SEC_FAIL_CLOSED)",
                     type(obj).__name__,
                 )
-                return set()
+                return None
             # Legacy (LEX_SEC_FAIL_CLOSED=false): all fields on error
             exportable_fields = {f.name for f in obj._meta.fields}
         
-        if strict("READ_SURFACES"):
-            return set(exportable_fields)
-        # Always include basic identifying fields
-        return exportable_fields.union({'id', 'created_by', 'edited_by'})
+        return set(exportable_fields)
 
-    def _restrict_export(self, queryset: QuerySet, request, model) -> QuerySet:
-        """The rows the caller may both read and export (LEX_SEC_READ_SURFACES).
+    def _restrict_export(self, queryset: QuerySet, request, model, grouped: bool) -> QuerySet:
+        """The rows the caller may read (LEX_SEC_READ_SURFACES); those they may not export come with their keys alone.
 
+        ``grouped``: groups and totals have no place for a key, so a record that may not be exported is left out.
         Notes which fields some of them hide, so that only such an export is written cell by cell.
         """
         from lex.api.filter_policy import readable_rows
@@ -252,9 +264,15 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         if self._has_default_export_permissions(tracked):
             # The default rule asks for the export right alone: on the model, or on single records.
             keys = self._export_keys(tracked, request)
-            if keys:
+            if not keys and self._fields_by_export_rule(tracked(), request):
+                return queryset
+            if grouped:
                 return queryset.filter(**{f"{tracked._meta.pk.name}__in": keys})
-            return queryset if self._fields_by_export_rule(tracked(), request) else queryset.none()
+            values = frozenset(f.name for f in tracked._meta.fields) - EXPORT_AUTHORS - {"id", tracked._meta.pk.name}
+            self._hidden_on_some |= values
+            if not keys:
+                self._hidden_on_all |= values
+            return queryset
         if not hasattr(tracked, "permission_export") and not hasattr(tracked, "can_export"):
             return queryset
 
@@ -262,7 +280,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         withheld, hidden, shown = [], set(), set()
         for obj in queryset.iterator(chunk_size=2000):
             allowed = self.get_exportable_fields_for_object(obj, request)
-            if not allowed:
+            if not allowed or grouped and self._has_only_keys(obj, allowed):
                 withheld.append(obj.pk)
                 continue
             hidden |= fields - allowed
@@ -296,10 +314,14 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
     def _related_rows_exportable(self, model, name: str, request) -> bool:
         """Whether every record of ``model`` may be exported with the field ``name``."""
         if self._has_default_export_permissions(model):
-            return not self._export_keys(model, request) and name in self._fields_by_export_rule(model(), request)
+            return not self._export_keys(model, request) and name in (
+                self._fields_by_export_rule(model(), request) or ()
+            )
         if not hasattr(model, "permission_export") and not hasattr(model, "can_export"):
             return True
-        return all(name in self._fields_by_export_rule(obj, request) for obj in model._base_manager.iterator(2000))
+        return all(
+            name in (self._fields_by_export_rule(obj, request) or ()) for obj in model._base_manager.iterator(2000)
+        )
 
     def _written_by_cell(self, model, db_paths: Iterable[str], request, names: bool = False) -> bool:
         """Whether a cell must be judged on its own record, because a rule may hide it on some.
@@ -348,6 +370,8 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             keys = None if judged_by_record(type(obj)) else readable_keys(type(obj), request)
             readable = keys is None or obj.pk in keys
             fields = self.get_exportable_fields_for_object(obj, request) if readable else set()
+            if self._has_only_keys(obj, fields):
+                fields = set()  # its key is the foreign key's own value; nothing else of it is written
             self._related_cells[key] = frozenset(fields)
         return self._related_cells[key]
 
@@ -799,7 +823,10 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             exportable_fields = self.get_exportable_fields_for_object(obj, request)
             if not exportable_fields and strict("READ_SURFACES"):
                 continue
-            exportable_fields = exportable_fields | always_allowed
+            if strict("READ_SURFACES") and self._has_only_keys(obj, exportable_fields):
+                exportable_fields = exportable_fields | {"id_field"}  # the record's name is not a key
+            else:
+                exportable_fields = exportable_fields | always_allowed
             masked_row = {
                 key: value if key in exportable_fields else None
                 for key, value in row.items()
@@ -1339,12 +1366,17 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
 
         return resolver
 
-    def _unless_hidden(self, resolver, request):
-        """``resolver`` for the records that hide nothing: a value computed from a record may tell a hidden field."""
+    def _unless_hidden(self, resolver, request, whole: bool):
+        """``resolver`` for the records that may be exported.
+
+        ``whole``: only for those that hide nothing, because a value computed from a record may tell a hidden field.
+        """
 
         def judged(instance: Any) -> Any:
-            fields = {f.name for f in instance._meta.fields}
-            return resolver(instance) if fields <= self.get_exportable_fields_for_object(instance, request) else None
+            shown = self.get_exportable_fields_for_object(instance, request)
+            if self._has_only_keys(instance, shown) or whole and not {f.name for f in instance._meta.fields} <= shown:
+                return None
+            return resolver(instance)
 
         return judged
 
@@ -1430,19 +1462,29 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             }
 
         declared = exposed_names(model)
+        # Records that may be read but not exported: the sheet says which, and nothing else.
+        key = model._meta.pk.name
+        nothing_exportable = bool(self._hidden_on_all) and (
+            {f.name for f in model._meta.fields} - self._hidden_on_all <= EXPORT_AUTHORS | {"id", key}
+        )
         effective_columns: List[Tuple[str, str, Any]] = []
         for data_key, header, kind, db_path in columns:
             if kind == "db":
                 top = db_path.split("__", 1)[0] if db_path else ""
-                if "__" not in (db_path or "") and top in denied_top_level:
+                if top in denied_top_level and (nothing_exportable or "__" not in db_path):
                     continue
                 resolver = self._make_judged_resolver(db_path, request) if by_cell else self._make_db_resolver(db_path)
                 effective_columns.append((data_key, header, resolver))
             else:
+                if nothing_exportable:
+                    continue
                 resolver = self._make_attr_resolver(data_key)
-                if self._hidden_on_some and data_key not in declared:
-                    resolver = self._unless_hidden(resolver, request)
+                if self._hidden_on_some:
+                    whole = data_key not in declared and data_key != "short_description"
+                    resolver = self._unless_hidden(resolver, request, whole)
                 effective_columns.append((data_key, header, resolver))
+        if nothing_exportable and not {key, "id"} & {name for name, _, _ in effective_columns}:
+            effective_columns.insert(0, (key, key, self._make_db_resolver("pk")))
         if not effective_columns:
             logger.info("[export:%s] universal-stream skipped: no permitted columns", model_name)
             return None
@@ -2095,7 +2137,10 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             # Export only what the caller may read, by the list endpoint's rule, and export (LEX_SEC_READ_SURFACES).
             # After the selection, so that exporting a few records doesn't judge the whole table.
             self._related_cells, self._related_models = {}, {}
-            queryset = self._restrict_export(queryset, request, model)
+            ag_request = ag_export_payload.get("request") if isinstance(ag_export_payload, dict) else None
+            ag_request = self._normalize_ag_request(ag_request) if isinstance(ag_request, dict) else {}
+            grouped = bool(ag_request.get("rowGroupCols") or ag_request.get("pivotMode"))
+            queryset = self._restrict_export(queryset, request, model, grouped)
 
         if isinstance(ag_export_payload, dict) and isinstance(ag_export_payload.get("request"), dict):
             # Try the constant-memory streaming path first. It writes xlsx

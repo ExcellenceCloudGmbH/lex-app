@@ -2,13 +2,14 @@
 
 Intent: "what you see is what you get" -- restricted fields are excluded from
 exported files, and an export applies the read permission. So a record the
-caller may not read, or not export, is missing; a cell is blank where the
+caller may not read is missing, and one they may read but not export comes with
+its keys alone; a cell is blank where the
 record it comes from hides the field, also when it is reached through a foreign
 key; and a related record the caller may not see is written as its key, not by
 its name. Every way to build the file is asked: the plain export, the grid's
 streamed one, the pandas one (a model with its own export rule), a selection,
 groups, and a history table. A model without rules of its own costs no more.
-Cluster 13k — scenarios 13.53–13.64. Type: E.
+Cluster 13k — scenarios 13.53–13.65. Type: E.
 Covers: lex/api/views/file_operations/ModelExport.py, lex/api/filter_policy.py (``readable_rows``),
 lex/api/views/model_entries/filter_backends.py (``readable_ids``).
 Run: python -m lex pytest lex/test_project/tests/exports/test_13k_read_rules.py -v
@@ -213,13 +214,13 @@ class TestCluster13k_ReadRules(E2ETestCase):
         Scenario 13.58: both rules vary by record
         Given: records that hide a field from reading, hide another from exports, or are not exported
         When: they are exported plain and from the grid
-        Then: each cell needs both rights, and the record without the export right is missing
+        Then: each cell needs both rights, and the record without the export right has its key alone
         """
         for state in ("open", "unread", "unexported", "kept"):
             ExportRuledItem.objects.create(name=state, state=state, amount=5, region="north")
         for resp in (self._plain(RULED), self._grid("name", "amount", "region", model=RULED)):
             self.assertEqual(self._by_name(self._rows(resp), "amount", "region"), {
-                "open": (5, "north"), "unread": (5, None), "unexported": (None, "north"),
+                "open": (5, "north"), "unread": (5, None), "unexported": (None, "north"), None: (None, None),
             })
 
     # -- 13.59 ---------------------------------------------------------
@@ -267,7 +268,7 @@ class TestCluster13k_ReadRules(E2ETestCase):
         Scenario 13.61: the default export right, given for one record
         Given: a model with the default export permission, and a user with the right on one record
         When: the table is exported plain and from the grid
-        Then: that record alone is written
+        Then: that record is written, and the other comes without its values
         """
         kept = FastExportItem.objects.create(name="kept", amount=1)
         FastExportItem.objects.create(name="other", amount=2)
@@ -275,8 +276,8 @@ class TestCluster13k_ReadRules(E2ETestCase):
 
         self.scopes.stop()
         with self._granted(grants):
-            for resp in (self._plain(FAST), self._grid("name", model=FAST)):
-                self.assertEqual([row["name"] for row in self._rows(resp)], ["kept"])
+            for resp in (self._plain(FAST), self._grid("id", "name", model=FAST)):
+                self.assertEqual([row["name"] for row in self._rows(resp)], ["kept", None])
 
     # -- 13.62 ---------------------------------------------------------
     def test_13_62_only_the_models_own_columns(self):
@@ -334,3 +335,35 @@ class TestCluster13k_ReadRules(E2ETestCase):
         """
         self._env(LEX_SEC_READ_SURFACES="false")
         self.assertEqual(self._by_name(self._rows(self._plain()), "amount")["sealed"], (77,))
+
+    # -- 13.65 ---------------------------------------------------------
+    def test_13_65_without_the_export_right(self):
+        """
+        Scenario 13.65: a user who may read records but not export them
+        Given: readable records, one of them hiding who created and edited it, and an unreadable one
+        When: they are exported plain, as a history table, from the grid, and grouped
+        Then: the readable records come with their keys alone, and with who created and edited them
+              where that may be read; the unreadable one is missing, and there are no groups
+        """
+        unsigned = ExportSealedItem.objects.create(name="unsigned", state="unsigned", amount=3)
+        ExportSealedItem.objects.update(created_by="ann", edited_by="bob")
+        readable = [self.open.pk, self.sealed.pk, unsigned.pk]
+        self.scopes.stop()
+
+        rows = self._rows(self._plain())
+        signed = {row["id"]: (row["created_by"], row["edited_by"]) for row in rows}
+        self.assertEqual(signed, {
+            self.open.pk: ("ann", "bob"), self.sealed.pk: ("ann", "bob"), unsigned.pk: (None, None),
+        })
+        self.assertEqual({row[name] for row in rows for name in ("name", "state", "amount", "secret")}, {None})
+
+        versions = self._rows(self._plain(ExportSealedItem.history.model._meta.model_name))
+        self.assertEqual({row["id"] for row in versions}, set(readable))
+        self.assertEqual({row[name] for row in versions for name in ("name", "amount", "history_type")}, {None})
+
+        grid = self._rows(self._grid("name", "amount", "amount_label", "short_description"))
+        self.assertEqual(grid, [{"id": pk} for pk in readable])
+        groups = self._grid("state", rowGroupCols=[_col("state")])
+        self.assertEqual(groups.status_code, status.HTTP_404_NOT_FOUND)
+        orders = ExportSealedOrder.objects.create(name="order", item=self.open)
+        self.assertEqual(self._rows(self._grid("name", "item.name", model=SEALED_ORDER)), [{"id": orders.pk}])

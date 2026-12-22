@@ -21,22 +21,22 @@ existing coverage already pins:
 
 This file pins what the **export endpoint** does when a model
 returns :meth:`PermissionResult.deny` from ``permission_export``
-for the calling user. An export contains the records and fields the
-user may both read and export (docs/access-and-dashboards/permissions.md,
-"What an Export Contains"), so there is nothing to export: 404, and no
-value in the answer. Until BUG-062 the sheet carried the rows with
-``{id, created_by, edited_by}`` and the other cells blank;
-``LEX_SEC_READ_SURFACES=false`` keeps that.
+for the calling user. The framework's documented behaviour is to
+union ``{id, created_by, edited_by}`` onto the empty allow-set in
+:meth:`ModelExportView.get_exportable_fields_for_object`, so the
+sheet still renders rows but every domain field is blanked. Pinning
+this prevents an over-restrictive future change (a 403 might break
+the compliance-ID export) and an over-permissive one (any column
+suddenly leaking domain data through a denied permission would be
+a P0 leak).
 
 Scenario numbering: 4.40.
 """
 
 from __future__ import annotations
 
-import os
 import unittest
 from io import BytesIO
-from unittest.mock import patch
 
 import pandas as pd
 from lex.test_project.tests._e2e_test_case import E2ETestCase
@@ -60,31 +60,65 @@ def _read_xlsx_response(resp) -> pd.DataFrame:
 
 
 class TestCluster04h_ExportFullDeny(E2ETestCase):
-    """``permission_export`` returns full deny: no record of the model may leave in an export."""
+    """``permission_export`` returns full deny — the export endpoint
+    must still succeed (read is allowed, the row is selectable) but
+    every domain column must be blank in every row.
+    """
 
     e2e_models = ALL_MODELS
 
     # -- 4.40 ----------------------------------------------------------
-    def test_4_40_export_full_deny_exports_nothing(self) -> None:
-        """
-        Scenario 4.40: ``permission_export`` denies every record.
-        Given: two records the user may read but not export
-        When: the table is exported, and once more with LEX_SEC_READ_SURFACES off
-        Then: there is nothing to export; with the switch off the rows come with no value of theirs
+    def test_4_40_export_full_deny_blanks_every_domain_field(self) -> None:
+        """Scenario 4.40: ``permission_export`` returns
+        :meth:`PermissionResult.deny` → the .xlsx the endpoint streams
+        must contain rows (read is open) but **no** domain field may
+        carry a value.
+
+        The framework force-unions ``{id, created_by, edited_by}`` onto
+        the allow-set in
+        :meth:`ModelExportView.get_exportable_fields_for_object`, so
+        the column ``name`` and ``payload`` (the model's two declared
+        domain fields) must be blank in every row even though the
+        underlying DB rows hold values.
+
+        A regression that drops the union would 500 the response (no
+        identifying columns left); a regression that leaks domain data
+        through a denied permission is the P0 case this scenario
+        guards against.
         """
         ExportDeniedItem.objects.create(name="row-a", payload="secret-a")
         ExportDeniedItem.objects.create(name="row-b", payload="secret-b")
 
-        resp = self.client.post(self.url_export(EXPORT_DENIED), data={}, format="json")
-        self.assertEqual(resp.status_code, 404)
-        self.assertNotIn(b"secret", resp.content)
+        resp = self.client.post(
+            self.url_export(EXPORT_DENIED), data={}, format="json",
+        )
+        self.assertEqual(
+            resp.status_code, 200,
+            f"Export must succeed (read is open); got {resp.status_code}",
+        )
 
-        with patch.dict(os.environ, {"LEX_SEC_READ_SURFACES": "false"}):
-            resp = self.client.post(self.url_export(EXPORT_DENIED), data={}, format="json")
-        self.assertEqual(resp.status_code, 200)
         df = _read_xlsx_response(resp)
-        self.assertEqual(len(df), 2)
-        self.assertTrue(df[["name", "payload"]].isna().all().all())
+        # Domain fields must be blank everywhere, even though the rows
+        # themselves materialised (read is open).
+        for restricted in ("name", "payload"):
+            if restricted not in df.columns:
+                # Column-dropped is the stricter outcome — also
+                # acceptable.
+                continue
+            self.assertTrue(
+                df[restricted].isna().all(),
+                f"Denied export field {restricted!r} leaked values "
+                f"despite permission_export deny: "
+                f"{df[restricted].tolist()!r}",
+            )
+        # Sanity: rows themselves still appear (the deny doesn't drop
+        # the row; only the per-field mask does).
+        self.assertEqual(
+            len(df), 2,
+            "Export deny masks fields, not rows — both seeded rows "
+            "must still surface (use permission_read to drop rows). "
+            f"Got {len(df)} rows.",
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover

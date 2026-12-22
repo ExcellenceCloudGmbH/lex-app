@@ -129,12 +129,13 @@ and response, so each is asserted on its own.
 | 13.58 | a read rule and an export rule by record | each cell needs both |
 | 13.59 | groups and totals | a total of a field kept out of exports is refused |
 | 13.60 | history table and `as_of` | each version by its own state |
-| 13.61 | the export right on single records | those records only |
+| 13.61 | the export right on single records | the other records have their key alone |
 | 13.62 | names that are no column | left out |
 | 13.63 | default permissions | same file, same number of queries |
 | 13.64 | `LEX_SEC_READ_SURFACES=false` | as before |
+| 13.65 | no export right | keys of the readable records alone, authors where readable; no groups |
 
-**Scenario range:** 13.53–13.64. **Test file:** `lex/test_project/tests/exports/test_13k_read_rules.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [13k](batches.md).
+**Scenario range:** 13.53–13.65. **Test file:** `lex/test_project/tests/exports/test_13k_read_rules.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [13k](batches.md).
 
 **What is explicitly NOT tested here:**
 

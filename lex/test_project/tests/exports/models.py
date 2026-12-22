@@ -228,7 +228,7 @@ class ExportSealedItem(LexModel):
     """Cluster 13k: a record's ``state`` decides what it shows, and the default export right applies.
 
     ``full`` shows everything, ``open`` hides ``secret``, ``sealed`` hides ``amount`` as well, and ``withheld`` may not
-    be read at all.
+    be read at all. ``unsigned`` is ``open`` without who created and edited it.
     """
 
     name = models.CharField(max_length=200)
@@ -250,7 +250,9 @@ class ExportSealedItem(LexModel):
     def permission_read(self, uc):
         if self.state == "withheld":
             return PermissionResult.deny("cluster 13k: withheld")
-        hidden = {"sealed": {"secret", "amount"}, "full": set()}.get(self.state, {"secret"})
+        hidden = {
+            "sealed": {"secret", "amount"}, "full": set(), "unsigned": {"secret", "created_by", "edited_by"},
+        }.get(self.state, {"secret"})
         return PermissionResult.allow_all_except(hidden, "cluster 13k: by state")
 
     def permission_list(self, uc):

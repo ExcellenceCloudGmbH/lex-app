@@ -1,7 +1,7 @@
 cluster: 13
 slug: exports
 title: Export Endpoint
-max_scenario: 64
+max_scenario: 65
 letters:
   a:
     title: Legacy (non-AG) export path
@@ -133,10 +133,10 @@ letters:
       so the batch moved to the next free letter on merge.
   k:
     title: An export holds what the caller may both read and export
-    scenarios: 13.53-13.64
+    scenarios: 13.53-13.65
     status: complete
     tests:
-      pass: 12
+      pass: 13
       skip: 0
       xfail: 0
     note: >-
@@ -144,4 +144,5 @@ letters:
       build the file now needs both rights, record by record and through foreign keys, behind
       LEX_SEC_READ_SURFACES: plain, streamed, pandas, selection, groups, history and as_of. A cell is
       blank where its record hides the field; a grid export leaves out a column no record shows.
+      A record that may be read but not exported comes with its keys alone, as 4.40 pins (13.65).
       13.63 pins that a model with the default permissions runs the same queries as with the switch off.
