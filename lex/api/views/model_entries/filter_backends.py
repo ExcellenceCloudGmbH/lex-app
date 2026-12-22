@@ -7,7 +7,7 @@ from urllib.parse import parse_qs
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Q
-from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities
+from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities, _keeps_lex_model_can_read
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.helpers import get_default_read_permission_scope
 from lex.core.models.LexModel import LexModel, UserContext
@@ -265,12 +265,14 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
     def _handle_lexmodel_default(self, request, queryset):
         target_model, lookup_field = self._get_default_permission_target(queryset.model)
         if target_model is not None and lookup_field:
-            return self._apply_default_permission_read_filter(
+            queryset = self._apply_default_permission_read_filter(
                 request=request,
                 queryset=queryset,
                 target_model=target_model,
                 lookup_field=lookup_field,
             )
+            if target_model.can_read is LexModel.can_read or not strict("FILTERS"):
+                return queryset  # an overridden can_read may still hide records, asked below
 
         excluded = filter_policy.known_unreadable(queryset.model, request)
         if excluded is None:
@@ -312,6 +314,12 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                     # The serializer asks again for the same row; answer from memory (BUG-011).
                     remember(request, "read", target_instance, result)
                     readable = bool(result.allowed) and not _shows_nothing(result)
+                    if (
+                        readable and strict("FILTERS")
+                        and target_caps['has_can_read'] and not _keeps_lex_model_can_read(target_instance)
+                    ):
+                        # The serializer shows what an overridden can_read says; nothing means no record.
+                        readable = bool(target_instance.can_read(request))
                 # Fallback to legacy method
                 elif target_caps['has_can_read'] and callable(target_instance.can_read):
                     readable = bool(target_instance.can_read(request))

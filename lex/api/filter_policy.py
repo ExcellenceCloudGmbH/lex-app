@@ -234,13 +234,16 @@ def readable_rows(queryset, request):
 
     For an export, which writes the rows itself. A model without a rule of its own is not read here.
     """
-    from lex.api.views.model_entries.filter_backends import apply_read_restriction
+    from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend, apply_read_restriction
 
     if queryset.model._meta.model_name in EXEMPT_MODEL_NAMES or not judged_by_record(queryset.model):
         return apply_read_restriction(queryset, request), frozenset(), frozenset()
     survey = _cache(request).get(("records", queryset.model, False)) or _judge(queryset, request)
     if survey.limited:
-        queryset = apply_read_restriction(queryset, request)
+        backend = UserReadRestrictionFilterBackend()
+        queryset = backend._apply_default_permission_read_filter(
+            request, queryset, *backend._get_default_permission_target(queryset.model),
+        )
     if survey.unreadable:
         queryset = queryset.exclude(pk__in=survey.unreadable)
     return queryset, frozenset(survey.hidden), frozenset(survey.hidden - survey.shown)
