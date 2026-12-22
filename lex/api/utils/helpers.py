@@ -320,6 +320,34 @@ def build_shadow_instance(model_class: type[Model], payload: dict) -> Model | No
         return None
 
 
+def changed_record(request, audit_log, model_class) -> Model | None:
+    """The stored record of an entry that names only the fields somebody wanted to change.
+
+    A change that went through is recorded with the whole record, one that failed with the values that were
+    sent: a shadow built from those is a blank record with one field set, and says nothing about who may
+    read it. ``None`` for any other entry, and when the record no longer exists.
+    """
+    payload = getattr(audit_log, "payload", None)
+    if getattr(audit_log, "action", None) != "update" or not isinstance(payload, dict) or "id_field" in payload:
+        return None
+    key = getattr(audit_log, "object_id", None)
+    if key is None:
+        key = payload.get(model_class._meta.pk.name, payload.get("id"))
+    if key is None:
+        return None
+    cache = getattr(request, "_audit_log_changed_record_cache", None)
+    if cache is None:
+        cache = {}
+        if request is not None:
+            setattr(request, "_audit_log_changed_record_cache", cache)
+    if (model_class, str(key)) not in cache:
+        try:
+            cache[model_class, str(key)] = model_class._default_manager.filter(pk=key).first()
+        except (TypeError, ValueError):
+            return None  # The payload holds no key of this model.
+    return cache[model_class, str(key)]
+
+
 def _can_read_file_operation(request, audit_log, model_class) -> bool | None:
     """Who may read an export or download entry (LEX_SEC_READ_SURFACES).
 
@@ -386,7 +414,8 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     Check if user can read an audit log entry based on the target model's permissions.
 
     This function creates a shadow instance from the audit log payload and checks
-    if the user has read permission for that type of record.
+    if the user has read permission for that type of record. An entry that holds only
+    the values of a failed change is judged by the stored record (``changed_record``).
 
     Uses the new LexModel authorization system with fallback to legacy methods.
     """
@@ -406,7 +435,8 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     if fast_path_result is not None:
         return fast_path_result
 
-    instance = build_shadow_instance(model_class, getattr(audit_log, "payload", None))
+    instance = changed_record(request, audit_log, model_class) or build_shadow_instance(
+        model_class, getattr(audit_log, "payload", None))
     if instance is None:
         return True  # preserve allow-by-default behavior
 

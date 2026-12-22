@@ -95,3 +95,28 @@ class TestCluster2o_Fields(RuleCase):
             self.assertNotIn("Alder", answer.content.decode())
             self.assertIn("modify-access to the requested instance", answer.json()["detail"])
             self.assertEqual(self.patch(unseen, team="b").status_code, 404)
+
+    # -- 2.138 ---------------------------------------------------------
+    def test_2_138_a_failed_changes_entry_is_read_by_who_reads_the_record(self):
+        """
+        Scenario 2.138: the audit entry of a change that failed.
+        Given: a superuser's change of a record only superusers read, which fails with the record's text in the error
+        When: a person who may not read the record reads the audit entry and its status
+        Then: neither is found, though the entry names only the changed field; the superuser reads both. The
+              failed change of a record the person does read stays readable, without the fields hidden from them.
+        """
+        hidden, desk = RuleDesk.objects.create(name="hidden", limit=900), RuleDesk.objects.create(name="Alder")
+        self.start_over()
+        self.as_boss()
+        self.assertEqual(self.patch(hidden, team="explodes").status_code, 500)
+        self.assertEqual(self.patch(desk, team="explodes").status_code, 500)
+        entries = list(AuditLog.objects.order_by("id"))
+        self.assertEqual([int(entry.payload["id"]) for entry in entries], [hidden.pk, desk.pk])
+
+        def answers():
+            return [[self.client.get(self.url_detail(model, pk)).status_code for model, pk in (
+                ("auditlog", entry.pk), ("auditlogstatus", entry.status_records.get().pk))] for entry in entries]
+
+        self.assertEqual(answers(), [[200, 200], [200, 200]])
+        self.as_boss(False)
+        self.assertEqual(answers(), [[404, 404], [200, 200]])

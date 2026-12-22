@@ -5,7 +5,7 @@ from django.apps import apps
 from django.db import models
 from django.db.models import Model, ForeignKey
 from django.db.models.fields import DateTimeField, DateField, TimeField
-from lex.api.utils.helpers import can_read_with_default_permission_scope
+from lex.api.utils.helpers import can_read_with_default_permission_scope, changed_record
 from lex.audit_logging.utils.content_types import safe_get_content_type
 from lex.audit_logging.utils.latest_calculation import is_calculation_model
 from lex.core.calculation_closing import calculation_closed_reason
@@ -745,7 +745,9 @@ class LexSerializer(serializers.ModelSerializer):
             model_class,
             payload,
             base_user_context=None,
+            stored=None,
     ) -> set[str] | None:
+        """The payload fields to show; ``stored`` is the record when the payload holds a part of it only."""
         if request is not None:
             fast_path_result = can_read_with_default_permission_scope(request, model_class, payload)
             if fast_path_result is not None:
@@ -753,7 +755,7 @@ class LexSerializer(serializers.ModelSerializer):
                     return set()
                 return set(cls._get_cached_field_names(model_class))
 
-        shadow = cls._build_shadow_instance(model_class, payload)
+        shadow = stored or cls._build_shadow_instance(model_class, payload)
         if shadow is None:
             return None
 
@@ -1031,6 +1033,7 @@ class LexSerializer(serializers.ModelSerializer):
                             model_class,
                             filtered_payload,
                             base_user_context=base_user_context,
+                            stored=changed_record(request, instance, model_class),
                         )
                         if target_visible is not None:
                             keep_always = {'id', 'id_field', SHORT_DESCR_NAME}
