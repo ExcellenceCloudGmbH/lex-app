@@ -6,6 +6,7 @@ Intent (from docs/history-and-audit/history.md, "Who changed what?"):
     Each version of a record says who made it. One person has one name in lex-app: first and last name, else the e-mail
     address, else the username -- last, because a sign-in through Keycloak makes it from a hash of the address.
 
+Covers: lex/api/views/model_entries/History.py, lex/authentication/identity.py.
 Scenarios 5.135 - 5.136.
 """
 

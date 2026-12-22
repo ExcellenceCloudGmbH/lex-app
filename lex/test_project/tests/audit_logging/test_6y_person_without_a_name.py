@@ -8,6 +8,8 @@ Intent (from docs/history-and-audit/audit logs.md, and the created_by / edited_b
     its e-mail address, and by its username only without one: a sign-in through Keycloak makes the username from a hash
     of the e-mail address, which names nobody to a reader. "Initial Data Upload" is for data nobody signed in for.
 
+Covers: lex/authentication/identity.py, lex/process_admin/utils/model_registration.py,
+lex/api/views/model_entries/mixins/ModelEntryProviderMixin.py.
 Scenarios 6.185 - 6.188.
 """
 

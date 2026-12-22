@@ -20,8 +20,8 @@ Every `LexModel` subclass automatically gets these fields — you never need to 
 | `id` | `AutoField` | Primary key (inherited from [Django](https://docs.djangoproject.com/)) |
 | `created_at` | `DateTimeField` | When the record was first created (set automatically) |
 | `edited_at` | `DateTimeField` | When the record was last edited (set automatically on every user edit) |
-| `created_by` | `TextField` | The creator: first and last name, else the e-mail address, else the username (set automatically) |
-| `edited_by` | `TextField` | The last editor, named as in `created_by` (set automatically for normal user edits; calculation-triggered framework saves don't overwrite it) |
+| `created_by` | `TextField` | Username of the creator (set automatically) |
+| `edited_by` | `TextField` | Username of the last editor (set automatically for normal user edits; calculation-triggered framework saves don't overwrite it) |
 
 History fields (via [django-simple-history](https://django-simple-history.readthedocs.io/)) are added transparently — you don't interact with them directly.
 
