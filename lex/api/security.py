@@ -186,7 +186,16 @@ def _field_name(key: str, model_fields: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
+def _keys(records: Any) -> set:
+    """The keys of a list of related records, given as records or keys, as text."""
+    if records is None or isinstance(records, (str, bytes)) or not isinstance(records, Iterable):
+        records = [] if records in (None, "") else [records]
+    return {str(getattr(one, "pk", one)) for one in records}
+
+
 def _changed(serializer, key: str, raw: Any, instance, name: str) -> bool:
+    if instance._meta.get_field(name).many_to_many:
+        return _keys(raw) != _keys(getattr(instance, name).values_list("pk", flat=True))
     field = serializer.fields.get(key) if serializer is not None else None
     try:
         if field is not None:
@@ -213,8 +222,9 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
                     ignore: Iterable[str] = ()) -> Optional[list]:
     """Fields in ``data`` the caller may not change, or ``None`` if the record is not editable at all.
 
-    Only keys that name editable model fields are checked, and only when the
-    value actually changes — the same rules as ``@add_permission_checks``.
+    Only keys that name editable model fields are checked, many-to-many fields
+    included, and only when the value actually changes — the same rules as
+    ``@add_permission_checks``.
     """
     from lex.core.models.LexModel import PermissionResult, UserContext
 
@@ -228,7 +238,7 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
         allow=PermissionResult.allow_all("permission_edit raised (legacy allow)"),
         what=f"{type(instance).__name__}.permission_edit",
     )
-    model_fields = {f.name: f for f in instance._meta.concrete_fields}
+    model_fields = {f.name: f for f in (*instance._meta.concrete_fields, *instance._meta.many_to_many)}
     if not result.allowed:
         return None
     editable = set(result.get_fields(set(model_fields)))
@@ -245,6 +255,8 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
             continue
         if name in editable:
             continue
+        if field.many_to_many and hasattr(data, "getlist"):
+            raw = data.getlist(key)  # A form sends one value per related record.
         if _changed(serializer, key, raw, instance, name):
             violations.append(key)
     return violations

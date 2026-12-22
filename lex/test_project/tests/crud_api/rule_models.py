@@ -1,0 +1,75 @@
+"""Models for the rules of a write that need more than one record: relations, single fields, inheritance."""
+
+from __future__ import annotations
+
+from django.db import models
+
+from lex.core.models.LexModel import LexModel, PermissionResult
+
+from .write_models import WriteTag, _open
+
+
+@_open
+class RuleDesk(LexModel):
+    """``limit`` may be neither read nor changed, ``tags`` be read only. ``hidden...`` is read by superusers only."""
+
+    name = models.CharField(max_length=50)
+    limit = models.IntegerField(default=0)
+    team = models.CharField(max_length=20, blank=True, default="")
+    tags = models.ManyToManyField(WriteTag, blank=True, related_name="+")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"{self.name}, limit {self.limit}"
+
+    def permission_read(self, uc):
+        if self.name.startswith("hidden") and not uc.is_superuser:
+            return PermissionResult.deny("hidden")
+        return PermissionResult.allow_all_except({"limit"}, "rule tests")
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_all_except({"limit", "tags"}, "rule tests")
+
+    def pre_validation(self) -> None:
+        if self.team == "explodes":
+            raise ValueError(f"{self} is over the top")
+
+
+@_open
+class RuleLink(LexModel):
+    """Points at desks, by foreign key and by a many-to-many field."""
+
+    desk = models.ForeignKey(RuleDesk, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    desks = models.ManyToManyField(RuleDesk, blank=True, related_name="+")
+
+    class Meta:
+        app_label = "lex_app"
+
+
+@_open
+class RuleAsset(LexModel):
+    title = models.CharField(max_length=50)
+
+    class Meta:
+        app_label = "lex_app"
+
+
+@_open
+class RuleHouse(RuleAsset):
+    """An asset whose title is not to be changed, and which is not to be deleted."""
+
+    rooms = models.IntegerField(default=0)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_fields({"rooms"}, "rule tests")
+
+    def permission_delete(self, uc):
+        return False
+
+
+RULE_MODELS = [WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse]
