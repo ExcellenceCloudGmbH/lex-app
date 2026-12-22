@@ -261,10 +261,10 @@ def resolve_target_model(audit_log):
     content_type_id = getattr(audit_log, "content_type_id", None)
     if content_type_id:
         try:
-            ct = safe_get_content_type(
-                content_type_id=content_type_id,
-                using=getattr(getattr(audit_log, "_state", None), "db", None),
-            )
+            state = getattr(audit_log, "_state", None)
+            # One that was read with the entry is as fresh as a new query.
+            ct = getattr(state, "fields_cache", {}).get("content_type") or safe_get_content_type(
+                content_type_id=content_type_id, using=getattr(state, "db", None))
             return ct.model_class()
         except Exception:
             pass

@@ -113,3 +113,11 @@
 **Scenario range:** 2.154 – 2.161. **Test file:** `lex/test_project/tests/crud_api/test_2p_renamed_fields.py`. **Type:** E. **Status:** ✅ Complete. 2.154 a change is judged by the field behind the name; 2.155 so is a link, by record and by number; 2.156 so is what is read; 2.157 a name the model uses for another field; 2.158 the decorator, and no more queries for a longer list; 2.159 a field of a related record follows that record's rule; 2.160 the same two records away; 2.161 the same for a record of a parent model.
 
 ---
+
+### 2q. Fields that show a related record ✅
+
+**Gap:** a serializer can show a related record by its text, by one of its values, or whole. What is shown must not depend on which of these it uses, and a form that sends back what it got must be saved.
+
+**Scenario range:** 2.162 – 2.170. **Test file:** `lex/test_project/tests/crud_api/test_2q_fields_that_show_a_related_record.py`. **Type:** E. **Status:** ✅ Complete. 2.162 a form sent back is saved, with fields of every kind; 2.163 a serializer that can't be built without a request; 2.164 one related record, by text, value, nested and `depth`; 2.165 several of them; 2.166 a related model left to the grants; 2.167 a nested serializer that writes; 2.168 every record on the way is asked, for many-to-many fields and inheriting models too; 2.169 no further queries for a longer list; 2.170 a serializer's own names in an audit entry.
+
+---

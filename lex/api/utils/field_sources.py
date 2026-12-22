@@ -13,12 +13,26 @@ import re
 from typing import Optional
 
 from django.core.exceptions import FieldDoesNotExist
+from rest_framework import serializers
 
 
 def source_of(name: str, field) -> Optional[str]:
     """The path ``field`` reads and writes when that is not simply the field ``name``."""
     source = getattr(field, "source", None)
     return None if source in (None, "*", name) else source
+
+
+def related_path(name: str, field) -> str | None:
+    """The path to what ``field`` shows of a related record (``boss.name``), or ``None`` when it shows none."""
+    source = getattr(field, "source", None) or name
+    relation = getattr(field, "child_relation", None) or field
+    if isinstance(relation, serializers.StringRelatedField):
+        return f"{source}.__str__"
+    if isinstance(relation, serializers.SlugRelatedField):
+        return f"{source}.{relation.slug_field.replace('__', '.')}"
+    if isinstance(field, serializers.BaseSerializer) and source != "*":
+        return f"{source}.*"
+    return None
 
 
 @functools.lru_cache(maxsize=4096)

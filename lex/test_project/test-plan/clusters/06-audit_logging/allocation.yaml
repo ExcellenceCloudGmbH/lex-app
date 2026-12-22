@@ -1,7 +1,7 @@
 cluster: 6
 slug: audit_logging
 title: Audit Logging
-max_scenario: 194
+max_scenario: 195
 letters:
   a:
     title: ''
@@ -241,13 +241,13 @@ letters:
       has to renumber on merge. Design: docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
   z:
     title: 'What an entry says beside its payload'
-    scenarios: 6.189-6.194
+    scenarios: 6.189-6.195
     status: complete
     tests:
-      pass: 6
+      pass: 7
       skip: 0
       xfail: 0
     note: >-
       name (6.189), error and traceback (6.190), short_description (6.191), queries (6.192), exports and filters (6.193),
-      every way to export both tables (6.194). The numbers from 6.176 to 6.188 and the letters w to y are allocated to
+      every way to export both tables (6.194); one that cannot be judged (6.195). The numbers from 6.176 to 6.188 and the letters w to y are allocated to
       batches on other branches.

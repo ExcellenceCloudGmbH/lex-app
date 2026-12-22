@@ -250,9 +250,13 @@ class AuditReasonHidden(LexModel):
 
 
 class AuditEntryPointer(LexModel):
-    """Read-open, with the default export right, and points at an audit entry (cluster 6z)."""
+    """Read-open, with the default export right, and points at an audit entry (cluster 6z).
 
-    entry = models.ForeignKey("audit_logging.AuditLog", null=True, on_delete=models.CASCADE, related_name="+")
+    Deleting an entry asks nothing of this table, which only that cluster's tests create.
+    """
+
+    entry = models.ForeignKey(
+        "audit_logging.AuditLog", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
 
     class Meta:
         app_label = "lex_app"

@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 128
+max_scenario: 129
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -308,15 +308,15 @@ letters:
       14.116 (as_of, one version per record) passes on both.
   p:
     title: What a list, an export and a search work with
-    scenarios: 14.120-14.128
+    scenarios: 14.120-14.129
     status: complete
     tests:
       pass: 6
-      skip: 3
+      skip: 4
       xfail: 0
     note: >-
       A record an overridden can_read hides whole takes no part in counts, groups, totals and filters
       (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out
       (BUG-064); an order by a model's own relation key is an order by its column; the records are
-      judged once per request; searchable_fields says what a search may look at (BUG-065). All nine
-      fail without the fixes. 14.126-14.128 need PostgreSQL and pass there; they are skipped on SQLite.
+      judged once per request; searchable_fields says what a search may look at (BUG-065). 14.120 to
+      14.128 fail without the fixes. 14.126-14.129 need PostgreSQL and pass there; they are skipped on SQLite.

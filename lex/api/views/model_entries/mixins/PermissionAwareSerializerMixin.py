@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from rest_framework import serializers
 
-from lex.api.security import is_auth_outage
+from lex.api.security import is_auth_outage, value_changed
 from lex.api.utils.field_sources import field_behind, source_of
 from lex.core.security_flags import strict
 
@@ -87,7 +87,7 @@ class PermissionAwareSerializerMixin:
                     user_context = UserContext.from_request(request, instance)
                     result = instance.permission_edit(user_context)
                     if result.allowed:
-                        all_fields = {f.name for f in instance._meta.fields}
+                        all_fields = {f.name for f in (*instance._meta.fields, *instance._meta.many_to_many)}
                         editable_backend_fields = result.get_fields(all_fields)
                 elif hasattr(instance, 'can_edit'):
                     editable_backend_fields = instance.can_edit(request)
@@ -122,10 +122,15 @@ class PermissionAwareSerializerMixin:
                     continue
 
                 field_obj = self.fields.get(frontend_field_name)
+                if field_obj is not None and field_obj.read_only:
+                    continue  # not written
                 source = source_of(frontend_field_name, field_obj)
-                backend_field_name = (
-                    source and field_behind(type(instance), source) or _camel_to_snake(frontend_field_name)
-                )
+                behind = source and field_behind(type(instance), source)
+                if behind and (
+                        "." in source or instance._meta.get_field(behind).many_to_many
+                        or isinstance(field_obj, serializers.BaseSerializer)):
+                    continue  # judged by lex.api.security.edit_violations
+                backend_field_name = behind or _camel_to_snake(frontend_field_name)
 
                 if backend_field_name not in model_field_names:
                     continue
@@ -133,7 +138,12 @@ class PermissionAwareSerializerMixin:
                     continue
 
                 # --- CHANGE DETECTION LOGIC ---
-                if field_obj:
+                if instance._meta.get_field(backend_field_name).many_to_many:
+                    if hasattr(data, "getlist"):
+                        new_raw_value = data.getlist(frontend_field_name)
+                    if not value_changed(self, frontend_field_name, new_raw_value, instance, backend_field_name):
+                        continue
+                elif field_obj:
                     try:
                         # Convert incoming value to a Python object for accurate comparison
                         new_python_value = field_obj.to_internal_value(new_raw_value)

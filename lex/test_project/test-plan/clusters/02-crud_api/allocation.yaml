@@ -1,7 +1,7 @@
 cluster: 2
 slug: crud_api
 title: CRUD via REST API
-max_scenario: 161
+max_scenario: 170
 letters:
   a:
     title: Create (POST)
@@ -172,3 +172,15 @@ letters:
       a change (2.154), a link (2.155) and what is read (2.156) follow the field behind the name; a name the model uses
       for another field (2.157); the decorator, and queries (2.158); fields of related records, one and two steps away
       (2.159, 2.160), and of a parent model (2.161).
+  q:
+    title: Fields that show a related record
+    scenarios: 2.162-2.170
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      a form sent back through the decorator (2.162); a serializer that needs a request (2.163); a related record's text,
+      value and nested form (2.164), several of them (2.165), a model left to the grants (2.166); a nested serializer
+      that writes (2.167); the records on the way (2.168); queries (2.169); names in an audit entry (2.170).

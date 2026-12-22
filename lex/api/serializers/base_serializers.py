@@ -8,7 +8,8 @@ from django.db import models
 from django.db.models import Model, ForeignKey
 from django.db.models.fields import DateTimeField, DateField, TimeField
 from django.utils.functional import cached_property
-from lex.api.utils.field_sources import field_behind, source_of
+from lex.api.serializers.related_fields import judge_related
+from lex.api.utils.field_sources import field_behind, related_path, source_of
 from lex.api.utils.helpers import can_read_with_default_permission_scope, changed_record
 from lex.audit_logging.utils.content_types import safe_get_content_type
 from lex.audit_logging.utils.latest_calculation import is_calculation_model
@@ -1130,6 +1131,12 @@ class LexSerializer(serializers.ModelSerializer):
         return visible_fields
 
     @cached_property
+    def fields(self):
+        fields = super().fields
+        judge_related(self, self, fields)
+        return fields
+
+    @cached_property
     def _renamed(self) -> dict:
         """``{name: source}`` of the fields that stand for a model field of another name, or for a related record's."""
         return {name: source for name, field in self.fields.items() if (source := source_of(name, field))}
@@ -1140,32 +1147,43 @@ class LexSerializer(serializers.ModelSerializer):
         A path into a related record follows that record's own rule, as in an export; its key is the value of the
         foreign key itself. What the project's own code works out is shown (:mod:`lex.api.utils.field_sources`).
         """
-        from lex.api.utils.export_columns import given_out
-
         target = instance if target is None else target
         name = field_behind(type(target), source)
         if name is not None and name not in self._SYSTEM_FIELDS and not self._names_shown(request, target, name, visible):
             return False
-        record, steps = instance, source.split(".")
-        for place, (step, following) in enumerate(zip(steps, steps[1:]), start=2):
-            try:
-                record = getattr(record, step, None)
-            except ObjectDoesNotExist:
-                return True
+        step, _, rest = source.partition(".")
+        if not rest:
+            return True
+        try:
+            record = getattr(instance, step, None)
+        except ObjectDoesNotExist:
+            return True
+        return self.shown_from(request, record, rest)
+
+    def shown_from(self, request, record, path: str) -> bool:
+        """Whether ``path`` may be shown of ``record``, which was reached from another one."""
+        from lex.api.utils.export_columns import given_out
+
+        steps = path.split(".")
+        for place, step in enumerate(steps, start=1):
             if not isinstance(record, Model):
                 return True  # no record: nothing of one is shown
-            behind = field_behind(type(record), following)
+            behind = field_behind(type(record), step)
             if place == len(steps) and behind == record._meta.pk.name:
                 return True
-            shown = self._shown_of_related(request, record)
-            if shown is None:
-                continue
-            if behind is not None:
+            shown = self.fields_of_related(request, record)
+            if shown is not None and behind is not None:
                 if not self._names_shown(request, record, behind, shown):
                     return False
-            elif not shown or following != "__str__" and following not in given_out(type(record))[2] and (
-                    not {field.name for field in record._meta.concrete_fields} <= shown):
-                return False  # worked out from the record, maybe from a field it hides
+            elif shown is not None:
+                if not shown or step != "__str__" and step not in given_out(type(record))[2] and (
+                        not {field.name for field in record._meta.concrete_fields} <= shown):
+                    return False  # worked out from the record, maybe from a field it hides
+            if place < len(steps):
+                try:
+                    record = getattr(record, step, None)
+                except ObjectDoesNotExist:
+                    return True
         return True
 
     @staticmethod
@@ -1178,15 +1196,19 @@ class LexSerializer(serializers.ModelSerializer):
         many = bool(visible) and request is not None and record._meta.get_field(name).many_to_many
         return many and name in read_result(request, record).get_fields({name})
 
-    def _shown_of_related(self, request, record) -> set | None:
-        """The fields the caller sees on a record reached through a foreign key; ``None`` for all. Judged once."""
+    def fields_of_related(self, request, record) -> set | None:
+        """The fields the caller sees on a record reached from another one; ``None`` for all. Judged once."""
         from lex.api.security import children_readable, names_any_record
         from lex.core.security_flags import strict
 
-        if request is None or not strict("NOT_FOUND") or names_any_record(request, type(record)):
+        if request is None or not strict("NOT_FOUND"):
             return None
-        kept = self.context.setdefault("_lex_related_fields", {})
-        key = (type(record), record.pk)
+        kept, model = self.context.setdefault("_lex_related_fields", {}), type(record)
+        if model not in kept:
+            kept[model] = names_any_record(request, model)
+        if kept[model]:
+            return None
+        key = (model, record.pk)
         if key not in kept:
             kept[key] = self.readable_field_names(record, request) if children_readable(request, record) else set()
         return kept[key]
@@ -1256,7 +1278,7 @@ class LexSerializer(serializers.ModelSerializer):
                         )
                         if target_visible is not None:
                             filtered_payload = self._without_hidden_sources(
-                                model_class, filtered_payload, target_visible)
+                                request, model_class, filtered_payload, target_visible)
                             keep_always = {'id', 'id_field'}
                             if target_visible:  # the record's own text, for whoever may read the record
                                 keep_always.add(SHORT_DESCR_NAME)
@@ -1302,14 +1324,40 @@ class LexSerializer(serializers.ModelSerializer):
         return representation
 
     @staticmethod
-    def _without_hidden_sources(model_class, payload: dict, visible: set) -> dict:
+    def _shows_whole(request, model_class, source: str, visible: set) -> bool:
+        """Whether every record on the way of the dotted ``source`` is one of a model that hides nothing here."""
+        from lex.api.filter_policy import hides_children, judged_by_record, readable_keys
+        from lex.api.security import names_any_record
+
+        steps, model = source.split("."), model_class
+        for place, step in enumerate(steps[:-1]):
+            behind = field_behind(model, step)
+            link = model._meta.get_field(behind) if behind else None
+            if place == 0 and behind not in visible or not isinstance(link, ForeignKey):
+                return False
+            model = link.related_model
+            if not names_any_record(request, model) and (
+                    judged_by_record(model) or readable_keys(model, request) is not None
+                    or hides_children(model, request)):
+                return False
+        return len(steps) > 1
+
+    @classmethod
+    def _without_hidden_sources(cls, request, model_class, payload: dict, visible: set) -> dict:
         """``payload`` without the values a serializer gave another name than their field, unless that may be read.
 
         A value of a related record goes as well: the payload doesn't say which record it is from.
         """
+        links = cls._get_cached_concrete_field_map(model_class)
+
+        def is_key(name, source) -> bool:  # written as the foreign key's own value, by another serializer
+            return source.endswith((".__str__", ".*")) and isinstance(payload.get(name), int) and isinstance(
+                links.get(name), ForeignKey)
+
         hidden = {
             name for name, source in _renamed_by_the_project(model_class)
-            if "." in source or (field_behind(model_class, source) or name) not in visible
+            if ("." in source or (field_behind(model_class, source) or name) not in visible)
+            and not is_key(name, source) and not cls._shows_whole(request, model_class, source, visible)
         } - {"id"}
         if not hidden:
             return payload
@@ -1573,8 +1621,20 @@ def _renamed_by_the_project(model_class) -> tuple:
 
 @functools.lru_cache(maxsize=1024)
 def _renamed_by(model_class, serializer_classes: tuple) -> tuple:
-    return tuple(
-        pair for one in serializer_classes for pair in _wrap_custom_serializer(one, model_class)()._renamed.items())
+    found = []
+    for one in serializer_classes:
+        try:
+            fields = dict(_wrap_custom_serializer(one, model_class)().fields)
+        except Exception:
+            # It needs a request, or names a field that is missing. What it declares says the same.
+            fields = dict(getattr(one, "_declared_fields", {}))
+            extra = getattr(getattr(one, "Meta", None), "extra_kwargs", None) or {}
+            found += [(name, given["source"]) for name, given in extra.items() if given.get("source")]
+        for name, field in fields.items():
+            source = related_path(name, field) or source_of(name, field)
+            if source:
+                found.append((name, source))
+    return tuple(found)
 
 
 def get_serializer_map_for_model(model_class, default_fields=None):

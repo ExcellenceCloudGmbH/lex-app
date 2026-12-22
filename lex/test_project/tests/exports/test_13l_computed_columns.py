@@ -377,7 +377,8 @@ class TestCluster13l_NamesAndRows(ActingCase):
         """
         from datetime import date
 
-        texts = ["=1+1", "+1", "-1", "@x", "http://example.org/a", "mailto:a@example.org"]
+        texts = ["=1+1", "+1", "-1", "@x", "http://example.org/a", "mailto:a@example.org",
+                 "{=1+1}", "internal:Sheet1!A1"]
         for text in texts:
             FastExportItem.objects.create(name=text, count=3, happened_on=date(2026, 5, 4))
             ExportRuledItem.objects.create(name=text, amount=3)

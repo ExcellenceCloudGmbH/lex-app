@@ -158,3 +158,18 @@ The 2j unit fakes (`MagicMock` requests) now carry an empty `GET`, as every real
 | Status | ✅ Complete — BUG-077 |
 
 ---
+
+### Batch 2q — Fields that show a related record ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 2.162 – 2.170 |
+| Type | E |
+| Files covered | `lex/api/serializers/related_fields.py`, `lex/api/serializers/base_serializers.py`, `lex/api/security.py`, `lex/api/utils/field_sources.py`, `mixins/PermissionAwareSerializerMixin.py` |
+| Test file | `lex/test_project/tests/crud_api/test_2q_fields_that_show_a_related_record.py` |
+| Test classes | `TestCluster2q_RelatedRecords` |
+| Fixtures | the models of 2o and 2p, with serializers written in the tests |
+| Tests landed | **9 pass / 0 fail** |
+| Status | ✅ Complete — BUG-080 |
+
+---

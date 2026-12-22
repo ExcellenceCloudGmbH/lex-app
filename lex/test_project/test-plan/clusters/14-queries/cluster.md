@@ -1150,5 +1150,6 @@ for one version, or for the record as it is now, never decides another.
 | 14.126 | search for a credential (PostgreSQL) | not found |
 | 14.127 | search over the audit log (PostgreSQL) | answers; the payload is not searched |
 | 14.128 | order of a search's results (PostgreSQL) | does not follow a hidden field |
+| 14.129 | a traceback in the global search (PostgreSQL) | finds nothing |
 
-**Status:** ✅ Complete (2026-12-22) — 6 pass, 3 skip on SQLite. Batch: [14p](batches.md).
+**Status:** ✅ Complete (2026-12-22) — 6 pass, 4 skip on SQLite. Batch: [14p](batches.md).

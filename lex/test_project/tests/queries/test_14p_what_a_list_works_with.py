@@ -6,7 +6,7 @@ that is no field the API gives out can't be used to ask about one that is
 hidden. An order by a model's own key is an order by that key alone. The records
 are judged once per request. The search looks only at fields the API gives out
 as they are stored, and its order says nothing of a hidden value.
-Cluster 14p — scenarios 14.120–14.128. Type: E.
+Cluster 14p — scenarios 14.120–14.129. Type: E.
 Covers: lex/api/filter_policy.py, lex/api/views/model_entries/filter_backends.py (``judged_rows``),
 lex/api/views/model_entries/List.py (orders), lex/api/views/file_operations/ModelExport.py
 (``_check_export_fields``), lex/api/views/global_search_for_models/Search.py.
@@ -271,13 +271,31 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
         """
         Scenario 14.127: a model with fields that can't be searched
         Given: an audit entry with an author and a payload
-        When: the search is asked for the author and for a word of the payload
-        Then: it answers; the author finds the entry and the payload does not
+        When: the search is asked for the author and for a word of the payload, also with the switches off
+        Then: it answers each time; the author finds the entry, and the payload does not unless the switch for
+              filters is off
         """
         AuditLog.objects.create(author="marabou", resource="queryitem", action="create", payload={"name": "pelican"})
         with self._granted(QueryItem):
             self.assertEqual(self._search(AuditLog, "pelican"), [])
-            self.assertEqual(len(self._search(AuditLog, "marabou")), 1)
+            for env in ({}, {"LEX_SEC_FILTERS": "false"}, {"LEX_LEGACY_SECURITY": "true"}):
+                with self.subTest(env=env), mock.patch.dict(os.environ, env):
+                    self.assertEqual(len(self._search(AuditLog, "marabou")), 1)
+
+    # -- 14.129 --------------------------------------------------------
+    @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")
+    def test_14_129_the_search_leaves_tracebacks_out(self):
+        """
+        Scenario 14.129: a traceback, which each entry's record decides about
+        Given: the state of an audit entry, with a traceback
+        When: the search is asked for a word of the traceback, and for the state
+        Then: only the state finds it
+        """
+        entry = AuditLog.objects.create(author="marabou", resource="queryitem", action="create", payload={"name": "x"})
+        AuditLogStatus.objects.create(audit_log=entry, status="failure", error_traceback="Traceback: zebracrossing")
+        with self._granted(QueryItem):
+            self.assertEqual(self._search(AuditLogStatus, "zebracrossing"), [])
+            self.assertEqual(len(self._search(AuditLogStatus, "failure")), 1)
 
     # -- 14.128 --------------------------------------------------------
     @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")

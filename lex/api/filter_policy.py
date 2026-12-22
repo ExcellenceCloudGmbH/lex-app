@@ -167,8 +167,12 @@ def searchable_fields(container, request) -> list:
     model_class, given = container.model_class, set()
     for serializer_class in _serializers(container):
         if renders_rows_as_stored(serializer_class):
+            try:
+                fields = serializer_class().fields
+            except Exception:
+                continue  # it needs a request, or names a field that is missing
             given |= {
-                name for name, field in serializer_class().fields.items()
+                name for name, field in fields.items()
                 if not getattr(field, "write_only", False) and field.source == name and _renders_value_as_stored(field)
             }
     # Left out entry by entry, by the rule of the record each entry names:

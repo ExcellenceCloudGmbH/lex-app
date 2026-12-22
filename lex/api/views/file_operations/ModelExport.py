@@ -106,6 +106,18 @@ STREAM_EXPORT_DB_CHUNK_SIZE = 500
 STREAM_EXPORT_FK_LOOKUP_BATCH = 1000
 
 
+def _write_text_as_text(worksheet) -> None:
+    """Let ``worksheet`` write every text as a text: ``write`` makes a formula or a link of some."""
+    write = worksheet.write
+
+    def text_or_value(row, col, value, *style):
+        if isinstance(value, str) and value:
+            return worksheet.write_string(row, col, str(value), *style)
+        return write(row, col, value, *style)
+
+    worksheet.write = text_or_value
+
+
 def _safe_bool(value: Any, default: bool = False) -> bool:
     if isinstance(value, bool):
         return value
@@ -2241,9 +2253,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         # That mode requires strictly row-by-row writes, but pandas'
         # ``DataFrame.to_excel`` writes column-by-column, which silently
         # produces a workbook where every row except the last is blank.
-        # Text stays text, in the titles as well: no formula and no link is made of it.
-        writer = pd.ExcelWriter(excel_file, engine='xlsxwriter', engine_kwargs={
-            "options": {"strings_to_formulas": False, "strings_to_urls": False, "strings_to_numbers": False}})
+        writer = pd.ExcelWriter(excel_file, engine='xlsxwriter')
 
         # Excel limits worksheet names to 31 chars and disallows []:*?/\
         sheet_name = re.sub(r'[\[\]:*?/\\]', '_', model.__name__)[:31]
@@ -2251,6 +2261,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
 
         # Excel has no timezone type; strip tz from aware (USE_TZ=True) datetimes.
         df = _to_excel_naive(df, export_timezone)
+        _write_text_as_text(writer.book.add_worksheet(sheet_name))
         df.to_excel(writer, sheet_name=sheet_name, merge_cells=False, freeze_panes=(1, 1), index=True)
 
         worksheet = writer.sheets.get(sheet_name)

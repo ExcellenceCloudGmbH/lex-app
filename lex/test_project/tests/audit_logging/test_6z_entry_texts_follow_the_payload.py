@@ -11,7 +11,7 @@ same values, so they are given out by the same decision, asked once per entry:
 
 Without a name to give, the entry says ``<model> #<key>``.
 
-Cluster 6z -- scenarios 6.189-6.194. Type: E.
+Cluster 6z -- scenarios 6.189-6.195. Type: E.
 Covers: lex/audit_logging/serializers/AuditLogSerializer.py, lex/api/serializers/base_serializers.py
         (``to_representation``), lex/api/security.py (``reason_shown``), lex/api/filter_policy.py,
         lex/api/views/model_entries/filter_backends.py, lex/api/views/file_operations/ModelExport.py.
@@ -44,7 +44,7 @@ NAME, WHY, TRACE = "Hiddenname", "Hiddenreason", "Traceback: Hiddenreason"
 
 
 class TestCluster06z_EntryTextsFollowThePayload(E2ETestCase):
-    """6.189-6.194: names, states, errors and tracebacks beside the payload."""
+    """6.189-6.195: names, states, errors and tracebacks beside the payload."""
 
     e2e_models = [AuditReasonHidden, AuditEntryPointer]
     e2e_framework_models = [AuditLog, AuditLogStatus]
@@ -144,7 +144,7 @@ class TestCluster06z_EntryTextsFollowThePayload(E2ETestCase):
         Scenario 6.192: a page of 100 entries, and of 100 states.
         Given: 10 entries of failed runs, then 100, that hide something from the reader.
         When:  the reader lists `auditlog` and `auditlogstatus`.
-        Then:  an entry takes no more queries than it did before its texts were judged: four, and a state two.
+        Then:  an entry takes no more queries than two, and a state no more than one.
         """
         def queries(model, size):
             sign_in(self.client, self.people["reader"])
@@ -159,8 +159,25 @@ class TestCluster06z_EntryTextsFollowThePayload(E2ETestCase):
             while AuditLog.objects.count() < size:
                 self._entry("name")
             counts[size] = {model: queries(model, size) for model in ("auditlog", "auditlogstatus")}
-        for model, before in (("auditlog", 4), ("auditlogstatus", 2)):
+        for model, before in (("auditlog", 2), ("auditlogstatus", 1)):
             self.assertLessEqual((counts[100][model] - counts[10][model]) / 90, before, model)
+
+    # -- 6.195 ---------------------------------------------------------
+    def test_6_195_an_entry_that_cannot_be_judged(self) -> None:
+        """
+        Scenario 6.195: what the reader may see of an entry can't be worked out.
+        Given: an entry of a failed run, and an error in the code that judges its payload.
+        When:  a person who may read all of the record reads the entry.
+        Then:  it is there, named by its key alone, without a payload and without a traceback.
+        """
+        entry = self._entry("length")
+        with mock.patch("lex.api.serializers.base_serializers.LexSerializer._get_audit_log_payload_visible_fields",
+                        side_effect=RuntimeError("no answer")):
+            for where, seen in self._seen("clerk", entry).items():
+                with self.subTest(where=where):
+                    self.assertEqual((seen["payload"], seen["error_traceback"]), ({}, None))
+                    self.assertNotIn(NAME, json.dumps(seen))
+                    self.assertIn(f"#{entry.object_id}", seen["calculation_record"]["display_name"])
 
     # -- 6.193 ---------------------------------------------------------
     def test_6_193_neither_an_export_nor_a_filter_tells_it(self) -> None:

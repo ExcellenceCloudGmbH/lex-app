@@ -1,7 +1,7 @@
 ---
 date: 2026-12-22
 clusters: [2, 4, 5, 6, 13, 14]
-tests_added: "111 new scenarios (2.135-2.138, 2.143-2.161, 4.280-4.282, 5.130-5.139, 6.189-6.194, 13.53-13.79, 14.87-14.128), batches 2o, 2p, 4ai, 5p, 6z, 13k, 13l, 14m, 14n, 14o and 14p"
+tests_added: "122 new scenarios (2.135-2.138, 2.143-2.170, 4.280-4.282, 5.130-5.139, 6.189-6.195, 13.53-13.79, 14.87-14.129), batches 2o, 2p, 2q, 4ai, 5p, 6z, 13k, 13l, 14m, 14n, 14o and 14p"
 suite_tally: "see the pull request: the last run covers clusters 1 to 14 on SQLite and on PostgreSQL 18"
 ---
 
@@ -47,3 +47,7 @@ serializer gives out, or a method the model names in `lex_export_methods`. BUG-0
 [Batch 2p](../../clusters/02-crud_api/batches.md) resolves BUG-077: a serializer's field is judged by the model field its
 `source` names. [Batch 6z](../../clusters/06-audit_logging/batches.md) resolves BUG-078: what an audit entry says beside
 its payload, also in exports. 13.74 to 13.79 add to batch 13l, among them BUG-079.
+
+[Batch 2q](../../clusters/02-crud_api/batches.md) resolves BUG-080: a related record is judged by its own rule however a
+serializer shows it. It also sends whole forms back through `@add_permission_checks`, and reads audit entries of models
+whose serializer can't be built without a request.

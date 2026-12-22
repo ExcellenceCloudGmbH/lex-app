@@ -32,11 +32,14 @@ import logging
 import re
 from typing import Any, Callable, Iterable, Mapping, Optional
 
+from django.core.exceptions import ValidationError
 from django.db.models import OneToOneRel
 from rest_framework import status
+from rest_framework.relations import ManyRelatedField
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer, ListSerializer
 
-from lex.api.utils.field_sources import field_behind, source_of
+from lex.api.utils.field_sources import field_behind, related_path, source_of
 from lex.core.security_flags import expose_tracebacks, is_superuser, strict
 
 logger = logging.getLogger(__name__)
@@ -243,8 +246,14 @@ def _keys(records: Any) -> set:
     return {str(getattr(one, "pk", one)) for one in records}
 
 
-def _changed(serializer, key: str, raw: Any, instance, name: str, dotted: bool = False) -> bool:
+def value_changed(serializer, key: str, raw: Any, instance, name: str, dotted: bool = False) -> bool:
     if not dotted and instance._meta.get_field(name).many_to_many:
+        given = serializer.fields.get(key) if serializer is not None else None
+        if isinstance(given, ManyRelatedField):
+            try:
+                raw = given.to_internal_value(raw)  # they may be named by something else than their key
+            except Exception:
+                return True
         return _keys(raw) != _keys(getattr(instance, name).values_list("pk", flat=True))
     field = serializer.fields.get(key) if serializer is not None else None
     try:
@@ -328,8 +337,13 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
             continue
         given = serializer.fields.get(key) if serializer is not None else None
         source = source_of(key, given)
-        if source is not None and given.read_only:
+        if given is not None and given.read_only and (source is not None or related_path(key, given)):
             continue  # nothing is written
+        nested = _nested_write_refused(request, instance, source or key, raw, given)
+        if nested is not None:
+            if nested:
+                violations.append(key)
+            continue
         name = source and field_behind(type(instance), source)
         name = name if name in model_fields else _field_name(key, model_fields)
         if name is None:
@@ -350,9 +364,58 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
             continue
         if field.many_to_many and hasattr(data, "getlist"):
             raw = data.getlist(key)  # A form sends one value per related record.
-        if name not in readable or _changed(serializer, key, raw, instance, name, dotted):
+        if name not in readable or value_changed(serializer, key, raw, instance, name, dotted):
             violations.append(key)
     return violations
+
+
+def _nested_write_refused(request, instance, source: str, raw: Any, given) -> Optional[bool]:
+    """Whether the caller may not write ``raw`` through a nested serializer, or ``None`` when no record is written so.
+
+    Each related record decides by its own rules, as if it were changed itself. Whether other records may be linked is
+    decided by the foreign key or the many-to-many field, as for any other change of it.
+    """
+    many = isinstance(given, ListSerializer)
+    nested = given.child if many else given
+    if not isinstance(nested, BaseSerializer) or not hasattr(nested, "fields") or given.read_only or "." in source:
+        return None
+    try:
+        related = getattr(instance, source, None)
+        stored = list(related.all()) if many and related is not None else [related]
+    except Exception:
+        return None
+    sent = raw if many and isinstance(raw, (list, tuple)) else [raw]
+    if not all(isinstance(one, Mapping) for one in sent) or not all(hasattr(one, "_meta") for one in stored):
+        return None
+    model = type(stored[0]) if stored else getattr(getattr(nested, "Meta", None), "model", None)
+    if model is None:
+        return None
+    by_key, kept = {str(record.pk): record for record in stored}, set()
+    key_field = next((name for name, field in nested.fields.items()
+                      if field.source in ("id", "pk", model._meta.pk.name)), None)
+    for one in sent:
+        key = one.get(key_field) if key_field is not None else None
+        if key in (None, "") or not many and nested.fields[key_field].read_only:
+            if many:
+                kept.add(None)
+                continue  # a new record
+            key = stored[0].pk
+        kept.add(str(key))
+        record = by_key.get(str(key)) or _stored(model, key)
+        if record is None:
+            continue
+        violations = _violations(request, record, one, nested) if is_readable(request, record) else None
+        if violations is None or violations:
+            return True
+    linked = not many or any(field.name == source for field in instance._meta.many_to_many)
+    return None if linked and kept != set(by_key) else False
+
+
+def _stored(model, key):
+    try:
+        return model._base_manager.filter(pk=key).first()
+    except (TypeError, ValueError, ValidationError):
+        return None
 
 
 def _related_write_refused(request, instance, source: str, value: Any, editable: bool) -> bool:

@@ -11,11 +11,11 @@
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
 | 1. Init — Project Bootstrap | 69 | 694 | 707 | 3 | 0 |
-| 2. CRUD via REST API | 15 | 161 | 52 | 0 | 0 |
+| 2. CRUD via REST API | 16 | 170 | 61 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 25 | 282 | 106 | 2 | 0 |
 | 5. History & Bitemporal | 15 | 139 | 45 | 6 | 3 |
-| 6. Audit Logging | 23 | 194 | 49 | 3 | 0 |
+| 6. Audit Logging | 23 | 195 | 50 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
 | 9. Signals & WebSocket | 8 | 73 | 36 | 0 | 0 |
@@ -23,7 +23,7 @@
 | 11. Stress & Performance | 9 | 22 | 1 | 2 | 1 |
 | 12. Serializer Contract | 16 | 80 | 44 | 0 | 0 |
 | 13. Export Endpoint | 12 | 79 | 49 | 0 | 0 |
-| 14. AG Grid Query Endpoint | 16 | 128 | 91 | 4 | 0 |
+| 14. AG Grid Query Endpoint | 16 | 129 | 91 | 5 | 0 |
 | 15. Calculation Logging Surface | 18 | 89 | 91 | 0 | 0 |
 
 ## 1. Init — Project Bootstrap (`init`)
@@ -135,6 +135,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 2m | An API key in the ?api_key= query parameter | 2.117-2.121 | complete | 5 | 0 | 0 | 2.117 a valid key in ?api_key= alone creates a model entry through the real middleware, the view's HasAPIKey and the API-key identity (created_by = API-key audit actor); 2.118 a wrong key in the Api-Key header is refused even with a valid query key (the header wins); 2.119 a valid header key is not spoiled by a wrong query key; 2.120 a wrong query key and 2.121 an empty or blank one are refused and create nothing. |
 | 2o | What decides a write - which fields, which records, and what the answer says | 2.135-2.138, 2.143-2.153 | complete | 15 | 0 | 0 | permission_edit and many-to-many fields (2.135), refusals and hidden values and names (2.136, 2.137), the audit entry of a failed change (2.138), links to and names of records that may not be read (2.143, 2.144), records written through a parent model, alone and in bulk (2.145, 2.146), a hidden field in every kind of change (2.147), records that can_read hides (2.148, 2.149), API keys and superusers (2.150), a hidden record read through its parent model (2.151), what an API key reads of a model left to the grants (2.152), a parent model left to the grants (2.153). The other numbers up to 2.142 are allocated to batches on other branches. |
 | 2p | Fields that a serializer gives another name | 2.154-2.161 | complete | 8 | 0 | 0 | a change (2.154), a link (2.155) and what is read (2.156) follow the field behind the name; a name the model uses for another field (2.157); the decorator, and queries (2.158); fields of related records, one and two steps away (2.159, 2.160), and of a parent model (2.161). |
+| 2q | Fields that show a related record | 2.162-2.170 | complete | 9 | 0 | 0 | a form sent back through the decorator (2.162); a serializer that needs a request (2.163); a related record's text, value and nested form (2.164), several of them (2.165), a model left to the grants (2.166); a nested serializer that writes (2.167); the records on the way (2.168); queries (2.169); names in an audit entry (2.170). |
 
 ## 3. Validation Hooks (`validation_hooks`)
 
@@ -224,7 +225,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 6t | Who reads export & download entries | 6.160-6.167 | complete | 8 | 0 | 0 | The read side of 6s, behind LEX_SEC_READ_SURFACES. A download entry is visible to whoever may read its record and hidden from others (6.160); a model-wide export entry to whoever may export the model (6.161); a record's history is one filtered query (6.162); the payload comes back whole (6.163); auditlogstatus rows follow their entry (6.164); tracebacks follow their entry (6.165, superuser-only until LEX-1555); the opt-out restores the payload check (6.166); the detail endpoint applies the list's rule (6.167). 6.160-6.165 and 6.167 fail on the #840 head. |
 | 6u | Who reads a failed calculation's traceback (LEX-1555) | 6.168-6.172 | complete | 5 | 0 | 0 | LEX-1555. A non-superuser who may read a calculation record reads its failed run's traceback in the record's audit-log query (6.168), in auditlogstatus/list (6.169) and on both detail endpoints (6.170); a caller who may not read the record sees neither row on any of the four reads (6.171); a run started by its own create (calculate_on_create) reads the same (6.172). 6.168-6.170 and 6.172 fail on v2.4.2, where the traceback was superuser-only and so hidden from every Keycloak user. |
 | 6v | The audit entry of a scheduled run | 6.173-6.175 | complete | 3 | 0 | 0 | A scheduled run opens the same kind of audit entry a Calculate click opens — an `update` of the job under the run's click-shaped calculation id — authored by the run-as user (or `Scheduler`), carrying `trigger: {by: schedule, job, schedule}`, and is finalised like any run. Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: docs/superpowers/plans/2026-11-10-scheduled-jobs.md. |
-| 6z | What an entry says beside its payload | 6.189-6.194 | complete | 6 | 0 | 0 | name (6.189), error and traceback (6.190), short_description (6.191), queries (6.192), exports and filters (6.193), every way to export both tables (6.194). The numbers from 6.176 to 6.188 and the letters w to y are allocated to batches on other branches. |
+| 6z | What an entry says beside its payload | 6.189-6.195 | complete | 7 | 0 | 0 | name (6.189), error and traceback (6.190), short_description (6.191), queries (6.192), exports and filters (6.193), every way to export both tables (6.194); one that cannot be judged (6.195). The numbers from 6.176 to 6.188 and the letters w to y are allocated to batches on other branches. |
 
 ## 7. Calculation State Machine (`calculations`)
 
@@ -388,7 +389,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 14m | Stable paging | 14.87-14.95, 14.119 | complete | 10 | 0 | 0 | Every paged order ends with a unique key (rows: the primary key, groups: the group's own column) on the grid POST, the audit log, group and pivot levels, the GET list and the flat exports; an ?ordering= in the URL no longer splits groups. Eight of these nine fail without the fix, on SQLite and on PostgreSQL 18; 14.88 passes on both. On PostgreSQL 14.87 repeats and loses rows without the fix. 14.119 compares the pages with the unpaged list, row by row, for repeated and empty values, both directions and six block sizes. |
 | 14n | Fields hidden on some records | 14.96-14.112 | complete | 16 | 1 | 0 | A filter, order, group, pivot, total, value list or export may use a field only when the caller may read it on every record they may read (BUG-059). Judged on all records before any condition of the request, refused with FILTER_NOT_ALLOWED, behind LEX_SEC_FILTERS. 14.110 pins that a model without such a rule runs the same queries as before. 14.112 (global search) needs PostgreSQL and passes there; it is skipped on SQLite. 14.62, 14.65, 14.73, 14.75, 4.164, 4.166, 4.172 and 4.174 count per record with LEX_SEC_FILTERS=false now, because the default refuses. |
 | 14o | Every version judged by its own values | 14.113-14.118 | complete | 6 | 0 | 0 | The answers the read filter remembers for a request are kept per version of a record, so one version never decides another in a history table (BUG-061). Grid, GET list, a filtered request, as_of and a record's own history, in both directions. Five of the six fail without the fix; 14.116 (as_of, one version per record) passes on both. |
-| 14p | What a list, an export and a search work with | 14.120-14.128 | complete | 6 | 3 | 0 | A record an overridden can_read hides whole takes no part in counts, groups, totals and filters (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out (BUG-064); an order by a model's own relation key is an order by its column; the records are judged once per request; searchable_fields says what a search may look at (BUG-065). All nine fail without the fixes. 14.126-14.128 need PostgreSQL and pass there; they are skipped on SQLite. |
+| 14p | What a list, an export and a search work with | 14.120-14.129 | complete | 6 | 4 | 0 | A record an overridden can_read hides whole takes no part in counts, groups, totals and filters (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out (BUG-064); an order by a model's own relation key is an order by its column; the records are judged once per request; searchable_fields says what a search may look at (BUG-065). 14.120 to 14.128 fail without the fixes. 14.126-14.129 need PostgreSQL and pass there; they are skipped on SQLite. |
 
 ## 15. Calculation Logging Surface (`calculation_logging`)
 

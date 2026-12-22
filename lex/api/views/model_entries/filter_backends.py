@@ -265,7 +265,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
 
         base_user_context = UserContext.from_request_base(request)
         excluded = []
-        for row in residual_queryset.iterator(chunk_size=self.ITERATOR_CHUNK_SIZE):
+        for row in residual_queryset.select_related("content_type").iterator(chunk_size=self.ITERATOR_CHUNK_SIZE):
             try:
                 if not can_read_from_payload(request, row, base_user_context=base_user_context):
                     excluded.append(row.pk)
