@@ -9,7 +9,7 @@ from django.db import models
 from django.db.models import Model, ForeignKey
 from django.db.models.fields import DateTimeField, DateField, TimeField
 from django.utils.functional import cached_property
-from lex.api.serializers.related_fields import judge_related, left_out
+from lex.api.serializers.related_fields import hides, judge_related, left_out, own_code_writes
 from lex.api.utils.field_sources import field_behind, related_path, source_of
 from lex.api.utils.helpers import can_read_with_default_permission_scope, changed_record
 from lex.audit_logging.utils.content_types import safe_get_content_type
@@ -18,6 +18,7 @@ from lex.core.calculation_closing import calculation_closed_reason
 from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import serializers, viewsets
 from rest_framework.exceptions import ErrorDetail
+from rest_framework.relations import ManyRelatedField
 
 logger = logging.getLogger(__name__)
 
@@ -1134,7 +1135,7 @@ class LexSerializer(serializers.ModelSerializer):
     def run_validation(self, data=serializers.empty):
         """An update keeps the record's key, whoever writes and whatever the project's own validation makes of it.
 
-        It also keeps what the caller could not send back, and writes no nested record that they may not change.
+        A whole form (PUT) also keeps the fields that the answer left out by the caller's rights.
         """
         from lex.api.security import key_denial, keep_key
 
@@ -1144,8 +1145,10 @@ class LexSerializer(serializers.ModelSerializer):
         denial = key_denial(updated, data, self)
         if denial is not None:
             raise serializers.ValidationError(denial.data)
-        kept = self._kept_fields(updated, data)
-        self._kept_sources = {field.source: field.field_name for field in kept}
+        refused = self.refused_related(updated, data, self.partial)
+        if refused:
+            raise serializers.ValidationError(refused)
+        kept = [] if self.partial else self._kept_fields(updated, data)
         for field in kept:
             field.read_only = True  # neither asked for, nor given its default, nor written
         try:
@@ -1156,43 +1159,53 @@ class LexSerializer(serializers.ModelSerializer):
         keep_key(updated, values)
         return values
 
-    def _kept_fields(self, instance, data) -> list:
-        """The fields that an update leaves as they are.
+    def refused_related(self, instance, data, partial: bool) -> dict:
+        """``{name: [message]}`` of the related fields that can't be saved, as the caller is not shown all of them.
 
-        Those that a whole form (PUT) is missing because the answer left them out by the caller's rights, and nested
-        records sent back as they were shown, one of which the caller may not change.
+        They are those that the project's own code writes: it might take what the caller could not send for removed or
+        emptied. A form (PUT) without such a field is refused as well (LEX_SEC_NOT_FOUND).
         """
-        from lex.api.security import is_sent, nested_unchanged
+        from lex.api.security import is_sent
         from lex.core.security_flags import strict
+
+        request, refused, seen = self.context.get("request"), {}, None
+        if request is None or not strict("NOT_FOUND"):
+            return refused
+        for name, field in self.fields.items():
+            if field.read_only or field.write_only or not isinstance(
+                    field, (serializers.RelatedField, ManyRelatedField, serializers.BaseSerializer)):
+                continue
+            sent = is_sent(name, field, data)
+            if not sent and partial or not own_code_writes(field):
+                continue
+            hidden = hides(field, instance)
+            if not hidden and (not sent or isinstance(field, serializers.BaseSerializer)):
+                seen = seen or self._resolve_target_and_visible_fields(instance, request)
+                hidden = self._hidden_field(name, instance, seen, request)
+            if hidden:
+                refused[name] = ["Part of this field isn't shown to you, so it can't be saved here."]
+        return refused
+
+    def _hidden_field(self, name: str, instance, seen, request) -> bool:
+        """Whether the answer leaves out the field ``name`` by the rule of ``instance``, whose visible fields are ``seen``."""
+        target, visible = seen
+        source = self._renamed.get(name)
+        if source is not None:
+            return not self.source_shown(instance, source, visible, request, target)
+        return (name in self._get_cached_field_names(type(target)) and name not in visible
+                and name not in self._SYSTEM_FIELDS)
+
+    def _kept_fields(self, instance, data) -> list:
+        """The fields that are missing in a whole form because the answer left them out by the caller's rights."""
+        from lex.api.security import is_sent
 
         request = self.context.get("request")
         if request is None:
             return []
-        target, visible = (None, None) if self.partial else self._resolve_target_and_visible_fields(instance, request)
-        model_fields = self._get_cached_field_names(type(instance))
-        kept = []
-        for name, field in self.fields.items():
-            if field.read_only or field.write_only:
-                continue
-            if is_sent(name, field, data):
-                if strict("EDIT") and nested_unchanged(request, instance, field, field.get_value(data)):
-                    kept.append(field)
-            elif not self.partial:
-                source = self._renamed.get(name)
-                hidden = not self.source_shown(instance, source, visible, request, target) if source is not None else (
-                    name in model_fields and name not in visible and name not in self._SYSTEM_FIELDS)
-                if hidden or left_out(field, instance):
-                    kept.append(field)
-        return kept
-
-    def update(self, instance, validated_data):
-        try:
-            return super().update(instance, validated_data)
-        except KeyError as exc:  # an `update` of the project's own that asks for a field that is kept
-            name = getattr(self, "_kept_sources", {}).get(exc.args[0] if exc.args else None)
-            if name is None:
-                raise
-            raise serializers.ValidationError({name: ["Not editable."]}) from exc
+        seen = self._resolve_target_and_visible_fields(instance, request)
+        return [field for name, field in self.fields.items()
+                if not field.read_only and not field.write_only and not is_sent(name, field, data)
+                and (left_out(field, instance) or self._hidden_field(name, instance, seen, request))]
 
     @cached_property
     def fields(self):

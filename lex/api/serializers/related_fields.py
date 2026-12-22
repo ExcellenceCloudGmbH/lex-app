@@ -7,8 +7,9 @@ does, so the related record's own rule holds for them too (``LEX_SEC_NOT_FOUND``
 * is ``None`` where a value or a nested record would be,
 * is missing from a list of nested records or of values.
 
-A field that also takes values is left out instead: a form that sends back what it got would remove the link. So is a
-nested serializer whose own code writes the record, where the record hides a field that it writes.
+A field that also takes values is left out instead: a form that sends back what it got would remove the link. But where
+an ``update`` or ``save`` of the project's own writes the field, it is shown like one that only reads, as that code might
+take a missing field for an empty one; what is sent for it is refused if something of it is hidden (:func:`hides`).
 A field or a serializer with a ``to_representation`` of its own is the project's code. Of a nested one, that holds for
 a record the caller may read.
 """
@@ -41,7 +42,13 @@ def left_out(field, record) -> bool:
     return False
 
 
-def _writes(field) -> bool:
+def hides(field, record) -> bool:
+    """Whether the caller is not shown a record that ``field`` leads to, or a value of one that ``field`` writes."""
+    asked = getattr(field, "_lex_hides", None)
+    return asked is not None and asked(record)
+
+
+def own_code_writes(field) -> bool:
     """Whether a serializer around ``field`` has an ``update`` or ``save`` of the project's own, which may write it."""
     around = field.parent
     while around is not None:
@@ -96,17 +103,15 @@ def _judge_records(owner, field, path: str | None = None) -> None:
     """Let ``field`` reach only records whose ``path`` the caller may read; without one, readable records."""
     given = field.get_attribute
     nested = field.child if isinstance(field, serializers.ListSerializer) else field
-    written = path is None and not field.read_only
 
-    def loses(record) -> bool:
-        """Whether ``record`` hides a field that ``nested`` writes: sent back without it, its value might be lost."""
+    def hides_value(record) -> bool:
         request = owner.context.get("request")
         fields = owner.fields_of_related(request, record)
         if fields is None:
             return False
         getattr(nested, "_lex_judge_fields", lambda: None)()
         return any(
-            not owner.source_shown(record, source_of(name, one) or name, fields, request) or left_out(one, record)
+            not owner.source_shown(record, source_of(name, one) or name, fields, request) or hides(one, record)
             for name, one in nested.fields.items() if not one.read_only and not one.write_only)
 
     def shown(record) -> bool:
@@ -118,14 +123,21 @@ def _judge_records(owner, field, path: str | None = None) -> None:
         fields = owner.fields_of_related(request, record)
         return fields is None or bool(fields)
 
+    def hidden(instance) -> bool:
+        try:
+            found = given(instance)
+            records = found.all() if isinstance(found, Manager) else found
+        except Exception:
+            return False  # there is no such record
+        return any(not shown(record) or path is None and isinstance(record, Model) and hides_value(record)
+                   for record in (records if isinstance(records, (QuerySet, list, tuple)) else [records]))
+
     def get_attribute(instance):
         found = given(instance)
         if isinstance(found, Model):
             if shown(found):
-                if written and _writes(field) and loses(found):
-                    raise LeftOut()
                 return found
-            if field.read_only:
+            if field.read_only or own_code_writes(field):
                 return None
             raise LeftOut()
         if not isinstance(found, (Manager, QuerySet, list, tuple)):
@@ -133,17 +145,14 @@ def _judge_records(owner, field, path: str | None = None) -> None:
         rows = found.all() if isinstance(found, Manager) else found
         seen = [record for record in rows if shown(record)]
         if len(seen) == len(rows):
-            if written and seen and _writes(field) and any(
-                    loses(record) for record in seen if isinstance(record, Model)):
-                raise LeftOut()
             return rows
-        if not field.read_only:
+        if not field.read_only and not own_code_writes(field):
             raise LeftOut()  # what is sent back would take the missing ones away
         own_list = isinstance(field, serializers.ListSerializer) and not type(
             field).to_representation.__module__.startswith("rest_framework.")
         return rows.filter(pk__in=[one.pk for one in seen]) if own_list and isinstance(rows, QuerySet) else seen
 
-    field.get_attribute = get_attribute
+    field.get_attribute, field._lex_hides = get_attribute, hidden
 
 
 def _judge_fields(owner, nested) -> None:

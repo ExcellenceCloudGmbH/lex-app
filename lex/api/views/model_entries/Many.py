@@ -2,6 +2,7 @@ import logging
 import traceback
 from collections.abc import Mapping
 
+from lex.api.serializers.base_serializers import LexSerializer
 from lex.api.filter_policy import safe_default_order
 from lex.api.security import as_children, delete_allowed, edit_denial, key_denial, refusal, write_denial
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend, apply_read_restriction
@@ -96,6 +97,9 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
             serializer = self.get_serializer(instance)
             denial = edit_denial(self.request, instance, changes, serializer=serializer) or key_denial(
                 instance, changes, serializer)
+            if denial is None and isinstance(serializer, LexSerializer):
+                refused = serializer.refused_related(instance, changes, partial=True)
+                denial = Response(refused, status=status.HTTP_400_BAD_REQUEST) if refused else None
             if denial is not None:
                 return denial
         for item in unknown:
