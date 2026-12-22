@@ -2,7 +2,7 @@
 date: 2026-12-22
 clusters: [5, 6, 10]
 tests_added: "8 new scenarios (6.185-6.188, 5.135-5.136, 10.218-10.219); 6.7 no longer an expected failure"
-suite_tally: "the four files 6c, 6y, 5q and 10aj: 11 pass / 0 fail. The full audit and history clusters were not run yet."
+suite_tally: "the four files 6c, 6y, 5q and 10aj: 11 pass / 0 fail. The full audit and history clusters: 229 pass / 0 fail, 1 skipped, 1 expected failure (3:43)."
 ---
 
 # Batches 6y, 5q and 10aj — a person without a first and last name
