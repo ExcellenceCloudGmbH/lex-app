@@ -85,3 +85,15 @@
 | Fixtures | `HistSlot`, `HistPart` in `history/models.py` |
 | Tests landed | **10 pass / 0 fail** |
 | Status | ✅ Complete — BUG-072 and BUG-073; the grid of versions is batch 14o |
+
+### Batch 5q — the editor of a version follows `edited_by` ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 5.140 |
+| Type | E |
+| Files covered | `lex/api/views/model_entries/History.py` |
+| Test file | `lex/test_project/tests/history/test_5q_editor_of_a_version.py` |
+| Test classes | `TestCluster05q_EditorOfAVersion` |
+| Fixtures | reuses `HistSimpleItem` |
+| Status | ✅ Complete — 1 pass / 0 fail (BUG-086) |

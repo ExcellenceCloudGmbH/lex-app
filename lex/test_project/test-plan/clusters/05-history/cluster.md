@@ -95,3 +95,4 @@
 | 5.137 | A version corrected to one the caller may not read | No values, no reason, no earlier records |
 | 5.138 | One version that cannot be built | Without values, missing in the table; the others are there |
 | 5.139 | The history of a deleted record | Judged by its last version |
+| 5.140 | The editor of a version | Named where the caller may read `edited_by` in that version; whole, paged and as recorded then; with lex-app's serializer and a project's own |

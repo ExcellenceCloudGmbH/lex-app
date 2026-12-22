@@ -31,6 +31,9 @@ class HistoryModelEntry(ListAPIView):
     With ``as_of``:    returns Level 2 meta-history snapshot at that system time.
     """
 
+    #: Whether the serializer has a field ``edited_by``, asked once a request.
+    _serializer_names_editor = None
+
     permission_classes = [HasAPIKey | IsAuthenticated, UserPermission]
 
     def list(self, request, *args, **kwargs):
@@ -161,6 +164,8 @@ class HistoryModelEntry(ListAPIView):
         if strict("READ_SURFACES") and serializer_class and not snapshot:
             # A version the caller may not read: no editor, reason or records of it either.
             user_info, change_reason, system_history = None, None, []
+        elif user_info and self._editor_hidden(effective_record, serializer_class, serializer_context, snapshot):
+            user_info = None
 
         return {
             "history_id": record.history_id,
@@ -172,6 +177,21 @@ class HistoryModelEntry(ListAPIView):
             "snapshot": snapshot,
             "system_history": system_history,
         }
+
+    def _editor_hidden(self, record, serializer_class, context, snapshot):
+        """Whether the caller may not read ``edited_by`` in this version, which says who made it (LEX_SEC_READ_SURFACES)."""
+        if not serializer_class or not strict("READ_SURFACES"):
+            return False
+        if self._serializer_names_editor is None:
+            self._serializer_names_editor = "edited_by" in serializer_class(record, context=context).fields
+        if self._serializer_names_editor:
+            return "edited_by" not in snapshot
+        model = getattr(getattr(serializer_class, "Meta", None), "model", None)
+        if model is None or all(field.name != "edited_by" for field in model._meta.concrete_fields):
+            return False
+        # a serializer of the project's own that leaves the field out: the record's rule is asked
+        judge = LexSerializer(context=context)
+        return "edited_by" not in judge._resolve_target_and_visible_fields(record, context["request"])[1]
 
     def _get_user_info(self, record):
         """Extract user information from a history record."""

@@ -14,7 +14,7 @@
 | 2. CRUD via REST API | 17 | 176 | 67 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 25 | 282 | 106 | 2 | 0 |
-| 5. History & Bitemporal | 15 | 139 | 45 | 6 | 3 |
+| 5. History & Bitemporal | 16 | 140 | 46 | 6 | 3 |
 | 6. Audit Logging | 23 | 197 | 52 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
@@ -199,6 +199,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 5n | Reconcile floor (PR #695, in flight; reserved, not on this branch) | 5.104-5.109 | in-flight | 0 | 0 | 0 | allocated by PR #695 (feat/bitemporal-activation-reconcile); reserved here so 5o cannot collide with it when both merge |
 | 5o | In-database activation applier (pg_cron → lex_apply_due_activations()) | 5.110-5.129 | complete | 20 | 0 | 0 | the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md |
 | 5p | Each version, and each record of a version, by its own values | 5.130-5.139 | complete | 10 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134), a rule that reads a field the history leaves out (5.135), an id a serializer declares (5.136), a refused version and one that cannot be built (5.137, 5.138), a deleted record (5.139) |
+| 5q | The editor of a version follows edited_by | 5.140-5.140 | complete | 1 | 0 | 0 | BUG-086. The history endpoint names a version's editor where the caller may read edited_by there. |
 
 ## 6. Audit Logging (`audit_logging`)
 

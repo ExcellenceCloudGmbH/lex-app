@@ -1,7 +1,7 @@
 cluster: 5
 slug: history
 title: History & Bitemporal
-max_scenario: 139
+max_scenario: 140
 letters:
   a:
     title: ''
@@ -149,3 +149,13 @@ letters:
       that never existed (5.134), a rule that reads a field the history leaves out (5.135), an id a
       serializer declares (5.136), a refused version and one that cannot be built (5.137, 5.138), a
       deleted record (5.139)
+  q:
+    title: The editor of a version follows edited_by
+    scenarios: 5.140-5.140
+    status: complete
+    tests:
+      pass: 1
+      skip: 0
+      xfail: 0
+    note: >-
+      BUG-086. The history endpoint names a version's editor where the caller may read edited_by there.

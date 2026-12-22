@@ -92,6 +92,7 @@
 | BUG-080 | **A related record shown by its text, by a value or as a nested record was not judged by its own rule.** | High | 2 (2q) | `test_2_164` … `test_2_168`, `test_2_170` | **Resolved** (2026-12-22: every such field asks the record it shows, behind `LEX_SEC_NOT_FOUND`; a nested serializer that writes asks its `permission_edit`). |
 | BUG-081 | **The calculation-log table did not follow the rule of the calculation-log tree.** | High | 15 (15s) | `test_15_90` … `test_15_98` | **Resolved** (2026-12-22: the table, the tree and the PDFs ask one function). |
 | BUG-082 | **An update that named another primary key stored a second record.** | High | 2 (2r) | `test_2_171` … `test_2_176` | **Resolved** (2026-12-22: an update keeps the record's key; another one is refused at its field). |
+| BUG-086 | **The history endpoint's `user` did not follow `edited_by`.** | Medium | 5 (5q) | `test_5_140` | **Resolved** (2026-12-22: it follows the field's read rule in each version). |
 
 ---
 
