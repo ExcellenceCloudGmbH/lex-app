@@ -30,9 +30,9 @@ def _file_size(file_obj):
 class RequestedFileMixin(FileOperationAuditMixin):
     """The file a request names by ``pk`` and ``field``, for every endpoint that gives a file away."""
 
-    def requested_file(self, request):
+    def requested_file(self, request, model_container):
         """``(file, None)``, or ``(None, answer)`` when there is no such file for this caller."""
-        model = self.kwargs['model_container'].model_class
+        model = model_container.model_class
         pk = request.query_params.get('pk')
         field_name = request.query_params.get('field')
         if not pk or not field_name:
@@ -86,7 +86,7 @@ class FileDownloadView(RequestedFileMixin, APIView):
 
     def get(self, request, *args, **kwargs):
         # 1. + 2. Find the record and its file, if the caller may read them
-        file_obj, refusal = self.requested_file(request)
+        file_obj, refusal = self.requested_file(request, kwargs['model_container'])
         if refusal is not None:
             return refusal
 

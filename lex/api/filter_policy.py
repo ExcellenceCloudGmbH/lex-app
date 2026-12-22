@@ -84,7 +84,7 @@ def exposed_names(model_class) -> Set[str]:
     if container is None:
         return set()
     names: Set[str] = set()
-    for serializer_class in (container.get_serializers_map() or {}).values():
+    for serializer_class in _serializers(container):
         try:
             names.update(serializer_class().fields.keys())
         except Exception:
@@ -142,6 +142,15 @@ def _exposed_fields(model_class) -> Set[str]:
     return {name for name in allowed if not is_sensitive_field_name(name)}
 
 
+def _serializers(container) -> list:
+    """The serializers the API answers with for a container's model."""
+    from lex.api.serializers.base_serializers import get_serializer_map_for_model
+
+    if hasattr(container, "get_serializers_map"):
+        return list((container.get_serializers_map() or {}).values())
+    return list(get_serializer_map_for_model(container.model_class).values())
+
+
 def searchable_fields(container, request) -> list:
     """The columns of ``container``'s model a search over all records may look at for this caller.
 
@@ -153,7 +162,7 @@ def searchable_fields(container, request) -> list:
     from lex.api.utils.filterable_fields import _renders_value_as_stored, renders_rows_as_stored
 
     model_class, given = container.model_class, set()
-    for serializer_class in (container.get_serializers_map() or {}).values():
+    for serializer_class in _serializers(container):
         if renders_rows_as_stored(serializer_class):
             given |= {
                 name for name, field in serializer_class().fields.items()

@@ -28,7 +28,7 @@ class SharePointShareLink(RequestedFileMixin, APIView):
         }
 
     def get(self, request, *args, **kwargs):
-        file, refusal = self.requested_file(request)
+        file, refusal = self.requested_file(request, kwargs['model_container'])
         if refusal is not None:
             return refusal
 
