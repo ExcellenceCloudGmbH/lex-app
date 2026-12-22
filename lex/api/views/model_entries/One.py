@@ -76,12 +76,14 @@ class OneModelEntry(
     # modification_restriction rules (e.g. legacy read-only) are enforced.
     permission_classes = [HasAPIKey | IsAuthenticated, UserPermission]
 
-    def get_object(self):
-        """The addressed record; one the caller may not read is "not found" (LEX_SEC_NOT_FOUND)."""
-        instance = super().get_object()
-        if strict("NOT_FOUND") and not is_readable(self.request, instance):
+    def check_object_permissions(self, request, obj):
+        """A record the caller may not read is "not found" (LEX_SEC_NOT_FOUND).
+
+        Asked before everything else: any other refusal says that there is such a record.
+        """
+        if strict("NOT_FOUND") and not is_readable(request, obj):
             raise NotFound()
-        return instance
+        super().check_object_permissions(request, obj)
 
     def _broadcast_update(self, instance):
         """Notify open list views that *instance* was updated.

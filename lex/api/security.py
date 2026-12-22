@@ -224,7 +224,8 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
 
     Only keys that name editable model fields are checked, many-to-many fields
     included, and only when the value actually changes — the same rules as
-    ``@add_permission_checks``.
+    ``@add_permission_checks``. A field the caller may not read counts whatever
+    its value: "nothing changed" would tell them the value they guessed is right.
     """
     from lex.core.models.LexModel import PermissionResult, UserContext
 
@@ -242,6 +243,8 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     if not result.allowed:
         return None
     editable = set(result.get_fields(set(model_fields)))
+    readable = read_result(request, instance)
+    readable = set(readable.get_fields(set(model_fields))) if hasattr(readable, "get_fields") else set(model_fields)
     skip = set(CONTROL_KEYS) | set(ignore)
     violations = []
     for key, raw in (data or {}).items():
@@ -257,7 +260,7 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
             continue
         if field.many_to_many and hasattr(data, "getlist"):
             raw = data.getlist(key)  # A form sends one value per related record.
-        if _changed(serializer, key, raw, instance, name):
+        if name not in readable or _changed(serializer, key, raw, instance, name):
             violations.append(key)
     return violations
 

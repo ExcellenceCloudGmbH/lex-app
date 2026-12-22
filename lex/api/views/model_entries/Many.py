@@ -10,6 +10,7 @@ from lex.core.exceptions import resolve_exception_traceback
 from lex.core.signals.ModelMutationSignal import broadcast_model_mutation
 from lex.core.security_flags import strict
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
@@ -48,6 +49,8 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
 
     def get_filtered_query_set(self):
         filtered_qs = self.filter_queryset(self.get_queryset())
+        if self.request.method != "GET" and self._invisible_target(filtered_qs) is not None:
+            raise NotFound()  # Before the checks below: a refusal says that there is such a record.
         # Check object-level permissions for each entry.
         for entry in filtered_qs:
             self.check_object_permissions(self.request, entry)

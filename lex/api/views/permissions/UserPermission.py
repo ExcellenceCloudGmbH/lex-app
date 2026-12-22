@@ -90,7 +90,7 @@ class UserPermission(BasePermission):
             else:
                 if modification_restriction.can_be_modified(obj, user, violations):
                     return True
-            self.message = get_permission_denied_message(obj, user, violations)
+            self.message = get_permission_denied_message('modify', 'instance', violations)
             return False
 
         if request.method in CREATE_METHODS:

@@ -62,3 +62,36 @@ class TestCluster2o_Fields(RuleCase):
         link = RuleLink.objects.create()
         self.assertEqual(self.patch(link, desks=[desk.pk]).status_code, 200)
         self.assertEqual(list(link.desks.all()), [desk])
+
+    # -- 2.136 ---------------------------------------------------------
+    def test_2_136_a_refusal_does_not_tell_a_hidden_value(self):
+        """
+        Scenario 2.136: a field that may be neither read nor changed.
+        Given: a desk with a limit of 900
+        When: a person sends 899, then 900
+        Then: both are refused with the same answer.
+        """
+        desk = RuleDesk.objects.create(name="Alder", limit=900)
+        wrong, right = self.patch(desk, limit=899), self.patch(desk, limit=900)
+        self.refused(wrong, limit=1)
+        self.assertEqual((right.status_code, right.json()), (wrong.status_code, wrong.json()))
+
+    # -- 2.137 ---------------------------------------------------------
+    def test_2_137_a_refusal_does_not_tell_a_hidden_name(self):
+        """
+        Scenario 2.137: a model whose modification_restriction refuses a record.
+        Given: a desk the person may read and one they may not, both closed by the restriction
+        When: they change each of them, through the endpoint for one record
+        Then: the first is refused in words without its name; the second does not exist, as for a GET.
+        """
+        class Closed(ModelModificationRestriction):
+            def can_be_modified(self, instance, user, violations):
+                return False
+
+        seen, unseen = RuleDesk.objects.create(name="Alder"), RuleDesk.objects.create(name="hidden")
+        with mock.patch.object(RuleDesk, "modification_restriction", Closed(), create=True):
+            answer = self.patch(seen, team="b")
+            self.assertEqual(answer.status_code, 403)
+            self.assertNotIn("Alder", answer.content.decode())
+            self.assertIn("modify-access to the requested instance", answer.json()["detail"])
+            self.assertEqual(self.patch(unseen, team="b").status_code, 404)
