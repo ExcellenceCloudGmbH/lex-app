@@ -10,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from lex.api.utils.api_key_requests import HasAPIKey
 
-from lex.api.security import is_readable, read_result
+from lex.api.security import is_readable
 from lex.audit_logging.mixins.FileOperationAuditMixin import FileOperationAuditMixin
 from lex.audit_logging.utils.file_operation_audit import ACTION_DOWNLOAD
 from lex.core.security_flags import strict
@@ -27,7 +27,51 @@ def _file_size(file_obj):
         return None
 
 
-class FileDownloadView(FileOperationAuditMixin, APIView):
+class RequestedFileMixin(FileOperationAuditMixin):
+    """The file a request names by ``pk`` and ``field``, for every endpoint that gives a file away."""
+
+    def requested_file(self, request):
+        """``(file, None)``, or ``(None, answer)`` when there is no such file for this caller."""
+        model = self.kwargs['model_container'].model_class
+        pk = request.query_params.get('pk')
+        field_name = request.query_params.get('field')
+        if not pk or not field_name:
+            return None, JsonResponse({"error": "Both 'pk' and 'field' are required."}, status=400)
+        not_found = JsonResponse({"error": "File not found"}, status=404)
+
+        # Only real file fields can be downloaded; any other attribute is "not found".
+        try:
+            field = model._meta.get_field(field_name)
+        except FieldDoesNotExist:
+            field = None
+        if not isinstance(field, models.FileField):
+            return None, not_found
+
+        try:
+            instance = model.objects.filter(pk=pk).first()
+        except (ValueError, TypeError, ValidationError):
+            instance = None
+        if not instance:
+            return None, not_found
+
+        self.attach_audit(instance)
+
+        # The caller must be allowed to read the record and this field (LEX_SEC_READ_SURFACES).
+        if strict("READ_SURFACES") and not self._may_read_file(request, instance, field_name):
+            return None, not_found
+
+        file_obj = getattr(instance, field_name)
+        return (file_obj, None) if file_obj else (None, not_found)
+
+    @staticmethod
+    def _may_read_file(request, instance, field_name):
+        from lex.api.serializers.base_serializers import LexSerializer
+
+        # The field by the rule of the lists and the form: an overridden can_read counts too.
+        return is_readable(request, instance) and field_name in LexSerializer().readable_field_names(instance, request)
+
+
+class FileDownloadView(RequestedFileMixin, APIView):
     model_collection = None
     http_method_names = ['get']
     permission_classes = [HasAPIKey | IsAuthenticated]
@@ -41,40 +85,10 @@ class FileDownloadView(FileOperationAuditMixin, APIView):
         }
 
     def get(self, request, *args, **kwargs):
-        # 1. Fetch the model and instance
-        model = kwargs['model_container'].model_class
-        pk = request.query_params.get('pk')
-        field_name = request.query_params.get('field')
-        if not pk or not field_name:
-            return JsonResponse({"error": "Both 'pk' and 'field' are required."}, status=400)
-
-        # Only real file fields can be downloaded; any other attribute is "not found".
-        try:
-            field = model._meta.get_field(field_name)
-        except FieldDoesNotExist:
-            field = None
-        if not isinstance(field, models.FileField):
-            return JsonResponse({"error": "File not found"}, status=404)
-
-        # Using filter().first() is safer than [0] to avoid IndexError if not found
-        try:
-            instance = model.objects.filter(pk=pk).first()
-        except (ValueError, TypeError, ValidationError):
-            instance = None
-
-        if not instance:
-            return JsonResponse({"error": "File not found"}, status=404)
-
-        self.attach_audit(instance)
-
-        # The caller must be allowed to read the record and this field (LEX_SEC_READ_SURFACES).
-        if strict("READ_SURFACES") and not self._may_read_file(request, instance, field_name):
-            return JsonResponse({"error": "File not found"}, status=404)
-
-        # 2. Get the file field object safely
-        file_obj = getattr(instance, field_name)
-        if not file_obj:
-            return JsonResponse({"error": "File not found"}, status=404)
+        # 1. + 2. Find the record and its file, if the caller may read them
+        file_obj, refusal = self.requested_file(request)
+        if refusal is not None:
+            return refusal
 
         self.record_audit(filename=file_obj.name, size_bytes=_file_size(file_obj))
 
@@ -119,13 +133,3 @@ class FileDownloadView(FileOperationAuditMixin, APIView):
                 return JsonResponse({"error": "File not found on server"}, status=404)
             self.record_audit(delivery="stream")
             return response
-
-    @staticmethod
-    def _may_read_file(request, instance, field_name):
-        if not is_readable(request, instance):
-            return False
-        result = read_result(request, instance)
-        if not result.allowed:
-            return False
-        all_fields = {f.name for f in instance._meta.fields}
-        return field_name in set(result.get_fields(all_fields))

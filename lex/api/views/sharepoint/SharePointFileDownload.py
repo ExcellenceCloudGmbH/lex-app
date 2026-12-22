@@ -4,11 +4,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from lex.api.utils.api_key_requests import HasAPIKey
 
-from lex.audit_logging.mixins.FileOperationAuditMixin import FileOperationAuditMixin
+from lex.api.views.file_operations.FileDownload import RequestedFileMixin
 from lex.audit_logging.utils.file_operation_audit import ACTION_DOWNLOAD
 
 
-class SharePointFileDownload(FileOperationAuditMixin, APIView):
+class SharePointFileDownload(RequestedFileMixin, APIView):
     model_collection = None
     http_method_names = ['get']
     permission_classes = [HasAPIKey | IsAuthenticated]
@@ -23,11 +23,10 @@ class SharePointFileDownload(FileOperationAuditMixin, APIView):
         }
 
     def get(self, request, *args, **kwargs):
-        model = kwargs['model_container'].model_class
-        instance = model.objects.filter(pk=request.query_params['pk'])[0]
-        file = instance.__getattribute__(request.query_params['field'])
+        file, refusal = self.requested_file(request)
+        if refusal is not None:
+            return refusal
 
-        self.attach_audit(instance)
         self.record_audit(filename=file.name)
 
         return FileResponse(default_storage.open(file.name, "rb"))

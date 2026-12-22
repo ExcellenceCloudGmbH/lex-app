@@ -7,11 +7,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from lex.api.utils.api_key_requests import HasAPIKey
 
-from lex.audit_logging.mixins.FileOperationAuditMixin import FileOperationAuditMixin
+from lex.api.views.file_operations.FileDownload import RequestedFileMixin
 from lex.audit_logging.utils.file_operation_audit import ACTION_DOWNLOAD
 
 
-class SharePointShareLink(FileOperationAuditMixin, APIView):
+class SharePointShareLink(RequestedFileMixin, APIView):
     model_collection = None
     http_method_names = ['get']
     permission_classes = [HasAPIKey | IsAuthenticated]
@@ -28,13 +28,12 @@ class SharePointShareLink(FileOperationAuditMixin, APIView):
         }
 
     def get(self, request, *args, **kwargs):
-        model = kwargs['model_container'].model_class
-        shrp_ctx = SharePointContext()
-        instance = model.objects.filter(pk=request.query_params['pk'])[0]
-        file = instance.__getattribute__(request.query_params['field'])
+        file, refusal = self.requested_file(request)
+        if refusal is not None:
+            return refusal
 
-        self.attach_audit(instance)
         self.record_audit(filename=file.name)
+        shrp_ctx = SharePointContext()
 
         file = shrp_ctx.ctx.web.get_file_by_server_relative_path(get_server_relative_path(file.url)).get().execute_query()
         share_link = str(os.getenv(
