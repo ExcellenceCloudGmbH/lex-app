@@ -1,7 +1,7 @@
 cluster: 4
 slug: permissions
 title: Permissions
-max_scenario: 177
+max_scenario: 282
 letters:
   a:
     title: ''
@@ -367,3 +367,16 @@ letters:
       was open, so the batch moved to the next free letter on merge, after 4ab.
       Renumbered on merging lex-app-v2 (2026-11-12): 4t and its scenarios were taken there, so it is 4ac,
       the first letter free on lex-app-v2 and every remote branch, with a range above the highest max_scenario.
+  ai:
+    title: Every endpoint that gives a file away applies the read rules
+    scenarios: 4.280-4.282
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      The three SharePoint endpoints find the file the way file-download does: a hidden record, a
+      hidden file field, a field that is no file and a missing record are 404, before SharePoint is
+      asked (BUG-066). SharePoint is mocked. Letters 4ad-4ah and scenarios up to 4.266 are in use on
+      branches in flight, so the batch takes the letter and range after them.

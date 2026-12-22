@@ -151,11 +151,26 @@
 | --- | --- |
 | Scenario range | 14.113 – 14.118 |
 | Type | E |
-| Files covered | `lex/api/security.py` (`_memo_key`), `lex/api/views/model_entries/filter_backends.py` (`judged_rows`), `lex/api/filter_policy.py` (`known_unreadable`), `lex/api/views/model_entries/History.py` |
+| Files covered | `lex/api/security.py` (`_memo_key`), `lex/api/serializers/base_serializers.py` (`_unwrap_instance`), `lex/api/views/model_entries/filter_backends.py` (`judged_rows`), `lex/api/filter_policy.py` (`known_unreadable`), `lex/api/views/model_entries/History.py` |
 | Test file | `lex/test_project/tests/queries/test_14o_versions_judged_apart.py` |
 | Test classes | `TestCluster14o_VersionsJudgedApart` |
 | Fixtures | `QuerySealedItem` (14n) |
 | Tests landed | **6 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+
+---
+
+### Batch 14p — What a list, an export and a search work with ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 14.120 – 14.128 |
+| Type | E |
+| Files covered | `lex/api/filter_policy.py` (`path_allowed`, `path_steps`, `spelled_out`, `searchable_fields`, `_survey`), `lex/api/views/model_entries/filter_backends.py` (`judged_rows`), `lex/api/views/model_entries/List.py` (`_own_key_column`), `lex/api/views/file_operations/ModelExport.py` (`_check_export_fields`), `lex/api/views/global_search_for_models/Search.py` |
+| Test file | `lex/test_project/tests/queries/test_14p_what_a_list_works_with.py` |
+| Test classes | `TestCluster14p_WhatAListWorksWith` |
+| Fixtures | `QueryOwnCanReadItem`, `QueryBothRulesItem`, `QueryAsset`, `QueryBuilding`, `QueryDoubledItem` (new) |
+| Tests landed | **6 pass / 0 fail / 3 skip** on SQLite; **9 pass** on PostgreSQL 18 |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
 
 ---

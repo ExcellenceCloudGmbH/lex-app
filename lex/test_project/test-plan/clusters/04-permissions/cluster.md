@@ -238,3 +238,13 @@
 | 4.177 | `permission_list` false | `filter_values` 404 like the list; `LEX_SEC_NOT_FOUND=false` or `LEX_LEGACY_SECURITY=true` 200 |
 
 **Scenario range:** 4.172 – 4.177. **Test file:** `lex/test_project/tests/permissions/test_4ac_filter_values_secure_defaults.py`. **Type:** E. **Status:** ✅ Complete (2026-10-19). Batch: [4ac](batches.md).
+
+### 4ai. Every endpoint that gives a file away applies the read rules ✅
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 4.280 | a hidden record, a hidden file field, a record `can_read` hides | 404 on all four endpoints; SharePoint is not asked |
+| 4.281 | no parameters, a field that is no file, a missing record | 400, 404, 404 |
+| 4.282 | a readable file; `LEX_SEC_READ_SURFACES=false` | 200 |
+
+**Status:** ✅ Complete (2026-12-22). Batch: [4ai](batches.md).

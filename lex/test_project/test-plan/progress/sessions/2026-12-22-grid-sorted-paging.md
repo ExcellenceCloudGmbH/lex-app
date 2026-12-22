@@ -1,8 +1,8 @@
 ---
 date: 2026-12-22
-clusters: [4, 14]
-tests_added: "26 new scenarios (14.87-14.112), batches 14m and 14n"
-suite_tally: "queries, crud_api, exports and permissions on SQLite: 398 pass, 1 fail (4.92, the global search, which needs PostgreSQL and fails the same without the change), test_4n not collected (reflex_enterprise is not installed). Batches 14m and 14n on PostgreSQL 18: all pass"
+clusters: [4, 13, 14]
+tests_added: "57 new scenarios (4.280-4.282, 13.53-13.64, 14.87-14.128), batches 4ai, 13k, 14m, 14n, 14o and 14p"
+suite_tally: "queries, crud_api, exports, permissions and history on SQLite: 467 pass, 1 fail (4.92, the global search, which needs PostgreSQL and passes there), 27 skip, 1 xfail, test_4n not collected (reflex_enterprise is not installed). On PostgreSQL 18, exports, 14m-14p, 4h, 4o, 4ai, 5c, 5i and 10p: 131 pass, 1 skip"
 ---
 
 # Batches 14m and 14n: whole pages, and fields hidden on some records
@@ -18,3 +18,17 @@ filter, order, group, pivot or total only when the caller may read it on every r
 read. The read filter's own pass over the records collects the answer, once per request, and a
 request that uses no such field reads what it read before. Eight older tests that count value lists
 per record now switch `LEX_SEC_FILTERS` off, because the default refuses those columns.
+
+[Batch 14o](../../clusters/14-queries/batches.md) covers BUG-061: in a history table every version is
+judged by its own values. The fix is the one made on the history branch; the tests ask the grid, the GET
+list, a filtered request, `as_of` and a record's own history, in both directions.
+
+[Batch 13k](../../clusters/13-exports/batches.md) resolves BUG-062. An export holds the records and fields
+the caller may both read and export. A cell is blank where its record hides the field, as the per-record
+mask did before; a grid export leaves out a column no record shows, as its uniform mask did. 4.40 and 4.93
+follow: a user without the export right gets no rows, where the sheet used to carry their keys.
+
+[Batch 14p](../../clusters/14-queries/batches.md) and [batch 4ai](../../clusters/04-permissions/batches.md)
+resolve BUG-063 to BUG-066, found in the review of batch 14n: records hidden by an overridden `can_read`,
+names an export's filter tree accepted, what the global search looks at, and the SharePoint file endpoints.
+An order by a model's own relation key works again, and a request judges the records of a model once.

@@ -164,7 +164,9 @@ A few cases follow from the same rule:
 - **History tables and `as_of`** are judged by every version, so a version that hid the field counts.
 - **The audit log** can't be filtered or sorted by `payload`.
 - **A rule that raises** hides every field, unless `LEX_SEC_FAIL_CLOSED` is off.
-- **The global search** finds a record only by text that the record shows to the user.
+- **The global search** looks only at fields the API gives out as they are stored, and finds a record only by text that the record shows to the user.
+- **A record that shows the user nothing**, by `permission_read` or by an overridden `can_read`, is no record of theirs: it is in no count, group or total.
+- **An order by the model's own key** always works, also when that key is a link to a parent model.
 
 If your users need to total or sort by such a field, you can:
 
@@ -172,7 +174,9 @@ If your users need to total or sort by such a field, you can:
 - move the field to a model of its own, with its own `permission_read`
 - decide by user, not by record: a rule that shows the field on every record lets the list use it
 
-Models that keep the default `permission_read` are not affected. `LEX_SEC_FILTERS=false` switches the check off; see [[reference/Environment Variables#Security]].
+**What it costs:** a request that filters, sorts, groups or totals by a field asks your rule for every record of the model, once per request, and for a path through a foreign key for every record of the other model. 20,000 records take about 0.4 seconds with a simple rule. Keep `permission_read` free of queries, and prefer a rule that decides by user where the table is large. A list that only pages asks no more than before.
+
+Models that keep the default `permission_read` and `can_read` are not affected. `LEX_SEC_FILTERS=false` switches the check off; see [[reference/Environment Variables#Security]].
 
 ## What an Export Contains
 

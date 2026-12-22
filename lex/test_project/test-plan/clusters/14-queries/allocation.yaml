@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 119
+max_scenario: 128
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -306,3 +306,17 @@ letters:
       version never decides another in a history table (BUG-061). Grid, GET list, a filtered request,
       as_of and a record's own history, in both directions. Five of the six fail without the fix;
       14.116 (as_of, one version per record) passes on both.
+  p:
+    title: What a list, an export and a search work with
+    scenarios: 14.120-14.128
+    status: complete
+    tests:
+      pass: 6
+      skip: 3
+      xfail: 0
+    note: >-
+      A record an overridden can_read hides whole takes no part in counts, groups, totals and filters
+      (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out
+      (BUG-064); an order by a model's own relation key is an order by its column; the records are
+      judged once per request; searchable_fields says what a search may look at (BUG-065). All nine
+      fail without the fixes. 14.126-14.128 need PostgreSQL and pass there; they are skipped on SQLite.

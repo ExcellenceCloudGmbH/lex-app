@@ -1131,6 +1131,24 @@ for one version, or for the record as it is now, never decides another.
 | 14.115 | filtered and sorted request, versions that may not be read | exactly the readable versions |
 | 14.116 | `as_of` | the state the records had then |
 | 14.117 | history of one record | each snapshot by its own state |
-| 14.118 | the memory of answers | a record, its versions and an unsaved copy never share an answer |
+| 14.118 | the memory of answers | a record and its versions never share an answer |
 
 **Status:** ✅ Complete (2026-12-22) — 6 pass. Batch: [14o](batches.md).
+
+### 14p. What a list, an export and a search work with ✅
+
+**Intent:** what a list counts, filters, orders and searches by is what the caller sees.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 14.120 | a `can_read` that shows nothing of a record, history included | the record is in no list, count, group or total |
+| 14.121 | an export's filter tree: a manager's value, a path through `pk` | refused; `pk` itself works |
+| 14.122 | names the policy can't resolve | refused; `pk` and lookups on a key are followed |
+| 14.123 | an order by the model's own relation key | the rows by key, up and down |
+| 14.124 | two ways to ask about the same records | judged once |
+| 14.125 | `searchable_fields` | stored fields only; no credentials, links or payload |
+| 14.126 | search for a credential (PostgreSQL) | not found |
+| 14.127 | search over the audit log (PostgreSQL) | answers; the payload is not searched |
+| 14.128 | order of a search's results (PostgreSQL) | does not follow a hidden field |
+
+**Status:** ✅ Complete (2026-12-22) — 6 pass, 3 skip on SQLite. Batch: [14p](batches.md).
