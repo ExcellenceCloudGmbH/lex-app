@@ -82,12 +82,12 @@ class TestCluster2o_Fields(RuleCase):
     def test_2_136_a_refusal_does_not_tell_a_hidden_value(self):
         """
         Scenario 2.136: a field that may be neither read nor changed.
-        Given: a desk with a limit of 900
+        Given: a desk with a limit of 90090090
         When: a person changes it, or sends it unchanged
         Then: both are refused with the same answer.
         """
-        desk = RuleDesk.objects.create(name="Alder", limit=900)
-        wrong, right = self.patch(desk, limit=899), self.patch(desk, limit=900)
+        desk = RuleDesk.objects.create(name="Alder", limit=90090090)
+        wrong, right = self.patch(desk, limit=899), self.patch(desk, limit=90090090)
         self.refused(wrong, limit=1)
         self.assertEqual((right.status_code, right.json()), (wrong.status_code, wrong.json()))
 
@@ -120,7 +120,7 @@ class TestCluster2o_Fields(RuleCase):
         Then: neither is found, though the entry names only the changed field; the superuser reads both. The
               failed change of a record the person does read stays readable, without the fields hidden from them.
         """
-        hidden, desk = RuleDesk.objects.create(name="hidden", limit=900), RuleDesk.objects.create(name="Alder")
+        hidden, desk = RuleDesk.objects.create(name="hidden", limit=90090090), RuleDesk.objects.create(name="Alder")
         self.start_over()
         self.as_boss()
         self.assertEqual(self.patch(hidden, team="explodes").status_code, 500)
@@ -189,7 +189,7 @@ class TestCluster2o_RelatedRecords(RuleCase):
         When: they read each link, and the list of links
         Then: the readable desk's name is there, the hidden one's is empty; a superuser sees both.
         """
-        hidden, seen = RuleDesk.objects.create(name="hidden", limit=900), RuleDesk.objects.create(name="Alder")
+        hidden, seen = RuleDesk.objects.create(name="hidden", limit=90090090), RuleDesk.objects.create(name="Alder")
         links = [RuleLink.objects.create(desk=desk) for desk in (hidden, seen)]
 
         def names():
@@ -201,7 +201,7 @@ class TestCluster2o_RelatedRecords(RuleCase):
 
         self.assertEqual(names(), ([None, "Alder, limit 0"],) * 2)
         self.as_boss()
-        self.assertEqual(names(), (["hidden, limit 900", "Alder, limit 0"],) * 2)
+        self.assertEqual(names(), (["hidden, limit 90090090", "Alder, limit 0"],) * 2)
         RulePlace.objects.create(name="Farm", code="7")
         visit = RuleVisit.objects.create(coded=RulePlace.objects.create(name="Mill", code="1"))  # a key by another column
         self.assertEqual(self.client.get(self.url_detail("rulevisit", visit.pk)).json()["coded__short_description"], "Place<Mill>")
@@ -262,7 +262,7 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
         Then: the answer is the same for both values: a refusal at the field, and the second time a plain success
               that doesn't tell the limit
         """
-        for record in (RuleDesk.objects.create(name="Alder", limit=900), RuleNote.objects.create(name="Alder", limit=900)):
+        for record in (RuleDesk.objects.create(name="Alder", limit=90090090), RuleNote.objects.create(name="Alder", limit=90090090)):
             model = type(record)
             name = model._meta.model_name
             full = {field: value for field, value in self.client.get(self.url_detail(name, record.pk)).json().items()
@@ -278,8 +278,8 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
                     lambda limit: self.client.patch(many, [{"id": record.pk, "limit": limit}], format="json"),
                 )[:ways]:
                     pair = []
-                    for limit in (900, 899):
-                        model.objects.filter(pk=record.pk).update(limit=900)
+                    for limit in (90090090, 899):
+                        model.objects.filter(pk=record.pk).update(limit=90090090)
                         before = record.history.count()
                         answer = write(limit)
                         body = answer.json()
@@ -311,8 +311,8 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
         Then: they are answered like a note that doesn't exist, no entry of theirs is listed, and their names are
               nowhere; with LEX_SEC_NOT_FOUND off the record is answered empty, as before
         """
-        hidden = RuleNote.objects.create(name="hidden, one", limit=900)
-        raises = RuleNote.objects.create(name="hidden, raises", limit=900)
+        hidden = RuleNote.objects.create(name="hidden, one", limit=90090090)
+        raises = RuleNote.objects.create(name="hidden, raises", limit=90090090)
         gone = RuleNote.objects.create(name="gone")
         missing = gone.pk
         gone.history.all().delete()
@@ -346,7 +346,7 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
             self.assertEqual(answer.status_code, 200)
             self.assertNotIn("hidden", answer.content.decode())
             self.assertIn("Alder", answer.content.decode())
-            self.assertNotIn("900", answer.content.decode())
+            self.assertNotIn("90090090", answer.content.decode())
         self.assertEqual(len(self.extract_results(entries.data)), 2)
         with mock.patch.dict(os.environ, {"LEX_SEC_NOT_FOUND": "false"}):
             answer = self.client.get(self.url_detail("rulenote", hidden.pk))

@@ -8,8 +8,8 @@ does, so the related record's own rule holds for them too (``LEX_SEC_NOT_FOUND``
 * is missing from a list of nested records or of values.
 
 A field that also takes values is left out instead: a form that sends back what it got would remove the link. But where
-an ``update`` or ``save`` of the project's own writes the field, it is shown like one that only reads, as that code might
-take a missing field for an empty one; what is sent for it is refused if something of it is hidden (:func:`hides`).
+the project's own code writes the field, it is shown like one that only reads, as that code might take a missing field for
+an empty one; what is sent for it is refused if something of it is hidden (:func:`hides`).
 A field or a serializer with a ``to_representation`` of its own is the project's code. Of a nested one, that holds for
 a record the caller may read.
 """
@@ -57,6 +57,12 @@ def own_code_writes(field) -> bool:
                 return True
         around = around.parent
     return False
+
+
+def written_by_project(field) -> bool:
+    """Whether only code of the project's own can write ``field``: any nested one, which Django REST framework refuses to
+    write itself, and every field below an ``update`` or ``save`` of its own."""
+    return isinstance(field, serializers.BaseSerializer) or own_code_writes(field)
 
 
 def judge_related(owner, serializer, fields) -> None:
@@ -137,7 +143,7 @@ def _judge_records(owner, field, path: str | None = None) -> None:
         if isinstance(found, Model):
             if shown(found):
                 return found
-            if field.read_only or own_code_writes(field):
+            if field.read_only or written_by_project(field):
                 return None
             raise LeftOut()
         if not isinstance(found, (Manager, QuerySet, list, tuple)):
@@ -146,7 +152,7 @@ def _judge_records(owner, field, path: str | None = None) -> None:
         seen = [record for record in rows if shown(record)]
         if len(seen) == len(rows):
             return rows
-        if not field.read_only and not own_code_writes(field):
+        if not field.read_only and not written_by_project(field):
             raise LeftOut()  # what is sent back would take the missing ones away
         own_list = isinstance(field, serializers.ListSerializer) and not type(
             field).to_representation.__module__.startswith("rest_framework.")

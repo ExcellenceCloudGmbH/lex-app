@@ -472,7 +472,8 @@ class TestCluster2q_RelatedRecords(RuleCase):
         Scenario 2.178: hidden fields that the nested serializer doesn't write, or that lie deeper.
         Given: a hidden limit that it doesn't name, only shows, or only takes; and one of a record two steps away
         When: what was read is sent back
-        Then: the first three are saved, as nothing is lost; the last is refused
+        Then: the first three are saved, as nothing is lost; the last is refused. So is a list that `validate()` writes;
+              where no `update()` gets it, PUT without the list is saved and changes nothing
         """
         class Shows(serializers.ModelSerializer):
             limit = serializers.IntegerField(read_only=True)
@@ -512,6 +513,28 @@ class TestCluster2q_RelatedRecords(RuleCase):
                 with self.subTest(update=serializer.__name__, row=row), shown_as(RuleLink, serializer):
                     status, _answer = self._send(link, {"desks": self._row(link)["desks"]}, "put")
                     self.assertEqual((status, list(link.desks.values_list("name", flat=True))), (200, ["Oak"]))
+        class Row(serializers.ModelSerializer):
+            class Meta:
+                model = RuleDesk
+                fields = ["id", "name", "limit"]
+
+        class Validates(serializers.ModelSerializer):
+            desks = Row(many=True, required=False)
+
+            class Meta:
+                fields = ["id", "desks"]
+
+            def validate(self, attrs):
+                if "desks" in attrs:
+                    raise AssertionError("not to be reached")
+                return attrs
+
+        link.desks.set([self.desk, self.hidden])
+        with shown_as(RuleLink, Validates):
+            shown = self._row(link)["desks"]
+            self.assertEqual(shown, [{"id": self.desk.pk, "name": "Alder"}])
+            self.assertEqual(self._send(link, {"desks": shown}), (400, {"desks": HIDDEN}))
+            self.assertEqual((self._send(link, {"id": link.pk}, "put")[0], link.desks.count()), (200, 2))
         middle = RuleNote.objects.create(name="middle", next=RuleNote.objects.create(name="last", limit=7))
         first = RuleNote.objects.create(name="first", next=middle)
         with shown_as(RuleNote, Outer):
@@ -527,7 +550,8 @@ class TestCluster2q_RelatedRecords(RuleCase):
                the project's own
         When: what was read is sent back with PUT, as JSON and as a form; then without fields that were shown
         Then: the first keep the links, as they are missing in the answer; the second are shown without that desk, and
-              refused; a field that was shown is asked for, or gets its default
+              refused; a field that was shown is asked for, or gets its default. A foreign key that the record itself
+              hides may be missing
         """
         class Linked(serializers.ModelSerializer):
             place = serializers.SlugRelatedField(
@@ -560,6 +584,18 @@ class TestCluster2q_RelatedRecords(RuleCase):
             for method, sent in (("put", {}), ("put", shown), ("patch", shown)):
                 self.assertEqual(self._send(link, sent, method), (400, {"place": HIDDEN, "names": HIDDEN}))
             self.assertEqual(links(), (self.hidden.pk, 2))
+        class Keys(serializers.ModelSerializer):
+            class Meta:
+                fields = ["id", "desk"]
+
+            def update(self, instance, validated_data):
+                assert "desk" not in validated_data
+                return instance
+
+        no_desk = PermissionResult.allow_all_except({"desk"}, "2q")
+        with shown_as(RuleLink, Keys), mock.patch.object(RuleLink, "permission_read", lambda link, uc: no_desk):
+            self.assertNotIn("desk", self._row(link))
+            self.assertEqual((self._send(link, {"id": link.pk}, "put")[0], links()), (200, (self.hidden.pk, 2)))
         with shown_as(RuleLink, Linked):
             link.desks.set([self.desk])
             self.assertEqual(self._send(link, {}, "put"), (400, {"names": ["This field is required."]}))
@@ -631,7 +667,8 @@ class TestCluster2q_RelatedRecords(RuleCase):
         When: the rows are sent back as shown, in another order, with the open one changed and with a new one beside
               them; then with a closed one changed, incomplete or twice; then without a closed one
         Then: the first are saved, and the closed ones keep their values; the next are refused. A closed one that is
-              missing is refused where all rows are written anew, and is the project's matter where it gets keys
+              missing is refused where all rows are written anew, and is the project's matter where it gets keys. A record
+              further down counts like the row it is in
         """
         self._closed("Alder", "Birch")
         link = RuleLink.objects.create()
@@ -671,6 +708,28 @@ class TestCluster2q_RelatedRecords(RuleCase):
                         self.assertEqual(self._send(link, in_pieces(rows), form="multipart")[0], 400)
                 rows = start()[1:]
                 self.assertEqual(self._send(link, {"desks": rows})[0], 200 if keyed else 400)
+
+        class Tag(serializers.ModelSerializer):
+            class Meta:
+                model = WriteTag
+                fields = ["label"]
+
+        class Desk(serializers.ModelSerializer):
+            tags = Tag(many=True, required=False)
+
+            class Meta:
+                model = RuleDesk
+                fields = ["name", "tags"]
+
+        no = PermissionResult.deny("2q")
+        link.desks.set([RuleDesk.objects.create(name="open")])
+        link.desks.get().tags.add(WriteTag.objects.create(label="closed"))
+        with shown_as(RuleLink, nested_writers([], Desk)[0]), mock.patch.object(
+                WriteTag, "permission_edit", lambda tag, uc: no, create=True):
+            shown = self._row(link)["desks"]
+            self.assertEqual(shown, [{"name": "open", "tags": [{"label": "closed"}]}])
+            self.assertEqual(self._send(link, {"desks": [{"name": "open", "tags": [{"label": "new"}]}]})[0], 400)
+            self.assertEqual(self._send(link, {"desks": [{"name": "open"}]})[0], 400)
 
     def _desks(self):
         return sorted(RuleDesk.objects.values_list("name", "limit"))

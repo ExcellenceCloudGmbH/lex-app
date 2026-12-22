@@ -9,7 +9,9 @@ from django.db import models
 from django.db.models import Model, ForeignKey
 from django.db.models.fields import DateTimeField, DateField, TimeField
 from django.utils.functional import cached_property
-from lex.api.serializers.related_fields import hides, judge_related, left_out, own_code_writes
+from lex.api.serializers.related_fields import (
+    hides, judge_related, left_out, own_code_writes, written_by_project,
+)
 from lex.api.utils.field_sources import field_behind, related_path, source_of
 from lex.api.utils.helpers import can_read_with_default_permission_scope, changed_record
 from lex.audit_logging.utils.content_types import safe_get_content_type
@@ -1163,7 +1165,7 @@ class LexSerializer(serializers.ModelSerializer):
         """``{name: [message]}`` of the related fields that can't be saved, as the caller is not shown all of them.
 
         They are those that the project's own code writes: it might take what the caller could not send for removed or
-        emptied. A form (PUT) without such a field is refused as well (LEX_SEC_NOT_FOUND).
+        emptied. A form (PUT) without such a field is refused as well, if an ``update`` of its own gets it (LEX_SEC_NOT_FOUND).
         """
         from lex.api.security import is_sent
         from lex.core.security_flags import strict
@@ -1176,10 +1178,11 @@ class LexSerializer(serializers.ModelSerializer):
                     field, (serializers.RelatedField, ManyRelatedField, serializers.BaseSerializer)):
                 continue
             sent = is_sent(name, field, data)
-            if not sent and partial or not own_code_writes(field):
+            if not (written_by_project(field) if sent else not partial and own_code_writes(field)):
                 continue
             hidden = hides(field, instance)
-            if not hidden and (not sent or isinstance(field, serializers.BaseSerializer)):
+            # A field that the record itself hides under its own name can't have been asked for (`_kept_fields`).
+            if not hidden and (isinstance(field, serializers.BaseSerializer) if sent else name in self._renamed):
                 seen = seen or self._resolve_target_and_visible_fields(instance, request)
                 hidden = self._hidden_field(name, instance, seen, request)
             if hidden:
