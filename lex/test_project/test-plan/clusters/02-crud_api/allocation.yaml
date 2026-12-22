@@ -1,7 +1,7 @@
 cluster: 2
 slug: crud_api
 title: CRUD via REST API
-max_scenario: 146
+max_scenario: 151
 letters:
   a:
     title: Create (POST)
@@ -146,14 +146,16 @@ letters:
       empty or blank one are refused and create nothing.
   o:
     title: What decides a write - which fields, which records, and what the answer says
-    scenarios: 2.135-2.138, 2.143-2.146
+    scenarios: 2.135-2.138, 2.143-2.151
     status: complete
     tests:
-      pass: 8
+      pass: 13
       skip: 0
       xfail: 0
     note: >-
       permission_edit and many-to-many fields (2.135), refusals and hidden values and names (2.136, 2.137),
       the audit entry of a failed change (2.138), links to and names of records that may not be read (2.143,
-      2.144), records written through a parent model, alone and in bulk (2.145, 2.146). The other numbers up
+      2.144), records written through a parent model, alone and in bulk (2.145, 2.146), a hidden field in
+      every kind of change (2.147), records that can_read hides (2.148, 2.149), API keys and superusers (2.150), a hidden
+      record read through its parent model (2.151). The other numbers up
       to 2.142 are allocated to batches on other branches.

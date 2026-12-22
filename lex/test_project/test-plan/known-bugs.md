@@ -84,6 +84,8 @@
 | BUG-072 | **In a record's history, the corrections of a version were shown whatever they said.** | Medium | 5 (5p) | `test_5_130` | **Resolved** (2026-12-22: each is judged by its own values, behind `LEX_SEC_READ_SURFACES`). |
 | BUG-073 | **A model whose key is not called `id` answered 500 on every read through the API.** | Medium | 5 (5p) | `test_5_134` | **Resolved** (2026-12-22: the serializers name `id` only where the model has it). |
 | BUG-074 | **An export took any attribute of a model for a column.** | Critical | 13 (13l) | `test_13_66` … `test_13_70` | **Resolved** (2026-12-22: fields, properties, what a serializer gives out, and methods named in `lex_export_methods`; without a switch). |
+| BUG-075 | **A rule in a model's own `can_read` was not asked for single records, histories and the audit log.** | High | 2 (2o) | `test_2_147` … `test_2_149` | **Resolved** (2026-12-22: it counts beside `permission_read`, behind `LEX_SEC_NOT_FOUND` and `LEX_SEC_READ_SURFACES`). |
+| BUG-076 | **A record of an inheriting model was shown through its parent model whatever its own rule said.** | High | 2 (2o) | `test_2_151` | **Resolved** (2026-12-22: judged by its own rule as well, behind `LEX_SEC_NOT_FOUND`). |
 
 ---
 

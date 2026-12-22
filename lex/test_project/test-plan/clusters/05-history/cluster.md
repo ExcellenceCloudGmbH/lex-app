@@ -81,7 +81,7 @@
 
 ### 5p. Each version, and each record of a version, by its own values ✅
 
-**Scenario range:** 5.130 – 5.135. **Test file:** `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py`. **Type:** E.
+**Scenario range:** 5.130 – 5.138. **Test file:** `lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py`. **Type:** E.
 
 | # | Scenario | Expected |
 | --- | --- | --- |
@@ -91,3 +91,6 @@
 | 5.133 | A record that can't be built | Withheld, the log names the model; raised with `LEX_SEC_FAIL_CLOSED=false` |
 | 5.134 | A key not called `id`; a record that never existed | Read under its own key name; 404 like a record one may not read |
 | 5.135 | A rule that reads a field the history leaves out | Judged by the value the record has now; withheld without it |
+| 5.136 | An `id` that a serializer declares, on a model whose key has another name | Written |
+| 5.137 | A version corrected to one the caller may not read | No values, no reason, no earlier records |
+| 5.138 | One version that cannot be built | Without values, missing in the table; the others are there |

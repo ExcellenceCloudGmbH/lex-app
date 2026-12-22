@@ -1,7 +1,7 @@
 cluster: 13
 slug: exports
 title: Export Endpoint
-max_scenario: 70
+max_scenario: 73
 letters:
   a:
     title: Legacy (non-AG) export path
@@ -148,13 +148,14 @@ letters:
       13.63 pins that a model with the default permissions runs the same queries as with the switch off.
   l:
     title: Export columns that are no database column
-    scenarios: 13.66-13.70
+    scenarios: 13.66-13.73
     status: complete
     tests:
-      pass: 5
+      pass: 8
       skip: 0
       xfail: 0
     note: >-
       an export runs no method (13.66); what is a column (13.67); a property that is a record follows its rules
-      (13.68); computed columns of related records, beside the keys (13.69, 13.70). 13.16 now names its method
+      (13.68); computed columns of related records, beside the keys (13.69, 13.70); a row without values has its
+      key (13.71); an export right on the history table (13.72); names for API keys and superusers (13.73). 13.16 now names its method
       in lex_export_methods.

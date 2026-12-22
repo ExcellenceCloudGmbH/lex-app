@@ -133,11 +133,11 @@ The 2j unit fakes (`MagicMock` requests) now carry an empty `GET`, as every real
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 2.135 – 2.138, 2.143 – 2.146 |
+| Scenario range | 2.135 – 2.138, 2.143 – 2.151 |
 | Type | E |
 | Files covered | `lex/api/security.py`, `lex/api/serializers/base_serializers.py`, `lex/api/utils/helpers.py`, `lex/api/views/model_entries/{One,Many}.py`, `mixins/DestroyOneWithPayloadMixin.py`, `lex/api/views/permissions/UserPermission.py` |
 | Test file | `lex/test_project/tests/crud_api/test_2o_write_rules.py` |
-| Test classes | `TestCluster2o_Fields` — 2.135 to 2.138; `TestCluster2o_RelatedRecords` — 2.143 to 2.146 |
+| Test classes | `TestCluster2o_Fields` — 2.135 to 2.138; `TestCluster2o_RelatedRecords` — 2.143 to 2.146; `TestCluster2o_HiddenFieldsAndRecords` — 2.147 to 2.149; `TestCluster2o_WhoMayName` — 2.150, 2.151 |
 | Fixtures | `RuleDesk`, `RuleLink`, `RuleAsset`, `RuleHouse` in `rule_models.py`; `WriteTag` in `write_models.py`; `WriteCase` in `_write_case.py` |
 | Tests landed | **8 pass / 0 fail**; all eight fail without the change |
 | Status | ✅ Complete — BUG-067 to BUG-071 |

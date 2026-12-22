@@ -11,10 +11,10 @@
 | Cluster | Batches | Max scenario | Pass | Skip | Xfail |
 |---|---|---|---|---|---|
 | 1. Init — Project Bootstrap | 69 | 694 | 707 | 3 | 0 |
-| 2. CRUD via REST API | 14 | 146 | 37 | 0 | 0 |
+| 2. CRUD via REST API | 14 | 151 | 42 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 25 | 282 | 106 | 2 | 0 |
-| 5. History & Bitemporal | 15 | 135 | 41 | 6 | 3 |
+| 5. History & Bitemporal | 15 | 138 | 44 | 6 | 3 |
 | 6. Audit Logging | 22 | 175 | 43 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
@@ -22,7 +22,7 @@
 | 10. API Layer | 23 | 189 | 92 | 0 | 0 |
 | 11. Stress & Performance | 9 | 22 | 1 | 2 | 1 |
 | 12. Serializer Contract | 16 | 80 | 44 | 0 | 0 |
-| 13. Export Endpoint | 12 | 70 | 40 | 0 | 0 |
+| 13. Export Endpoint | 12 | 73 | 43 | 0 | 0 |
 | 14. AG Grid Query Endpoint | 16 | 128 | 91 | 4 | 0 |
 | 15. Calculation Logging Surface | 18 | 89 | 91 | 0 | 0 |
 
@@ -133,7 +133,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 2k | A create that starts a calculation answers straight away | 2.108-2.109 | complete | 2 | 0 | 0 | 2.108 a POST to a calculate_on_create model answers 201 with is_calculated IN_PROGRESS while the run is still held open, and the run finishes in SUCCESS afterwards; 2.109 a calculation model without the flag answers NOT_CALCULATED, as before. |
 | 2l | A closed record - Calculate is refused with its reason, the rest stays editable | 2.110-2.116 | complete | 7 | 0 | 0 | 2.110 the Calculate PATCH on a record whose calculation_closed_reason() answers a reason gets 409 with that reason in detail, the key the frontend shows; the record keeps its status and no run is marked in progress. 2.111 an open record still gets 202; 2.112 a method answering True gets the framework's default message. 2.113 a closed record's other fields stay editable and the edit keeps its status; 2.114 closing a record through an edit keeps its status; 2.115 reopening it resets it like any edit of an open record; 2.116 an open record's edit still resets it to NOT_CALCULATED. |
 | 2m | An API key in the ?api_key= query parameter | 2.117-2.121 | complete | 5 | 0 | 0 | 2.117 a valid key in ?api_key= alone creates a model entry through the real middleware, the view's HasAPIKey and the API-key identity (created_by = API-key audit actor); 2.118 a wrong key in the Api-Key header is refused even with a valid query key (the header wins); 2.119 a valid header key is not spoiled by a wrong query key; 2.120 a wrong query key and 2.121 an empty or blank one are refused and create nothing. |
-| 2o | What decides a write - which fields, which records, and what the answer says | 2.135-2.138, 2.143-2.146 | complete | 8 | 0 | 0 | permission_edit and many-to-many fields (2.135), refusals and hidden values and names (2.136, 2.137), the audit entry of a failed change (2.138), links to and names of records that may not be read (2.143, 2.144), records written through a parent model, alone and in bulk (2.145, 2.146). The other numbers up to 2.142 are allocated to batches on other branches. |
+| 2o | What decides a write - which fields, which records, and what the answer says | 2.135-2.138, 2.143-2.151 | complete | 13 | 0 | 0 | permission_edit and many-to-many fields (2.135), refusals and hidden values and names (2.136, 2.137), the audit entry of a failed change (2.138), links to and names of records that may not be read (2.143, 2.144), records written through a parent model, alone and in bulk (2.145, 2.146), a hidden field in every kind of change (2.147), records that can_read hides (2.148, 2.149), API keys and superusers (2.150), a hidden record read through its parent model (2.151). The other numbers up to 2.142 are allocated to batches on other branches. |
 
 ## 3. Validation Hooks (`validation_hooks`)
 
@@ -195,7 +195,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 5m | Edit-time correctness + as_of time-travel round trip | 5.98-5.103 | complete | 5 | 0 | 1 | end-to-end edited_at → Z serialization → parse_as_of_datetime → get_queryset_as_of chain; 5.101 xfail(strict) pins BUG-026 (edited_at vs valid_from/sys_from clock-read gap) |
 | 5n | Reconcile floor (PR #695, in flight; reserved, not on this branch) | 5.104-5.109 | in-flight | 0 | 0 | 0 | allocated by PR #695 (feat/bitemporal-activation-reconcile); reserved here so 5o cannot collide with it when both merge |
 | 5o | In-database activation applier (pg_cron → lex_apply_due_activations()) | 5.110-5.129 | complete | 20 | 0 | 0 | the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md |
-| 5p | Each version, and each record of a version, by its own values | 5.130-5.135 | complete | 6 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134), a rule that reads a field the history leaves out (5.135) |
+| 5p | Each version, and each record of a version, by its own values | 5.130-5.138 | complete | 9 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134), a rule that reads a field the history leaves out (5.135), an id a serializer declares (5.136), a refused version and one that cannot be built (5.137, 5.138) |
 
 ## 6. Audit Logging (`audit_logging`)
 
@@ -365,7 +365,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 13i | The export endpoint writes an audit entry | 13.46-13.51 | complete | 6 | 0 | 0 | `post` reaches the file through four machines that share no code between request and response, so each is asserted on its own: universal streaming (13.46), flat DB-only streaming (13.47), the AG-Grid pandas fallback (13.50) and the legacy non-AG path (13.49). Every entry carries the rows and columns that actually left the system, the file size and the request's shape; the model fixes the entry's content type while `object_id` stays unset, because a model-wide export touches no single record. An export that returns no file is a `failure` entry with its status code (13.48), and a hand-picked selection is recorded as a count, never as the id list (13.51). |
 | 13j | An export under a value-list filter holds the rows the list shows | 13.52 | complete | 1 | 0 | 0 | The grid, its export and Select All read one filter model; the export paths filter through ListModelEntries._apply_filter_model, the list's own Set and Multi translation (14k). 13.52 lists and exports under a Set ticking one category and blank, and under an empty selection, on the pandas path (ExportItem, its own permission_export) and the universal streaming path (FastExportItem with the export scope, as in 13e): the sheet holds exactly the list's rows (alpha and the blank row), and nothing ticked exports nothing -- the export's "No data" 404. A pin of behaviour the 14k translation already gives the export. Mutations: the pre-14k Set translation (blanks dropped, empty selection ignored) fails it, and so does an export that drops the grid's filter model while the list keeps it (both subtests). Allocation: first 13i/13.46. lex-app-v2 landed 13i (13.46-13.51) while this branch was open, so the batch moved to the next free letter on merge. |
 | 13k | An export holds what the caller may both read and export | 13.53-13.65 | complete | 13 | 0 | 0 | permission_export used to decide alone which fields an export writes (BUG-062). Every way to build the file now needs both rights, record by record and through foreign keys, behind LEX_SEC_READ_SURFACES: plain, streamed, pandas, selection, groups, history and as_of. A cell is blank where its record hides the field; a grid export leaves out a column no record shows. A record that may be read but not exported comes with its keys alone, as 4.40 pins (13.65). 13.63 pins that a model with the default permissions runs the same queries as with the switch off. |
-| 13l | Export columns that are no database column | 13.66-13.70 | complete | 5 | 0 | 0 | an export runs no method (13.66); what is a column (13.67); a property that is a record follows its rules (13.68); computed columns of related records, beside the keys (13.69, 13.70). 13.16 now names its method in lex_export_methods. |
+| 13l | Export columns that are no database column | 13.66-13.73 | complete | 8 | 0 | 0 | an export runs no method (13.66); what is a column (13.67); a property that is a record follows its rules (13.68); computed columns of related records, beside the keys (13.69, 13.70); a row without values has its key (13.71); an export right on the history table (13.72); names for API keys and superusers (13.73). 13.16 now names its method in lex_export_methods. |
 
 ## 14. AG Grid Query Endpoint (`queries`)
 
