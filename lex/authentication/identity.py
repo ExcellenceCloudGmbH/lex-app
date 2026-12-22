@@ -7,7 +7,8 @@ Keycloak's userinfo endpoint on every page load is there already:
 * :func:`profile_claims` -- the userinfo-shaped profile (``sub``, ``email``, ``name``, ...);
 * :func:`client_roles` -- the user's roles on this instance's Keycloak client, from the access
   token's ``resource_access[<client id>].roles`` (falling back to a ``client_roles`` claim);
-* :func:`user_payload` -- what ``api/user/`` and ``api/auth/session`` answer.
+* :func:`user_payload` -- what ``api/user/`` and ``api/auth/session`` answer;
+* :func:`person_name` -- how an account is named where lex-app records or lists people.
 
 A signed-in Django user without an OIDC sign-in (``createsuperuser`` + admin login, local runs
 without Keycloak) is described from the user record, with no roles.
@@ -22,6 +23,16 @@ PROTOCOL_CLAIMS = frozenset({
     "at_hash", "c_hash", "s_hash", "jti", "session_state", "scope", "resource_access",
     "realm_access", "allowed-origins", "client_role", "realm_role", "client_roles",
 })
+
+
+def person_name(user: Any) -> str:
+    """How ``user`` is named to a reader, never blank: the first and last name, whichever there are, else the e-mail
+    address, else the username -- last, because a sign-in through Keycloak makes it from a hash of the e-mail address.
+
+    ``str(user)`` says it for ``auth.User`` (``ModelRegistration.register_models``), and with it ``created_by``,
+    ``edited_by`` and the author of an audit entry."""
+    names = (str(getattr(user, name, "") or "").strip() for name in ("first_name", "last_name"))
+    return " ".join(name for name in names if name) or getattr(user, "email", "") or user.get_username()
 
 
 def oidc_context(request: Any):
@@ -69,4 +80,4 @@ def user_payload(request: Any) -> Dict[str, Any]:
     return _from_user_record(getattr(django_request, "user", None))
 
 
-__all__ = ["PROTOCOL_CLAIMS", "client_roles", "oidc_context", "profile_claims", "user_payload"]
+__all__ = ["PROTOCOL_CLAIMS", "client_roles", "oidc_context", "person_name", "profile_claims", "user_payload"]

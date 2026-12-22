@@ -13,7 +13,7 @@ Every time a user creates, updates, deletes, exports, or downloads through the A
 | Field | Description |
 |---|---|
 | `date` | Timestamp of the operation |
-| `author` | The user who performed the action (an API-key caller is recorded as `Technical User`) |
+| `author` | The user who performed the action: first and last name, else the e-mail address, else the username (an API-key caller is recorded as `Technical User`) |
 | `resource` | The model name (e.g., `expense`, `team`) |
 | `action` | `create`, `update`, `delete`, `export`, or `download` |
 | `payload` | The full serialized data at the time of the operation — for exports and downloads, what was asked for and what was served |

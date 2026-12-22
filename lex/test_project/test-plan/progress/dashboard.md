@@ -15,7 +15,7 @@
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 24 | 177 | 103 | 2 | 0 |
 | 5. History & Bitemporal | 14 | 129 | 35 | 6 | 3 |
-| 6. Audit Logging | 22 | 175 | 43 | 3 | 0 |
+| 6. Audit Logging | 23 | 179 | 47 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
 | 9. Signals & WebSocket | 8 | 73 | 36 | 0 | 0 |
@@ -220,6 +220,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 6t | Who reads export & download entries | 6.160-6.167 | complete | 8 | 0 | 0 | The read side of 6s, behind LEX_SEC_READ_SURFACES. A download entry is visible to whoever may read its record and hidden from others (6.160); a model-wide export entry to whoever may export the model (6.161); a record's history is one filtered query (6.162); the payload comes back whole (6.163); auditlogstatus rows follow their entry (6.164); tracebacks follow their entry (6.165, superuser-only until LEX-1555); the opt-out restores the payload check (6.166); the detail endpoint applies the list's rule (6.167). 6.160-6.165 and 6.167 fail on the #840 head. |
 | 6u | Who reads a failed calculation's traceback (LEX-1555) | 6.168-6.172 | complete | 5 | 0 | 0 | LEX-1555. A non-superuser who may read a calculation record reads its failed run's traceback in the record's audit-log query (6.168), in auditlogstatus/list (6.169) and on both detail endpoints (6.170); a caller who may not read the record sees neither row on any of the four reads (6.171); a run started by its own create (calculate_on_create) reads the same (6.172). 6.168-6.170 and 6.172 fail on v2.4.2, where the traceback was superuser-only and so hidden from every Keycloak user. |
 | 6v | The audit entry of a scheduled run | 6.173-6.175 | complete | 3 | 0 | 0 | A scheduled run opens the same kind of audit entry a Calculate click opens — an `update` of the job under the run's click-shaped calculation id — authored by the run-as user (or `Scheduler`), carrying `trigger: {by: schedule, job, schedule}`, and is finalised like any run. Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: docs/superpowers/plans/2026-11-10-scheduled-jobs.md. |
+| 6w | A person without a first and last name | 6.176-6.179 | complete | 4 | 0 | 0 | BUG-007 resolved, and 6.7 with it (its expected-failure marker is gone). created_by, edited_by and the author of an audit entry name a person by first and last name, else e-mail address, else username. All four fail before the fix: "Initial Data Upload" in the columns, a blank author in the entries. |
 
 ## 7. Calculation State Machine (`calculations`)
 

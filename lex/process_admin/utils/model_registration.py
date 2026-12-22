@@ -75,15 +75,13 @@ class ModelRegistration:
         from lex.core.models.HTMLReport import HTMLReport
         from lex.core.models.CalculationModel import CalculationModel
         from django.contrib.auth.models import User
+        from lex.authentication.identity import person_name
 
         if untracked_models is None:
             untracked_models = []
 
-        # Configure User model display name
-        def get_username(self):
-            return f"{self.first_name} {self.last_name}"
-
-        User.add_to_class("__str__", get_username)
+        # Configure User model display name: the audit trail, created_by and edited_by name a person by it
+        User.add_to_class("__str__", person_name)
         processAdminSite.register([User])
 
         history_ok = []

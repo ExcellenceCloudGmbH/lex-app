@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.permissions.UserPermission import UserPermission
+from lex.authentication.identity import person_name
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -43,7 +44,8 @@ class UserModelSerializer(serializers.ModelSerializer):
         fields = ("id_field", "short_description") + USER_DISPLAY_FIELDS
 
     def get_short_description(self, obj):
-        return f"{obj.first_name} {obj.last_name} - {obj.email}"
+        name = person_name(obj)
+        return f"{name} - {obj.email}" if obj.email and name != obj.email else name
 
 
 def resolve_serializer_class(model_class, mapping, choice):
