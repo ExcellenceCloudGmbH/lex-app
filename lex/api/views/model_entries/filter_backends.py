@@ -14,7 +14,7 @@ from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import filters
 
 from lex.api import filter_policy
-from lex.api.security import is_auth_outage, remember
+from lex.api.security import guarded, is_auth_outage, remember
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
@@ -318,8 +318,12 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                         readable and strict("FILTERS")
                         and target_caps['has_can_read'] and not _keeps_lex_model_can_read(target_instance)
                     ):
-                        # The serializer shows what an overridden can_read says; nothing means no record.
-                        readable = bool(target_instance.can_read(request))
+                        # The serializer shows what an overridden can_read says; nothing means no record. One that
+                        # raises withholds the record, as in the serializer.
+                        readable = bool(guarded(
+                            target_instance.can_read, request, deny=None, allow=True,
+                            what=f"{type(target_instance).__name__}.can_read",
+                        ))
                 # Fallback to legacy method
                 elif target_caps['has_can_read'] and callable(target_instance.can_read):
                     readable = bool(target_instance.can_read(request))
