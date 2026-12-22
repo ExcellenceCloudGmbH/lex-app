@@ -34,7 +34,7 @@ from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from lex.api.filter_policy import check_path, path_allowed
+from lex.api.filter_policy import check_order, check_path, check_records, path_allowed, safe_default_order
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.filterable_fields import is_plain_text_field
 from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
@@ -622,6 +622,7 @@ def apply_ordering(
         field_path, _, _ = resolved
         if request is not None:
             check_path(model_class, field_path, request)
+            check_order(model_class, field_path, request)
         order_fields.append(f"-{field_path}" if desc else field_path)
 
     if not order_fields:
@@ -697,7 +698,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             queryset, self.request.query_params.get("ordering"), model_class, request=self.request
         )
 
-        return queryset
+        return safe_default_order(queryset, self.request)
 
     def list(self, request, *args, **kwargs):
         # Fast path: when the client only needs the set of primary keys matching
@@ -733,6 +734,8 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
         payload = request.data or {}
         ag_request = self._normalize_ag_request(payload)
+        # Before the read filter, which then reuses what this learned about the records.
+        self._check_request_fields(ag_request)
 
         defer_auditlog_permissions = self._is_auditlog_flat_leaf_request(ag_request)
         queryset = self.get_queryset() if defer_auditlog_permissions else self.filter_queryset(self.get_queryset())
@@ -743,6 +746,35 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             defer_auditlog_permissions=defer_auditlog_permissions,
         )
         return Response(result)
+
+    def _check_request_fields(self, req: Dict[str, Any]) -> None:
+        """Refuse a request that uses a field hidden on some records, before anything is read.
+
+        Totals and pivots count only where they are worked out: the grid names its value columns in every
+        request, a flat list of rows included.
+        """
+        filter_model = req.get("filterModel")
+        paths = [str(key or "") for key in filter_model] if isinstance(filter_model, dict) else []
+        groups = self._parse_columns(req.get("rowGroupCols"), include_agg=False)
+        pivot_mode = _parse_bool(req.get("pivotMode"), default=False)
+        columns = list(groups)
+        if pivot_mode:
+            columns += self._parse_columns(req.get("pivotCols"), include_agg=False)
+        if pivot_mode or len(req.get("groupKeys") or []) < len(groups):
+            columns += self._parse_columns(req.get("valueCols"), include_agg=True)
+        paths += [str(column["field"]) for column in columns]
+        for path in paths:
+            if path.strip():
+                self._is_valid_field_path(path)
+        for sort in req.get("sortModel") or []:
+            path = normalize_field_path(str(sort.get("colId") or "")).strip() if isinstance(sort, dict) else ""
+            if path and self._is_valid_field_path(path):
+                self._check_sort(path)
+
+    def _check_sort(self, field_path: str) -> None:
+        request = getattr(self, "request", None)
+        if request is not None:
+            check_order(self._ag_model_class, field_path, request)
 
     def _execute_ag_grid_request(
         self,
@@ -1408,7 +1440,8 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             annotations = self._build_value_annotations(value_cols)
             return annotations, list(annotations.keys())
 
-        distinct_qs = qs.values(*pivot_fields).order_by(*pivot_fields).distinct()
+        order = [self._group_order_key(field) for field in pivot_fields]
+        distinct_qs = qs.values(*pivot_fields).order_by(*order).distinct()
         combos = list(distinct_qs[:MAX_PIVOT_COMBINATIONS])
 
         annotations: Dict[str, Any] = {}
@@ -1504,11 +1537,14 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
             if allowed_columns is not None:
                 if col_id in allowed_columns:
+                    if col_id not in queryset.query.annotations and self._is_valid_field_path(col_id):
+                        self._check_sort(col_id)
                     order_by.append(f"{direction}{col_id}")
                 continue
 
             # Leaf-row sorting: only allow valid model paths
             if self._is_valid_field_path(col_id):
+                self._check_sort(col_id)
                 order_by.append(f"{direction}{col_id}")
 
         if not order_by:
@@ -1581,6 +1617,9 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
         # A field the caller cannot see is treated like one that does not exist (LEX_SEC_FILTERS).
         request = getattr(self, "request", None)
+        # One that is hidden on some records only is refused: ignoring it would answer another question.
         valid = request is None or path_allowed(self._ag_model_class, normalized, request)
+        if request is not None:
+            check_records(self._ag_model_class, normalized, request, varying=not valid)
         self._ag_field_validity_cache[normalized] = valid
         return valid

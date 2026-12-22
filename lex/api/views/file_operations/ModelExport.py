@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import base64
 import datetime as _dt
 import logging
@@ -19,7 +20,9 @@ from django.db.models import Q
 from django.utils import timezone as _dj_tz
 from django.db.models import QuerySet
 from django.http import FileResponse, JsonResponse
+from lex.api.filter_policy import check_path, safe_default_order
 from lex.api.filters import UserReadRestrictionFilterBackend, ForeignKeyFilterBackend
+from lex.api.filters.GenericFilters import create_filter_queries_from_tree_paths
 from lex.core.security_flags import strict
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.model_entries.List import ListModelEntries
@@ -1786,6 +1789,28 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         df[AG_GROUP_HIERARCHY_COLUMN] = refreshed_labels
         return df
 
+    def _check_export_fields(self, request, model, json_data: Dict[str, Any]) -> None:
+        """Refuse an export that filters, sorts, groups or totals by a field the list refuses (LEX_SEC_FILTERS)."""
+        tree = request.GET.get("activeFilterTree")
+        if tree is not None:
+            lookups: Dict[str, Any] = {}
+            create_filter_queries_from_tree_paths(lookups, json.loads(tree), "")
+            for lookup in lookups:
+                check_path(model, lookup, request)
+
+        ag_export = json_data.get("ag_export")
+        if not isinstance(ag_export, dict) or not isinstance(ag_export.get("request"), dict):
+            return
+        for path in self._extract_selected_group_key_paths(ag_export):
+            for step in path:
+                check_path(model, step["field"], request)
+        ag_view = ListModelEntries()
+        ag_view.request = request
+        ag_view._ag_model_class = model
+        ag_view._ag_field_validity_cache = {}
+        ag_view._ag_model_field_cache = {}
+        ag_view._check_request_fields(self._normalize_ag_request(ag_export["request"]))
+
     def post(self, request, *args, **kwargs):
         model_container = kwargs['model_container']
         model = model_container.model_class
@@ -1798,6 +1823,10 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
                 from lex.core.services.Bitemporal import get_queryset_as_of
                 queryset = get_queryset_as_of(model, as_of_date)
 
+        json_data = request.data if isinstance(request.data, dict) else {}
+        self._check_export_fields(request, model, json_data)
+        queryset = safe_default_order(queryset, request)
+
         queryset = ForeignKeyFilterBackend().filter_queryset(request, queryset, None)
         queryset = UserReadRestrictionFilterBackend()._filter_queryset(request, queryset, model_container)
         if strict("READ_SURFACES"):
@@ -1806,7 +1835,6 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
 
             queryset = apply_read_restriction(queryset, request)
 
-        json_data = request.data if isinstance(request.data, dict) else {}
         ag_export_payload = json_data.get("ag_export")
         # Excel has no timezone; render aware datetimes in the requester's browser
         # zone (frontend sends `timezone`) so the workbook shows local wall-clock,

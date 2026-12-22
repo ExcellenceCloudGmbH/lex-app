@@ -13,10 +13,17 @@ from lex.api.utils.helpers import get_default_read_permission_scope
 from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import filters
 
+from lex.api import filter_policy
 from lex.api.security import is_auth_outage, remember
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
+
+
+def _shows_nothing(result) -> bool:
+    """``allow_fields(set())``: a record that shows no field at all is hidden, as the docs say, not listed empty."""
+    fields = getattr(result, "fields", None)
+    return fields is not None and not fields and strict("FILTERS")
 
 
 class PrimaryKeyListFilterBackend(filters.BaseFilterBackend):
@@ -87,6 +94,16 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         return target_model, lookup_field
 
     def _apply_default_permission_read_filter(self, request, queryset, target_model, lookup_field):
+        ids = self.readable_ids(request, target_model)
+        if ids is None:
+            return queryset
+        if not ids:
+            return queryset.none()
+        return queryset.filter(**{f"{lookup_field}__in": ids})
+
+    @staticmethod
+    def readable_ids(request, target_model):
+        """The keys the grants let the user read under the default ``permission_read``; ``None`` for every record."""
         resource_name = f"{target_model._meta.app_label}.{target_model.__name__}"
         user_permissions = getattr(request, "user_permissions", ()) or ()
 
@@ -110,9 +127,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
             allowed_ids.add(resource_set_id)
 
         if has_global_read:
-            return queryset
-        if not allowed_ids:
-            return queryset.none()
+            return None
 
         pk_field = target_model._meta.pk
         normalized_ids = []
@@ -121,8 +136,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                 normalized_ids.append(pk_field.to_python(raw_id))
             except Exception:
                 normalized_ids.append(raw_id)
-
-        return queryset.filter(**{f"{lookup_field}__in": normalized_ids})
+        return normalized_ids
 
     @staticmethod
     @lru_cache(maxsize=1)
@@ -255,14 +269,26 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                 lookup_field=lookup_field,
             )
 
-        # Build a cached base UserContext once for the entire queryset
-        base_ctx = UserContext.from_request_base(request)
+        excluded = filter_policy.known_unreadable(queryset.model, request)
+        if excluded is None:
+            excluded = [instance.pk for instance, readable in self.judged_rows(request, queryset) if not readable]
+        if excluded:
+            return queryset.exclude(pk__in=excluded)
+        return queryset
+
+    def judged_rows(self, request, queryset, base_ctx=None):
+        """Each row of ``queryset`` with whether the user may read it, asked row by row.
+
+        ``None`` instead of ``False``: the check raised, so the row is withheld without an answer.
+        ``base_ctx`` is the user's context when the caller has built it already.
+        """
+        base_ctx = base_ctx or UserContext.from_request_base(request)
         model_caps = _get_capabilities(queryset.model)
         needs_unwrap = not model_caps["has_permission_read"] and not model_caps["has_can_read"]
         unwrapped_caps_cache = {}
 
-        excluded = []
         for instance in queryset.iterator(chunk_size=self.ITERATOR_CHUNK_SIZE):
+            readable = True
             try:
                 # Resolve target instance (handle Historical Records)
                 if needs_unwrap:
@@ -282,24 +308,19 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                     result = target_instance.permission_read(user_context)
                     # The serializer asks again for the same row; answer from memory (BUG-011).
                     remember(request, "read", target_instance, result)
-                    if not result.allowed:
-                        excluded.append(instance.pk)
+                    readable = bool(result.allowed) and not _shows_nothing(result)
                 # Fallback to legacy method
                 elif target_caps['has_can_read'] and callable(target_instance.can_read):
-                    if not target_instance.can_read(request):
-                        excluded.append(instance.pk)
+                    readable = bool(target_instance.can_read(request))
                 # else: allow by default if no permission method
             except Exception as exc:
                 if is_auth_outage(exc):
                     raise  # an outage answers 503/401; it never hides rows
                 if strict("FAIL_CLOSED"):
                     logger.exception("permission_read raised for %s row %s; row hidden", type(instance).__name__, instance.pk)
-                    excluded.append(instance.pk)
+                    readable = None
                 # Legacy (LEX_SEC_FAIL_CLOSED=false): allow by default on any error
-
-        if excluded:
-            return queryset.exclude(pk__in=excluded)
-        return queryset
+            yield instance, readable
 
 
 def apply_read_restriction(queryset, request):

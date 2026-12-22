@@ -1,4 +1,4 @@
-"""Pages of a sorted list never repeat or lose a row, and what a row hides stays hidden.
+"""Pages of a sorted list never repeat or lose a row.
 
 Intent: a page is a slice of one order, so walking the pages must show every row
 exactly once. That only holds when the order leaves no two rows equal: the
@@ -6,15 +6,11 @@ primary key always ends a list of rows, and the group's own key always ends a
 list of groups. A regression makes rows vanish from a sorted grid on PostgreSQL,
 which may arrange equal rows differently for every page. SQLite usually keeps
 them in place, so these tests read the ORDER BY of the page query as well.
-The second half asks what the grid says about a field that ``permission_read``
-hides on some rows only: an answer must not depend on a value the caller may
-not read, whichever way it is asked for.
-Cluster 14m — scenarios 14.87–14.98. Type: E.
+Cluster 14m — scenarios 14.87–14.95. Type: E.
 Covers: lex/api/views/model_entries/List.py (``with_stable_order``, ``_apply_leaf_order``,
 ``_group_order_key``, ``CustomPageNumberPagination``, ``_execute_group_level``,
-``_execute_pivot_mode``), lex/api/views/file_operations/ModelExport.py (flat exports),
-lex/api/filter_policy.py.
-Run: python -m lex pytest lex/test_project/tests/queries/test_14m_stable_paging_and_row_level_fields.py -v
+``_execute_pivot_mode``), lex/api/views/file_operations/ModelExport.py (flat exports).
+Run: python -m lex pytest lex/test_project/tests/queries/test_14m_stable_paging.py -v
 """
 
 from __future__ import annotations
@@ -37,11 +33,8 @@ from .models import (
     ALL_MODELS,
     ITEM,
     QUERY_STATUS_CHOICES,
-    SEALED_ITEM,
-    SEALED_MODELS,
     QueryCategory,
     QueryItem,
-    QuerySealedItem,
 )
 
 pytestmark = pytest.mark.queries
@@ -278,86 +271,3 @@ class TestCluster14m_StablePaging(E2ETestCase):
         self.assertEqual(
             _order_terms(captured, "lex_app_queryitem"), ["lex_app_queryitem.status ASC", "lex_app_queryitem.id ASC"],
         )
-
-
-class TestCluster14m_FieldsHiddenOnSomeRows(E2ETestCase):
-    """Cluster 14m: an answer must not depend on a value the caller may not read."""
-
-    e2e_models = SEALED_MODELS
-
-    def setUp(self):
-        super().setUp()
-        QuerySealedItem.objects.create(name="open", amount=500, region="north")
-        self.sealed = QuerySealedItem.objects.create(name="sealed", sealed=True, amount=1, region="south")
-
-    def _assert_same_answer(self, ask):
-        """``ask`` answers alike whatever the sealed row's hidden fields hold."""
-        answers = []
-        for amount, region in ((1, "south"), (9000, "west")):
-            QuerySealedItem.objects.filter(pk=self.sealed.pk).update(amount=amount, region=region)
-            resp = ask()
-            if resp.status_code not in (200, 400):
-                raise RuntimeError(resp.content[:300])  # not the leak the xfail stands for
-            answers.append(resp.json())
-        self.assertEqual(*answers, "the answer shows a value the caller may not read")
-
-    def _assert_grid_hides(self, **request):
-        self._assert_same_answer(lambda: self.client.post(self.url_list(SEALED_ITEM), _ag(**request), format="json"))
-
-    # -- 14.96 ---------------------------------------------------------
-    def test_14_96_the_rows_themselves_hide_the_field(self):
-        """
-        Scenario 14.96: the list of rows honours the row's own rule
-        Given: an open row and a sealed row whose amount and region the caller may not read
-        When: the grid's rows are asked for before and after the hidden values change
-        Then: the answers are equal, and only the open row shows its amount
-        """
-        self._assert_grid_hides()
-        rows = self.client.post(self.url_list(SEALED_ITEM), _ag(), format="json").json()["rowData"]
-        self.assertEqual({row["name"]: row.get("amount") for row in rows}, {"open": 500, "sealed": None})
-
-    # -- 14.97 ---------------------------------------------------------
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_97a_a_group_total_leaves_the_field_out(self):
-        """Scenario 14.97a: Given a row hiding its amount / When grouping by name with a
-        sum of amount / Then the totals do not depend on the hidden amount."""
-        self._assert_grid_hides(rowGroupCols=[_col("name")], valueCols=[_col("amount", "sum")])
-
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_97b_a_group_key_leaves_the_field_out(self):
-        """Scenario 14.97b: Given a row hiding its region / When grouping by region / Then
-        the groups do not depend on the hidden region."""
-        self._assert_grid_hides(rowGroupCols=[_col("region")])
-
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_97c_a_pivot_column_leaves_the_field_out(self):
-        """Scenario 14.97c: Given a row hiding its region / When pivoting on region with a
-        count of name / Then the pivot columns do not depend on the hidden region."""
-        self._assert_grid_hides(pivotMode=True, pivotCols=[_col("region")], valueCols=[_col("name", "count")])
-
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_97d_a_grid_filter_leaves_the_field_out(self):
-        """Scenario 14.97d: Given a row hiding its amount / When the grid filters amount > 100
-        / Then the rows returned do not depend on the hidden amount."""
-        self._assert_grid_hides(
-            filterModel={"amount": {"filterType": "number", "type": "greaterThan", "filter": 100}},
-        )
-
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_97e_a_grid_sort_leaves_the_field_out(self):
-        """Scenario 14.97e: Given a row hiding its amount / When the grid sorts by amount /
-        Then the order of the rows does not depend on the hidden amount."""
-        self._assert_grid_hides(sortModel=[{"colId": "amount", "sort": "asc"}])
-
-    # -- 14.98 ---------------------------------------------------------
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_98a_a_get_filter_leaves_the_field_out(self):
-        """Scenario 14.98a: Given a row hiding its amount / When the GET list is asked
-        ``amount__gt=100`` / Then the rows returned do not depend on the hidden amount."""
-        self._assert_same_answer(lambda: self.client.get(self.url_list(SEALED_ITEM), {"amount__gt": 100}))
-
-    @pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG-059")
-    def test_14_98b_a_get_ordering_leaves_the_field_out(self):
-        """Scenario 14.98b: Given a row hiding its amount / When the GET list is ordered by
-        amount / Then the order of the rows does not depend on the hidden amount."""
-        self._assert_same_answer(lambda: self.client.get(self.url_list(SEALED_ITEM), {"ordering": "amount"}))

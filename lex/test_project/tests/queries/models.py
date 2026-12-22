@@ -423,20 +423,51 @@ PolicyOpenItem.api_serializers = {"default": _PolicyOpenItemSerializer}
 
 
 class QuerySealedItem(LexModel):
-    """Cluster 14m: every row is readable, but a sealed row hides ``amount`` and ``region``."""
+    """Cluster 14n: a record's ``state`` decides what it shows.
+
+    ``open`` shows everything, ``sealed`` hides ``amount`` and ``region``, ``withheld`` may not be read at all, and
+    for ``broken`` the rule raises. ``empty`` may be read but shows no field, which hides the record as well.
+    """
 
     name = models.CharField(max_length=200)
-    sealed = models.BooleanField(default=False)
+    state = models.CharField(max_length=16, default="open")
     amount = models.IntegerField(default=0)
     region = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         app_label = "lex_app"
 
+    def __str__(self) -> str:
+        return self.name
+
     def permission_read(self, uc):
-        if self.sealed:
-            return PermissionResult.allow_all_except({"amount", "region"}, "cluster 14m: sealed")
-        return PermissionResult.allow_all("cluster 14m: open")
+        if self.state == "broken":
+            raise RuntimeError("cluster 14n: this rule cannot answer")
+        if self.state == "withheld":
+            return PermissionResult.deny("cluster 14n: withheld")
+        if self.state == "empty":
+            return PermissionResult.allow_fields(set(), "cluster 14n: empty")
+        if self.state == "sealed":
+            return PermissionResult.allow_all_except({"amount", "region"}, "cluster 14n: sealed")
+        return PermissionResult.allow_all("cluster 14n: open")
+
+    def permission_list(self, uc):
+        return True
+
+
+class QuerySealedOrder(LexModel):
+    """Cluster 14n: readable whole, and points at a record that may not be."""
+
+    name = models.CharField(max_length=200)
+    item = models.ForeignKey(
+        QuerySealedItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="orders",
+    )
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 14n: order read-open")
 
     def permission_list(self, uc):
         return True
@@ -447,8 +478,9 @@ ALL_MODELS = [
     QueryDefaultPermissionItem, QueryScopedFieldItem, QueryLedger, QueryLedgerEntry,
 ]
 POLICY_MODELS = [PolicyOwner, PolicyItem, PolicyOpenItem]
-SEALED_MODELS = [QuerySealedItem]
+SEALED_MODELS = [QuerySealedItem, QuerySealedOrder]
 SEALED_ITEM = "querysealeditem"
+SEALED_ORDER = "querysealedorder"
 POLICY_ITEM = "policyitem"
 POLICY_OWNER = "policyowner"
 POLICY_OPEN = "policyopenitem"

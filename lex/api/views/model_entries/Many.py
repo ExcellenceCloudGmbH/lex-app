@@ -1,6 +1,7 @@
 import logging
 import traceback
 
+from lex.api.filter_policy import safe_default_order
 from lex.api.security import delete_allowed, edit_denial, refusal, write_denial
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend, apply_read_restriction
 from lex.api.views.model_entries.mixins.ModelEntryProviderMixin import ModelEntryProviderMixin
@@ -80,7 +81,7 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
         return None
 
     def get(self, request, *args, **kwargs):
-        queryset = self._visible(self.get_filtered_query_set())
+        queryset = self._visible(safe_default_order(self.get_filtered_query_set(), request))
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 

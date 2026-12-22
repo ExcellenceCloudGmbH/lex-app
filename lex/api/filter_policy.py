@@ -13,18 +13,34 @@ minus credential-shaped names (the serializer denylist) and minus fields the
 caller's ``permission_read`` withholds model-wide. The primary key is always
 allowed. Names that are not fields (``id_field``, AG Grid's
 ``ag-Grid-AutoColumn``) are ignored as before, never refused. ``lex_filterable_fields =
-"__all__"`` restores the old behaviour for a model. Framework models
-(audit log, calculation log, history tables) are not restricted: the frontend
-filters them by internal fields.
+"__all__"`` lifts this list for a model. Framework models (audit log,
+calculation log, history tables) have no such list: the frontend filters them
+by internal fields.
+
+A field must also be readable on EVERY record of the model that the caller may
+read. ``permission_read`` or ``can_read`` may hide it on some records only, and
+a filter, an order, a group or a total is worked out over all of them, so its
+answer would depend on the values that are hidden. :func:`check_records`
+refuses such a field, history tables and ``"__all__"`` included. The records
+are judged as a whole, before any condition of the request, so that a refusal
+says nothing about the rows a condition matches. A model reached through a
+relation must be readable whole: its records are not seen one by one.
 """
 from __future__ import annotations
 
-from typing import Optional, Set
+import dataclasses
+import logging
+from typing import Any, Iterator, Optional, Set, Tuple
+
+from django.db.models import F
+from django.db.models.expressions import OrderBy
 
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
 from lex.core.security_flags import strict
+
+logger = logging.getLogger(__name__)
 
 EXEMPT_MODEL_NAMES = frozenset({"auditlog", "auditlogstatus", "calculationlog"})
 
@@ -100,28 +116,38 @@ def _model_wide_read_exclusions(model_class, request) -> Set[str]:
     return all_fields - set(result.get_fields(all_fields))
 
 
-def allowed_fields(model_class, request) -> Optional[Set[str]]:
-    """Top-level field names ``model_class`` may be filtered by, or ``None`` for "any"."""
-    if not strict("FILTERS") or _is_exempt(model_class):
-        return None
-    cache = getattr(getattr(request, "_request", request), "_lex_filter_policy", None)
+def _cache(request) -> dict:
+    holder = getattr(request, "_request", request)
+    cache = getattr(holder, "_lex_filter_policy", None)
     if cache is None:
         cache = {}
         try:
-            setattr(getattr(request, "_request", request), "_lex_filter_policy", cache)
+            holder._lex_filter_policy = cache
         except AttributeError:  # pragma: no cover
             pass
-    if model_class in cache:
-        return cache[model_class]
+    return cache
 
+
+def _exposed_fields(model_class) -> Set[str]:
+    """The fields a client can see at all, whoever asks."""
     from lex.api.serializers.sensitive_fields import is_sensitive_field_name
 
     model_fields = {f.name for f in model_class._meta.get_fields()}
     allowed = (_serializer_field_names(model_class) | _limit_choices_keys(model_class)) & model_fields
     extra = getattr(model_class, "lex_filterable_fields", None) or ()
     allowed |= set(extra) & model_fields
-    allowed -= {name for name in allowed if is_sensitive_field_name(name)}
-    allowed -= _model_wide_read_exclusions(model_class, request)
+    return {name for name in allowed if not is_sensitive_field_name(name)}
+
+
+def allowed_fields(model_class, request) -> Optional[Set[str]]:
+    """Top-level field names ``model_class`` may be filtered by, or ``None`` for "any"."""
+    if not strict("FILTERS") or _is_exempt(model_class):
+        return None
+    cache = _cache(request)
+    if model_class in cache:
+        return cache[model_class]
+
+    allowed = _exposed_fields(model_class) - _model_wide_read_exclusions(model_class, request)
     # The primary key is in every response (``id``/``id_field``) and the
     # bundled frontend always appends ``ordering=<pk>``: never refuse it.
     allowed.add(model_class._meta.pk.name)
@@ -152,5 +178,240 @@ def path_allowed(model_class, field_path: str, request) -> bool:
 
 
 def check_path(model_class, field_path: str, request) -> None:
+    """Refuse a field the caller may not filter, order or group by, on any or on some records."""
     if not path_allowed(model_class, field_path, request):
         raise FilterNotAllowed(field_path)
+    check_records(model_class, field_path, request)
+
+
+# -- fields that are hidden on some records ----------------------------------------------------------------
+
+
+@dataclasses.dataclass
+class _Survey:
+    """What the caller may see of a model's records, all of them."""
+
+    unreadable: list = dataclasses.field(default_factory=list)
+    #: Records the grants leave out in the database, so ``unreadable`` does not list them.
+    limited: bool = False
+    #: Fields hidden on at least one readable record, and shown on at least one.
+    hidden: set = dataclasses.field(default_factory=set)
+    shown: set = dataclasses.field(default_factory=set)
+
+
+def _tracked_model(model_class):
+    """The model whose rule decides: the tracked one for a history table."""
+    from lex.api.serializers.base_serializers import _resolve_history_source_model
+
+    return _resolve_history_source_model(model_class) or model_class
+
+
+def judged_by_record(model_class) -> bool:
+    """Whether the model has a rule of its own, which may answer differently for each record."""
+    from lex.api.views.model_entries.FilterValues import uses_default_read_permission
+
+    return model_class._meta.model_name not in EXEMPT_MODEL_NAMES and not uses_default_read_permission(model_class)
+
+
+def hidden_fields(serializer, instance, request) -> Set[str]:
+    """The fields the API leaves out of ``instance`` for this caller."""
+    fields = set(serializer._get_cached_field_names(_tracked_model(type(instance))))
+    return fields - set(serializer.readable_field_names(instance, request))
+
+
+def _survey(model_class, request, every: bool = False) -> _Survey:
+    """Judge every record of ``model_class`` once per request. ``every``: also those its manager leaves out."""
+    cache, key = _cache(request), ("records", model_class, every)
+    if key in cache:
+        return cache[key]
+    from django.db.models import ForeignKey
+
+    from lex.api.security import is_auth_outage
+    from lex.api.serializers.base_serializers import LexSerializer
+    from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
+
+    backend, serializer, survey = UserReadRestrictionFilterBackend(), LexSerializer(), _Survey()
+    manager = model_class._base_manager if every else getattr(model_class, "objects", model_class._default_manager)
+    # The list's own queryset, so that a rule that follows a foreign key costs no query per record.
+    foreign_keys = [f.name for f in model_class._meta.fields if isinstance(f, ForeignKey)]
+    queryset = manager.all().select_related(*foreign_keys) if foreign_keys else manager.all()
+    target, lookup = backend._get_default_permission_target(model_class)
+    if target is not None:
+        survey.limited = backend.readable_ids(request, target) is not None
+        queryset = backend._apply_default_permission_read_filter(request, queryset, target, lookup)
+
+    fields = set(serializer._get_cached_field_names(_tracked_model(model_class)))
+    for instance, readable in backend.judged_rows(request, queryset):
+        if not readable:
+            survey.unreadable.append(instance.pk)
+            if readable is None:
+                survey.hidden |= fields  # the rule raised: nothing is known about this record
+            continue
+        try:
+            hidden = hidden_fields(serializer, instance, request)
+        except Exception as exc:
+            if is_auth_outage(exc) or strict("FAIL_CLOSED"):
+                raise
+            hidden = set()  # legacy (LEX_SEC_FAIL_CLOSED=false): a rule that raises hides nothing
+        if hidden == fields:
+            survey.unreadable.append(instance.pk)  # it shows nothing, so it is no record of the caller's
+            continue
+        if not hidden <= survey.hidden:
+            survey.hidden |= hidden
+        if len(survey.shown) < len(fields):
+            survey.shown |= fields - hidden
+    cache[key] = survey
+    return survey
+
+
+def known_unreadable(model_class, request) -> Optional[list]:
+    """The keys the caller may not read, when this request has judged every record already; else ``None``.
+
+    Not for history tables: their rows are remembered under the record they belong to, so each list judges its own.
+    """
+    if _tracked_model(model_class) is not model_class:
+        return None
+    survey = _cache(request).get(("records", model_class, False))
+    return None if survey is None else survey.unreadable
+
+
+def _is_forward_key(field) -> bool:
+    return bool(field.concrete and (field.many_to_one or field.one_to_one))
+
+
+def _steps(model_class, field_path: str) -> Iterator[Tuple[Any, Any, bool]]:
+    """``(model, field, own)`` for every field a path reads. ``own``: it is a field of the listed record itself."""
+    current, own = model_class, True
+    parts = [part for part in field_path.split("__") if part]
+    for index, part in enumerate(parts):
+        try:
+            field = current._meta.get_field(part)
+        except Exception:
+            return  # a lookup suffix or a JSON key, judged by its field
+        yield current, field, own
+        related = getattr(field, "related_model", None)
+        if not getattr(field, "is_relation", False) or related is None:
+            return
+        if _is_forward_key(field):
+            following, key = parts[index + 1] if index + 1 < len(parts) else None, field.target_field
+            if following is None:
+                return
+            if not key.is_relation and (following == key.name or following == "pk" and key.primary_key):
+                return  # the related key, which is the foreign key's own value
+        elif not field.concrete:
+            yield related, field.remote_field, False  # followed backwards: the other model's foreign key is read
+        current, own = related, False
+
+
+def _is_key(model_class, field) -> bool:
+    return bool(getattr(field, "primary_key", False)) or field.name == _tracked_model(model_class)._meta.pk.name
+
+
+def _hidden_on_records(model_class, field, own: bool, request, varying: bool) -> bool:
+    if model_class._meta.model_name == "auditlog" and field.name == "payload":
+        return True  # its values are left out entry by entry, by the rule of the record each entry names
+    if model_class._meta.model_name in EXEMPT_MODEL_NAMES:
+        return False
+    if not own:
+        from lex.api.security import list_denied
+        from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
+
+        if list_denied(request, model_class):
+            return True
+        if not judged_by_record(model_class):
+            backend = UserReadRestrictionFilterBackend()
+            target, _ = backend._get_default_permission_target(model_class)
+            return target is not None and backend.readable_ids(request, target) is not None
+        survey = _survey(model_class, request, every=True)
+        if survey.unreadable or survey.limited:
+            return True
+    elif _is_key(model_class, field) or not judged_by_record(model_class):
+        return False
+    elif field.name not in {f.name for f in _tracked_model(model_class)._meta.get_fields()}:
+        return False  # a history table's own column, which every row shows
+    else:
+        survey = _survey(model_class, request)
+    if _is_key(model_class, field) or field.name not in survey.hidden:
+        return False
+    return not varying or field.name in survey.shown
+
+
+def _versions_model(model_class, request):
+    """The table an ``as_of`` request lists instead of ``model_class``, or ``None``."""
+    from lex.api.utils.temporal import parse_as_of_datetime
+
+    raw = getattr(request, "query_params", {}).get("as_of")
+    if not raw or not parse_as_of_datetime(raw):
+        return None
+    history = getattr(model_class, "meta_history" if hasattr(model_class, "history_id") else "history", None)
+    return getattr(history, "model", None)
+
+
+def check_records(model_class, field_path: str, request, varying: bool = False) -> None:
+    """Refuse ``field_path`` unless every field it reads is readable on every record the caller may read.
+
+    ``varying``: only refuse what other records do show, for a caller that ignores a field hidden everywhere.
+    """
+    if not strict("FILTERS"):
+        return
+    steps = list(_steps(model_class, field_path))
+    versions = _versions_model(model_class, request)
+    if versions is not None and steps:
+        steps.append((versions, steps[0][1], True))
+    for current, field, own in steps:
+        if _hidden_on_records(current, field, own, request, varying):
+            raise FilterNotAllowed(field_path)
+
+
+def check_order(model_class, field_path: str, request) -> None:
+    """:func:`check_records` for an order, which for a foreign key follows the related model's own ordering."""
+    check_records(model_class, field_path, request)
+    if not strict("FILTERS"):
+        return
+    current, field = model_class, None
+    parts = field_path.split("__")
+    for part in parts:
+        try:
+            field = current._meta.get_field(part)
+        except Exception:
+            return
+        current = getattr(field, "related_model", None) or current
+    if not getattr(field, "is_relation", False) or parts[-1] == getattr(field, "attname", None):
+        return
+    for name in _ordering_names(current):
+        if name is None:
+            if judged_by_record(current):
+                raise FilterNotAllowed(field_path)
+        elif name != "pk":
+            check_order(model_class, f"{field_path}__{name}", request)
+
+
+def _ordering_names(model_class) -> list:
+    """The field paths of ``Meta.ordering``; ``None`` for an expression that is not a plain field."""
+    names = []
+    for key in model_class._meta.ordering or ():
+        if isinstance(key, OrderBy):
+            key = key.expression
+        if isinstance(key, F):
+            key = key.name
+        names.append(key.lstrip("-") if isinstance(key, str) else None)
+    return names
+
+
+def safe_default_order(queryset, request):
+    """``queryset`` ordered by its key instead of ``Meta.ordering`` when that reads a field hidden on some records.
+
+    Nobody asked for this order, so it is replaced, not refused.
+    """
+    query, model_class = queryset.query, queryset.model
+    if query.order_by or not query.default_ordering or not strict("FILTERS"):
+        return queryset
+    for name in _ordering_names(model_class):
+        try:
+            if name is None and judged_by_record(model_class):
+                raise FilterNotAllowed("ordering")
+            if name is not None and name != "pk":
+                check_order(model_class, name, request)
+        except FilterNotAllowed:
+            return queryset.order_by("pk")
+    return queryset
