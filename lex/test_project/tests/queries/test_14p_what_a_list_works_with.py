@@ -186,3 +186,23 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
         self.assertFalse(allowed(QuerySealedOrder, "item__nothing"))
         steps = [(model.__name__, field.name) for model, field, _ in filter_policy.path_steps(QueryBuilding, "pk__amount")]
         self.assertIn(("QueryAsset", "amount"), steps)
+
+    # -- 14.123 --------------------------------------------------------
+    def test_14_123_an_order_by_the_models_own_key(self):
+        """
+        Scenario 14.123: a model whose key is a link to its parent
+        Given: buildings, one of them sealed, whose parent model orders by a name that sealed ones hide
+        When: the grid and the GET list are sorted by the key, up and down
+        Then: the rows come by key; sorted by the parent's name they are refused as before
+        """
+        keys = [
+            QueryBuilding.objects.create(name=name, state=state).pk
+            for name, state in (("c", "open"), ("a", "sealed"), ("b", "open"))
+        ]
+        key = QueryBuilding._meta.pk.name
+        for direction, sign, expected in (("asc", "", keys), ("desc", "-", keys[::-1])):
+            grid = self._rows(self._grid("querybuilding", sortModel=[{"colId": key, "sort": direction}]))
+            self.assertEqual([row["id"] for row in grid], expected)
+            listed = self._rows(self.client.get(self.url_list("querybuilding"), {"ordering": f"{sign}{key}"}))
+            self.assertEqual([row["id"] for row in listed], expected)
+        self.assertRefused(self._grid("querybuilding", sortModel=[{"colId": "name", "sort": "asc"}]))

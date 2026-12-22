@@ -622,6 +622,8 @@ def apply_ordering(
         field_path, _, _ = resolved
         if request is not None:
             check_path(model_class, field_path, request)
+        field_path = _own_key_column(model_class, field_path)
+        if request is not None:
             check_order(model_class, field_path, request)
         order_fields.append(f"-{field_path}" if desc else field_path)
 
@@ -629,6 +631,15 @@ def apply_ordering(
         return queryset
 
     return queryset.order_by(*order_fields)
+
+
+def _own_key_column(model_class: type[Model], field_path: str) -> str:
+    """The column of the model's own key where the key is a relation (a child model's, or a one-to-one key).
+
+    Ordering by the relation's name follows the related model's ``Meta.ordering``, which nobody asked for.
+    """
+    pk = model_class._meta.pk
+    return pk.attname if pk is not None and pk.is_relation and field_path == pk.name else field_path
 
 
 def with_stable_order(queryset: QuerySet, tie_break: str = "pk") -> QuerySet:
@@ -774,7 +785,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
     def _check_sort(self, field_path: str) -> None:
         request = getattr(self, "request", None)
         if request is not None:
-            check_order(self._ag_model_class, field_path, request)
+            check_order(self._ag_model_class, _own_key_column(self._ag_model_class, field_path), request)
 
     def _execute_ag_grid_request(
         self,
@@ -1545,7 +1556,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             # Leaf-row sorting: only allow valid model paths
             if self._is_valid_field_path(col_id):
                 self._check_sort(col_id)
-                order_by.append(f"{direction}{col_id}")
+                order_by.append(f"{direction}{_own_key_column(self._ag_model_class, col_id)}")
 
         if not order_by:
             return queryset
