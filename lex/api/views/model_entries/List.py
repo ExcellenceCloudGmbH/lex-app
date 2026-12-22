@@ -630,6 +630,30 @@ def apply_ordering(
     return queryset.order_by(*order_fields)
 
 
+def with_stable_order(queryset: QuerySet, tie_break: str = "pk") -> QuerySet:
+    """``queryset`` with ``tie_break`` as its last order key, unless already in it.
+
+    A page is a slice of an ordered query. When the order leaves rows equal, the
+    database may arrange them differently for every page, so pages repeat some
+    rows and leave out others. Ending with a unique column prevents that.
+    """
+    query = queryset.query
+    order = list(query.order_by)
+    if not order and query.default_ordering and not query.group_by:
+        order = list(query.get_meta().ordering)
+
+    unique = {tie_break}
+    pk = query.get_meta().pk
+    if tie_break == "pk" and pk is not None:
+        unique.add(pk.attname)
+        if not pk.is_relation:
+            # Ordering by a relation's name follows the related model's own order.
+            unique.add(pk.name)
+    if any(isinstance(key, str) and key.lstrip("-") in unique for key in order):
+        return queryset
+    return queryset.order_by(*order, tie_break)
+
+
 class CustomPageNumberPagination(PageNumberPagination):
     page_query_param = "page"
     page_size_query_param = "perPage"
@@ -640,7 +664,7 @@ class CustomPageNumberPagination(PageNumberPagination):
             # Keep pagination response shape, but include all filtered rows.
             self.page_size = max(queryset.count(), 1)
 
-        return super().paginate_queryset(queryset, request, view)
+        return super().paginate_queryset(with_stable_order(queryset), request, view)
 
 
 class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
@@ -1137,8 +1161,10 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
                 "rowCount": 0,
             }
 
-        grouped = qs.values(group_field).annotate(**annotations)
+        # A leftover row order would split the groups; the sort model sets the order below.
+        grouped = qs.order_by().values(group_field).annotate(**annotations)
         grouped = self._apply_sort_model(grouped, sort_model, allowed_columns={group_field, *annotations.keys()})
+        grouped = with_stable_order(grouped, self._group_order_key(group_field))
 
         row_count = grouped.count()
         rows = list(grouped[start_row:end_row])
@@ -1156,11 +1182,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
         sort_model: List[Dict[str, Any]],
         defer_auditlog_permissions: bool = False,
     ) -> Dict[str, Any]:
-        qs = self._apply_sort_model(qs, sort_model, allowed_columns=None)
-
-        # Stable default ordering for deterministic paging
-        if not qs.query.order_by:
-            qs = qs.order_by(self._ag_model_class._meta.pk.name)
+        qs = self._apply_leaf_order(qs, sort_model)
 
         page_size = max(end_row - start_row, 1)
 
@@ -1329,12 +1351,13 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
                     "rowCount": 0,
                     "pivotResultFields": pivot_fields,
                 }
-            grouped = qs.values(group_field).annotate(__childCount=Count("pk"), **annotations)
+            grouped = qs.order_by().values(group_field).annotate(__childCount=Count("pk"), **annotations)
             grouped = self._apply_sort_model(
                 grouped,
                 sort_model,
                 allowed_columns={group_field, "__childCount", *annotations.keys()},
             )
+            grouped = with_stable_order(grouped, self._group_order_key(group_field))
             row_count = grouped.count()
             rows = list(grouped[start_row:end_row])
             return {
@@ -1492,6 +1515,22 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             return queryset
 
         return queryset.order_by(*order_by)
+
+    def _apply_leaf_order(self, queryset: QuerySet, sort_model: List[Dict[str, Any]]) -> QuerySet:
+        """The order of a flat list of rows: the sort model, then the primary key."""
+        queryset = self._apply_sort_model(queryset, sort_model, allowed_columns=None)
+        if not queryset.query.order_by:
+            return queryset.order_by("pk")
+        return with_stable_order(queryset)
+
+    def _group_order_key(self, group_field: str) -> str:
+        """The order key that is unique per group of ``group_field``.
+
+        Ordering by a foreign key's name follows the related model's own order,
+        which may be equal for two groups; its column never is.
+        """
+        prefix, separator, name = group_field.rpartition("__")
+        return f"{prefix}{separator}{getattr(self._get_model_field(group_field), 'attname', name)}"
 
     def _get_model_field(self, field_path: str):
         normalized = normalize_field_path(field_path).strip()

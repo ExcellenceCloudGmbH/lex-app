@@ -432,9 +432,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         ag_view._ag_model_field_cache = {}
 
         qs = ag_view._apply_filter_model(queryset, normalized_request.get("filterModel") or {})
-        qs = ag_view._apply_sort_model(qs, normalized_request.get("sortModel") or [], allowed_columns=None)
-        if not qs.query.order_by:
-            qs = qs.order_by(model._meta.pk.name)
+        qs = ag_view._apply_leaf_order(qs, normalized_request.get("sortModel") or [])
 
         # Compute the field-level export mask once. With default LexModel
         # permissions the result is the same for every row.
@@ -1179,9 +1177,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         ag_view._ag_model_field_cache = {}
 
         qs = ag_view._apply_filter_model(queryset, normalized_request.get("filterModel") or {})
-        qs = ag_view._apply_sort_model(qs, normalized_request.get("sortModel") or [], allowed_columns=None)
-        if not qs.query.order_by:
-            qs = qs.order_by(model._meta.pk.name)
+        qs = ag_view._apply_leaf_order(qs, normalized_request.get("sortModel") or [])
         t_filter = time.perf_counter()
 
         allowed_fields = self._compute_uniform_export_mask(qs, request, model)
@@ -1470,9 +1466,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         ag_view._ag_model_field_cache = {}
 
         qs = ag_view._apply_filter_model(queryset, normalized_request.get("filterModel") or {})
-        qs = ag_view._apply_sort_model(qs, normalized_request.get("sortModel") or [], allowed_columns=None)
-        if not qs.query.order_by:
-            qs = qs.order_by(model._meta.pk.name)
+        qs = ag_view._apply_leaf_order(qs, normalized_request.get("sortModel") or [])
         t_filter = time.perf_counter()
 
         # Field-level export mask (uniform under default permissions).

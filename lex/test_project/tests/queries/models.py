@@ -421,11 +421,34 @@ PolicyOwner.api_serializers = {"default": _PolicyOwnerSerializer}
 PolicyItem.api_serializers = {"default": _PolicyItemSerializer}
 PolicyOpenItem.api_serializers = {"default": _PolicyOpenItemSerializer}
 
+
+class QuerySealedItem(LexModel):
+    """Cluster 14m: every row is readable, but a sealed row hides ``amount`` and ``region``."""
+
+    name = models.CharField(max_length=200)
+    sealed = models.BooleanField(default=False)
+    amount = models.IntegerField(default=0)
+    region = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        if self.sealed:
+            return PermissionResult.allow_all_except({"amount", "region"}, "cluster 14m: sealed")
+        return PermissionResult.allow_all("cluster 14m: open")
+
+    def permission_list(self, uc):
+        return True
+
+
 ALL_MODELS = [
     QueryCategory, QueryItem, QueryMaskedItem, QueryOpenItem,
     QueryDefaultPermissionItem, QueryScopedFieldItem, QueryLedger, QueryLedgerEntry,
 ]
 POLICY_MODELS = [PolicyOwner, PolicyItem, PolicyOpenItem]
+SEALED_MODELS = [QuerySealedItem]
+SEALED_ITEM = "querysealeditem"
 POLICY_ITEM = "policyitem"
 POLICY_OWNER = "policyowner"
 POLICY_OPEN = "policyopenitem"
