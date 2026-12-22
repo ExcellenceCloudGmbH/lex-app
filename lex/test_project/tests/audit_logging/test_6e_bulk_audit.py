@@ -90,9 +90,11 @@ class TestCluster06e_BulkAuditLog(E2ETestCase):
         single statement, so there is no partial-success surface to
         test. The customer-visible contract that *can* be tested is
         the failure path: when the underlying delete raises, every
-        pending audit row in the batch is updated to ``failure`` with
-        the same traceback so the operator can see exactly which
-        records the failed bulk op was meant to cover.
+        pending audit row in the batch is updated to ``failure`` so the
+        operator can see exactly which records the failed bulk op was
+        meant to cover. The error itself may quote any of the records,
+        so it goes to the log and not onto the entries, which are read
+        by whoever may read *their* record.
 
         We force the failure by patching ``QuerySet.delete`` to raise.
         That bypasses any DB-level integrity checks and exercises the
@@ -168,6 +170,9 @@ class TestCluster06e_BulkAuditLog(E2ETestCase):
             "Every audit row in the failed batch must end on "
             "status='failure'; got %r." % statuses,
         )
+        for error in AuditLogStatus.objects.filter(audit_log__in=rows).values_list("error_traceback", flat=True):
+            self.assertNotIn("simulated bulk-delete failure", error)
+            self.assertIn("None of the 3 records of this delete was changed", error)
 
     # -- 6.53 ----------------------------------------------------------
     def test_6_53_bulk_delete_preserves_per_row_gfk(self) -> None:

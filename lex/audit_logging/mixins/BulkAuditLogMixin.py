@@ -1,3 +1,5 @@
+import logging
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -9,6 +11,21 @@ from lex.audit_logging.mixins.AuditLogMixin import (
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.audit_logging.models.AuditLogStatus import AuditLogStatus
 from lex.audit_logging.serializers.AuditLogMixinSerializer import _serialize_payload
+
+logger = logging.getLogger(__name__)
+
+
+def batch_error(action, count, error):
+    """What the failed entry of each of ``count`` records written together says about ``error``.
+
+    The error may quote any of the records, and an entry is read by whoever may read *its* record. Which
+    record it was about is not known here, so with several the text goes to the log only.
+    """
+    if count == 1:
+        return error
+    logger.error("A %s of %s records failed: %s", action, count, error)
+    return f"None of the {count} records of this {action} was changed, because one of them could not be."
+
 
 class BulkAuditLogMixin(AuditLogMixin):
 
@@ -38,6 +55,7 @@ class BulkAuditLogMixin(AuditLogMixin):
     def log_failed_bulk_changes(self, action, targets, payloads=None, error_traceback=None):
         target_list = list(targets)
         normalized_payloads = self._normalize_bulk_payloads(target_list, payloads)
+        error_traceback = batch_error(action, len(target_list), error_traceback)
         return [
             self.log_failed_change(
                 action,
@@ -100,7 +118,7 @@ class BulkAuditLogMixin(AuditLogMixin):
                 AuditLogStatus.objects.filter(audit_log=audit_log).update(status='success', updated_at=timezone.now())
             return updated_instances
         except Exception as e:
-            error_msg = _resolve_audit_failure_traceback(e)
+            error_msg = batch_error("update", len(audit_logs), _resolve_audit_failure_traceback(e))
             is_atomic_block = transaction.get_connection().in_atomic_block
             for audit_log, instance, payload in audit_logs:
                 AuditLogStatus.objects.filter(audit_log=audit_log) \
@@ -148,7 +166,7 @@ class BulkAuditLogMixin(AuditLogMixin):
                 AuditLogStatus.objects.filter(audit_log=audit_log).update(status='success', updated_at=timezone.now())
             return deleted_ids
         except Exception as e:
-            error_msg = _resolve_audit_failure_traceback(e)
+            error_msg = batch_error("delete", len(audit_logs), _resolve_audit_failure_traceback(e))
             is_atomic_block = transaction.get_connection().in_atomic_block
             for audit_log, instance in zip(audit_logs, queryset):
                 AuditLogStatus.objects.filter(audit_log=audit_log) \
