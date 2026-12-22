@@ -1073,3 +1073,24 @@ A filter on a field reveals its value even when no response contains it. A list 
 | 14.44 | `ag-Grid-AutoColumn` | ignored, not refused, in POST models and GET ordering |
 
 **Status:** ✅ Complete (2026-10-18) — 9 pass. Batch: [14f](batches.md).
+
+### 14m. Stable paging, and fields hidden on some rows only ✅
+
+Walking the pages of a list shows every row once, so no paged order may leave two rows equal. And an answer never depends on a field value the caller may not read.
+
+| # | Scenario | What We Assert |
+|---|----------|----------------|
+| 14.87 | grid sorted by a repeated value | every row once; the primary key ends the order |
+| 14.88 | primary key already in the sort | kept as asked, not added again |
+| 14.89 | GET list, with and without `ordering` | every row once; the primary key ends the order |
+| 14.90 | model with `Meta.ordering` | that order, then the primary key |
+| 14.91 | audit log sorted by author | every entry once; the primary key ends the order |
+| 14.92 | group and pivot levels, unsorted or sorted by an equal total | every group once; the group key ends the order |
+| 14.93 | groups of a foreign key ordered by a repeated name | the foreign key's column ends the order |
+| 14.94 | `?ordering=` on a grouped grid | groups are not split |
+| 14.95 | export of a sorted grid | same order as the grid |
+| 14.96 | rows with a field hidden on some of them | the row hides it |
+| 14.97 | the same field as total, group key, pivot column, filter, sort (a–e) | the answer does not depend on it (xfail, BUG-059) |
+| 14.98 | the same field as GET filter and ordering (a–b) | the answer does not depend on it (xfail, BUG-059) |
+
+**Status:** ✅ Complete (2026-12-22) — 10 pass, 7 xfail. Batch: [14m](batches.md).

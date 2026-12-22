@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 86
+max_scenario: 98
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -263,3 +263,18 @@ letters:
       14.86: the GET list's __blank, __exact and __in on that field answer 400 FILTER_NOT_ALLOWED
       like a bare ?salary=, the same lookups on name filter, and LEX_SEC_FILTERS=false applies
       them. 14.85 and 14.86 pin behaviour the merge already gives.
+  m:
+    title: Stable paging, and fields hidden on some rows only
+    scenarios: 14.87-14.98
+    status: complete
+    tests:
+      pass: 10
+      skip: 0
+      xfail: 7
+    note: >-
+      14.87-14.95: every paged order ends with a unique key (rows: the primary key, groups: the
+      group's own column) on the grid POST, the audit log, group and pivot levels, the GET list
+      and the flat exports; an ?ordering= in the URL no longer splits groups. Eight of these nine fail
+      on lex-app-v2 without the fix, on SQLite and on PostgreSQL 18; 14.88 passes on both. On
+      PostgreSQL 14.87 repeats and loses rows without the fix. 14.96 pins that a listed row hides
+      its own field; 14.97a-e and 14.98a-b are strict xfails for BUG-059.

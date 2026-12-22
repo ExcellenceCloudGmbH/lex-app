@@ -113,3 +113,18 @@
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-10-19-merge-lex-app-v2-secure-defaults.md) |
 
 ---
+
+### Batch 14m — Stable paging, and fields hidden on some rows only ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 14.87 – 14.98 |
+| Type | E |
+| Files covered | `lex/api/views/model_entries/List.py` (`with_stable_order`, `CustomPageNumberPagination`, `_apply_leaf_order`, `_group_order_key`, `_execute_group_level`, `_execute_pivot_mode`), `lex/api/views/file_operations/ModelExport.py` (flat exports), `lex/api/filter_policy.py` |
+| Test file | `lex/test_project/tests/queries/test_14m_stable_paging_and_row_level_fields.py` |
+| Test classes | `TestCluster14m_StablePaging`, `TestCluster14m_FieldsHiddenOnSomeRows` |
+| Fixtures | `QueryItem`, `QueryCategory`; `QuerySealedItem` (new: `permission_read` hides two fields on sealed rows) |
+| Tests landed | **10 pass / 0 fail / 7 xfail** (BUG-059), on SQLite and on PostgreSQL 18 |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+
+---

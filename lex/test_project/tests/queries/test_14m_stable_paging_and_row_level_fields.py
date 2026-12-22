@@ -64,13 +64,10 @@ def _col(field: str, agg: str | None = None) -> dict:
 
 
 def _order_terms(queries, table: str) -> list[str]:
-    """The ORDER BY terms of the last ordered SELECT on ``table``, quotes removed."""
-    for query in reversed(list(queries)):
-        sql = query["sql"].replace('"', "")
-        found = re.search(rf"\bFROM {table}\b.*\bORDER BY (.*?)(?: LIMIT .*)?$", sql, re.S)
-        if found:
-            return [term.strip() for term in found.group(1).split(",")]
-    raise AssertionError(f"no ordered SELECT on {table}")
+    """The ORDER BY terms of the last SELECT on ``table``, quotes removed; that is the page query."""
+    selects = [sql for sql in (q["sql"].replace('"', "") for q in queries) if re.search(rf"\bFROM {table}\b", sql)]
+    found = re.search(r"\bORDER BY (.*?)(?: LIMIT .*)?$", selects[-1], re.S)
+    return [term.strip() for term in found.group(1).split(",")] if found else []
 
 
 class TestCluster14m_StablePaging(E2ETestCase):
@@ -112,7 +109,7 @@ class TestCluster14m_StablePaging(E2ETestCase):
 
     def assertEndsWithGroupKey(self, terms, column):
         # Django may name a selected column by its position; the group key is selected first.
-        self.assertIn(terms[-1], {f"lex_app_queryitem.{column} ASC", "1 ASC"}, terms)
+        self.assertIn(terms[-1:], ([f"lex_app_queryitem.{column} ASC"], ["1 ASC"]), terms)
 
     # -- 14.87 ---------------------------------------------------------
     def test_14_87_sorted_grid_pages_hold_every_row_once(self):
