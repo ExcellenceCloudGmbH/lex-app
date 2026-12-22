@@ -12,10 +12,12 @@ Run: python -m lex pytest lex/test_project/tests/crud_api/test_2o_write_rules.py
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 
+from lex.api.serializers.base_serializers import model2serializer
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.core.mixins.ModelModificationRestriction import ModelModificationRestriction
 
@@ -142,6 +144,13 @@ class TestCluster2o_RelatedRecords(RuleCase):
                 nothing, unread = write({name: value(missing)}), write({name: value(hidden.pk)})
                 self.assertEqual((unread.status_code, unread.content.decode().replace(str(hidden.pk), "#")),
                                  (400, nothing.content.decode().replace(str(missing), "#")))
+            codes = []
+            for pk in (missing, hidden.pk):
+                serializer = model2serializer(RuleLink, [name])(
+                    data={name: value(pk)}, context={"request": SimpleNamespace(user=self.user, user_permissions=[])})
+                self.assertFalse(serializer.is_valid())
+                codes.append([error.code for error in serializer.errors[name]])
+            self.assertEqual(codes, [["does_not_exist"]] * 2)
         self.assertEqual((RuleLink.objects.count(), link.desks.count()), (1, 0))
 
         RuleLink.objects.filter(pk=link.pk).update(desk=hidden)

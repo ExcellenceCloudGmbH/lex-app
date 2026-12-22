@@ -11,6 +11,7 @@ from lex.audit_logging.utils.latest_calculation import is_calculation_model
 from lex.core.calculation_closing import calculation_closed_reason
 from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import serializers, viewsets
+from rest_framework.exceptions import ErrorDetail
 
 logger = logging.getLogger(__name__)
 
@@ -411,8 +412,9 @@ class LexSerializer(serializers.ModelSerializer):
         for one in linked:
             if one.pk not in stored and not is_readable(request, one):
                 value = relation.to_representation(one)
-                return [relation.error_messages["does_not_exist"].format(
-                    pk_value=value, value=value, slug_name=getattr(relation, "slug_field", "pk"))]
+                message = relation.error_messages["does_not_exist"].format(
+                    pk_value=value, value=value, slug_name=getattr(relation, "slug_field", "pk"))
+                return [ErrorDetail(message, code="does_not_exist")]
         return []
 
     # ------------------------------------------------------------------
