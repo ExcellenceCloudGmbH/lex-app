@@ -6,7 +6,7 @@ that is no field the API gives out can't be used to ask about one that is
 hidden. An order by a model's own key is an order by that key alone. The records
 are judged once per request. The search looks only at fields the API gives out
 as they are stored, and its order says nothing of a hidden value.
-Cluster 14p — scenarios 14.120–14.130. Type: E.
+Cluster 14p — scenarios 14.120–14.131. Type: E.
 Covers: lex/api/filter_policy.py, lex/api/views/model_entries/filter_backends.py (``judged_rows``),
 lex/api/views/model_entries/List.py (orders), lex/api/views/file_operations/ModelExport.py
 (``_check_export_fields``), lex/api/views/global_search_for_models/Search.py.
@@ -40,6 +40,7 @@ from .models import (
     QueryAsset,
     QueryBothRulesItem,
     QueryBuilding,
+    QueryChoice,
     QueryDoubledItem,
     QueryItem,
     QueryOwnCanReadItem,
@@ -280,6 +281,33 @@ class TestCluster14p_WhatAListWorksWith(E2ETestCase):
                 field = query["ordering"].lstrip("-")
                 grid = self._grid(model, sortModel=[{"colId": field, "sort": "desc"}])
                 self.assertEqual(grid.status_code, 200, grid.content[:200])
+
+    # -- 14.131 --------------------------------------------------------
+    def test_14_131_the_choices_of_a_foreign_key(self):
+        """
+        Scenario 14.131: a form asks for the choices of a foreign key with a `limit_choices_to`.
+        Given: a condition on a field that is hidden from the person on some records; records that meet it, among
+               them one with the hidden field and one the person may not read, and records that don't
+        When: the form asks with the condition; then with another value, a part of it, its opposite, and with a
+              condition that the model declares as a function or as a Q
+        Then: it gets the choices, without the one that may not be read and without the hidden value; the others are
+              refused
+        """
+        for name, grade in (("open", 12), ("sealed", 11), ("gone", 13), ("open", 3), ("else", 50)):
+            QueryChoice.objects.create(name=name, grade=grade)
+        condition = {"grade__gte": 10, "active": "true", "name__in": ["open", "sealed", "gone"]}
+        url = self.url_list("querychoice")
+        for more in ({"page": 1, "perPage": -1, "ordering": "-id"}, {"pk_only": "true"}):
+            answer = self.client.get(url, {**condition, **more})
+            self.assertEqual((answer.status_code, answer.json()["count"]), (200, 2), answer.content[:200])
+        rows = self._rows(self.client.get(url, {**condition, "page": 1, "perPage": -1}))
+        self.assertEqual([(one["name"], one.get("grade")) for one in rows], [("open", 12), ("sealed", None)])
+        without = {name: value for name, value in condition.items() if name != "active"}
+        for other in ({**condition, "grade__gte": 11}, {**condition, "active": "false"}, without, {"grade__gte": 10},
+                      {**without, "active!": "true"}, {**condition, "grade__gte": [10, 11]}, {"grade": 77}, {"grade": 88},
+                      {**condition, "grade__lte": 11}, {**condition, "ordering": "grade"}):
+            with self.subTest(asked=other):
+                self.assertRefused(self.client.get(url, other))
 
     # -- 14.126 --------------------------------------------------------
     @unittest.skipUnless(connection.vendor == "postgresql", "the global search needs PostgreSQL")

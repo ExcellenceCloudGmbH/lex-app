@@ -70,6 +70,10 @@ class TestCluster2o_Fields(RuleCase):
         form = self.client.patch(self.url_detail("ruledesk", desk.pk, "run-1"), {"tags": [one.pk, two.pk], "team": "c"},
                                  format="multipart")
         self.assertEqual(form.status_code, 200, form.content)
+        for env in ({}, {"LEX_SEC_EDIT": "false"}):  # a body that is no record
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(self.client.patch(self.url_detail("ruledesk", desk.pk, "run-1"), [{"team": "d"}],
+                                                   format="json").status_code, 400)
         link = RuleLink.objects.create()
         self.assertEqual(self.patch(link, desks=[desk.pk]).status_code, 200)
         self.assertEqual(list(link.desks.all()), [desk])

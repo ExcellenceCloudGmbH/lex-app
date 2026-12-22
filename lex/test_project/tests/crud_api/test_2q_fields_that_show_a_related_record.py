@@ -367,6 +367,10 @@ class TestCluster2q_RelatedRecords(RuleCase):
             link.desks.set([self.desk])
             self.refused(self.patch(link, desks=[{"id": self.desk.pk, "limit": 1}]), desks=1)
             self.refused(self.patch(link, desks=both), desks=1)
+            others = PermissionResult.allow_all_except({"desks"}, "2q")
+            with mock.patch.object(RuleLink, "permission_edit", lambda link, uc: others):
+                self.refused(self.patch(link, desks=[]), desks=1)  # which desks are linked would change
+                self.refused(self.patch(link, desks=[{"name": "new"}]), desks=1)
             self.assertEqual(self.patch(link, desks=both[:1]).status_code, 200)
         self.assertEqual(sorted(RuleDesk.objects.values_list("name", "limit")),
                          [("Cedar", 90090090), ("hidden", 90090090)])

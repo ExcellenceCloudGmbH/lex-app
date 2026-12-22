@@ -292,6 +292,8 @@ def changed_keys(instance, data: Mapping[str, Any], serializer=None) -> list:
     Django stores a record with another key as a second record. The same value sent back changes nothing, and neither
     does a field that ``serializer`` doesn't write.
     """
+    if not isinstance(data, Mapping):
+        return []  # the serializer refuses it
     keys = _key_fields(type(instance))
     model_fields, found = {name: instance._meta.get_field(name) for name in keys}, []
     for name, raw in (data or {}).items():

@@ -566,13 +566,51 @@ class QueryDoubledItem(LexModel):
         return True
 
 
+class QueryChoice(LexModel):
+    """Cluster 14p: ``grade`` is hidden on a sealed record, and a gone one is not read at all."""
+
+    name = models.CharField(max_length=20)
+    grade = models.IntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        if self.name.startswith("gone"):
+            return PermissionResult.deny("cluster 14p")
+        return PermissionResult.allow_all_except({"grade"} if self.name.startswith("sealed") else set(), "cluster 14p")
+
+    def permission_list(self, uc):
+        return True
+
+
+def _best_choices() -> dict:
+    return {"grade": 77}
+
+
+class QueryChooser(LexModel):
+    """Cluster 14p: links to choices by a condition on the hidden field, written in the three ways Django knows."""
+
+    choice = models.ForeignKey(QueryChoice, null=True, on_delete=models.CASCADE, related_name="+",
+                               limit_choices_to={"grade__gte": 10, "active": True, "name__in": ["open", "sealed", "gone"]})
+    best = models.ForeignKey(QueryChoice, null=True, on_delete=models.CASCADE, related_name="+",
+                             limit_choices_to=_best_choices)
+    other = models.ForeignKey(QueryChoice, null=True, on_delete=models.CASCADE, related_name="+",
+                              limit_choices_to=models.Q(grade=88))
+
+    class Meta:
+        app_label = "lex_app"
+
+
 ALL_MODELS = [
     QueryCategory, QueryItem, QueryMaskedItem, QueryOpenItem,
     QueryDefaultPermissionItem, QueryScopedFieldItem, QueryLedger, QueryLedgerEntry,
 ]
 POLICY_MODELS = [PolicyOwner, PolicyItem, PolicyOpenItem]
 SEALED_MODELS = [QuerySealedItem, QuerySealedOrder]
-READ_RULE_MODELS = [QueryOwnCanReadItem, QueryBothRulesItem, QueryAsset, QueryBuilding, QueryDoubledItem]
+READ_RULE_MODELS = [QueryOwnCanReadItem, QueryBothRulesItem, QueryAsset, QueryBuilding, QueryDoubledItem,
+                    QueryChoice, QueryChooser]
 SEALED_ITEM = "querysealeditem"
 SEALED_ORDER = "querysealedorder"
 POLICY_ITEM = "policyitem"

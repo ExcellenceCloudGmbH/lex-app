@@ -1,6 +1,7 @@
 import copy
 import logging
 import traceback
+from collections.abc import Mapping
 from contextlib import nullcontext
 from datetime import date, datetime
 from typing import Iterable, cast
@@ -654,6 +655,10 @@ class OneModelEntry(
                 # permission_edit on every write (LEX_SEC_EDIT, BUG-010): a
                 # field the caller may not change answers 400, and a record it
                 # may not edit refuses calculate/cancel as well.
+                if not isinstance(request.data, Mapping):  # a list or a single value is no record
+                    serializer = self.get_serializer(instance, data=request.data)
+                    serializer.is_valid()
+                    return Response(dict(serializer.errors), status=status.HTTP_400_BAD_REQUEST)
                 serializer = self.get_serializer(instance)
                 denial = write_denial(request, type(instance)) or edit_denial(
                     request, instance, request.data, serializer=serializer

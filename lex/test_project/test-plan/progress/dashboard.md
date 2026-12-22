@@ -23,7 +23,7 @@
 | 11. Stress & Performance | 9 | 22 | 1 | 2 | 1 |
 | 12. Serializer Contract | 16 | 80 | 44 | 0 | 0 |
 | 13. Export Endpoint | 12 | 79 | 49 | 0 | 0 |
-| 14. AG Grid Query Endpoint | 16 | 130 | 92 | 5 | 0 |
+| 14. AG Grid Query Endpoint | 16 | 131 | 93 | 5 | 0 |
 | 15. Calculation Logging Surface | 19 | 101 | 103 | 0 | 0 |
 
 ## 1. Init — Project Bootstrap (`init`)
@@ -391,7 +391,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 14m | Stable paging | 14.87-14.95, 14.119 | complete | 10 | 0 | 0 | Every paged order ends with a unique key (rows: the primary key, groups: the group's own column) on the grid POST, the audit log, group and pivot levels, the GET list and the flat exports; an ?ordering= in the URL no longer splits groups. Eight of these nine fail without the fix, on SQLite and on PostgreSQL 18; 14.88 passes on both. On PostgreSQL 14.87 repeats and loses rows without the fix. 14.119 compares the pages with the unpaged list, row by row, for repeated and empty values, both directions and six block sizes. |
 | 14n | Fields hidden on some records | 14.96-14.112 | complete | 16 | 1 | 0 | A filter, order, group, pivot, total, value list or export may use a field only when the caller may read it on every record they may read (BUG-059). Judged on all records before any condition of the request, refused with FILTER_NOT_ALLOWED, behind LEX_SEC_FILTERS. 14.110 pins that a model without such a rule runs the same queries as before. 14.112 (global search) needs PostgreSQL and passes there; it is skipped on SQLite. 14.62, 14.65, 14.73, 14.75, 4.164, 4.166, 4.172 and 4.174 count per record with LEX_SEC_FILTERS=false now, because the default refuses. |
 | 14o | Every version judged by its own values | 14.113-14.118 | complete | 6 | 0 | 0 | The answers the read filter remembers for a request are kept per version of a record, so one version never decides another in a history table (BUG-061). Grid, GET list, a filtered request, as_of and a record's own history, in both directions. Five of the six fail without the fix; 14.116 (as_of, one version per record) passes on both. |
-| 14p | What a list, an export and a search work with | 14.120-14.130 | complete | 7 | 4 | 0 | A record an overridden can_read hides whole takes no part in counts, groups, totals and filters (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out (BUG-064); an order by a model's own relation key is an order by its column; the records are judged once per request; searchable_fields says what a search may look at (BUG-065). 14.120 to 14.128 fail without the fixes. 14.126-14.129 need PostgreSQL and pass there; they are skipped on SQLite. |
+| 14p | What a list, an export and a search work with | 14.120-14.131 | complete | 8 | 4 | 0 | A record an overridden can_read hides whole takes no part in counts, groups, totals and filters (BUG-063); an export's filter tree knows only names the API gives out, with pk spelled out (BUG-064); an order by a model's own relation key is an order by its column; the records are judged once per request; searchable_fields says what a search may look at (BUG-065). 14.120 to 14.128 fail without the fixes. 14.126-14.129 need PostgreSQL and pass there; they are skipped on SQLite. |
 
 ## 15. Calculation Logging Surface (`calculation_logging`)
 

@@ -1152,5 +1152,6 @@ for one version, or for the record as it is now, never decides another.
 | 14.128 | order of a search's results (PostgreSQL) | does not follow a hidden field |
 | 14.129 | a traceback in the global search (PostgreSQL) | finds nothing |
 | 14.130 | what the frontend asks for by itself | is not refused |
+| 14.131 | the choices of a foreign key, by its whole condition | are given; any other condition on the field is refused |
 
-**Status:** ✅ Complete (2026-12-22) — 7 pass, 4 skip on SQLite. Batch: [14p](batches.md).
+**Status:** ✅ Complete (2026-12-22) — 8 pass, 4 skip on SQLite. Batch: [14p](batches.md).

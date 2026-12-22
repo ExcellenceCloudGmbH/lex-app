@@ -39,6 +39,7 @@ from lex.api.filter_policy import (
     check_order,
     check_path,
     check_records,
+    declared_choices,
     path_allowed,
     safe_default_order,
 )
@@ -577,6 +578,7 @@ def apply_query_param_filters(
     if reserved_params:
         reserved.update(set(reserved_params))
 
+    choices = declared_choices(model_class, query_params) if request is not None else ()
     for raw_key, values in query_params.lists():
         if raw_key in reserved:
             continue
@@ -587,7 +589,7 @@ def apply_query_param_filters(
         resolved = _resolve_lookup(model_class, key)
         if not resolved:
             continue
-        if request is not None:
+        if request is not None and raw_key not in choices:
             # Only fields the caller can see may filter (LEX_SEC_FILTERS).
             check_filter(model_class, resolved[0], resolved[1], request, negated)
 

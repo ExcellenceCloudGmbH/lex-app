@@ -400,7 +400,7 @@ class LexSerializer(serializers.ModelSerializer):
         from lex.core.security_flags import strict
 
         request = self.context.get("request")
-        if request is None or not strict("NOT_FOUND"):
+        if request is None or not strict("NOT_FOUND") or not isinstance(data, Mapping):
             return super().to_internal_value(data)
         errors, values = {}, None
         try:

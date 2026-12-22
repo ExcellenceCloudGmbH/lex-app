@@ -480,6 +480,33 @@ def check_records(model_class, field_path: str, request, varying: bool = False) 
 _ENTRY_KEY_LOOKUPS = frozenset({"payload__id", "payload__id__exact", "payload__id__in"})
 
 
+def _as_sent(value) -> tuple:
+    """How a form sends ``value`` of a ``limit_choices_to`` in the address: as JSON, a list as several values."""
+    sent = []
+    for one in value if isinstance(value, (list, tuple)) else [value]:
+        text = {True: "true", False: "false", None: ""}[one] if one is None or isinstance(one, bool) else str(one)
+        sent.append(text[:-2] if isinstance(one, float) and text.endswith(".0") else text)
+    return tuple(sent)
+
+
+def declared_choices(model_class, query_params) -> Set[str]:
+    """The filters of a request that are the whole ``limit_choices_to`` of a foreign key to ``model_class``.
+
+    A form asks for the choices of such a field with the condition its model declares, and is told nothing but which
+    records meet it. A part of the condition, or another value, is a filter like any other. So is a condition that is
+    a function or a ``Q``: no form gets to know it.
+    """
+    found: Set[str] = set()
+    for relation in model_class._meta.get_fields(include_hidden=True):
+        declared = getattr(getattr(relation, "field", None), "remote_field", None) if relation.auto_created else None
+        condition = getattr(declared, "limit_choices_to", None)
+        if not isinstance(condition, dict) or relation.many_to_many:
+            continue
+        if all(tuple(query_params.getlist(key)) == _as_sent(value) for key, value in condition.items()):
+            found |= set(condition)
+    return found
+
+
 def check_filter(model_class, field_path: str, lookup_path: str, request, negated: bool = False) -> None:
     """:func:`check_path` for a filter that compares ``lookup_path``."""
     by_record = model_class._meta.model_name == "auditlog" and lookup_path in _ENTRY_KEY_LOOKUPS and not negated

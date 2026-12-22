@@ -164,13 +164,13 @@
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 14.120 – 14.130 |
+| Scenario range | 14.120 – 14.131 |
 | Type | E |
 | Files covered | `lex/api/filter_policy.py` (`path_allowed`, `path_steps`, `spelled_out`, `searchable_fields`, `_survey`), `lex/api/views/model_entries/filter_backends.py` (`judged_rows`), `lex/api/views/model_entries/List.py` (`_own_key_column`), `lex/api/views/file_operations/ModelExport.py` (`_check_export_fields`), `lex/api/views/global_search_for_models/Search.py` |
 | Test file | `lex/test_project/tests/queries/test_14p_what_a_list_works_with.py` |
 | Test classes | `TestCluster14p_WhatAListWorksWith` |
 | Fixtures | `QueryOwnCanReadItem`, `QueryBothRulesItem`, `QueryAsset`, `QueryBuilding`, `QueryDoubledItem` (new) |
-| Tests landed | **7 pass / 0 fail / 4 skip** on SQLite; **11 pass** on PostgreSQL 18 |
+| Tests landed | **8 pass / 0 fail / 4 skip** on SQLite; **12 pass** on PostgreSQL 18 |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---

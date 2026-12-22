@@ -1,7 +1,7 @@
 ---
 date: 2026-12-22
 clusters: [2, 4, 5, 6, 13, 14]
-tests_added: "131 new scenarios (2.135-2.138, 2.143-2.176, 4.280-4.282, 5.130-5.139, 6.189-6.197, 13.53-13.79, 14.87-14.130), batches 2o, 2p, 2q, 2r, 4ai, 5p, 6z, 13k, 13l, 14m, 14n, 14o and 14p"
+tests_added: "132 new scenarios (2.135-2.138, 2.143-2.176, 4.280-4.282, 5.130-5.139, 6.189-6.197, 13.53-13.79, 14.87-14.131), batches 2o, 2p, 2q, 2r, 4ai, 5p, 6z, 13k, 13l, 14m, 14n, 14o and 14p"
 suite_tally: "see the pull request: the last run covers clusters 1 to 14 on SQLite and on PostgreSQL 18"
 ---
 
