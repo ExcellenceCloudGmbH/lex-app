@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import base64
 import datetime as _dt
+import functools
 import logging
 from zoneinfo import ZoneInfo
 import os
@@ -11,7 +12,6 @@ import tempfile
 import time
 from functools import cached_property
 from io import BytesIO
-from types import FunctionType
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import parse_qs
 
@@ -25,7 +25,6 @@ from django.http import FileResponse, JsonResponse
 from lex.api.filter_policy import (
     FilterNotAllowed,
     check_path,
-    exposed_names,
     is_forward_key,
     judged_by_record,
     path_steps,
@@ -36,6 +35,7 @@ from lex.api.filter_policy import (
 from lex.api.filters import UserReadRestrictionFilterBackend, ForeignKeyFilterBackend
 from lex.api.filters.GenericFilters import create_filter_queries_from_tree_paths
 from lex.core.security_flags import strict
+from lex.api.utils.export_columns import ExportColumns
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.model_entries.List import ListModelEntries, _resolve_lookup
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend
@@ -53,18 +53,6 @@ AG_GROUP_HIERARCHY_COLUMN = "__ag_group_hierarchy_label"
 AG_GROUP_HIERARCHY_DEPTH_COLUMN = "__ag_group_hierarchy_depth"
 
 logger = logging.getLogger(__name__)
-
-
-def _is_computed_column(model, name: str) -> bool:
-    """Whether the model's author wrote a property or a method ``name`` that an export may write as a column."""
-    if name == "short_description":
-        return True
-    for cls in model.__mro__:
-        if cls.__module__.startswith(("django.", "lex.core.")) or name.startswith("_") or name not in vars(cls):
-            continue
-        value = vars(cls)[name]
-        return isinstance(value, (property, cached_property, FunctionType)) and not getattr(value, "alters_data", False)
-    return False
 
 
 def _resolve_export_zone(zone: "str | None"):
@@ -1214,7 +1202,6 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
         select_related: Set[str] = set()
         used_headers: Set[str] = set()
         seen_keys: Set[str] = set()
-        declared = exposed_names(model)
 
         for raw_column in raw_columns:
             if not isinstance(raw_column, dict):
@@ -1249,18 +1236,20 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             normalized = normalize_field_path(candidate)
             resolved = _resolve_lookup(model, normalized) if normalized else None
             if resolved is not None:
-                db_path = resolved[0]
+                db_path = self._by_field_names(model, resolved[0])
                 db_paths.add(db_path)
                 if "__" in db_path:
                     # Pre-warm the FK chain so attribute traversal does not
                     # trigger N+1 queries when we later resolve via getattr.
                     select_related.add(db_path.rsplit("__", 1)[0])
                 columns.append((candidate, unique_header, "db", db_path))
-            elif strict("READ_SURFACES") and candidate not in declared and not _is_computed_column(model, candidate):
-                continue  # neither a column of the grid nor one the model computes
             else:
-                # Computed property / serializer-only field. Resolved per row
-                # via getattr on the hydrated instance.
+                # Computed property / serializer-only field, read per row from the hydrated instance.
+                followed = self._columns.relations(model, candidate)
+                if followed is None:
+                    continue  # no column of the model
+                if followed:
+                    select_related.add("__".join(followed))
                 columns.append((candidate, unique_header, "attr", None))
 
         if not columns:
@@ -1272,55 +1261,30 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
 
         return columns, db_paths, select_related
 
-    def _make_attr_resolver(self, attr_name: str):
-        """Return a function ``(instance) -> value`` for a computed attribute.
+    @staticmethod
+    def _by_field_names(model, path: str, last: bool = False) -> str:
+        """``path`` with a relation it follows named by its field, not its column (``item_id``). ``last``: at its end too."""
+        parts = path.split("__")
+        for index, part in enumerate(parts):
+            if index < len(parts) - 1 or last:
+                field = model._meta.get_field(part)
+                parts[index], model = field.name, getattr(field, "related_model", None)
+                if model is None:
+                    break
+        return "__".join(parts)
 
-        Supports dotted attribute paths (e.g. ``customer.display_name``) and
-        invokes zero-arg callables transparently so model methods exposed as
-        export columns work without code changes.
+    @cached_property
+    def _columns(self) -> ExportColumns:
+        return ExportColumns(self._shown_fields)
 
-        Special case: ``short_description`` is exposed as a DRF serializer
-        method (``str(obj)``) rather than a model attribute. We reproduce
-        that semantic here so exports stay consistent with what the grid
-        shows.
-        """
-        if attr_name == "short_description":
-            def short_description_resolver(instance: Any) -> Any:
-                # Prefer a real attribute/property if the model defines one;
-                # otherwise fall back to the serializer semantic (``str(obj)``).
-                value = getattr(instance, "short_description", None)
-                if callable(value):
-                    try:
-                        value = value()
-                    except Exception:
-                        value = None
-                if value is None:
-                    try:
-                        return str(instance)
-                    except Exception:
-                        return None
-                return value
-            return short_description_resolver
-
-        parts = attr_name.split(".")
-
-        def resolver(instance: Any) -> Any:
-            current = instance
-            for part in parts:
-                if current is None:
-                    return None
-                current = getattr(current, part, None)
-                if callable(current):
-                    try:
-                        current = current()
-                    except TypeError:
-                        # Bound method that needs args we don't have – skip.
-                        return None
-                    except Exception:
-                        return None
-            return current
-
-        return resolver
+    def _shown_fields(self, record, own: bool) -> "Set[str] | None":
+        """The fields of ``record`` this export may hold; ``None`` when it hides nothing."""
+        if own:
+            if not self._hidden_on_some:
+                return None
+            fields = self.get_exportable_fields_for_object(record, self.request)
+            return set() if self._has_only_keys(record, fields) else fields
+        return self._related_fields(record, self.request) if self._may_hide(type(record), self.request) else None
 
     def _make_db_resolver(self, db_path: str):
         """Return a function ``(instance) -> value`` traversing FKs via
@@ -1334,7 +1298,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
                 if current is None:
                     return None
                 current = getattr(current, part, None)
-            return current
+            return self._columns.cell(current)
 
         return resolver
 
@@ -1365,20 +1329,6 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             return current
 
         return resolver
-
-    def _unless_hidden(self, resolver, request, whole: bool):
-        """``resolver`` for the records that may be exported.
-
-        ``whole``: only for those that hide nothing, because a value computed from a record may tell a hidden field.
-        """
-
-        def judged(instance: Any) -> Any:
-            shown = self.get_exportable_fields_for_object(instance, request)
-            if self._has_only_keys(instance, shown) or whole and not {f.name for f in instance._meta.fields} <= shown:
-                return None
-            return resolver(instance)
-
-        return judged
 
     def _try_stream_universal_fast_export(
         self,
@@ -1461,7 +1411,6 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
                 if name not in allowed_fields and name not in always_allowed
             }
 
-        declared = exposed_names(model)
         # Records that may be read but not exported: the sheet says which, and nothing else.
         key = model._meta.pk.name
         nothing_exportable = bool(self._hidden_on_all) and (
@@ -1478,11 +1427,7 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             else:
                 if nothing_exportable:
                     continue
-                resolver = self._make_attr_resolver(data_key)
-                if self._hidden_on_some:
-                    whole = data_key not in declared and data_key != "short_description"
-                    resolver = self._unless_hidden(resolver, request, whole)
-                effective_columns.append((data_key, header, resolver))
+                effective_columns.append((data_key, header, functools.partial(self._columns.read, path=data_key)))
         if nothing_exportable and not {key, "id"} & {name for name, _, _ in effective_columns}:
             effective_columns.insert(0, (key, key, self._make_db_resolver("pk")))
         if not effective_columns:
@@ -1540,7 +1485,8 @@ class ModelExportView(FileOperationAuditMixin, GenericAPIView):
             if by_cell:
                 # A foreign key's own column needs its record too, for the name it is written with.
                 select_related = select_related | {
-                    path for path in db_paths if is_forward_key(self._get_model_field_for_path(model, path))
+                    self._by_field_names(model, path, last=True)
+                    for path in db_paths if is_forward_key(self._get_model_field_for_path(model, path))
                 }
             if select_related:
                 stream_qs = stream_qs.select_related(*sorted(select_related))

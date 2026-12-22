@@ -147,3 +147,15 @@ and response, so each is asserted on its own.
   customer-visible pivot surface exists.
 
 ---
+
+### 13l. Export columns that are no database column ✅
+
+**Scenario range:** 13.66–13.70. **Test file:** `lex/test_project/tests/exports/test_13l_computed_columns.py`. **Type:** E.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 13.66 | Names that are methods | None runs, the records are as they were |
+| 13.67 | Properties, manager columns, serializer fields, named methods | Written; one that raises is blank |
+| 13.68 | A property that is a record | Follows the record's rules, as a foreign key |
+| 13.69 | Computed columns of a related record, beside the keys | Every column is there |
+| 13.70 | The same for a model without rules | Written |

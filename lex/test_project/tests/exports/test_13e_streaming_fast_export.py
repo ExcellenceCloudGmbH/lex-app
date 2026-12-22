@@ -294,11 +294,10 @@ class TestCluster13e_UniversalStreamingExport(_StreamingFastPathTestBase):
         )
 
     # -- 13.16 ---------------------------------------------------------
-    def test_13_16_callable_attribute_is_invoked(self) -> None:
-        """Dotted attribute referring to a zero-arg method is called.
+    def test_13_16_a_method_the_model_names_is_a_column(self) -> None:
+        """A method that the model names in ``lex_export_methods`` is written as a column.
 
-        Covers the ``callable(current)`` branch of the generic
-        :meth:`_make_attr_resolver`.
+        Any other method is no column (13.66).
         """
         FastExportItem.objects.create(
             name="calc-a", amount=Decimal("10"), count=3,
@@ -320,7 +319,7 @@ class TestCluster13e_UniversalStreamingExport(_StreamingFastPathTestBase):
         # 10*3=30, 5*4=20.
         self.assertEqual(
             totals, [20.0, 30.0],
-            f"Zero-arg callable must be invoked by resolver; got {totals!r}",
+            f"A method the model names must be written; got {totals!r}",
         )
 
     # -- 13.17 ---------------------------------------------------------

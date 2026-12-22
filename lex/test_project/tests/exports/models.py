@@ -22,8 +22,10 @@ Rule #3: no cross-cluster imports — stood up fresh here.
 from __future__ import annotations
 
 from django.db import models
+from django.utils.functional import cached_property
 from lex.core.fields.PDF_field import PDFField
 from lex.core.fields.XLSX_field import XLSXField
+from lex.core.models.CalculationModel import CalculationModel
 from lex.core.models.LexModel import LexModel, PermissionResult
 
 EXPORT_STATUS_ACTIVE = "active"
@@ -200,9 +202,11 @@ class FastExportItem(LexModel):
         """Computed column — exercises ``_make_attr_resolver``."""
         return f"{self.name}::{self.amount}"
 
+    #: The method of this model that an export may write as a column.
+    lex_export_methods = ("compute_amount_times_count",)
+
     def compute_amount_times_count(self):
-        """Zero-arg callable — exercises the callable branch in
-        ``_make_attr_resolver``."""
+        """A method the model names as an export column."""
         return float(self.amount) * int(self.count)
 
     def permission_read(self, uc):
@@ -305,10 +309,104 @@ class ExportRuledItem(LexModel):
         return True
 
 
+class _AddedColumns(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().annotate(double=models.F("number") * 2)
+
+
+class ExportActingItem(CalculationModel):
+    """Cluster 13l: a model whose methods act. ``DONE`` is what ran, in order."""
+
+    DONE: list = []
+
+    name = models.CharField(max_length=200)
+    number = models.IntegerField(default=1)
+    order = models.ForeignKey(
+        ExportSealedOrder, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+
+    objects = _AddedColumns()
+    lex_export_methods = ("named", "delete", "calculate")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"Acting<{self.name}>"
+
+    def save(self, *args, **kwargs):
+        self.DONE.append("save")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self.DONE.append("delete")
+        return super().delete(*args, **kwargs)
+
+    def calculate(self):
+        self.DONE.append("calculate")
+
+    def close_books(self):
+        self.DONE.append("close_books")
+        return "closed"
+
+    @classmethod
+    def close_all(cls):
+        cls.DONE.append("close_all")
+
+    @staticmethod
+    def close_other():
+        ExportActingItem.DONE.append("close_other")
+
+    def named(self):
+        return f"named {self.name}"
+
+    @property
+    def action(self):
+        return self.close_books
+
+    @property
+    def label(self) -> str:
+        return f"label {self.name}"
+
+    @cached_property
+    def cached(self) -> str:
+        return f"cached {self.name}"
+
+    @property
+    def raises(self) -> str:
+        raise ValueError("no such rate")
+
+    @property
+    def item(self):
+        return self.order and self.order.item
+
+    @property
+    def items(self) -> list:
+        return [self.item, self.item]
+
+    @property
+    def orders(self):
+        return ExportSealedOrder.objects.filter(pk=self.order_id)
+
+    @property
+    def table(self):
+        return ExportSealedOrder.objects
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 13l: read-open")
+
+    def permission_export(self, uc):
+        return PermissionResult.allow_all("cluster 13l: export-open")
+
+    def permission_list(self, uc):
+        return True
+
+
 SEALED_MODELS = [ExportSealedItem, ExportSealedOrder, ExportRuledItem]
 SEALED = "exportsealeditem"
 SEALED_ORDER = "exportsealedorder"
 RULED = "exportruleditem"
+ACTING = "exportactingitem"
 
 ALL_MODELS = [ExportCategory, ExportItem, ExportMaskedItem, FastExportItem]
 

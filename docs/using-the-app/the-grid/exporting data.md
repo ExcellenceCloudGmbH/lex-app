@@ -57,6 +57,30 @@ The export captures the grid exactly as you're viewing it:
 
 A file never shows more than you may read. A cell stays blank where a record hides the value from you; see [[access-and-dashboards/permissions#What an Export Contains|what an export contains]].
 
+### Columns that are no database column
+
+An export only reads. Besides the fields, it can write:
+
+- a property or cached property of the model
+- what a serializer of the model gives out
+- the record's name (`short_description`)
+- a method that the model names for it
+
+Any other name is left out, and no method runs because a column has its name. To export the result of a method, name it on the model:
+
+```python title="Invoice.py"
+class Invoice(LexModel):
+    net = models.DecimalField(max_digits=12, decimal_places=2)
+    tax_rate = models.DecimalField(max_digits=4, decimal_places=2)
+
+    lex_export_methods = ("gross",)
+
+    def gross(self):
+        return self.net * (1 + self.tax_rate)
+```
+
+A method that lex-app or Django already has, such as `save` or `calculate`, can't be named. Grouped exports, and exports of a model with its own `permission_export`, write only the columns that the grid shows.
+
 ## Exporting Grouped Data
 
 When rows are grouped, the export preserves the hierarchy. Group headers appear as labeled rows with aggregate values, and child rows are nested beneath them:

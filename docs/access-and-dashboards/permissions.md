@@ -200,7 +200,8 @@ An export contains what the user may both **read and export**. `permission_expor
 - A cell is blank where its record hides the field from reading or from exports. If no record shows the field, a grid export leaves the column out.
 - Columns through a foreign key, such as `bonus.amount`, go by the rules of the record they come from. A related record the user may not read and export is written as its key instead of its name.
 - Groups, pivots and totals by a field that some records keep out of exports are refused with `400` and `FILTER_NOT_ALLOWED`.
-- A computed column (a property or method of the model that no serializer declares) is written only for records that hide nothing, because it may tell a hidden value.
+- A computed column (a property of the model, or a method named in `lex_export_methods`, that no serializer declares) is written only for records that hide nothing, because it may tell a hidden value.
+- A property that returns another record follows that record's rules, as a foreign key does. A property that returns a plain value it took from another record is written as it is: your code decides what it tells. Return the record itself, or leave such a property out, if the value isn't for everyone.
 
 History tables and `as_of` exports go by each version's own values. `LEX_SEC_READ_SURFACES=false` lets the export right decide alone.
 

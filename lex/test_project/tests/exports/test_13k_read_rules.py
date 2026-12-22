@@ -55,8 +55,8 @@ def _col(field: str, agg: str | None = None) -> dict:
     return {"id": field, "field": field, **({"aggFunc": agg} if agg else {})}
 
 
-class TestCluster13k_ReadRules(E2ETestCase):
-    """Cluster 13k: no export shows more than the caller may read, or may export."""
+class ReadRulesCase(E2ETestCase):
+    """An open, a sealed and a withheld record, and the ways to export them."""
 
     e2e_models = [*ALL_MODELS, *SEALED_MODELS, QueryCategory, QueryDefaultPermissionItem]
 
@@ -121,6 +121,10 @@ class TestCluster13k_ReadRules(E2ETestCase):
     @staticmethod
     def _by_name(rows, *fields) -> dict:
         return {row["name"]: tuple(row[field] for field in fields) for row in rows}
+
+
+class TestCluster13k_ReadRules(ReadRulesCase):
+    """Cluster 13k: no export shows more than the caller may read, or may export."""
 
     # -- 13.53 ---------------------------------------------------------
     def test_13_53_the_plain_export(self):

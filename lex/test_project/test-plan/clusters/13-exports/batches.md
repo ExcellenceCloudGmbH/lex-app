@@ -111,3 +111,17 @@ writing-plan batch blocks were recorded for this cluster.
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
 
 ---
+
+### Batch 13l — Export columns that are no database column ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 13.66 – 13.70 |
+| Type | E |
+| Files covered | `lex/api/utils/export_columns.py`, `lex/api/views/file_operations/ModelExport.py` |
+| Test file | `lex/test_project/tests/exports/test_13l_computed_columns.py` |
+| Test classes | `TestCluster13l_ComputedColumns` |
+| Fixtures | `ExportActingItem` in `exports/models.py`; `ReadRulesCase` of 13k |
+| Also changed | 13.16: a method is a column when the model names it in `lex_export_methods` |
+| Tests landed | **5 pass / 0 fail**; all five fail without the change |
+| Status | ✅ Complete — BUG-074 |

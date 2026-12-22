@@ -22,7 +22,7 @@
 | 10. API Layer | 23 | 189 | 92 | 0 | 0 |
 | 11. Stress & Performance | 9 | 22 | 1 | 2 | 1 |
 | 12. Serializer Contract | 16 | 80 | 44 | 0 | 0 |
-| 13. Export Endpoint | 11 | 65 | 35 | 0 | 0 |
+| 13. Export Endpoint | 12 | 70 | 40 | 0 | 0 |
 | 14. AG Grid Query Endpoint | 16 | 128 | 91 | 4 | 0 |
 | 15. Calculation Logging Surface | 18 | 89 | 91 | 0 | 0 |
 
@@ -365,6 +365,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 13i | The export endpoint writes an audit entry | 13.46-13.51 | complete | 6 | 0 | 0 | `post` reaches the file through four machines that share no code between request and response, so each is asserted on its own: universal streaming (13.46), flat DB-only streaming (13.47), the AG-Grid pandas fallback (13.50) and the legacy non-AG path (13.49). Every entry carries the rows and columns that actually left the system, the file size and the request's shape; the model fixes the entry's content type while `object_id` stays unset, because a model-wide export touches no single record. An export that returns no file is a `failure` entry with its status code (13.48), and a hand-picked selection is recorded as a count, never as the id list (13.51). |
 | 13j | An export under a value-list filter holds the rows the list shows | 13.52 | complete | 1 | 0 | 0 | The grid, its export and Select All read one filter model; the export paths filter through ListModelEntries._apply_filter_model, the list's own Set and Multi translation (14k). 13.52 lists and exports under a Set ticking one category and blank, and under an empty selection, on the pandas path (ExportItem, its own permission_export) and the universal streaming path (FastExportItem with the export scope, as in 13e): the sheet holds exactly the list's rows (alpha and the blank row), and nothing ticked exports nothing -- the export's "No data" 404. A pin of behaviour the 14k translation already gives the export. Mutations: the pre-14k Set translation (blanks dropped, empty selection ignored) fails it, and so does an export that drops the grid's filter model while the list keeps it (both subtests). Allocation: first 13i/13.46. lex-app-v2 landed 13i (13.46-13.51) while this branch was open, so the batch moved to the next free letter on merge. |
 | 13k | An export holds what the caller may both read and export | 13.53-13.65 | complete | 13 | 0 | 0 | permission_export used to decide alone which fields an export writes (BUG-062). Every way to build the file now needs both rights, record by record and through foreign keys, behind LEX_SEC_READ_SURFACES: plain, streamed, pandas, selection, groups, history and as_of. A cell is blank where its record hides the field; a grid export leaves out a column no record shows. A record that may be read but not exported comes with its keys alone, as 4.40 pins (13.65). 13.63 pins that a model with the default permissions runs the same queries as with the switch off. |
+| 13l | Export columns that are no database column | 13.66-13.70 | complete | 5 | 0 | 0 | an export runs no method (13.66); what is a column (13.67); a property that is a record follows its rules (13.68); computed columns of related records, beside the keys (13.69, 13.70). 13.16 now names its method in lex_export_methods. |
 
 ## 14. AG Grid Query Endpoint (`queries`)
 

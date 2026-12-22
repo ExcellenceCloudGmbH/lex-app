@@ -83,6 +83,7 @@
 | BUG-071 | **A record written through its parent model was judged by the parent model's rules alone.** | High | 2 (2o) | `test_2_145`, `test_2_146` | **Resolved** (2026-12-22: `as_children`, behind `LEX_SEC_EDIT`). |
 | BUG-072 | **In a record's history, the corrections of a version were shown whatever they said.** | Medium | 5 (5p) | `test_5_130` | **Resolved** (2026-12-22: each is judged by its own values, behind `LEX_SEC_READ_SURFACES`). |
 | BUG-073 | **A model whose key is not called `id` answered 500 on every read through the API.** | Medium | 5 (5p) | `test_5_134` | **Resolved** (2026-12-22: the serializers name `id` only where the model has it). |
+| BUG-074 | **An export took any attribute of a model for a column.** | Critical | 13 (13l) | `test_13_66` … `test_13_70` | **Resolved** (2026-12-22: fields, properties, what a serializer gives out, and methods named in `lex_export_methods`; without a switch). |
 
 ---
 
