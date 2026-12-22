@@ -10,7 +10,6 @@ from django.core.files.base import File
 from django.db import transaction
 from django.db.models import Model, QuerySet
 from django.http import Http404
-from lex.api.serializers.base_serializers import LexSerializer
 from lex.api.utils.Context import OperationContext
 from lex.api.views.model_entries.mixins.DestroyOneWithPayloadMixin import (
     DestroyOneWithPayloadMixin,
@@ -34,6 +33,7 @@ from lex.api.security import (
     error_detail,
     filled_record,
     is_readable,
+    readable_names,
     write_denial,
 )
 from lex.core.security_flags import strict
@@ -350,7 +350,8 @@ class OneModelEntry(
             return True
 
         instance = serializer.instance
-        if strict("EDIT") and not set(validated_data) <= LexSerializer().readable_field_names(instance, self.request):
+        names = {f.name for f in (*instance._meta.concrete_fields, *instance._meta.many_to_many)} & set(validated_data)
+        if strict("EDIT") and names != readable_names(self.request, instance, names):
             return False  # Saved as any other value, so that the answer doesn't tell that it was the same.
         return all(
             self._values_match_for_noop_check(value, getattr(instance, field_name))

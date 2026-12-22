@@ -3,7 +3,7 @@
 Intent: an export reads. A column is a field, a property, what a serializer or the manager gives out, the record's
 name, or a method the model names for it; every other name is left out, and nothing of the model runs because of it.
 A column that leads to another record follows that record's rules, as a foreign key does.
-Cluster 13l -- scenarios 13.66-13.70. Type: E.
+Cluster 13l -- scenarios 13.66-13.73. Type: E.
 Covers: lex/api/utils/export_columns.py, lex/api/views/file_operations/ModelExport.py.
 Run: python -m lex pytest lex/test_project/tests/exports/test_13l_computed_columns.py -v
 """
@@ -18,9 +18,21 @@ from rest_framework import serializers
 
 from lex.core.models.CalculationModel import CalculationModel
 from lex.core.models.LexModel import LexModel, PermissionResult
+from lex.test_project.tests.queries.models import QueryDefaultPermissionItem
 
 from . import test_13k_read_rules as read_rules
-from .models import ACTING, FAST, ExportActingItem, ExportSealedItem, ExportSealedOrder
+from .models import (
+    ACTING,
+    FAST,
+    RULED,
+    SEALED_ORDER,
+    ExportActingItem,
+    ExportPointer,
+    ExportRuledItem,
+    ExportSealedItem,
+    ExportSealedOrder,
+    FastExportItem,
+)
 
 pytestmark = pytest.mark.exports
 
@@ -153,8 +165,88 @@ class TestCluster13l_ComputedColumns(read_rules.ReadRulesCase):
         When: the category's name in both spellings is exported
         Then: it is written
         """
-        from .models import ExportCategory, FastExportItem
+        from .models import ExportCategory
 
         FastExportItem.objects.create(name="a", category=ExportCategory.objects.create(name="alpha"))
         row, = self._rows(self._grid("name", "category.name", "category.short_description", model=FAST))
         self.assertEqual((row["category.name"], "alpha" in row["category.short_description"]), ("alpha", True))
+
+
+class TestCluster13l_KeysAndRights(read_rules.ReadRulesCase):
+    e2e_models = [*read_rules.ReadRulesCase.e2e_models, ExportPointer]
+
+    # -- 13.71 ---------------------------------------------------------
+    def test_13_71_a_row_without_values_says_which_it_is(self):
+        """
+        Scenario 13.71: records that may be read but not exported, when no key is asked for
+        Given: records without the export right on the model, with a right on one record, and with an own export rule
+        When: columns are exported from the grid, a foreign key among them, from the table and its history
+        Then: the key is written in front, and every row has it; a key that is asked for isn't written twice
+        """
+        ExportRuledItem.objects.create(name="kept", state="kept")
+        ExportRuledItem.objects.create(name="open")
+        orders = [ExportSealedOrder.objects.create(name=name, item=self.open).pk for name in ("one", "two")]
+        kept, other = (FastExportItem.objects.create(name=name) for name in ("kept", "other"))
+        self.scopes.stop()
+
+        for columns in (("name", "item"), ("item",), ("name", "item.id", "item_id"), ("name", "id")):
+            rows = self._rows(self._grid(*columns, model=SEALED_ORDER))
+            self.assertEqual([row["id"] for row in rows], orders, columns)
+            self.assertEqual({value for row in rows for name, value in row.items() if name != "id"} - {None}, set())
+        versions = self._rows(self._grid("name", "item", model=ExportSealedOrder.history.model._meta.model_name))
+        self.assertEqual({row["id"] for row in versions}, set(orders))
+        self.assertTrue(all(row["history_id"] for row in versions))
+
+        for model in (RULED, ExportRuledItem.history.model._meta.model_name):
+            rows = self._rows(self._grid("name", "amount", model=model))
+            self.assertEqual([row["name"] for row in rows], [None, "open"])
+            self.assertTrue(all(row["id"] for row in rows))
+        with self._granted([{"rsname": "lex_app.FastExportItem", "resource_set_id": str(kept.pk), "scopes": ["export"]}]):
+            rows = self._rows(self._grid("name", model=FAST))
+        self.assertEqual([(row["id"], row["name"]) for row in rows], [(kept.pk, "kept"), (other.pk, None)])
+
+    # -- 13.72 ---------------------------------------------------------
+    def test_13_72_an_export_right_on_the_history_table(self):
+        """
+        Scenario 13.72: the export right, given for the history table
+        Given: a model with the default export permission, and the right on its history, for all or for one record
+        When: the history and the table are exported
+        Then: the versions are written with their values, those of the one record in the second case; the table
+              itself comes with its keys alone
+        """
+        kept, other = (ExportSealedOrder.objects.create(name=name, item=self.open) for name in ("kept", "other"))
+        history = ExportSealedOrder.history.model
+        self.scopes.stop()
+        for record, names in ((None, {"kept", "other"}), (str(kept.pk), {"kept", None})):
+            grants = [{"rsname": f"lex_app.{history.__name__}", "resource_set_id": record, "scopes": ["export"]}]
+            with self._granted(grants):
+                for resp in (self._plain(history._meta.model_name), self._grid("name", model=history._meta.model_name)):
+                    self.assertEqual({row["name"] for row in self._rows(resp)}, names)
+                self.assertEqual({row["name"] for row in self._rows(self._plain(SEALED_ORDER))}, {None})
+
+    # -- 13.73 ---------------------------------------------------------
+    def test_13_73_names_where_the_grants_decide(self):
+        """
+        Scenario 13.73: the name of a related record whose rights are left to the grants
+        Given: records that point at an item with the default permissions, exported by a person and a superuser without
+               a grant for it, and by an API key, which has its rights for every record
+        When: the item's own column and its name are exported
+        Then: the superuser's and the key's sheets have the name, the person's has the key alone
+        """
+        item = QueryDefaultPermissionItem.objects.create(name="Mill")
+        ExportPointer.objects.create(name="one", item=item)
+        self.scopes.stop()
+
+        def cells():
+            with self._granted([{"rsname": "lex_app.ExportPointer", "resource_set_id": None, "scopes": ["export"]}]):
+                row, = self._rows(self._grid("name", "item", "item.name", model="exportpointer"))
+            return row["item"], row["item.name"]
+
+        self.assertEqual(cells(), (item.pk, None))
+        self.user.is_superuser = True
+        self.user.save()
+        self.assertEqual(cells(), (str(item), "Mill"))
+        self.user.is_superuser = False
+        self.user.save()
+        self.authenticate_as_api_key(name="Callback")
+        self.assertEqual(cells(), (str(item), "Mill"))

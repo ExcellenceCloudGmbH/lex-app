@@ -326,6 +326,10 @@ def _judge(queryset, request) -> _Survey:
         survey.limited = backend.readable_ids(request, target) is not None
         queryset = backend._apply_default_permission_read_filter(request, queryset, target, lookup)
 
+    for keys in backend.hidden_children(request, model_class):
+        lookup = f"{backend._record_key(model_class)}__in"
+        survey.unreadable += queryset.filter(**{lookup: keys}).values_list("pk", flat=True)
+        queryset = queryset.exclude(**{lookup: keys})
     fields = set(serializer._get_cached_field_names(_tracked_model(model_class)))
     for instance, readable in backend.judged_rows(request, queryset):
         if not readable:
@@ -356,12 +360,28 @@ def known_unreadable(model_class, request) -> Optional[list]:
 
 
 def readable_keys(model_class, request) -> Optional[list]:
-    """Under the default rule: the keys the grants name, or ``None`` when they cover the whole model."""
+    """Under the default rule: the keys the grants name, or ``None`` when they cover the whole model.
+
+    ``None`` for a superuser too, who sees the names of all these records (``names_any_record``).
+    """
+    from lex.api.security import names_any_record
     from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
 
+    if names_any_record(request, model_class):
+        return None
     backend = UserReadRestrictionFilterBackend()
     target, _ = backend._get_default_permission_target(model_class)
     return None if target is None else backend.readable_ids(request, target)
+
+
+def hides_children(model_class, request) -> bool:
+    """Whether a record of ``model_class`` is one of an inheriting model that the caller may not read."""
+    from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
+
+    cache, key = _cache(request), ("children", model_class)
+    if key not in cache:
+        cache[key] = any(keys.exists() for keys in UserReadRestrictionFilterBackend().hidden_children(request, model_class))
+    return cache[key]
 
 
 def is_forward_key(field) -> bool:
@@ -406,7 +426,7 @@ def _hidden_on_records(model_class, field, own: bool, request, varying: bool) ->
         if list_denied(request, model_class):
             return True
         if not judged_by_record(model_class):
-            return readable_keys(model_class, request) is not None
+            return readable_keys(model_class, request) is not None or hides_children(model_class, request)
         survey = _survey(model_class, request, every=True)
         if survey.unreadable or survey.limited:
             return True

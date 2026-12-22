@@ -402,6 +402,24 @@ class ExportActingItem(CalculationModel):
         return True
 
 
+class ExportPointer(LexModel):
+    """Cluster 13l: read-open, and points at a model whose rights are left to the grants."""
+
+    name = models.CharField(max_length=200)
+    item = models.ForeignKey(
+        "lex_app.QueryDefaultPermissionItem", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 13l: read-open")
+
+    def permission_list(self, uc):
+        return True
+
+
 SEALED_MODELS = [ExportSealedItem, ExportSealedOrder, ExportRuledItem]
 SEALED = "exportsealeditem"
 SEALED_ORDER = "exportsealedorder"

@@ -6,15 +6,15 @@ from urllib.parse import parse_qs
 
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
-from django.db.models import Q
-from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities
+from django.db.models import OneToOneRel, Q
+from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities, _resolve_history_source_model
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.helpers import get_default_read_permission_scope
 from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import filters
 
 from lex.api import filter_policy
-from lex.api.security import can_read_shows, is_auth_outage, remember, shows_nothing
+from lex.api.security import can_read_shows, is_auth_outage, names_any_record, remember, shows_nothing
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,33 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
             return queryset
         if name == "AuditLog":
             return self._handle_auditlog(request, queryset)
-        return self._handle_lexmodel_default(request, queryset)
+        queryset = self._handle_lexmodel_default(request, queryset)
+        for keys in self.hidden_children(request, queryset.model):
+            queryset = queryset.exclude(**{f"{self._record_key(queryset.model)}__in": keys})
+        return queryset
+
+    @staticmethod
+    def _record_key(model_class) -> str:
+        """The column with the key of the record a row stands for: a version has the one of its record."""
+        return (_resolve_history_source_model(model_class) or model_class)._meta.pk.attname
+
+    def hidden_children(self, request, model_class) -> list:
+        """Per model that inherits from ``model_class``: the keys of its records the caller may not read.
+
+        Such a record is a row of ``model_class`` too, and is not shown there either (LEX_SEC_NOT_FOUND).
+        """
+        if not strict("NOT_FOUND"):
+            return []
+        found, tracked = [], _resolve_history_source_model(model_class) or model_class
+        for relation in tracked._meta.get_fields(include_hidden=True):
+            if not (isinstance(relation, OneToOneRel) and relation.parent_link):
+                continue
+            child = relation.related_model
+            rows = child._base_manager.all()
+            readable = rows if names_any_record(request, child) else self.restrict(request, rows)
+            if readable is not rows:
+                found.append(rows.exclude(pk__in=readable.order_by().values("pk")).order_by().values(relation.field.attname))
+        return found
 
     def _get_default_permission_target(self, model_class):
         target_model = None
@@ -100,7 +126,12 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         """The keys the grants let the user read under the default ``permission_read``; ``None`` for every record.
 
         ``scope``: another right to ask for, such as ``"export"`` under the default ``permission_export``.
+        An API key has its rights for every record, not by grants.
         """
+        api_key = UserContext._api_key_context(request)
+        if api_key is not None:
+            return None if scope in api_key.keycloak_scopes else []
+
         resource_name = f"{target_model._meta.app_label}.{target_model.__name__}"
         user_permissions = getattr(request, "user_permissions", ()) or ()
 

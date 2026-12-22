@@ -171,6 +171,16 @@ def shows_nothing(result) -> bool:
     return getattr(result, "fields", None) is not None and not result.fields
 
 
+def names_any_record(request, model_class) -> bool:
+    """Whether the caller may link to, and see the name of, every record of ``model_class``.
+
+    A superuser may where the model leaves the decision to the grants: administrators often have none.
+    """
+    from lex.api.views.model_entries.FilterValues import uses_default_read_permission
+
+    return is_superuser(request) and uses_default_read_permission(model_class)
+
+
 def is_readable(request, instance) -> bool:
     """Whether the caller may see ``instance``.
 
@@ -187,7 +197,20 @@ def is_readable(request, instance) -> bool:
         queryset = type(instance)._default_manager.filter(pk=instance.pk)
         return apply_read_restriction(queryset, request).exists()
     result = read_result(request, instance)
-    return bool(result.allowed) and not shows_nothing(result) and can_read_shows(request, instance)
+    if not result.allowed or shows_nothing(result) or not can_read_shows(request, instance):
+        return False
+    return children_readable(request, instance)
+
+
+def children_readable(request, instance) -> bool:
+    """Whether the caller may read ``instance`` as every model that inherits from its model holds it (:func:`as_children`).
+
+    The parent's fields belong to the child's record, which must not be shown by another address (LEX_SEC_NOT_FOUND).
+    """
+    return not strict("NOT_FOUND") or all(
+        names_any_record(request, type(child)) or is_readable(request, child)
+        for child in as_children(instance, deep=False)
+    )
 
 
 def _camel_to_snake(name: str) -> str:
@@ -239,6 +262,21 @@ def _changed(serializer, key: str, raw: Any, instance, name: str) -> bool:
     return new_value != old_value
 
 
+def readable_names(request, instance, names: set) -> set:
+    """Which of the fields ``names`` the caller sees on ``instance``: the rule of the lists and the form, an overridden
+    ``can_read`` included. That one names no many-to-many fields, so ``permission_read`` decides about them."""
+    from lex.api.serializers.base_serializers import LexSerializer
+
+    result = read_result(request, instance)
+    allowed = set(result.get_fields(names)) if hasattr(result, "get_fields") else set(names)
+    shown = guarded(
+        LexSerializer().readable_field_names, instance, request, deny=set(), allow=set(names),
+        what=f"{type(instance).__name__}.can_read",
+    )
+    many = {field.name for field in instance._meta.many_to_many}
+    return (allowed & many) | (set(shown) & (names - many))
+
+
 def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
                     ignore: Iterable[str] = ()) -> Optional[list]:
     """Fields in ``data`` the caller may not change, or ``None`` if the record is not editable at all.
@@ -264,12 +302,7 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     if not result.allowed:
         return None
     editable = set(result.get_fields(set(model_fields)))
-    from lex.api.serializers.base_serializers import LexSerializer
-
-    readable = guarded(
-        LexSerializer().readable_field_names, instance, request, deny=set(), allow=set(model_fields),
-        what=f"{type(instance).__name__}.can_read",
-    )
+    readable = readable_names(request, instance, set(model_fields))
     skip = set(CONTROL_KEYS) | set(ignore)
     violations = []
     for key, raw in (data or {}).items():
@@ -290,10 +323,11 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     return violations
 
 
-def as_children(instance) -> list:
+def as_children(instance, deep: bool = True) -> list:
     """The same record as the models that inherit from its model hold it (multi-table inheritance).
 
     Whoever writes a parent's row writes the child's record, so the child's rules count as well.
+    ``deep``: with the models that inherit from those.
     """
     found = []
     meta = getattr(type(instance), "_meta", None)
@@ -301,7 +335,7 @@ def as_children(instance) -> list:
         if isinstance(relation, OneToOneRel) and relation.parent_link:
             child = relation.related_model._base_manager.filter(**{relation.field.attname: instance.pk}).first()
             if child is not None:
-                found += [child, *as_children(child)]
+                found += [child, *(as_children(child) if deep else ())]
     return found
 
 

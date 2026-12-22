@@ -229,3 +229,29 @@ class TestCluster05p_VersionsJudgedOneByOne(E2ETestCase):
             "lex.api.views.model_entries.filter_backends.UserReadRestrictionFilterBackend.readable_ids", return_value=None)
         with mock.patch.object(HistPart, "permission_read", LexModel.permission_read), scopes, grants:
             self.assertEqual(titles(), {"One", "Two"})
+
+    # -- 5.136 ---------------------------------------------------------
+    def test_5_136_an_id_the_serializer_declares(self):
+        """
+        Scenario 5.136: a model whose key is not called id, and a serializer that declares an ``id``
+        Given: a serializer with an ``id`` of its own, which its field list doesn't name
+        When: it is made ready for the API
+        Then: the record carries that ``id``; a serializer without one gives none
+        """
+        from lex.api.serializers.base_serializers import _wrap_custom_serializer
+
+        class Plain(serializers.ModelSerializer):
+            class Meta:
+                model = HistSlot
+                fields = ["title"]
+
+        class Own(serializers.ModelSerializer):
+            id = serializers.SerializerMethodField()
+            Meta = Plain.Meta
+
+            def get_id(self, obj):
+                return f"slot-{obj.pk}"
+
+        slot = HistSlot.objects.create(title="One")
+        self.assertEqual(_wrap_custom_serializer(Own, HistSlot)(slot).data["id"], f"slot-{slot.pk}")
+        self.assertNotIn("id", _wrap_custom_serializer(Plain, HistSlot)(slot).data)

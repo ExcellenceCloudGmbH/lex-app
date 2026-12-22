@@ -25,6 +25,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from lex.api.filter_policy import check_records
+from lex.api.security import names_any_record
 from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities, _resolve_history_source_model
 from lex.api.utils.filterable_fields import is_plain_text_field, value_list_field
 from lex.api.views.model_entries.List import ListModelEntries, normalize_field_path
@@ -404,7 +405,7 @@ class FilterValues(ListModelEntries):
             related = model_field.related_model._default_manager.filter(
                 **{f"{target_field.name}__in": target_values}
             )
-            if strict("NOT_FOUND"):
+            if strict("NOT_FOUND") and not names_any_record(self.request, related.model):
                 # A record the caller may not read keeps its key: its text may hold what they may not see.
                 related = apply_read_restriction(related, self.request)
             for obj in related:

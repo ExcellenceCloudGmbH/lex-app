@@ -292,15 +292,17 @@ def _resolve_fk_names(remote_model, referenced_keys, request=None, by: str = "pk
 
     With ``request``, a record the caller may not read has no name here
     (LEX_SEC_NOT_FOUND): its text may hold what they may not see."""
+    from lex.api.security import names_any_record
     from lex.api.views.model_entries.filter_backends import apply_read_restriction
     from lex.core.security_flags import strict
 
+    judged = request is not None and strict("NOT_FOUND") and not names_any_record(request, remote_model)
     names: dict = {}
     if not referenced_keys:
         return names
 
     def add(queryset) -> None:
-        if request is not None and strict("NOT_FOUND"):
+        if judged:
             queryset = apply_read_restriction(queryset, request)
         for item in queryset.iterator(chunk_size=2000):
             key = getattr(item, by)
@@ -414,7 +416,7 @@ class LexSerializer(serializers.ModelSerializer):
 
     def _hidden_links(self, request, field, data, values) -> list:
         """The message for the first record that ``field`` would newly point at and the caller may not read."""
-        from lex.api.security import is_readable
+        from lex.api.security import is_readable, names_any_record
 
         many = isinstance(field, serializers.ManyRelatedField)
         relation = field.child_relation if many else field
@@ -435,7 +437,7 @@ class LexSerializer(serializers.ModelSerializer):
             current = getattr(self.instance, field.source, None)
             stored = set(current.values_list("pk", flat=True)) if many else {getattr(current, "pk", None)}
         for one in linked:
-            if one.pk not in stored and not is_readable(request, one):
+            if one.pk not in stored and not names_any_record(request, type(one)) and not is_readable(request, one):
                 value = relation.to_representation(one)
                 message = relation.error_messages["does_not_exist"].format(
                     pk_value=value, value=value, slug_name=getattr(relation, "slug_field", "pk"))
@@ -473,7 +475,7 @@ class LexSerializer(serializers.ModelSerializer):
         base = self._get_base_user_context(request)
         return base.with_instance(request, target_instance, original_instance=original_instance)
 
-    def _get_can_read_context(self, request, target_instance):
+    def _get_can_read_context(self, request, target_instance, original_instance=None):
         """The context ``LexModel.can_read`` would build (``UserContext.from_request``),
         from the cached base: an API-key context as is — it carries the key's
         scopes and does not depend on the record — any other with the record's
@@ -483,7 +485,7 @@ class LexSerializer(serializers.ModelSerializer):
             self._read_context_is_api_key = UserContext._api_key_context(request) is not None
         if self._read_context_is_api_key:
             return base
-        return base.with_instance(request, target_instance)
+        return base.with_instance(request, target_instance, original_instance=original_instance)
 
     @classmethod
     def _get_cached_field_names(cls, model_class) -> set:
@@ -1235,10 +1237,12 @@ class RestApiModelViewSetTemplate(viewsets.ModelViewSet):
 
 # --- HELPER FUNCTIONS (Unchanged) ---
 
-def _internal_fields(model, run_fields) -> list:
+def _internal_fields(model, run_fields, declared=()) -> list:
     """The fields every row carries beside the model's own. ``id`` only where the model has one: a model whose key has
-    another name has none, and DRF refuses to build a serializer that names it (``id_field`` says the key's name)."""
-    own_id = ["id"] if hasattr(model, "id") else []
+    another name has none, and DRF refuses to build a serializer that names it (``id_field`` says the key's name).
+
+    ``declared``: the fields a project's serializer declares itself; an ``id`` among them is written."""
+    own_id = ["id"] if hasattr(model, "id") or "id" in declared else []
     return [ID_FIELD_NAME, SHORT_DESCR_NAME, *own_id, LEX_SCOPES_NAME, *run_fields]
 
 
@@ -1289,7 +1293,7 @@ def _wrap_custom_serializer(custom_cls, model_class):
     if existing_fields != "__all__":
         existing = list(existing_fields)
         # make sure all internal fields are present, including lex_reserved_scopes
-        for extra in _internal_fields(model_class, run_fields):
+        for extra in _internal_fields(model_class, run_fields, getattr(custom_cls, "_declared_fields", ())):
             if extra not in existing:
                 existing.append(extra)
         new_fields = existing

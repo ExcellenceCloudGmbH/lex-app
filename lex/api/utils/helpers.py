@@ -178,7 +178,8 @@ def _get_default_read_permission_scope(request, model_class):
             cache[model_class] = None
             return cache[model_class]
 
-        if model_class.can_read is not LexModel.can_read and strict("READ_SURFACES"):
+        inherited = any(getattr(relation, "parent_link", False) for relation in model_class._meta.related_objects)
+        if (inherited or model_class.can_read is not LexModel.can_read) and strict("READ_SURFACES"):
             # The rule for a single record may hide what the grants allow: each entry is judged by it.
             cache[model_class] = None
             return cache[model_class]
@@ -452,7 +453,7 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     try:
         # Try new permission system first
         if hasattr(instance, "permission_read"):
-            from lex.api.security import can_read_shows
+            from lex.api.security import can_read_shows, children_readable
             from lex.core.models.LexModel import UserContext
 
             if base_user_context is not None:
@@ -460,7 +461,10 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
             else:
                 user_context = UserContext.from_request(request, instance)
             result = instance.permission_read(user_context)
-            return result.allowed and (not strict("READ_SURFACES") or can_read_shows(request, instance))
+            return result.allowed and (
+                not strict("READ_SURFACES")
+                or can_read_shows(request, instance) and children_readable(request, instance)
+            )
 
         # Fallback to legacy method
         elif hasattr(instance, "can_read") and callable(instance.can_read):

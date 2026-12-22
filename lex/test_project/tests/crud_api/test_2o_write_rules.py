@@ -11,6 +11,7 @@ Run: python -m lex pytest lex/test_project/tests/crud_api/test_2o_write_rules.py
 
 from __future__ import annotations
 
+import functools
 import os
 from types import SimpleNamespace
 from unittest import mock
@@ -18,12 +19,13 @@ from unittest import mock
 import pytest
 
 from lex.api.serializers.base_serializers import model2serializer
+from lex.api.utils.api_key_requests import APIKeyRequestIdentity
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.core.mixins.ModelModificationRestriction import ModelModificationRestriction
 from lex.core.models.LexModel import LexModel, PermissionResult
 
 from ._write_case import WriteCase
-from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink, RuleNote
+from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink, RuleNote, RulePlace, RuleVisit
 from .write_models import WriteTag
 
 pytestmark = pytest.mark.crud_api
@@ -315,6 +317,9 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
         self.assertEqual([status for status, _ in nothing], [404] * 4)
         self.assertEqual([answers(hidden.pk), answers(raises.pk)], [nothing] * 2)
         rows = self.client.get(self.url_list("rulenote"))
+        self.assertEqual([row["id"] for row in self.extract_results(rows.data)], [seen.pk])
+        grid = self.client.post(self.url_list("rulenote"), {"startRow": 0, "endRow": 10}, format="json").json()
+        self.assertEqual((grid["rowCount"], [row["id"] for row in grid["rowData"]]), (1, [seen.pk]))
         values = self.client.post("/api/model_entries/rulenote/filter_values", {"field": "next"}, format="json")
         self.assertEqual(values.json()["values"], [{"key": str(hidden.pk), "label": str(hidden.pk), "count": 1}])
         for answer in (entries, rows, self.client.get(self.url_detail("rulenote", seen.pk))):
@@ -353,3 +358,87 @@ class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
             self.assertEqual(listed(), {entries[1]})
             with mock.patch.object(RuleNote, "can_read", LexModel.can_read):
                 self.assertEqual(listed(), set(entries))
+
+
+class TestCluster2o_WhoMayName(RuleCase):
+    # -- 2.150 ---------------------------------------------------------
+    def test_2_150_an_api_key_and_a_superuser_name_the_records_the_grants_decide_on(self):
+        """
+        Scenario 2.150: a related model whose rights are left to the grants.
+        Given: a place, and visits; an API key, which has its rights for every record; a superuser and a person, both
+              without a grant
+        When: each links a visit to the place, by foreign key and by many-to-many field, and reads the visit, the
+              list, a list filtered, grouped and sorted by the place's name, and the list of its values
+        Then: the key and the superuser are answered, with the name; the person can't link it, sees no name, and
+              may not filter by it. A key without the read right is answered like the person
+        """
+        place = RulePlace.objects.create(name="Mill")
+        values = {"filterModel": {"place.name": {"filterType": "text", "type": "equals", "filter": "Mill"}},
+                  "sortModel": [{"colId": "place.name", "sort": "asc"}], "startRow": 0, "endRow": 10}
+
+        def answers():
+            visit = RuleVisit.objects.create(note="kept")
+            linked = [self.patch(visit, place=place.pk), self.patch(visit, places=[place.pk])]
+            RuleVisit.objects.filter(pk=visit.pk).update(place=place)
+            named = self.client.get(self.url_detail("rulevisit", visit.pk)).json()["place__short_description"]
+            rows = self.extract_results(self.client.get(self.url_list("rulevisit")).data)
+            kept = self.client.post("/api/model_entries/rulevisit/filter_values", {"field": "place"}, format="json").json()
+            listed = [self.client.post(self.url_list("rulevisit"), body, format="json").status_code for body in (
+                values, {**values, "filterModel": {}, "rowGroupCols": [{"id": "place.name", "field": "place.name"}]})]
+            found = ([one.status_code for one in linked], named,
+                     {row["place__short_description"] for row in rows}, [one["label"] for one in kept["values"]], listed)
+            RuleVisit.objects.all().delete()
+            return found
+
+        shown = ([200, 200], "Place<Mill>", {"Place<Mill>"}, ["Place<Mill>"], [200, 200])
+        unknown = ([400, 400], None, {None}, [str(place.pk)], [400, 400])
+        self.assertEqual(answers(), unknown)
+        self.as_boss()
+        self.assertEqual(answers(), shown)
+        self.as_boss(False)
+        self.authenticate_as_api_key(name="Callback")
+        self.assertEqual(answers(), shown)
+        self.assertEqual(len(self.extract_results(self.client.get(self.url_list("ruleplace")).data)), 1)
+        without = functools.partial(APIKeyRequestIdentity, scopes=frozenset({"edit"}))
+        with mock.patch("lex.api.utils.api_key_requests.APIKeyRequestIdentity", without):
+            self.assertEqual(answers(), unknown)
+
+    # -- 2.151 ---------------------------------------------------------
+    def test_2_151_a_hidden_record_through_its_parent_model(self):
+        """
+        Scenario 2.151: a van the person may not read, addressed as the asset it also is.
+        Given: a hidden van, one they may read, and a plain asset, each linked by a visit
+        When: they read, change and delete the first as an asset, read its history, the list of assets, the assets'
+              audit entries, the visits, the values of the visits' asset, and filter visits by the asset's title
+        Then: it is answered like an asset that doesn't exist and is named nowhere, and the filter is refused; a
+              superuser sees it. With LEX_SEC_NOT_FOUND off the asset is answered
+        """
+        self.start_over()
+        self.as_boss()
+        for model, title in (("rulevan", "hidden van"), ("rulevan", "Lorry"), ("ruleasset", "Mill")):
+            self.assertEqual(self.post(model, title=title).status_code, 201)
+        van = RuleAsset.objects.get(title="hidden van")
+        self.assertEqual(self.patch(van, title="hidden van 2").status_code, 200)
+        for asset in RuleAsset.objects.all():
+            RuleVisit.objects.create(asset=asset)
+        by_title = {"filterModel": {"asset.title": {"filterType": "text", "type": "equals", "filter": "Mill"}},
+                    "startRow": 0, "endRow": 10}
+
+        def answers():
+            gets = [self.client.get(url) for url in (
+                self.url_detail("ruleasset", van.pk), self.url_history("ruleasset", van.pk))]
+            texts = [self.client.get(self.url_list(name)).content.decode() for name in ("ruleasset", "auditlog", "rulevisit")]
+            texts.append(self.client.post(
+                "/api/model_entries/rulevisit/filter_values", {"field": "asset"}, format="json").content.decode())
+            texts.append(self.client.get(self.url_list("historicalruleasset")).content.decode())
+            return ([one.status_code for one in gets], ["hidden" in text for text in texts],
+                    self.client.post(self.url_list("rulevisit"), by_title, format="json").status_code)
+
+        self.assertEqual(answers(), ([200, 200], [True, True, False, False, True], 200))
+        self.as_boss(False)
+        self.assertEqual(answers(), ([404, 404], [False] * 5, 400))
+        self.assertEqual([self.patch(van, title="x").status_code, self.remove(van).status_code], [404, 404])
+        self.assertEqual({row["title"] for row in self.extract_results(self.client.get(self.url_list("ruleasset")).data)},
+                         {"Lorry", "Mill"})
+        with mock.patch.dict(os.environ, {"LEX_SEC_NOT_FOUND": "false"}):
+            self.assertEqual(self.client.get(self.url_detail("ruleasset", van.pk)).status_code, 200)

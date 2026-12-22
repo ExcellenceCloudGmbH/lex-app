@@ -95,4 +95,43 @@ class RuleNote(LexModel):
         return PermissionResult.allow_all_except({"limit"}, "rule tests")
 
 
-RULE_MODELS = [WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote]
+@_open
+class RuleVan(RuleAsset):
+    """An asset that only superusers read when its title begins with ``hidden``."""
+
+    plate = models.CharField(max_length=20, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        if self.title.startswith("hidden") and not uc.is_superuser:
+            return PermissionResult.deny("hidden")
+        return PermissionResult.allow_all("rule tests")
+
+
+class RulePlace(LexModel):
+    """Every decision is left to the grants."""
+
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"Place<{self.name}>"
+
+
+@_open
+class RuleVisit(LexModel):
+    note = models.CharField(max_length=50, blank=True, default="")
+    place = models.ForeignKey(RulePlace, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    places = models.ManyToManyField(RulePlace, blank=True, related_name="+")
+    asset = models.ForeignKey(RuleAsset, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        app_label = "lex_app"
+
+
+RULE_MODELS = [
+    WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote, RuleVan, RulePlace, RuleVisit]
