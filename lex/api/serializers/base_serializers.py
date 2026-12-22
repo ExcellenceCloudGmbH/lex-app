@@ -244,7 +244,8 @@ class FilteredListSerializer(serializers.ListSerializer):
                 if not column_present:
                     continue
 
-                names = _resolve_fk_names(remote_model, referenced_pks)
+                names = _resolve_fk_names(remote_model, referenced_pks, self.child.context.get("request"),
+                                          _fk_target(model, field_name))
                 for rep in representations:
                     if field_name not in rep:
                         continue
@@ -257,27 +258,38 @@ class FilteredListSerializer(serializers.ListSerializer):
             pass
 
 
-def _resolve_fk_names(remote_model, referenced_pks) -> dict:
-    """Build ``{pk: str(obj), str(pk): str(obj)}`` for the referenced pks with a
-    single query (mirrors ModelExport). Falls back to a bounded scan only if the
-    pks are of mixed/incoercible types."""
+def _resolve_fk_names(remote_model, referenced_keys, request=None, by: str = "pk") -> dict:
+    """Build ``{key: str(obj), str(key): str(obj)}`` for the referenced keys with a
+    single query (mirrors ModelExport). ``by`` is the column the foreign key
+    points at. Falls back to a bounded scan only if the keys are of
+    mixed/incoercible types.
+
+    With ``request``, a record the caller may not read has no name here
+    (LEX_SEC_NOT_FOUND): its text may hold what they may not see."""
+    from lex.api.views.model_entries.filter_backends import apply_read_restriction
+    from lex.core.security_flags import strict
+
     names: dict = {}
-    if not referenced_pks:
+    if not referenced_keys:
         return names
+
+    def add(queryset) -> None:
+        if request is not None and strict("NOT_FOUND"):
+            queryset = apply_read_restriction(queryset, request)
+        for item in queryset.iterator(chunk_size=2000):
+            key = getattr(item, by)
+            names[key] = names[str(key)] = str(item)
+
     try:
-        related_iter = remote_model.objects.filter(pk__in=referenced_pks).iterator(
-            chunk_size=2000
-        )
-        for item in related_iter:
-            readable = str(item)
-            names[item.pk] = readable
-            names[str(item.pk)] = readable
+        add(remote_model.objects.filter(**{f"{by}__in": referenced_keys}))
     except (TypeError, ValueError):
-        for item in remote_model.objects.all().iterator(chunk_size=2000):
-            readable = str(item)
-            names[item.pk] = readable
-            names[str(item.pk)] = readable
+        add(remote_model.objects.all())
     return names
+
+
+def _fk_target(model, field_name: str) -> str:
+    """The column of the related model a foreign key's values are taken from."""
+    return model._meta.get_field(field_name).target_field.attname
 
 
 class LexClearableFileField(serializers.FileField):
@@ -345,6 +357,63 @@ class LexSerializer(serializers.ModelSerializer):
         models.FileField: LexClearableFileField,
         models.ImageField: LexClearableImageField,
     }
+
+    def to_internal_value(self, data):
+        """The values, refusing a new link to a record the caller may not read (LEX_SEC_NOT_FOUND).
+
+        The answer is the one for a record that does not exist. A link that is already there may stay.
+        """
+        from lex.core.security_flags import strict
+
+        request = self.context.get("request")
+        if request is None or not strict("NOT_FOUND"):
+            return super().to_internal_value(data)
+        errors, values = {}, None
+        try:
+            values = super().to_internal_value(data)
+        except serializers.ValidationError as exc:
+            if not isinstance(exc.detail, dict):
+                raise
+            errors = dict(exc.detail)
+        for field in self._writable_fields:
+            if field.field_name not in errors:
+                hidden = self._hidden_links(request, field, data, values)
+                if hidden:
+                    errors[field.field_name] = hidden
+        if errors:
+            # In the order of the fields, so that nothing tells the two kinds apart.
+            order = {name: place for place, name in enumerate(self.fields)}
+            raise serializers.ValidationError(dict(sorted(errors.items(), key=lambda one: order.get(one[0], -1))))
+        return values
+
+    def _hidden_links(self, request, field, data, values) -> list:
+        """The message for the first record that ``field`` would newly point at and the caller may not read."""
+        from lex.api.security import is_readable
+
+        many = isinstance(field, serializers.ManyRelatedField)
+        relation = field.child_relation if many else field
+        if not isinstance(relation, (serializers.PrimaryKeyRelatedField, serializers.SlugRelatedField)):
+            return []
+        if values is None:
+            try:
+                linked = field.run_validation(field.get_value(data))
+            except (serializers.ValidationError, serializers.SkipField):
+                return []
+        else:
+            linked = values.get(field.source)
+        linked = [one for one in (linked if many else [linked]) or [] if isinstance(one, Model)]
+        if not linked:
+            return []
+        stored = set()
+        if isinstance(self.instance, Model) and self.instance.pk is not None:
+            current = getattr(self.instance, field.source, None)
+            stored = set(current.values_list("pk", flat=True)) if many else {getattr(current, "pk", None)}
+        for one in linked:
+            if one.pk not in stored and not is_readable(request, one):
+                value = relation.to_representation(one)
+                return [relation.error_messages["does_not_exist"].format(
+                    pk_value=value, value=value, slug_name=getattr(relation, "slug_field", "pk"))]
+        return []
 
     # ------------------------------------------------------------------
     # Per-serializer caches (populated once, reused across all records)
@@ -1088,7 +1157,8 @@ class LexSerializer(serializers.ModelSerializer):
                 if val is None or isinstance(val, (list, tuple, set, dict)):
                     representation[display_key] = None
                     continue
-                names = _resolve_fk_names(remote_model, {val})
+                names = _resolve_fk_names(remote_model, {val}, self.context.get("request"),
+                                          _fk_target(model, field_name))
                 representation[display_key] = names.get(val, names.get(str(val)))
         except Exception:
             pass

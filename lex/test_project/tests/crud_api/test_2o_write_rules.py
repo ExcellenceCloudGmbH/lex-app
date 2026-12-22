@@ -120,3 +120,56 @@ class TestCluster2o_Fields(RuleCase):
         self.assertEqual(answers(), [[200, 200], [200, 200]])
         self.as_boss(False)
         self.assertEqual(answers(), [[404, 404], [200, 200]])
+
+
+class TestCluster2o_RelatedRecords(RuleCase):
+    # -- 2.143 ---------------------------------------------------------
+    def test_2_143_a_relation_to_a_record_one_may_not_read(self):
+        """
+        Scenario 2.143: a link to a hidden desk.
+        Given: a desk the person may not read, one they may, and a link that already points at the hidden one
+        When: they point a link at the hidden desk, by foreign key and by many-to-many field, on create and update
+        Then: the answer is that of a desk that does not exist; a link that keeps its hidden desk is saved.
+              With LEX_SEC_NOT_FOUND off the link is stored.
+        """
+        hidden, seen = RuleDesk.objects.create(name="hidden"), RuleDesk.objects.create(name="Alder")
+        gone = RuleDesk.objects.create(name="gone")
+        missing = gone.pk
+        gone.delete()
+        link = RuleLink.objects.create()
+        for name, value in (("desk", lambda pk: pk), ("desks", lambda pk: [seen.pk, pk])):
+            for write in (lambda values: self.patch(link, **values), lambda values: self.post("rulelink", **values)):
+                nothing, unread = write({name: value(missing)}), write({name: value(hidden.pk)})
+                self.assertEqual((unread.status_code, unread.content.decode().replace(str(hidden.pk), "#")),
+                                 (400, nothing.content.decode().replace(str(missing), "#")))
+        self.assertEqual((RuleLink.objects.count(), link.desks.count()), (1, 0))
+
+        RuleLink.objects.filter(pk=link.pk).update(desk=hidden)
+        link.desks.set([hidden])
+        kept = self.patch(link, desk=hidden.pk, desks=[hidden.pk, seen.pk])
+        self.assertEqual(kept.status_code, 200, kept.content)
+        self.assertEqual(set(link.desks.all()), {hidden, seen})
+        with mock.patch.dict(os.environ, {"LEX_SEC_NOT_FOUND": "false"}):
+            self.assertEqual(self.post("rulelink", desk=hidden.pk).status_code, 201)
+
+    # -- 2.144 ---------------------------------------------------------
+    def test_2_144_the_name_of_a_record_one_may_not_read_is_not_shown(self):
+        """
+        Scenario 2.144: the display name beside a foreign key.
+        Given: links to a hidden desk and to one the person may read
+        When: they read each link, and the list of links
+        Then: the readable desk's name is there, the hidden one's is empty; a superuser sees both.
+        """
+        hidden, seen = RuleDesk.objects.create(name="hidden", limit=900), RuleDesk.objects.create(name="Alder")
+        links = [RuleLink.objects.create(desk=desk) for desk in (hidden, seen)]
+
+        def names():
+            rows = self.client.get(self.url_list("rulelink")).json()
+            rows = rows if isinstance(rows, list) else rows["results"]
+            listed = {row["id"]: row["desk__short_description"] for row in rows}
+            return ([self.client.get(self.url_detail("rulelink", link.pk)).json()["desk__short_description"]
+                     for link in links], [listed[link.pk] for link in links])
+
+        self.assertEqual(names(), ([None, "Alder, limit 0"],) * 2)
+        self.as_boss()
+        self.assertEqual(names(), (["hidden, limit 900", "Alder, limit 0"],) * 2)
