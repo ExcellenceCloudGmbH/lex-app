@@ -128,3 +128,20 @@ When the change was triggered by a calculation, the audit entry's `calculation_i
 | 6.175 | no run-as user | author `Scheduler`, never blank |
 
 **Scenario range:** 6.173 – 6.175. **Test file:** `lex/test_project/tests/audit_logging/test_6v_scheduled_run_audit.py`. **Type:** E. **Status:** ✅ Complete (2026-11-10). Batch: [6v](batches.md).
+
+---
+
+### 6y. A person without a first and last name ✅
+
+**What it tests:** whoever changes a record, runs a calculation or downloads a file is named in the trail even when their account has no first and last name: by the e-mail address, and by the username only without one.
+
+**Why a regression matters:** the change is recorded as nobody's, or as `Initial Data Upload`, and "who did this?" has no answer.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 6.185 | created and changed through the API | `created_by`, `edited_by` and both entries' `author`; the history rows' user |
+| 6.186 | a calculation | the author of every entry of the run |
+| 6.187 | a download | the author of the entry |
+| 6.188 | a person to choose | the user's `short_description` never starts or ends with a lone dash |
+
+**Scenario range:** 6.185 – 6.188. **Test file:** `lex/test_project/tests/audit_logging/test_6y_person_without_a_name.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [6y](batches.md).

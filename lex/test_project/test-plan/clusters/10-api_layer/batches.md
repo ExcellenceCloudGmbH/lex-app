@@ -284,3 +284,17 @@ a project reaching for column options is most likely to have.
   [session note](../../progress/sessions/2026-10-20-native-column-filters.md).
 
 ---
+
+### Batch 10aj — The signed-in person's own name ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 10.218 – 10.219 |
+| Type | E |
+| Files covered | `lex/authentication/identity.py` (`user_payload`), `lex/lex_app/views.py` (`quackback_widget_token`) |
+| Test file | `lex/test_project/tests/api_layer/test_10aj_one_name_for_a_person.py` |
+| Test classes | `TestCluster10aj_OneNameForAPerson` |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete (2026-12-22). See [session note](../../progress/sessions/2026-12-22-fix-audit-person-without-name.md) |
+
+---

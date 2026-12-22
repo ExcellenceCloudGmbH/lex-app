@@ -1,7 +1,7 @@
 cluster: 6
 slug: audit_logging
 title: Audit Logging
-max_scenario: 175
+max_scenario: 188
 letters:
   a:
     title: ''
@@ -239,3 +239,16 @@ letters:
       feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every
       remote branch, and a range above the highest max_scenario on any branch, so neither side
       has to renumber on merge. Design: docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
+  y:
+    title: 'A person without a first and last name'
+    scenarios: 6.185-6.188
+    status: complete
+    tests:
+      pass: 4
+      skip: 0
+      xfail: 0
+    note: >-
+      BUG-007 resolved, and 6.7 with it (its expected-failure marker is gone). created_by, edited_by and the author of
+      an audit entry name a person by first and last name, else e-mail address, else username. All four fail before the
+      fix: "Initial Data Upload" in the columns, a blank author in the entries. Letters w and x and 6.176-6.184 belong
+      to a branch in flight.

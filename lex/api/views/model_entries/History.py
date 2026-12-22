@@ -9,6 +9,7 @@ from django.db.models import Prefetch
 from lex.api.security import is_readable, read_result
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.permissions.UserPermission import UserPermission
+from lex.authentication.identity import person_name
 from rest_framework import status
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
@@ -175,22 +176,10 @@ class HistoryModelEntry(ListAPIView):
         if not h_user:
             return {"id": h_user_id, "name": "Unknown User"}
 
-        name = (
-            f"{getattr(h_user, 'first_name', '')} "
-            f"{getattr(h_user, 'last_name', '')}"
-        ).strip()
-
-        if not name:
-            name = (
-                getattr(h_user, "username", "")
-                or getattr(h_user, "email", "")
-                or str(h_user).strip()
-            )
-
         return {
             "id": h_user.id,
             "email": getattr(h_user, "email", ""),
-            "name": name,
+            "name": person_name(h_user),
         }
 
     def _get_snapshot(self, record, serializer_class=None, serializer_context=None):

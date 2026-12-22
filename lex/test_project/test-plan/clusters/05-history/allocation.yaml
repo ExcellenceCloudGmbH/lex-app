@@ -1,7 +1,7 @@
 cluster: 5
 slug: history
 title: History & Bitemporal
-max_scenario: 129
+max_scenario: 136
 letters:
   a:
     title: ''
@@ -136,3 +136,12 @@ letters:
       skip: 0
       xfail: 0
     note: "the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md"
+  q:
+    title: "The history names a person as every other place does"
+    scenarios: 5.135-5.136
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: "with 6y: one rule for a person's name (lex.authentication.identity.person_name). Letter and scenarios are past those of the branches in flight."
