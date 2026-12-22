@@ -173,3 +173,47 @@ class TestCluster2o_RelatedRecords(RuleCase):
         self.assertEqual(names(), ([None, "Alder, limit 0"],) * 2)
         self.as_boss()
         self.assertEqual(names(), (["hidden, limit 900", "Alder, limit 0"],) * 2)
+
+    # -- 2.145 ---------------------------------------------------------
+    def test_2_145_a_record_of_a_more_special_model_keeps_that_models_rules(self):
+        """
+        Scenario 2.145: a house written as the asset it also is.
+        Given: a house, whose title may not be changed and which may not be deleted, and a plain asset
+        When: each is changed and deleted through the asset's address
+        Then: the house is refused as through its own address; the asset is written.
+        """
+        house, asset = RuleHouse.objects.create(title="Mill", rooms=3), RuleAsset.objects.create(title="Van")
+        as_asset = RuleAsset.objects.get(pk=house.pk)
+        self.refused(self.patch(house, title="x"), title=1)
+        self.refused(self.patch(as_asset, title="x"), title=1)
+        self.assertEqual(self.remove(as_asset).status_code, 403)
+        self.assertEqual(self.patch(asset, title="Lorry").status_code, 200)
+        self.assertEqual(self.remove(asset).status_code, 200)
+        self.assertEqual(list(RuleHouse.objects.values_list("title", "rooms")), [("Mill", 3)])
+
+    # -- 2.146 ---------------------------------------------------------
+    def test_2_146_several_records_at_once(self):
+        """
+        Scenario 2.146: the endpoint for several records.
+        Given: a house and an asset, and desks of which one is hidden, closed by a restriction
+        When: the assets are changed and deleted together, and the hidden desk is changed with another
+        Then: the house refuses both, nothing is written; the hidden desk does not exist. With LEX_SEC_EDIT off
+              the house's own rules are not asked.
+        """
+        class Closed(ModelModificationRestriction):
+            def can_be_modified(self, instance, user, violations):
+                return False
+
+        house, asset = RuleHouse.objects.create(title="Mill", rooms=3), RuleAsset.objects.create(title="Van")
+        assets = f"{self.url_many('ruleasset')}?ids={house.pk}&ids={asset.pk}"
+        self.refused(self.client.patch(assets, {"title": "x"}, format="json"), title=1)
+        answer = self.client.delete(assets)
+        self.assertEqual((answer.status_code, answer.json()["ids"]), (400, [house.pk]))
+        self.assertEqual(set(RuleAsset.objects.values_list("title", flat=True)), {"Mill", "Van"})
+
+        seen, unseen = RuleDesk.objects.create(name="Alder"), RuleDesk.objects.create(name="hidden")
+        with mock.patch.object(RuleDesk, "modification_restriction", Closed(), create=True):
+            desks = f"{self.url_many('ruledesk')}?ids={seen.pk}&ids={unseen.pk}"
+            self.assertEqual(self.client.patch(desks, {"team": "b"}, format="json").status_code, 404)
+        with mock.patch.dict(os.environ, {"LEX_SEC_EDIT": "false"}):
+            self.assertEqual(self.remove(RuleAsset.objects.get(pk=house.pk)).status_code, 200)

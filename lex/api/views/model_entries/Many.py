@@ -2,7 +2,7 @@ import logging
 import traceback
 
 from lex.api.filter_policy import safe_default_order
-from lex.api.security import delete_allowed, edit_denial, refusal, write_denial
+from lex.api.security import as_children, delete_allowed, edit_denial, refusal, write_denial
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend, apply_read_restriction
 from lex.api.views.model_entries.mixins.ModelEntryProviderMixin import ModelEntryProviderMixin
 from lex.audit_logging.mixins.BulkAuditLogMixin import BulkAuditLogMixin
@@ -132,7 +132,8 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
         targets = list(queryset)
         # permission_delete for every row, as for a single delete (LEX_SEC_EDIT).
         if strict("EDIT"):
-            refused = [instance.pk for instance in targets if not delete_allowed(request, instance)]
+            refused = [instance.pk for instance in targets if not all(
+                delete_allowed(request, one) for one in (instance, *as_children(instance)))]
             if refused:
                 return refusal("DELETE_NOT_ALLOWED", "You may not delete some of these records.", ids=refused)
         payloads = [self.get_serializer(instance).data for instance in targets]

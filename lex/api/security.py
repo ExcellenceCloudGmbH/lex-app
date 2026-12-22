@@ -32,6 +32,7 @@ import logging
 import re
 from typing import Any, Callable, Iterable, Mapping, Optional
 
+from django.db.models import OneToOneRel
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -265,6 +266,21 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     return violations
 
 
+def as_children(instance) -> list:
+    """The same record as the models that inherit from its model hold it (multi-table inheritance).
+
+    Whoever writes a parent's row writes the child's record, so the child's rules count as well.
+    """
+    found = []
+    meta = getattr(type(instance), "_meta", None)
+    for relation in meta.get_fields(include_hidden=True) if meta is not None else ():
+        if isinstance(relation, OneToOneRel) and relation.parent_link:
+            child = relation.related_model._base_manager.filter(**{relation.field.attname: instance.pk}).first()
+            if child is not None:
+                found += [child, *as_children(child)]
+    return found
+
+
 def is_django_auth_model(model) -> bool:
     """Django's user, group and permission models (no lex permission hooks)."""
     from django.contrib.auth import get_user_model
@@ -351,6 +367,12 @@ def edit_denial(request, instance, data: Mapping[str, Any], serializer=None,
     if not strict("EDIT"):
         return None
     violations = edit_violations(request, instance, data, serializer, ignore)
+    for child in as_children(instance) if violations is not None else ():
+        more = edit_violations(request, child, data, serializer, ignore)
+        if more is None:
+            violations = None
+            break
+        violations = sorted({*violations, *more})
     if violations is None:
         return refusal("EDIT_NOT_ALLOWED", f"You may not edit this {type(instance).__name__}.")
     if violations:
