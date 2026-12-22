@@ -118,6 +118,25 @@ def _lex_model_can_read():
     return LexModel.can_read
 
 
+def _left_out_values(root, version, fields) -> dict:
+    """The values of ``fields``, which the history of ``root`` leaves out (``excluded_fields``).
+
+    A rule may decide by them, so they come from the record as it is now; ``LookupError`` when it is gone. A model
+    without a rule of its own is not asked by value: the fields have their defaults.
+    """
+    from lex.core.security_flags import strict
+
+    values = {field.attname: field.get_default() for field in fields}
+    hooks = ("permission_read", "can_read", "permission_export", "can_export")
+    if not fields or all(getattr(root, hook, None) is getattr(LexModel, hook) for hook in hooks):
+        return values
+    pk = getattr(version, root._meta.pk.attname)
+    stored = root._base_manager.filter(pk=pk).values(*values).first()
+    if stored is None and strict("FAIL_CLOSED"):
+        raise LookupError(f"The history of {root.__name__} leaves out {sorted(values)}, and record {pk} is gone.")
+    return stored or values
+
+
 def _keeps_lex_model_can_read(instance) -> bool:
     """Whether ``instance`` reads through LexModel's own ``can_read``.
 
@@ -526,10 +545,11 @@ class LexSerializer(serializers.ModelSerializer):
         root = _resolve_history_source_model(type(instance))
         if root is None:
             return instance
-        # As Django makes a record it read: every value by position, none new. A field no version keeps has its default.
+        # As Django makes a record it read: every value by position, none new.
         fields = root._meta.concrete_fields
+        left_out = _left_out_values(root, instance, [f for f in fields if not hasattr(instance, f.attname)])
         target = root.from_db(instance._state.db, [field.attname for field in fields], [
-            getattr(instance, field.attname) if hasattr(instance, field.attname) else field.get_default()
+            left_out[field.attname] if field.attname in left_out else getattr(instance, field.attname)
             for field in fields
         ])
         # Every version has the record's key: a decision remembered for one must not answer for the others.

@@ -14,7 +14,7 @@
 | 2. CRUD via REST API | 14 | 146 | 37 | 0 | 0 |
 | 3. Validation Hooks | 7 | 38 | 6 | 0 | 0 |
 | 4. Permissions | 25 | 282 | 106 | 2 | 0 |
-| 5. History & Bitemporal | 15 | 134 | 40 | 6 | 3 |
+| 5. History & Bitemporal | 15 | 135 | 41 | 6 | 3 |
 | 6. Audit Logging | 22 | 175 | 43 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
 | 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
@@ -195,7 +195,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 5m | Edit-time correctness + as_of time-travel round trip | 5.98-5.103 | complete | 5 | 0 | 1 | end-to-end edited_at → Z serialization → parse_as_of_datetime → get_queryset_as_of chain; 5.101 xfail(strict) pins BUG-026 (edited_at vs valid_from/sys_from clock-read gap) |
 | 5n | Reconcile floor (PR #695, in flight; reserved, not on this branch) | 5.104-5.109 | in-flight | 0 | 0 | 0 | allocated by PR #695 (feat/bitemporal-activation-reconcile); reserved here so 5o cannot collide with it when both merge |
 | 5o | In-database activation applier (pg_cron → lex_apply_due_activations()) | 5.110-5.129 | complete | 20 | 0 | 0 | the database applies future-dated changes; lex-app only records them and arms its legacy timer only while the applier heartbeat is stale. PostgreSQL only (auto-skip elsewhere). Design: docs/superpowers/specs/2026-09-16-bitemporal-activation-applier-design.md |
-| 5p | Each version, and each record of a version, by its own values | 5.130-5.134 | complete | 5 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134) |
+| 5p | Each version, and each record of a version, by its own values | 5.130-5.135 | complete | 6 | 0 | 0 | corrections of a version (5.130), a project's serializer that reads self.instance (5.131), a model with an __init__ of its own (5.132, 5.133), a key not called id and a record that never existed (5.134), a rule that reads a field the history leaves out (5.135) |
 
 ## 6. Audit Logging (`audit_logging`)
 

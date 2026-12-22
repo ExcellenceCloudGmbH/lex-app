@@ -120,6 +120,22 @@ class HistSlot(LexModel):
         return True
 
 
+class HistPart(LexModel):
+    """Read while ``open`` only, by a field that its history leaves out."""
+
+    title = models.CharField(max_length=50)
+    status = models.CharField(max_length=20, default="open")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 5") if self.status == "open" else PermissionResult.deny("cluster 5")
+
+    def permission_list(self, uc):
+        return True
+
+
 ALL_MODELS = [HistSimpleItem, HistAtomicCalc, HistNonAtomicCalc]
 
 HIST_SIMPLE = "histsimpleitem"

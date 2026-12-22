@@ -174,7 +174,7 @@ A few cases follow from the same rule:
 - **Paths through a foreign key**, such as `bonus__amount`: the user must be able to read every record of the other model, and the field on each. The foreign key itself (`bonus`, `bonus__id`) only needs its own field.
 - **Sorting by a foreign key** also uses the other model's `Meta.ordering`.
 - **`Meta.ordering`** by such a field is replaced by the primary key; nobody asked for it, so nothing is refused.
-- **History tables and `as_of`** are judged by every version, so a version that hid the field counts.
+- **History tables and `as_of`** are judged by every version, so a version that hid the field counts. A field that the history leaves out (`excluded_fields`) is taken from the record as it is now; if that record is gone, the version is withheld.
 - **The audit log** can't be filtered or sorted by `payload`.
 - **A rule that raises** hides every field, unless `LEX_SEC_FAIL_CLOSED` is off.
 - **The global search** looks only at fields the API gives out as they are stored, and finds a record only by text that the record shows to the user.

@@ -4,7 +4,7 @@ Intent: ``permission_read`` may answer by a value that changed. A version, and w
 correction, is shown to whoever may read those values. A project's own serializer and a model's own ``__init__`` work
 in a history as they do for a stored record, and a history says no more than "not found" about a record that is not
 the caller's to read.
-Cluster 5p -- scenarios 5.130-5.134. Type: E.
+Cluster 5p -- scenarios 5.130-5.135. Type: E.
 Covers: lex/api/views/model_entries/History.py, lex/api/serializers/base_serializers.py (``_unwrap_instance``,
 ``_get_base_user_context``, ``model2serializer``, ``_wrap_custom_serializer``).
 Run: python -m lex pytest lex/test_project/tests/history/test_5p_versions_judged_one_by_one.py -v
@@ -21,11 +21,14 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import serializers
+from simple_history import register
 
-from lex.core.models.LexModel import PermissionResult
+from lex.core.models.LexModel import LexModel, PermissionResult
+from lex.core.services.StandardHistory import StandardHistory
+from lex.process_admin.utils.model_registration import ModelRegistration
 from lex.test_project.tests._e2e_test_case import E2ETestCase
 
-from .models import ALL_MODELS, HistSlot
+from .models import ALL_MODELS, HistPart, HistSlot
 
 pytestmark = pytest.mark.history
 
@@ -33,7 +36,14 @@ SLOT = "histslot"
 
 
 class TestCluster05p_VersionsJudgedOneByOne(E2ETestCase):
-    e2e_models = [*ALL_MODELS, HistSlot]
+    e2e_models = [*ALL_MODELS, HistSlot, HistPart]
+
+    @classmethod
+    def setUpClass(cls):
+        if not hasattr(HistPart, "history"):
+            register(HistPart, records_class=StandardHistory, excluded_fields=["status"])
+            ModelRegistration._register_standard_model(HistPart, [])
+        super().setUpClass()
 
     def setUp(self):
         super().setUp()
@@ -187,3 +197,35 @@ class TestCluster05p_VersionsJudgedOneByOne(E2ETestCase):
         unread, missing = (self.client.get(self.url_history(SLOT, key)) for key in (closed.pk, 99999))
         self.assertEqual((unread.status_code, unread.content), (404, missing.content))
         self.assertEqual(missing.status_code, 404)
+
+    # -- 5.135 ---------------------------------------------------------
+    def test_5_135_a_history_that_leaves_a_field_out(self):
+        """
+        Scenario 5.135: a rule that reads a field the history leaves out
+        Given: an open and a closed record of a model whose history leaves out the status its rule reads
+        When: their versions are read as a table, and their histories; then the open record is gone; then the model
+              has the default rule
+        Then: a version is judged by the status its record has now; without the record it is withheld, and with
+              LEX_SEC_FAIL_CLOSED off judged by the default; under the default rule nothing changes
+        """
+        opened, closed = HistPart.objects.create(title="One"), HistPart.objects.create(title="Two", status="closed")
+        self.assertFalse(hasattr(HistPart.history.model.objects.first(), "status"))
+
+        def titles():
+            return {row["title"] for row in self.extract_results(self.client.get(self.url_list("historicalhistpart")).data)}
+
+        self.assertEqual(titles(), {"One"})
+        self.assertEqual([row["snapshot"]["title"] for row in self.client.get(
+            self.url_history("histpart", opened.pk)).data], ["One"])
+        self.assertEqual(self.client.get(self.url_history("histpart", closed.pk)).status_code, 404)
+        HistPart.objects.filter(pk=opened.pk).delete()
+        with self.assertLogs("lex.api", "ERROR"):
+            self.assertEqual(titles(), set())
+        with mock.patch.dict(os.environ, {"LEX_SEC_FAIL_CLOSED": "false"}):
+            self.assertIn("One", titles())
+        scopes = mock.patch(
+            "lex.core.models.LexModel.UserContext._resolve_keycloak_scopes", return_value={"read", "list"})
+        grants = mock.patch(
+            "lex.api.views.model_entries.filter_backends.UserReadRestrictionFilterBackend.readable_ids", return_value=None)
+        with mock.patch.object(HistPart, "permission_read", LexModel.permission_read), scopes, grants:
+            self.assertEqual(titles(), {"One", "Two"})
