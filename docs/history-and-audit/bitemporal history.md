@@ -32,6 +32,7 @@ You don't need to configure anything. Every model that inherits from `LexModel` 
 from lex.core.models.LexModel import LexModel
 from django.db import models
 
+
 class Employee(LexModel):
     name = models.CharField(max_length=200)
     salary = models.DecimalField(max_digits=10, decimal_places=2)
@@ -45,6 +46,7 @@ That single class definition produces **three database tables** and **three Pyth
 | **Live data** | `Employee` | `TeamBudget_employee` | Current truth |
 | **History** (Level 1) | `HistoricalEmployee` | `TeamBudget_historicalemployee` | Valid-time snapshots |
 | **MetaHistory** (Level 2) | `MetaHistoricalEmployee` | `TeamBudget_employee_meta_history` | System-time snapshots |
+
 
 ## The Three-Layer Architecture
 
@@ -285,10 +287,6 @@ Each response entry includes:
 ```
 
 The `snapshot` contains all field values at that version, serialized through your model's default serializer. The `system_history` array contains the Level 2 meta records for that history row.
-
-Each version is judged by the model's read permission on its own values, in the plain list and with `as_of` alike. One
-the caller may not read keeps its dates and type, and comes with an empty `snapshot`, `user` and `change_reason` as
-`null`, and an empty `system_history`. A record the caller may not read answers 404.
 
 > [!important] Always send `as_of` in UTC
 > The `as_of` value is interpreted as **UTC**. Send an explicit designator — a trailing

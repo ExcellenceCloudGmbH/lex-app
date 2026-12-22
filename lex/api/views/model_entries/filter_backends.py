@@ -241,7 +241,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
 
         audit_logs = AuditLog.objects.filter(pk__in=queryset.values("audit_log_id"))
         readable = self._handle_auditlog(request, audit_logs).values("pk")
-        return queryset.filter(audit_log_id__in=readable)
+        return queryset.filter(audit_log_id__in=readable).select_related("audit_log__content_type")  # its record decides
 
     def _handle_auditlog(self, request, queryset):
         handled_resources, allowed_q = self._build_auditlog_db_visibility_filters(request)

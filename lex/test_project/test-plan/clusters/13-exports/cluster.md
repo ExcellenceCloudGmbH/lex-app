@@ -150,7 +150,7 @@ and response, so each is asserted on its own.
 
 ### 13l. Export columns that are no database column ✅
 
-**Scenario range:** 13.66–13.73. **Test file:** `lex/test_project/tests/exports/test_13l_computed_columns.py`. **Type:** E.
+**Scenario range:** 13.66–13.79. **Test file:** `lex/test_project/tests/exports/test_13l_computed_columns.py`. **Type:** E.
 
 | # | Scenario | Expected |
 | --- | --- | --- |
@@ -162,3 +162,9 @@ and response, so each is asserted on its own.
 | 13.71 | Rows without values, when no key is asked for | The key is written in front |
 | 13.72 | An export right on the history table | Counts for the versions |
 | 13.73 | Names where the grants decide | API keys and superusers get them, others the key |
+| 13.74 | A hidden field under another name | Neither name has its value |
+| 13.75 | `lex_export_methods` that is no list of names | Names no method |
+| 13.76 | A related record that may not be exported | Its name is left out, grouping by it refused |
+| 13.77 | A record that is gone when its row is judged | Left out |
+| 13.78 | A rule that names no field of the model | The record is left out |
+| 13.79 | Text like a formula, a number or an address | Stays text, in cells and titles |

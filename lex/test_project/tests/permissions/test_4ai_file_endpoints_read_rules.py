@@ -6,7 +6,8 @@ for SharePoint a download, a share link and a preview link. Each answers "not
 found" for a record the caller may not read, a field the record hides, a field
 that is no file and a record that doesn't exist, before SharePoint is asked.
 Cluster 4ai — scenarios 4.280–4.282. Type: E.
-Covers: lex/api/views/file_operations/FileDownload.py, lex/api/views/sharepoint/.
+Covers: lex/api/views/file_operations/FileDownload.py, and in lex/api/views/sharepoint/
+SharePointFileDownload.py, SharePointShareLink.py and SharePointPreview.py.
 Run: python -m lex pytest lex/test_project/tests/permissions/test_4ai_file_endpoints_read_rules.py -v
 """
 

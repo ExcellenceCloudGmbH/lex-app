@@ -86,6 +86,9 @@
 | BUG-074 | **An export took any attribute of a model for a column.** | Critical | 13 (13l) | `test_13_66` … `test_13_70` | **Resolved** (2026-12-22: fields, properties, what a serializer gives out, and methods named in `lex_export_methods`; without a switch). |
 | BUG-075 | **A rule in a model's own `can_read` was not asked for single records, histories and the audit log.** | High | 2 (2o) | `test_2_147` … `test_2_149` | **Resolved** (2026-12-22: it counts beside `permission_read`, behind `LEX_SEC_NOT_FOUND` and `LEX_SEC_READ_SURFACES`). |
 | BUG-076 | **A record of an inheriting model was shown through its parent model whatever its own rule said.** | High | 2 (2o) | `test_2_151` | **Resolved** (2026-12-22: judged by its own rule as well, behind `LEX_SEC_NOT_FOUND`). |
+| BUG-077 | **A field that a serializer gives another name was not judged by the rule of the field behind it.** | Critical | 2 (2p) | `test_2_154` … `test_2_161`, `test_13_74` | **Resolved** (2026-12-22: every check that starts from a serializer's field goes through its `source`; a value of a related record follows that record's rules). |
+| BUG-078 | **An audit entry, its state and their exports told more of a record than the payload.** | High | 6 (6z) | `test_6_189` … `test_6_194` | **Resolved** (2026-12-22: name, state, error and traceback follow the decision made for the payload, and an export gives what the API gives). |
+| BUG-079 | **Text in an export could become a formula or a link.** | Medium | 13 (13l) | `test_13_79` | **Resolved** (2026-12-22: text is written as text on every path). |
 
 ---
 

@@ -36,6 +36,7 @@ from django.db.models import OneToOneRel
 from rest_framework import status
 from rest_framework.response import Response
 
+from lex.api.utils.field_sources import field_behind, source_of
 from lex.core.security_flags import expose_tracebacks, is_superuser, strict
 
 logger = logging.getLogger(__name__)
@@ -242,8 +243,8 @@ def _keys(records: Any) -> set:
     return {str(getattr(one, "pk", one)) for one in records}
 
 
-def _changed(serializer, key: str, raw: Any, instance, name: str) -> bool:
-    if instance._meta.get_field(name).many_to_many:
+def _changed(serializer, key: str, raw: Any, instance, name: str, dotted: bool = False) -> bool:
+    if not dotted and instance._meta.get_field(name).many_to_many:
         return _keys(raw) != _keys(getattr(instance, name).values_list("pk", flat=True))
     field = serializer.fields.get(key) if serializer is not None else None
     try:
@@ -259,7 +260,10 @@ def _changed(serializer, key: str, raw: Any, instance, name: str) -> bool:
             new_value = model_field.to_python(raw)
     except Exception:
         return True
-    old_value = getattr(instance, name, None)
+    try:
+        old_value = field.get_attribute(instance) if dotted else getattr(instance, name, None)
+    except Exception:
+        return True
     if hasattr(old_value, "pk") and not hasattr(new_value, "pk"):
         old_value = old_value.pk
     if hasattr(new_value, "pk") and hasattr(old_value, "pk"):
@@ -282,6 +286,21 @@ def readable_names(request, instance, names: set) -> set:
     return (allowed & many) | (set(shown) & (names - many))
 
 
+def edit_result(request, instance):
+    """``permission_edit`` for one record; everything where the model has none."""
+    from lex.core.models.LexModel import PermissionResult, UserContext
+
+    if not hasattr(instance, "permission_edit"):
+        return PermissionResult.allow_all("no permission_edit")
+    return guarded(
+        instance.permission_edit,
+        UserContext.from_request(request, instance),
+        deny=PermissionResult.deny("permission_edit raised"),
+        allow=PermissionResult.allow_all("permission_edit raised (legacy allow)"),
+        what=f"{type(instance).__name__}.permission_edit",
+    )
+
+
 def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
                     ignore: Iterable[str] = ()) -> Optional[list]:
     """Fields in ``data`` the caller may not change, or ``None`` if the record is not editable at all.
@@ -290,19 +309,13 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     included, and only when the value actually changes — the same rules as
     ``@add_permission_checks``. A field the caller may not read counts whatever
     its value, so that the answer is always the same.
-    """
-    from lex.core.models.LexModel import PermissionResult, UserContext
 
+    A key is the name of a serializer's field, which may stand for a model field of another name
+    (:mod:`lex.api.utils.field_sources`), or for one of a related record, which that record's own rules decide.
+    """
     if not hasattr(instance, "permission_edit"):
         return []
-    context = UserContext.from_request(request, instance)
-    result = guarded(
-        instance.permission_edit,
-        context,
-        deny=PermissionResult.deny("permission_edit raised"),
-        allow=PermissionResult.allow_all("permission_edit raised (legacy allow)"),
-        what=f"{type(instance).__name__}.permission_edit",
-    )
+    result = edit_result(request, instance)
     model_fields = {f.name: f for f in (*instance._meta.concrete_fields, *instance._meta.many_to_many)}
     if not result.allowed:
         return None
@@ -313,19 +326,58 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     for key, raw in (data or {}).items():
         if key in skip or key.startswith(("lexReserved", "lex_reserved")) or key.endswith("__short_description"):
             continue
-        name = _field_name(key, model_fields)
+        given = serializer.fields.get(key) if serializer is not None else None
+        source = source_of(key, given)
+        if source is not None and given.read_only:
+            continue  # nothing is written
+        name = source and field_behind(type(instance), source)
+        name = name if name in model_fields else _field_name(key, model_fields)
         if name is None:
             continue
         field = model_fields[name]
+        dotted = source is not None and "." in source and field_behind(type(instance), source) == name
+        if dotted and field.is_relation:
+            try:
+                raw = given.to_internal_value(raw)
+            except Exception:
+                pass  # refused by the validation, if the caller may write it at all
+            if name not in readable or _related_write_refused(request, instance, source, raw, name in editable):
+                violations.append(key)
+            continue
         if not getattr(field, "editable", True) or field.primary_key:
             continue
         if name in editable:
             continue
         if field.many_to_many and hasattr(data, "getlist"):
             raw = data.getlist(key)  # A form sends one value per related record.
-        if name not in readable or _changed(serializer, key, raw, instance, name):
+        if name not in readable or _changed(serializer, key, raw, instance, name, dotted):
             violations.append(key)
     return violations
+
+
+def _related_write_refused(request, instance, source: str, value: Any, editable: bool) -> bool:
+    """Whether the caller may not write ``value`` to ``source``, a field of a record ``instance`` leads to.
+
+    Every record on the way must be readable, and the last one's ``permission_edit`` must allow the field. Where there
+    is no such record, or its key is written, the foreign key itself would change: ``editable`` says whether it may.
+    """
+    step, rest = source.split(".", 1)
+    record = getattr(instance, step, None)
+    if record is None:
+        return not editable
+    if not is_readable(request, record):
+        return True
+    behind = field_behind(type(record), rest)
+    if "." not in rest:
+        if behind == record._meta.pk.name:
+            return not editable and str(value) != str(record.pk)
+        violations = _violations(request, record, {rest: value})
+        return violations is None or bool(violations)
+    if behind is None or behind not in readable_names(request, record, {behind}):
+        return True
+    rule = edit_result(request, record)
+    return _related_write_refused(
+        request, record, rest, value, bool(rule.allowed) and behind in rule.get_fields({behind}))
 
 
 def as_children(instance, deep: bool = True) -> list:
@@ -401,6 +453,20 @@ def list_denied(request, model_class) -> bool:
     return not allowed
 
 
+#: A record's fields that hold why its calculation failed.
+REASON_FIELDS = frozenset({"calculation_error_message", "error_message"})
+
+
+def reason_shown(model_class, visible) -> bool:
+    """Whether a caller who sees the fields ``visible`` of a record may read why it failed, the traceback included.
+
+    ``visible`` is ``None`` when no rule limits the fields. A model without such a field tells it to its readers.
+    """
+    if visible is None or model_class is None:
+        return True
+    return bool(visible) and REASON_FIELDS & {field.name for field in model_class._meta.concrete_fields} <= set(visible)
+
+
 def error_detail(body: Mapping[str, Any]) -> dict:
     """``body`` without its ``traceback`` key unless tracebacks may be shown (LEX_SEC_TRACEBACKS)."""
     cleaned = dict(body)
@@ -420,6 +486,18 @@ def refusal(code: str, detail: str, **extra) -> Response:
     return Response(body, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _violations(request, instance, data: Mapping[str, Any], serializer=None,
+                ignore: Iterable[str] = ()) -> Optional[list]:
+    """:func:`edit_violations` of the record, and of the same record as inheriting models hold it."""
+    violations = edit_violations(request, instance, data, serializer, ignore)
+    for child in as_children(instance) if violations is not None else ():
+        more = edit_violations(request, child, data, serializer, ignore)
+        if more is None:
+            return None
+        violations = sorted({*violations, *more})
+    return violations
+
+
 def edit_denial(request, instance, data: Mapping[str, Any], serializer=None,
                 ignore: Iterable[str] = ()) -> Optional[Response]:
     """The 400 answer for a write the caller may not make, or ``None``.
@@ -429,13 +507,7 @@ def edit_denial(request, instance, data: Mapping[str, Any], serializer=None,
     """
     if not strict("EDIT"):
         return None
-    violations = edit_violations(request, instance, data, serializer, ignore)
-    for child in as_children(instance) if violations is not None else ():
-        more = edit_violations(request, child, data, serializer, ignore)
-        if more is None:
-            violations = None
-            break
-        violations = sorted({*violations, *more})
+    violations = _violations(request, instance, data, serializer, ignore)
     if violations is None:
         return refusal("EDIT_NOT_ALLOWED", f"You may not edit this {type(instance).__name__}.")
     if violations:

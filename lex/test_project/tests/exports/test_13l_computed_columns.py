@@ -3,7 +3,7 @@
 Intent: an export reads. A column is a field, a property, what a serializer or the manager gives out, the record's
 name, or a method the model names for it; every other name is left out, and nothing of the model runs because of it.
 A column that leads to another record follows that record's rules, as a foreign key does.
-Cluster 13l -- scenarios 13.66-13.73. Type: E.
+Cluster 13l -- scenarios 13.66-13.79. Type: E.
 Covers: lex/api/utils/export_columns.py, lex/api/views/file_operations/ModelExport.py.
 Run: python -m lex pytest lex/test_project/tests/exports/test_13l_computed_columns.py -v
 """
@@ -11,13 +11,18 @@ Run: python -m lex pytest lex/test_project/tests/exports/test_13l_computed_colum
 from __future__ import annotations
 
 from contextlib import nullcontext
+from io import BytesIO
 from unittest import mock
 
+import openpyxl
 import pytest
 from rest_framework import serializers
 
+from lex.api.views.file_operations.ModelExport import ModelExportView
 from lex.core.models.CalculationModel import CalculationModel
 from lex.core.models.LexModel import LexModel, PermissionResult
+from lex.test_project.tests.crud_api.rule_models import RuleDesk, RulePay
+from lex.test_project.tests.crud_api.write_models import WriteTag
 from lex.test_project.tests.queries.models import QueryDefaultPermissionItem
 
 from . import test_13k_read_rules as read_rules
@@ -39,8 +44,10 @@ pytestmark = pytest.mark.exports
 DEFAULT = mock.patch.object(ExportActingItem, "permission_export", LexModel.permission_export)
 
 
-class TestCluster13l_ComputedColumns(read_rules.ReadRulesCase):
-    e2e_models = [*read_rules.ReadRulesCase.e2e_models, ExportActingItem]
+class ActingCase(read_rules.ReadRulesCase):
+    """Orders for the three items, and records with computed columns that lead to them."""
+
+    e2e_models = [*read_rules.ReadRulesCase.e2e_models, ExportActingItem, ExportPointer, WriteTag, RuleDesk, RulePay]
 
     def setUp(self):
         super().setUp()
@@ -55,6 +62,8 @@ class TestCluster13l_ComputedColumns(read_rules.ReadRulesCase):
         with DEFAULT:
             return self._rows(self._grid("name", *columns, model=ACTING, **more))
 
+
+class TestCluster13l_ComputedColumns(ActingCase):
     # -- 13.66 ---------------------------------------------------------
     def test_13_66_an_export_runs_no_method(self):
         """
@@ -257,3 +266,152 @@ class TestCluster13l_KeysAndRights(read_rules.ReadRulesCase):
         self.user.save()
         self.authenticate_as_api_key(name="Callback")
         self.assertEqual(cells(), (str(item), "Mill"))
+
+
+class TestCluster13l_NamesAndRows(ActingCase):
+    # -- 13.74 ---------------------------------------------------------
+    def test_13_74_a_field_with_another_name(self):
+        """
+        Scenario 13.74: a serializer that gives a hidden field, and a field of a related record, another name
+        Given: a record whose salary is hidden, at a desk that may not be read
+        When: both names of each are exported from the grid, and the table without a grid
+        Then: neither value is in the sheet, under any name; the project's own columns are
+        """
+        self.user.is_superuser = False
+        self.user.save()
+        desk = RuleDesk.objects.create(name="hidden desk")
+        RulePay.objects.create(name="Kim", salary=51235123, desk=desk)
+        sheets = [self._rows(self._grid(
+            "name", "salary", "wage", "band", "desk", "desk.name", "desk_name", "desk_label", "double", model="rulepay",
+        )), self._rows(self._plain("rulepay"))]
+        self.assertEqual([rows[0]["name"] for rows in sheets], ["Kim"] * 2)
+        self.assertEqual([rows[0]["desk"] for rows in sheets], [desk.pk] * 2)
+        for value in ("51235123", "Grade one", "hidden desk"):
+            self.assertNotIn(value, str(sheets))
+
+    # -- 13.75 ---------------------------------------------------------
+    def test_13_75_an_option_that_is_no_list_of_names(self):
+        """
+        Scenario 13.75: lex_export_methods given as a method, a property or True
+        Given: a model with a method and a property, exported from the grid
+        When: the option is each of these, and a list, a tuple and a set
+        Then: the first three name no method, and the export goes on; the others name theirs
+        """
+        for option in (lambda self: ["close_books"], property(lambda self: ["close_books"]), True, None):
+            with mock.patch.object(ExportActingItem, "lex_export_methods", option):
+                self.assertEqual(self._acting("label", "close_books")[0], {"name": "open", "label": "label open"})
+        self.assertNotIn("close_books", ExportActingItem.DONE)
+        for option in (["close_books"], ("close_books",), {"close_books"}):
+            with mock.patch.object(ExportActingItem, "lex_export_methods", option):
+                self.assertEqual(self._acting("close_books")[0]["close_books"], "closed")
+
+    # -- 13.76 ---------------------------------------------------------
+    def test_13_76_a_related_record_that_may_not_be_exported(self):
+        """
+        Scenario 13.76: the export right on the exported table alone
+        Given: pointers that may be exported, at an item that may be read and not exported
+        When: the rows of one group are exported with the item's name, and the pointers are grouped by the item's name
+        Then: the item's name is left out, and the grouping is refused; with the right on the item both are given
+        """
+        item = QueryDefaultPermissionItem.objects.create(name="Mill")
+        ExportPointer.objects.create(name="one", item=item)
+        self.scopes.stop()
+        self.user.is_superuser = False
+        self.user.save()
+
+        def answers(*scopes):
+            rights = {"ExportPointer": ["export"], "QueryDefaultPermissionItem": list(scopes)}
+            with self._granted([{"rsname": f"lex_app.{one}", "resource_set_id": None, "scopes": given}
+                                for one, given in rights.items()]):
+                row, = self._rows(self._grid("name", "item__short_description", model="exportpointer",
+                                             rowGroupCols=[read_rules._col("name")], groupKeys=["one"]))
+                grouped = self._grid("item__name", model="exportpointer", rowGroupCols=[read_rules._col("item__name")])
+                return row["item__short_description"], grouped.status_code
+
+        self.assertEqual(answers("read", "list"), (None, 400))
+        self.assertEqual(answers("read", "list", "export"), (str(item), 200))
+
+    # -- 13.77 ---------------------------------------------------------
+    def test_13_77_a_row_whose_record_is_gone(self):
+        """
+        Scenario 13.77: a record that disappears while the export is written
+        Given: a row that was read, and whose record can't be found when the row is judged
+        When: the export is written
+        Then: the row is left out, because nothing says what it may show
+        """
+        ExportRuledItem.objects.create(name="open", amount=5)
+        collect = ModelExportView._collect_ag_export_rows
+
+        def with_one_more(view, **given):
+            return [*collect(view, **given), {"id": 10**6, "name": "gone", "amount": 7}]
+
+        with mock.patch.object(ModelExportView, "_collect_ag_export_rows", with_one_more):
+            rows = self._rows(self._grid("name", "amount", model=RULED))
+        self.assertEqual([row["name"] for row in rows], ["open"])
+
+    # -- 13.78 ---------------------------------------------------------
+    def test_13_78_a_record_that_shows_no_field(self):
+        """
+        Scenario 13.78: a rule that allows a record and names no field the model has
+        Given: such a record beside an ordinary one
+        When: both are exported
+        Then: the first is left out, as one that may not be read
+        """
+        def rule(item, uc):
+            return PermissionResult.allow_fields({"no_such_field"} if item.state == "sealed" else {"name"}, "13l")
+
+        with mock.patch.object(ExportSealedItem, "permission_read", rule):
+            for resp in (self._plain(), self._grid("name")):
+                names = [row["name"] for row in self._rows(resp)]
+                self.assertEqual(sorted(names), ["open", "withheld"])
+
+    # -- 13.79 ---------------------------------------------------------
+    def test_13_79_text_stays_text(self):
+        """
+        Scenario 13.79: text that a spreadsheet could take for something else
+        Given: records whose text begins like a formula, a number or an address, and a column title that does
+        When: they are exported without a grid, from the grid with the default export right and with an own one, and
+              as one group; and with a number and a date beside them
+        Then: every cell and title holds the text as it is, no cell is a formula or a link; the number is a number and
+              the date a date
+        """
+        from datetime import date
+
+        texts = ["=1+1", "+1", "-1", "@x", "http://example.org/a", "mailto:a@example.org"]
+        for text in texts:
+            FastExportItem.objects.create(name=text, count=3, happened_on=date(2026, 5, 4))
+            ExportRuledItem.objects.create(name=text, amount=3)
+
+        def cells(resp):
+            sheet = openpyxl.load_workbook(BytesIO(b"".join(resp.streaming_content))).active
+            found = [cell for row in sheet.iter_rows() for cell in row]
+            self.assertEqual([cell.coordinate for cell in found if cell.hyperlink or cell.data_type == "f"], [])
+            titles = [cell.value for cell in sheet[1]]
+            return [dict(zip(titles, row)) for row in sheet.iter_rows(min_row=2)]
+
+        def titled(model, *fields, **request):
+            with mock.patch.object(self.client, "post", wraps=self.client.post) as sent:
+                self._grid("name", *fields, model=model, **request)
+            url, payload = sent.call_args.args
+            payload["ag_export"]["columns"][0]["headerName"] = "=2+2"
+            return cells(self.client.post(url, payload, format="json"))
+
+        grouped = {"rowGroupCols": [read_rules._col("count")], "groupKeys": ["3"]}
+        by_name = {"rowGroupCols": [read_rules._col("name")]}
+        for title, rows in {
+            "plain": ("name", cells(self._plain(FAST))), "plain, own rule": ("name", cells(self._plain(RULED))),
+            "streamed": ("=2+2", titled(FAST, "count", "happened_on")),
+            "streamed, computed": ("=2+2", titled(FAST, "display_label")),
+            "own rule": ("=2+2", titled(RULED, "amount")),
+            "one group": ("=2+2", titled(FAST, "count", **grouped)), "groups": ("=2+2", titled(FAST, **by_name)),
+        }.items():
+            with self.subTest(path=title):
+                name, rows = rows
+                self.assertEqual(sorted(row[name].value for row in rows), sorted(texts))
+                self.assertEqual({row[name].data_type for row in rows}, {"s"})
+                for row in rows:
+                    for number in {"count", "amount"} & set(row):
+                        if row[number].value is not None and title != "plain":
+                            self.assertEqual((row[number].value, row[number].data_type), (3, "n"))
+                    if "happened_on" in row:
+                        self.assertTrue(row["happened_on"].is_date)

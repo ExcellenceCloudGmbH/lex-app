@@ -5,6 +5,7 @@ from functools import lru_cache
 from rest_framework import serializers
 
 from lex.api.security import is_auth_outage
+from lex.api.utils.field_sources import field_behind, source_of
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
@@ -120,7 +121,11 @@ class PermissionAwareSerializerMixin:
                 if frontend_field_name.startswith('lexReserved'):
                     continue
 
-                backend_field_name = _camel_to_snake(frontend_field_name)
+                field_obj = self.fields.get(frontend_field_name)
+                source = source_of(frontend_field_name, field_obj)
+                backend_field_name = (
+                    source and field_behind(type(instance), source) or _camel_to_snake(frontend_field_name)
+                )
 
                 if backend_field_name not in model_field_names:
                     continue
@@ -128,7 +133,6 @@ class PermissionAwareSerializerMixin:
                     continue
 
                 # --- CHANGE DETECTION LOGIC ---
-                field_obj = self.fields.get(frontend_field_name)
                 if field_obj:
                     try:
                         # Convert incoming value to a Python object for accurate comparison

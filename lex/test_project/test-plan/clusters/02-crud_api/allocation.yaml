@@ -1,7 +1,7 @@
 cluster: 2
 slug: crud_api
 title: CRUD via REST API
-max_scenario: 153
+max_scenario: 161
 letters:
   a:
     title: Create (POST)
@@ -160,3 +160,15 @@ letters:
       record read through its parent model (2.151), what an API
       key reads of a model left to the grants (2.152), a parent model left to the grants (2.153). The other numbers up
       to 2.142 are allocated to batches on other branches.
+  p:
+    title: Fields that a serializer gives another name
+    scenarios: 2.154-2.161
+    status: complete
+    tests:
+      pass: 8
+      skip: 0
+      xfail: 0
+    note: >-
+      a change (2.154), a link (2.155) and what is read (2.156) follow the field behind the name; a name the model uses
+      for another field (2.157); the decorator, and queries (2.158); fields of related records, one and two steps away
+      (2.159, 2.160), and of a parent model (2.161).

@@ -105,3 +105,11 @@
 **Scenario range:** 2.135 – 2.138, 2.143 – 2.153. **Test file:** `lex/test_project/tests/crud_api/test_2o_write_rules.py`. **Type:** E. **Status:** ✅ Complete. 2.135 a many-to-many field is a field; 2.136 and 2.137 a refusal tells no hidden value or name; 2.138 a failed change's audit entry is read by who reads the record; 2.143 no link to a record one may not read; 2.144 its name is not shown; 2.145 a record written through its parent model keeps its own rules; 2.146 the same in the bulk endpoint; 2.147 a hidden field is answered the same whatever its value; 2.148 and 2.149 a record that can_read hides is not there; 2.150 API keys and superusers name the records the grants decide on; 2.151 a hidden record is not shown through its parent model; 2.152 an API key reads no table of a model left to the grants; 2.153 a parent model left to the grants doesn't show a hidden record of its child model.
 
 ---
+
+### 2p. Fields that a serializer gives another name ✅
+
+**Gap:** a rule names the model's fields, and a serializer may give one another name or give out a value of a related record.
+
+**Scenario range:** 2.154 – 2.161. **Test file:** `lex/test_project/tests/crud_api/test_2p_renamed_fields.py`. **Type:** E. **Status:** ✅ Complete. 2.154 a change is judged by the field behind the name; 2.155 so is a link, by record and by number; 2.156 so is what is read; 2.157 a name the model uses for another field; 2.158 the decorator, and no more queries for a longer list; 2.159 a field of a related record follows that record's rule; 2.160 the same two records away; 2.161 the same for a record of a parent model.
+
+---

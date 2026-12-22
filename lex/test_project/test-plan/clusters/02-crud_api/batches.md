@@ -143,3 +143,18 @@ The 2j unit fakes (`MagicMock` requests) now carry an empty `GET`, as every real
 | Status | ✅ Complete — BUG-067 to BUG-071, BUG-075, BUG-076 |
 
 ---
+
+### Batch 2p — Fields that a serializer gives another name ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 2.154 – 2.161 |
+| Type | E |
+| Files covered | `lex/api/utils/field_sources.py`, `lex/api/security.py`, `lex/api/serializers/base_serializers.py`, `lex/api/filter_policy.py`, `mixins/PermissionAwareSerializerMixin.py` |
+| Test file | `lex/test_project/tests/crud_api/test_2p_renamed_fields.py` |
+| Test classes | `TestCluster2p_RenamedFields` |
+| Fixtures | `RulePay` with `RulePaySerializer` in `rule_models.py`, and the models of 2o |
+| Tests landed | **8 pass / 0 fail** |
+| Status | ✅ Complete — BUG-077 |
+
+---

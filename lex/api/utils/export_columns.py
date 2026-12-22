@@ -22,6 +22,8 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Manager, Model, QuerySet
 from django.utils.functional import cached_property as django_cached_property
 
+from lex.api.utils.field_sources import field_behind
+
 logger = logging.getLogger(__name__)
 
 FIELD, VALUE, METHOD, TEXT = "field", "value", "method", "text"
@@ -37,13 +39,14 @@ def _framework_names() -> frozenset:
     return frozenset(dir(Model)) | frozenset(dir(LexModel)) | frozenset(dir(CalculationModel))
 
 
-def _given_out(model) -> Tuple[Set[str], Set[str]]:
-    """What the model's serializers give out, and the part of it that they read from the record under that name."""
+def given_out(model) -> Tuple[Set[str], Set[str], Set[str]]:
+    """What the model's serializers give out: every name, those they read from the record under that name, and those
+    whose value no other field stands behind (:mod:`lex.api.utils.field_sources`)."""
     from rest_framework.serializers import SerializerMethodField
 
     from lex.api.filter_policy import _container, _serializers
 
-    names, read, container = set(), set(), _container(model)
+    names, read, own, container = set(), set(), set(), _container(model)
     for serializer_class in _serializers(container) if container is not None else ():
         try:
             fields = serializer_class().fields.items()
@@ -52,9 +55,11 @@ def _given_out(model) -> Tuple[Set[str], Set[str]]:
         for name, field in fields:
             if not field.write_only:
                 names.add(name)
+                if field.source in (name, "*") or field_behind(model, field.source) is None:
+                    own.add(name)
                 if field.source == name and not isinstance(field, SerializerMethodField):
                     read.add(name)
-    return names, read
+    return names, read, own
 
 
 def _added(model) -> Set[str]:
@@ -69,11 +74,12 @@ class ExportColumns:
     """Reads the columns of one export. ``shown(record, own)`` says which fields of a record the export may hold.
 
     It answers ``None`` when the record hides nothing. ``own``: it is a record of the exported table itself, not one
-    reached from there.
+    reached from there. ``value_of(record, name)`` reads a value from a record.
     """
 
-    def __init__(self, shown: Callable[[Model, bool], Optional[Set[str]]]):
+    def __init__(self, shown: Callable[[Model, bool], Optional[Set[str]]], value_of: Callable[[Model, str], Any]):
         self._shown = shown
+        self._value_of = value_of
         self._names: dict = {}
 
     def relations(self, model, path: str) -> Optional[List[str]]:
@@ -123,9 +129,9 @@ class ExportColumns:
             return {key: self.cell(one) for key, one in value.items()}
         return value
 
-    def _names_of(self, model) -> Tuple[Set[str], Set[str], Set[str]]:
+    def _names_of(self, model) -> Tuple[Set[str], Set[str], Set[str], Set[str]]:
         if model not in self._names:
-            self._names[model] = (*_given_out(model), _added(model))
+            self._names[model] = (*given_out(model), _added(model))
         return self._names[model]
 
     def _kind(self, model, name: str) -> Optional[str]:
@@ -139,19 +145,21 @@ class ExportColumns:
             pass
         else:
             return FIELD if field.concrete and not field.many_to_many else None
-        given_out, read, added = self._names_of(model)
+        given, read, _, added = self._names_of(model)
         static = inspect.getattr_static(model, name, None)
         if isinstance(static, _PROPERTIES):
             owner = next(cls for cls in model.__mro__ if name in vars(cls))
-            return VALUE if name in given_out or not owner.__module__.startswith(_FRAMEWORK) else None
+            return VALUE if name in given or not owner.__module__.startswith(_FRAMEWORK) else None
         if static is not None:
             named = getattr(model, "lex_export_methods", None) or ()
             # A single name in brackets without a comma is text, whose parts are no names.
-            named = name in read or name in ((named,) if isinstance(named, str) else named)
+            named = (named,) if isinstance(named, str) else named
+            # Anything else than a collection of names, such as a method or ``True``, names nothing.
+            named = name in read or isinstance(named, (list, tuple, set, frozenset)) and name in named
             if inspect.isfunction(static) and named and name not in _framework_names():
                 return None if getattr(static, "alters_data", False) else METHOD
             return None
-        return VALUE if name in given_out or name in added else None
+        return VALUE if name in given or name in added else None
 
     def _may_show(self, model, name: str, kind: str, shown: Optional[Set[str]]) -> bool:
         if shown is None:
@@ -161,11 +169,11 @@ class ExportColumns:
         if kind == FIELD:
             return model._meta.get_field(name).name in shown
         # Another value may be worked out from any field, so the record must hide none.
-        return kind == TEXT or name in self._names_of(model)[0] or {f.name for f in model._meta.fields} <= shown
+        return kind == TEXT or name in self._names_of(model)[2] or {f.name for f in model._meta.fields} <= shown
 
     def _value(self, record: Model, name: str, kind: str) -> Any:
         try:
-            value = getattr(record, name, None)
+            value = self._value_of(record, name)
             if callable(value):
                 value = value() if kind in (METHOD, TEXT) else None
         except Exception:

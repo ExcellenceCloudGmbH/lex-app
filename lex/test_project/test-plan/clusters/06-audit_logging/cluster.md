@@ -128,3 +128,16 @@ When the change was triggered by a calculation, the audit entry's `calculation_i
 | 6.175 | no run-as user | author `Scheduler`, never blank |
 
 **Scenario range:** 6.173 – 6.175. **Test file:** `lex/test_project/tests/audit_logging/test_6v_scheduled_run_audit.py`. **Type:** E. **Status:** ✅ Complete (2026-11-10). Batch: [6v](batches.md).
+
+### 6z. What an entry says beside its payload ✅
+
+| Scenario | Description | Expected |
+| --- | --- | --- |
+| 6.189 | An entry of a record whose name is hidden | `<model> #<key>` instead of the name |
+| 6.190 | The same for its error message | That it failed, not why; no traceback |
+| 6.191 | The record's `short_description` | Shown to its readers |
+| 6.192 | 100 entries and states instead of 10 | No more queries per row than before |
+| 6.193 | Export and filter | Neither tells it |
+| 6.194 | Every way to export both tables | What the API gives |
+
+**Scenario range:** 6.189 – 6.194. **Test file:** `lex/test_project/tests/audit_logging/test_6z_entry_texts_follow_the_payload.py`. **Type:** E. **Status:** ✅ Complete. Batch: [6z](batches.md).

@@ -112,7 +112,6 @@ out of the filter model.
 | Status | Body | When |
 |---|---|---|
 | `400` | `{"field": "'notes' is not filterable."}` | `field` isn't a value-list column of this list, or the caller may not filter by it. The message is the same whatever the reason |
-| `400` | `{"code": "FILTER_NOT_ALLOWED", "detail": "…", "error": "…"}` | `field`, or a field in `filterModel`, is [[access-and-dashboards/permissions#Fields Hidden on Some Records\|hidden from the caller on some records]]. The list endpoint and exports answer the same. The fields endpoint may still give the column `value_list: true`: it doesn't read the records |
 | `400` | `{"filterModel": {"year": "'abc' is not a valid value for year."}}` | A `set` key that can't be read as the column's type — the list endpoint answers the same |
 | `400` | `{"filterModel": "must be an object"}` or `{"selected": "must be a list"}` | The body has the wrong shape |
 | `404` | | The model's `permission_list` refuses the caller — its list answers `404` too |

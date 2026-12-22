@@ -40,6 +40,7 @@ from django.db.models.manager import BaseManager
 from rest_framework import status
 from rest_framework.exceptions import APIException
 
+from lex.api.utils.field_sources import field_behind, source_of
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
@@ -79,14 +80,16 @@ def _container(model_class):
 
 
 def exposed_names(model_class) -> Set[str]:
-    """Every name a serializer registered for the model declares."""
+    """Every field the serializers registered for the model give out, by the model's name for it."""
     container = _container(model_class)
     if container is None:
         return set()
     names: Set[str] = set()
     for serializer_class in _serializers(container):
         try:
-            names.update(serializer_class().fields.keys())
+            for name, field in serializer_class().fields.items():
+                source = source_of(name, field)
+                names.add(source and field_behind(model_class, source) or name)
         except Exception:
             continue
     return names
@@ -168,8 +171,8 @@ def searchable_fields(container, request) -> list:
                 name for name, field in serializer_class().fields.items()
                 if not getattr(field, "write_only", False) and field.source == name and _renders_value_as_stored(field)
             }
-    if model_class._meta.model_name == "auditlog":
-        given.discard("payload")  # its values are left out entry by entry, by the rule of the record each entry names
+    # Left out entry by entry, by the rule of the record each entry names:
+    given.discard({"auditlog": "payload", "auditlogstatus": "error_traceback"}.get(model_class._meta.model_name))
     return [
         field for field in model_class._meta.concrete_fields
         if field.name in given and not field.is_relation and not is_sensitive_field_name(field.name)
@@ -416,7 +419,7 @@ def _is_key(model_class, field) -> bool:
 
 
 def _hidden_on_records(model_class, field, own: bool, request, varying: bool) -> bool:
-    if model_class._meta.model_name == "auditlog" and field.name == "payload":
+    if (model_class._meta.model_name, field.name) in (("auditlog", "payload"), ("auditlogstatus", "error_traceback")):
         return True  # its values are left out entry by entry, by the rule of the record each entry names
     if model_class._meta.model_name in EXEMPT_MODEL_NAMES:
         return False
