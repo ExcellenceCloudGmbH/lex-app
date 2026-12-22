@@ -356,7 +356,10 @@ What each flag does:
   sign-out fix signed the user out on any 403.
 - `FILTERS` — list filters and ordering only on fields the caller can see; the
   primary key is always allowed. Otherwise 400 `FILTER_NOT_ALLOWED`. A column the
-  caller may not filter by has no value list either.
+  caller may not filter by has no value list either. A field that is hidden on
+  some of the records the caller can read counts as one they can't see, for groups,
+  pivots, totals and exports too: see
+  [[access-and-dashboards/permissions#Fields Hidden on Some Records]].
 - `TRACEBACKS` — no server traceback in error responses unless `DEBUG` or
   `LEX_API_TRACEBACKS=true`.
 - `OIDC_REDIRECT` — `next` and `fail` on `/oidc/*` (sign-in, logout,

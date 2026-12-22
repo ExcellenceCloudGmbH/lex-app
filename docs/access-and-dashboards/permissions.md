@@ -128,6 +128,52 @@ class ExpenseReport(LexModel):
         return PermissionResult.allow_fields(set())  # row hidden
 ```
 
+## Fields Hidden on Some Records
+
+`permission_read` can hide a field on some records and show it on others. The list then leaves the value out record by record. A filter, a sort or a total is different: it is worked out over all records at once, so its answer would depend on values the user may not see.
+
+So a list uses a field in these ways only when the user may read it on **every record they can read**:
+
+- filtering, sorting and ordering, in the grid and in the list's URL
+- grouping, pivoting and totals
+- [[reference/Grid Filter API|value lists]]
+- exports that filter, sort, group or total by it
+
+Otherwise the request is refused with `400` and the code `FILTER_NOT_ALLOWED`. Records the user can't read at all don't count, and neither do the request's own filters: the answer is the same whichever rows are asked for.
+
+```python title="Bonus.py"
+class Bonus(LexModel):
+    employee = models.CharField(max_length=100)
+    department = models.CharField(max_length=100)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    is_confidential = models.BooleanField(default=False)
+
+    def permission_read(self, user_context: UserContext) -> PermissionResult:
+        if self.is_confidential and 'hr_manager' not in user_context.groups:
+            return PermissionResult.allow_all_except({'amount'})
+        return PermissionResult.allow_all()
+```
+
+An HR manager can sort by `amount` and total it. For everyone else both are refused as long as there is one confidential bonus. They can still list, filter and group by `employee` and `department`.
+
+A few cases follow from the same rule:
+
+- **Paths through a foreign key**, such as `bonus__amount`: the user must be able to read every record of the other model, and the field on each. The foreign key itself (`bonus`, `bonus__id`) only needs its own field.
+- **Sorting by a foreign key** also uses the other model's `Meta.ordering`.
+- **`Meta.ordering`** by such a field is replaced by the primary key; nobody asked for it, so nothing is refused.
+- **History tables and `as_of`** are judged by every version, so a version that hid the field counts.
+- **The audit log** can't be filtered or sorted by `payload`.
+- **A rule that raises** hides every field, unless `LEX_SEC_FAIL_CLOSED` is off.
+- **The global search** finds a record only by text that the record shows to the user.
+
+If your users need to total or sort by such a field, you can:
+
+- hide the whole record instead of the field (`PermissionResult.deny()`), so that the remaining records can be totalled
+- move the field to a model of its own, with its own `permission_read`
+- decide by user, not by record: a rule that shows the field on every record lets the list use it
+
+Models that keep the default `permission_read` are not affected. `LEX_SEC_FILTERS=false` switches the check off; see [[reference/Environment Variables#Security]].
+
 ## Keycloak Integration
 
 By default, permission methods fall back to Keycloak scopes. After running `lex init`, your project models are synced to Keycloak as Resources and your permission methods are registered as Scopes. Manage permissions at [Excellence Cloud](https://excellence-cloud.de).
