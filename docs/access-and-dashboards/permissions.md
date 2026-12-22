@@ -174,6 +174,18 @@ If your users need to total or sort by such a field, you can:
 
 Models that keep the default `permission_read` are not affected. `LEX_SEC_FILTERS=false` switches the check off; see [[reference/Environment Variables#Security]].
 
+## What an Export Contains
+
+An export contains what the user may both **read and export**. `permission_export` narrows `permission_read`, it never widens it:
+
+- A record the user may not read, or not export, is left out.
+- A cell is blank where its record hides the field from reading or from exports. If no record shows the field, a grid export leaves the column out.
+- Columns through a foreign key, such as `bonus.amount`, go by the rules of the record they come from. A related record the user may not read and export is written as its key instead of its name.
+- Groups, pivots and totals by a field that some records keep out of exports are refused with `400` and `FILTER_NOT_ALLOWED`.
+- A computed column (a property or method of the model that no serializer declares) is written only for records that hide nothing, because it may tell a hidden value.
+
+History tables and `as_of` exports go by each version's own values. `LEX_SEC_READ_SURFACES=false` lets the export right decide alone.
+
 ## Keycloak Integration
 
 By default, permission methods fall back to Keycloak scopes. After running `lex init`, your project models are synced to Keycloak as Resources and your permission methods are registered as Scopes. Manage permissions at [Excellence Cloud](https://excellence-cloud.de).
@@ -256,6 +268,6 @@ Permissions are enforced at every layer:
 - **Grid cells** — fields the user can't read are hidden; fields they can't edit are read-only
 - **Action buttons** — the Create and Delete buttons are hidden if the user doesn't have those permissions
 - **Inline editing** — attempting to edit a restricted field shows it as disabled
-- **Exports** — restricted fields are excluded from exported files
+- **Exports** — records and fields the user can't both read and export are left out of the file
 
 See [[using-the-app/the-grid/index|The Grid]] for how permissions appear in the user interface.

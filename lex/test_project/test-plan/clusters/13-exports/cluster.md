@@ -117,6 +117,25 @@ and response, so each is asserted on its own.
 
 **Scenario range:** 13.52. **Test file:** `lex/test_project/tests/exports/test_13j_value_list_filters.py`. **Type:** E. **Status:** ✅ Complete (2026-10-16). Batch: [13j](batches.md).
 
+### 13k. What the caller may both read and export
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 13.53 | plain export | hidden cells blank, unreadable records missing |
+| 13.54 | grid export | the same; a column no record shows is left out; a computed column only where nothing is hidden |
+| 13.55 | selected records | the same |
+| 13.56 | columns through a foreign key | by the rules of the related record |
+| 13.57 | the foreign key's own column | a record that may not be seen is written as its key |
+| 13.58 | a read rule and an export rule by record | each cell needs both |
+| 13.59 | groups and totals | a total of a field kept out of exports is refused |
+| 13.60 | history table and `as_of` | each version by its own state |
+| 13.61 | the export right on single records | those records only |
+| 13.62 | names that are no column | left out |
+| 13.63 | default permissions | same file, same number of queries |
+| 13.64 | `LEX_SEC_READ_SURFACES=false` | as before |
+
+**Scenario range:** 13.53–13.64. **Test file:** `lex/test_project/tests/exports/test_13k_read_rules.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [13k](batches.md).
+
 **What is explicitly NOT tested here:**
 
 - ❌ **Excel formatting cosmetics** (column widths, cell colours,

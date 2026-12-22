@@ -224,6 +224,90 @@ class FastExportItem(LexModel):
         return True
 
 
+class ExportSealedItem(LexModel):
+    """Cluster 13k: a record's ``state`` decides what it shows, and the default export right applies.
+
+    ``full`` shows everything, ``open`` hides ``secret``, ``sealed`` hides ``amount`` as well, and ``withheld`` may not
+    be read at all.
+    """
+
+    name = models.CharField(max_length=200)
+    state = models.CharField(max_length=16, default="open")
+    amount = models.IntegerField(default=0)
+    secret = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"Sealed<{self.name}>"
+
+    @property
+    def amount_label(self) -> str:
+        """A computed column that tells the amount."""
+        return f"{self.amount} EUR"
+
+    def permission_read(self, uc):
+        if self.state == "withheld":
+            return PermissionResult.deny("cluster 13k: withheld")
+        hidden = {"sealed": {"secret", "amount"}, "full": set()}.get(self.state, {"secret"})
+        return PermissionResult.allow_all_except(hidden, "cluster 13k: by state")
+
+    def permission_list(self, uc):
+        return True
+
+
+class ExportSealedOrder(LexModel):
+    """Cluster 13k: readable and exportable whole, and points at a record that may not be."""
+
+    name = models.CharField(max_length=200)
+    item = models.ForeignKey(
+        ExportSealedItem, null=True, blank=True, on_delete=models.SET_NULL, related_name="orders",
+    )
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 13k: order read-open")
+
+    def permission_list(self, uc):
+        return True
+
+
+class ExportRuledItem(LexModel):
+    """Cluster 13k: a read rule and an export rule that both vary by record.
+
+    ``unread`` hides ``region`` from reading, ``unexported`` hides ``amount`` from exports, ``kept`` may be read but
+    not exported.
+    """
+
+    name = models.CharField(max_length=200)
+    state = models.CharField(max_length=16, default="open")
+    amount = models.IntegerField(default=0)
+    region = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all_except({"region"} if self.state == "unread" else set(), "cluster 13k: read")
+
+    def permission_export(self, uc):
+        if self.state == "kept":
+            return PermissionResult.deny("cluster 13k: kept")
+        hidden = {"amount"} if self.state == "unexported" else set()
+        return PermissionResult.allow_all_except(hidden, "cluster 13k: export")
+
+    def permission_list(self, uc):
+        return True
+
+
+SEALED_MODELS = [ExportSealedItem, ExportSealedOrder, ExportRuledItem]
+SEALED = "exportsealeditem"
+SEALED_ORDER = "exportsealedorder"
+RULED = "exportruleditem"
+
 ALL_MODELS = [ExportCategory, ExportItem, ExportMaskedItem, FastExportItem]
 
 # URL names expected by ``process_admin_rest_api`` — lowercased model name.

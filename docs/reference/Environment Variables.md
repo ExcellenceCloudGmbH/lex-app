@@ -348,7 +348,8 @@ What each flag does:
   and its value lists 404; an unknown path under `api/` is a JSON 404, not the
   app's index page.
 - `READ_SURFACES` — history, global search, export and file download apply read
-  permission.
+  permission. An export holds what the user may both read and export, record by
+  record; see [[access-and-dashboards/permissions#What an Export Contains]].
 - `EDIT` — `permission_edit`, `permission_delete` and `permission_create` run on
   PATCH, PUT, bulk and `run_step`. A refusal is a 400 with
   `{code, detail, error}` (`EDIT_NOT_ALLOWED`, `DELETE_NOT_ALLOWED`,

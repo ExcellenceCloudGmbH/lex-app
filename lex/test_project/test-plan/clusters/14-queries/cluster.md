@@ -1089,8 +1089,9 @@ Walking the pages of a list shows every row once, so no paged order may leave tw
 | 14.93 | groups of a foreign key ordered by a repeated name | the foreign key's column ends the order |
 | 14.94 | `?ordering=` on a grouped grid | groups are not split |
 | 14.95 | export of a sorted grid | same order as the grid |
+| 14.119 | repeated and empty values, six block sizes | the pages together are the unpaged list, in its order |
 
-**Status:** ✅ Complete (2026-12-22) — 9 pass. Batch: [14m](batches.md).
+**Status:** ✅ Complete (2026-12-22) — 10 pass. Batch: [14m](batches.md).
 
 ### 14n. Fields hidden on some records ✅
 
@@ -1117,3 +1118,19 @@ A field that `permission_read` hides on some records may not decide anything tha
 | 14.112 | global search (PostgreSQL) | finds a record by what it shows |
 
 **Status:** ✅ Complete (2026-12-22) — 16 pass, 1 skip on SQLite. Batch: [14n](batches.md).
+
+### 14o. Every version judged by its own values ✅
+
+**Intent:** a rule may answer by a value that changed between two versions of a record. The answer
+for one version, or for the record as it is now, never decides another.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 14.113 | grid of a history table, both orders | each version shows its field by its own state |
+| 14.114 | GET list of a history table | the same |
+| 14.115 | filtered and sorted request, versions that may not be read | exactly the readable versions |
+| 14.116 | `as_of` | the state the records had then |
+| 14.117 | history of one record | each snapshot by its own state |
+| 14.118 | the memory of answers | a record, its versions and an unsaved copy never share an answer |
+
+**Status:** ✅ Complete (2026-12-22) — 6 pass. Batch: [14o](batches.md).

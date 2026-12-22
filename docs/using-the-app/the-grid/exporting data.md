@@ -55,6 +55,8 @@ The export captures the grid exactly as you're viewing it:
 | Column widths | ❌ Auto-fit in export |
 | Cell formatting (colors, fonts) | ❌ Plain data |
 
+A file never shows more than you may read. A cell stays blank where a record hides the value from you; see [[access-and-dashboards/permissions#What an Export Contains|what an export contains]].
+
 ## Exporting Grouped Data
 
 When rows are grouped, the export preserves the hierarchy. Group headers appear as labeled rows with aggregate values, and child rows are nested beneath them:

@@ -96,3 +96,18 @@ writing-plan batch blocks were recorded for this cluster.
 | Status | ✅ Complete — the design's §8 promise that a blank filters as blank and an empty selection as "no rows" consistently in the grid and the export. Mutations: the pre-14k Set translation fails it, and so does an export that drops the filter model while the list keeps it. |
 
 ---
+
+### Batch 13k — An export holds what the caller may both read and export ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 13.53 – 13.64 |
+| Type | E |
+| Files covered | `lex/api/views/file_operations/ModelExport.py` (`_restrict_export`, `get_exportable_fields_for_object`, `_check_exportable_totals`, `_make_judged_resolver`, `_shown_records`, `_apply_export_mask_to_ag_rows`), `lex/api/filter_policy.py` (`readable_rows`, `readable_keys`), `lex/api/views/model_entries/filter_backends.py` (`readable_ids`) |
+| Test file | `lex/test_project/tests/exports/test_13k_read_rules.py` |
+| Test classes | `TestCluster13k_ReadRules` |
+| Fixtures | `ExportSealedItem`, `ExportSealedOrder`, `ExportRuledItem` (new), `FastExportItem`, `QueryDefaultPermissionItem` (cluster 14) |
+| Tests landed | **12 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+
+---

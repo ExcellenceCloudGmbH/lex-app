@@ -102,8 +102,11 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
         return queryset.filter(**{f"{lookup_field}__in": ids})
 
     @staticmethod
-    def readable_ids(request, target_model):
-        """The keys the grants let the user read under the default ``permission_read``; ``None`` for every record."""
+    def readable_ids(request, target_model, scope="read"):
+        """The keys the grants let the user read under the default ``permission_read``; ``None`` for every record.
+
+        ``scope``: another right to ask for, such as ``"export"`` under the default ``permission_export``.
+        """
         resource_name = f"{target_model._meta.app_label}.{target_model.__name__}"
         user_permissions = getattr(request, "user_permissions", ()) or ()
 
@@ -117,7 +120,7 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                 continue
 
             scopes = perm.get("scopes") or ()
-            if "read" not in scopes:
+            if scope not in scopes:
                 continue
 
             resource_set_id = perm.get("resource_set_id")

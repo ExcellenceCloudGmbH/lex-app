@@ -76,7 +76,8 @@ def _container(model_class):
         return None
 
 
-def _serializer_field_names(model_class) -> Set[str]:
+def exposed_names(model_class) -> Set[str]:
+    """Every name a serializer registered for the model declares."""
     container = _container(model_class)
     if container is None:
         return set()
@@ -133,7 +134,7 @@ def _exposed_fields(model_class) -> Set[str]:
     from lex.api.serializers.sensitive_fields import is_sensitive_field_name
 
     model_fields = {f.name for f in model_class._meta.get_fields()}
-    allowed = (_serializer_field_names(model_class) | _limit_choices_keys(model_class)) & model_fields
+    allowed = (exposed_names(model_class) | _limit_choices_keys(model_class)) & model_fields
     extra = getattr(model_class, "lex_filterable_fields", None) or ()
     allowed |= set(extra) & model_fields
     return {name for name in allowed if not is_sensitive_field_name(name)}
@@ -222,19 +223,41 @@ def hidden_fields(serializer, instance, request) -> Set[str]:
 def _survey(model_class, request, every: bool = False) -> _Survey:
     """Judge every record of ``model_class`` once per request. ``every``: also those its manager leaves out."""
     cache, key = _cache(request), ("records", model_class, every)
-    if key in cache:
-        return cache[key]
+    if key not in cache:
+        manager = model_class._base_manager if every else getattr(model_class, "objects", model_class._default_manager)
+        cache[key] = _judge(manager.all(), request)
+    return cache[key]
+
+
+def readable_rows(queryset, request):
+    """``queryset`` without the rows the caller may not read, and the fields that some, and that no row shows.
+
+    For an export, which writes the rows itself. A model without a rule of its own is not read here.
+    """
+    from lex.api.views.model_entries.filter_backends import apply_read_restriction
+
+    if queryset.model._meta.model_name in EXEMPT_MODEL_NAMES or not judged_by_record(queryset.model):
+        return apply_read_restriction(queryset, request), frozenset(), frozenset()
+    survey = _cache(request).get(("records", queryset.model, False)) or _judge(queryset, request)
+    if survey.limited:
+        queryset = apply_read_restriction(queryset, request)
+    if survey.unreadable:
+        queryset = queryset.exclude(pk__in=survey.unreadable)
+    return queryset, frozenset(survey.hidden), frozenset(survey.hidden - survey.shown)
+
+
+def _judge(queryset, request) -> _Survey:
     from django.db.models import ForeignKey
 
     from lex.api.security import is_auth_outage
     from lex.api.serializers.base_serializers import LexSerializer
     from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
 
+    model_class = queryset.model
     backend, serializer, survey = UserReadRestrictionFilterBackend(), LexSerializer(), _Survey()
-    manager = model_class._base_manager if every else getattr(model_class, "objects", model_class._default_manager)
     # The list's own queryset, so that a rule that follows a foreign key costs no query per record.
     foreign_keys = [f.name for f in model_class._meta.fields if isinstance(f, ForeignKey)]
-    queryset = manager.all().select_related(*foreign_keys) if foreign_keys else manager.all()
+    queryset = queryset.select_related(*foreign_keys) if foreign_keys else queryset
     target, lookup = backend._get_default_permission_target(model_class)
     if target is not None:
         survey.limited = backend.readable_ids(request, target) is not None
@@ -260,26 +283,29 @@ def _survey(model_class, request, every: bool = False) -> _Survey:
             survey.hidden |= hidden
         if len(survey.shown) < len(fields):
             survey.shown |= fields - hidden
-    cache[key] = survey
     return survey
 
 
 def known_unreadable(model_class, request) -> Optional[list]:
-    """The keys the caller may not read, when this request has judged every record already; else ``None``.
-
-    Not for history tables: their rows are remembered under the record they belong to, so each list judges its own.
-    """
-    if _tracked_model(model_class) is not model_class:
-        return None
+    """The keys the caller may not read, when this request has judged every record already; else ``None``."""
     survey = _cache(request).get(("records", model_class, False))
     return None if survey is None else survey.unreadable
 
 
-def _is_forward_key(field) -> bool:
-    return bool(field.concrete and (field.many_to_one or field.one_to_one))
+def readable_keys(model_class, request) -> Optional[list]:
+    """Under the default rule: the keys the grants name, or ``None`` when they cover the whole model."""
+    from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
+
+    backend = UserReadRestrictionFilterBackend()
+    target, _ = backend._get_default_permission_target(model_class)
+    return None if target is None else backend.readable_ids(request, target)
 
 
-def _steps(model_class, field_path: str) -> Iterator[Tuple[Any, Any, bool]]:
+def is_forward_key(field) -> bool:
+    return bool(field is not None and field.concrete and (field.many_to_one or field.one_to_one))
+
+
+def path_steps(model_class, field_path: str) -> Iterator[Tuple[Any, Any, bool]]:
     """``(model, field, own)`` for every field a path reads. ``own``: it is a field of the listed record itself."""
     current, own = model_class, True
     parts = [part for part in field_path.split("__") if part]
@@ -292,7 +318,7 @@ def _steps(model_class, field_path: str) -> Iterator[Tuple[Any, Any, bool]]:
         related = getattr(field, "related_model", None)
         if not getattr(field, "is_relation", False) or related is None:
             return
-        if _is_forward_key(field):
+        if is_forward_key(field):
             following, key = parts[index + 1] if index + 1 < len(parts) else None, field.target_field
             if following is None:
                 return
@@ -314,14 +340,11 @@ def _hidden_on_records(model_class, field, own: bool, request, varying: bool) ->
         return False
     if not own:
         from lex.api.security import list_denied
-        from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
 
         if list_denied(request, model_class):
             return True
         if not judged_by_record(model_class):
-            backend = UserReadRestrictionFilterBackend()
-            target, _ = backend._get_default_permission_target(model_class)
-            return target is not None and backend.readable_ids(request, target) is not None
+            return readable_keys(model_class, request) is not None
         survey = _survey(model_class, request, every=True)
         if survey.unreadable or survey.limited:
             return True
@@ -354,7 +377,7 @@ def check_records(model_class, field_path: str, request, varying: bool = False) 
     """
     if not strict("FILTERS"):
         return
-    steps = list(_steps(model_class, field_path))
+    steps = list(path_steps(model_class, field_path))
     versions = _versions_model(model_class, request)
     if versions is not None and steps:
         steps.append((versions, steps[0][1], True))

@@ -370,13 +370,16 @@ class TestCluster04o_ReadSurfaces(_SecureDefaultsCase):
         """
         Scenario 4.93: an export contains only rows the caller may read.
         Given: two visible rows and one secret row
-        When: the model is exported
+        When: the model is exported by a user with the export right
         Then: the spreadsheet has two rows.
         """
         FilterBackendItem.objects.create(name="one")
         FilterBackendItem.objects.create(name="two")
         FilterBackendItem.objects.create(name="hidden", is_secret=True)
-        response = self.client.post(self.url_export(FILTER_BACKEND), data={}, format="json")
+        with mock.patch(
+            "lex.core.models.LexModel.UserContext._resolve_keycloak_scopes", return_value={"export", "read", "list"},
+        ):
+            response = self.client.post(self.url_export(FILTER_BACKEND), data={}, format="json")
         self.assertEqual(response.status_code, 200)
         frame = pd.read_excel(BytesIO(b"".join(response.streaming_content)), index_col=0)
         self.assertEqual(len(frame), 2)

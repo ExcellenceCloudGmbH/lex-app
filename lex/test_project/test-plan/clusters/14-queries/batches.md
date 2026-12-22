@@ -118,13 +118,13 @@
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 14.87 – 14.95 |
+| Scenario range | 14.87 – 14.95, 14.119 |
 | Type | E |
 | Files covered | `lex/api/views/model_entries/List.py` (`with_stable_order`, `CustomPageNumberPagination`, `_apply_leaf_order`, `_group_order_key`, `_execute_group_level`, `_execute_pivot_mode`), `lex/api/views/file_operations/ModelExport.py` (flat exports) |
 | Test file | `lex/test_project/tests/queries/test_14m_stable_paging.py` |
 | Test classes | `TestCluster14m_StablePaging` |
 | Fixtures | `QueryItem`, `QueryCategory` |
-| Tests landed | **9 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
+| Tests landed | **10 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
 
 ---
@@ -141,6 +141,21 @@
 | Fixtures | `QuerySealedItem`, `QuerySealedOrder` (new), `QueryMaskedItem` |
 | Tests landed | **16 pass / 0 fail / 1 skip** on SQLite; **17 pass** on PostgreSQL 18 |
 | Also changed | 14.62, 14.65, 14.73, 14.75, 4.164, 4.166, 4.172 and 4.174 cover the count per record with `LEX_SEC_FILTERS=false`; the default refuses these columns |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
+
+---
+
+### Batch 14o — Every version judged by its own values ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 14.113 – 14.118 |
+| Type | E |
+| Files covered | `lex/api/security.py` (`_memo_key`), `lex/api/views/model_entries/filter_backends.py` (`judged_rows`), `lex/api/filter_policy.py` (`known_unreadable`), `lex/api/views/model_entries/History.py` |
+| Test file | `lex/test_project/tests/queries/test_14o_versions_judged_apart.py` |
+| Test classes | `TestCluster14o_VersionsJudgedApart` |
+| Fixtures | `QuerySealedItem` (14n) |
+| Tests landed | **6 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-grid-sorted-paging.md) |
 
 ---
