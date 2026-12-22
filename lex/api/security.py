@@ -152,11 +152,30 @@ def read_result(request, instance):
     return result
 
 
+def can_read_shows(request, instance) -> bool:
+    """Whether a ``can_read`` that replaces LexModel's own shows anything of ``instance``.
+
+    The serializer asks it beside ``permission_read``; a record of which it shows nothing is none of the caller's.
+    """
+    from lex.core.models.LexModel import LexModel
+
+    if getattr(type(instance), "can_read", LexModel.can_read) is LexModel.can_read:
+        return True
+    return bool(guarded(
+        instance.can_read, request, deny=None, allow=True, what=f"{type(instance).__name__}.can_read",
+    ))
+
+
+def shows_nothing(result) -> bool:
+    """Whether a ``permission_read`` result that allows the record leaves out every field."""
+    return getattr(result, "fields", None) is not None and not result.fields
+
+
 def is_readable(request, instance) -> bool:
     """Whether the caller may see ``instance``.
 
-    Judged by ``permission_read`` for this record — the decision the
-    serializer made before, when a refused record came back as ``{}``.
+    Judged by ``permission_read`` and an overridden ``can_read`` for this record,
+    as the lists do: a record that shows no field is not there.
     Models without ``permission_read`` (plain Django models) and the audit
     trail, whose own ``permission_read`` allows everyone while its list
     judges each entry by the record it names, use the list endpoint's rule.
@@ -167,7 +186,8 @@ def is_readable(request, instance) -> bool:
     if audit_trail or not hasattr(instance, "permission_read"):
         queryset = type(instance)._default_manager.filter(pk=instance.pk)
         return apply_read_restriction(queryset, request).exists()
-    return bool(read_result(request, instance).allowed)
+    result = read_result(request, instance)
+    return bool(result.allowed) and not shows_nothing(result) and can_read_shows(request, instance)
 
 
 def _camel_to_snake(name: str) -> str:
@@ -244,8 +264,12 @@ def edit_violations(request, instance, data: Mapping[str, Any], serializer=None,
     if not result.allowed:
         return None
     editable = set(result.get_fields(set(model_fields)))
-    readable = read_result(request, instance)
-    readable = set(readable.get_fields(set(model_fields))) if hasattr(readable, "get_fields") else set(model_fields)
+    from lex.api.serializers.base_serializers import LexSerializer
+
+    readable = guarded(
+        LexSerializer().readable_field_names, instance, request, deny=set(), allow=set(model_fields),
+        what=f"{type(instance).__name__}.can_read",
+    )
     skip = set(CONTROL_KEYS) | set(ignore)
     violations = []
     for key, raw in (data or {}).items():

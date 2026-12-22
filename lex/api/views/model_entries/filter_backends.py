@@ -7,23 +7,17 @@ from urllib.parse import parse_qs
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db.models import Q
-from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities, _keeps_lex_model_can_read
+from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.helpers import get_default_read_permission_scope
 from lex.core.models.LexModel import LexModel, UserContext
 from rest_framework import filters
 
 from lex.api import filter_policy
-from lex.api.security import guarded, is_auth_outage, remember
+from lex.api.security import can_read_shows, is_auth_outage, remember, shows_nothing
 from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
-
-
-def _shows_nothing(result) -> bool:
-    """``allow_fields(set())``: a record that shows no field at all is hidden, as the docs say, not listed empty."""
-    fields = getattr(result, "fields", None)
-    return fields is not None and not fields and strict("FILTERS")
 
 
 class PrimaryKeyListFilterBackend(filters.BaseFilterBackend):
@@ -313,17 +307,10 @@ class UserReadRestrictionFilterBackend(filters.BaseFilterBackend):
                     result = target_instance.permission_read(user_context)
                     # The serializer asks again for the same row; answer from memory (BUG-011).
                     remember(request, "read", target_instance, result)
-                    readable = bool(result.allowed) and not _shows_nothing(result)
-                    if (
-                        readable and strict("FILTERS")
-                        and target_caps['has_can_read'] and not _keeps_lex_model_can_read(target_instance)
-                    ):
-                        # The serializer shows what an overridden can_read says; nothing means no record. One that
-                        # raises withholds the record, as in the serializer.
-                        readable = bool(guarded(
-                            target_instance.can_read, request, deny=None, allow=True,
-                            what=f"{type(target_instance).__name__}.can_read",
-                        ))
+                    readable = bool(result.allowed) and not (strict("FILTERS") and shows_nothing(result))
+                    if readable and strict("FILTERS"):
+                        # One that raises withholds the record, as in the serializer.
+                        readable = can_read_shows(request, target_instance)
                 # Fallback to legacy method
                 elif target_caps['has_can_read'] and callable(target_instance.can_read):
                     readable = bool(target_instance.can_read(request))

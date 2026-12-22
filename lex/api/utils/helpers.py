@@ -165,6 +165,8 @@ def _get_default_read_permission_scope(request, model_class):
     if model_class in cache:
         return cache[model_class]
 
+    from lex.core.security_flags import strict
+
     try:
         from lex.core.models.LexModel import LexModel
 
@@ -173,6 +175,11 @@ def _get_default_read_permission_scope(request, model_class):
             return cache[model_class]
 
         if getattr(model_class, "permission_read", None) is not LexModel.permission_read:
+            cache[model_class] = None
+            return cache[model_class]
+
+        if model_class.can_read is not LexModel.can_read and strict("READ_SURFACES"):
+            # The rule for a single record may hide what the grants allow: each entry is judged by it.
             cache[model_class] = None
             return cache[model_class]
     except Exception:
@@ -419,6 +426,8 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
 
     Uses the new LexModel authorization system with fallback to legacy methods.
     """
+    from lex.core.security_flags import strict
+
     model_class = resolve_target_model(audit_log)
     if not model_class:
         return True  # preserve allow-by-default behavior
@@ -443,6 +452,7 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     try:
         # Try new permission system first
         if hasattr(instance, "permission_read"):
+            from lex.api.security import can_read_shows
             from lex.core.models.LexModel import UserContext
 
             if base_user_context is not None:
@@ -450,7 +460,7 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
             else:
                 user_context = UserContext.from_request(request, instance)
             result = instance.permission_read(user_context)
-            return result.allowed
+            return result.allowed and (not strict("READ_SURFACES") or can_read_shows(request, instance))
 
         # Fallback to legacy method
         elif hasattr(instance, "can_read") and callable(instance.can_read):
@@ -466,7 +476,6 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
 
     except Exception as exc:
         from lex.api.security import is_auth_outage
-        from lex.core.security_flags import strict
 
         if is_auth_outage(exc):
             raise  # Keycloak could not answer, or the sign-in is gone: 503/401, not "hidden"

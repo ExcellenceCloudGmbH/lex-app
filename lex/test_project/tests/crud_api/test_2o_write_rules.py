@@ -2,7 +2,7 @@
 
 Intent: a rule holds for what is written. A field the person may not change is refused, a list of related
 records included, and the answer tells nobody a value or a name they may not read.
-Cluster 2o -- scenarios 2.135-2.138 and 2.143-2.146. Type: E.
+Cluster 2o -- scenarios 2.135-2.138 and 2.143-2.149. Type: E.
 Covers: lex/api/security.py, lex/api/views/model_entries/One.py, lex/api/views/model_entries/Many.py,
 lex/api/views/model_entries/mixins/DestroyOneWithPayloadMixin.py, lex/api/views/permissions/UserPermission.py,
 lex/api/serializers/base_serializers.py, lex/api/utils/helpers.py.
@@ -20,9 +20,10 @@ import pytest
 from lex.api.serializers.base_serializers import model2serializer
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.core.mixins.ModelModificationRestriction import ModelModificationRestriction
+from lex.core.models.LexModel import LexModel, PermissionResult
 
 from ._write_case import WriteCase
-from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink
+from .rule_models import RULE_MODELS, RuleAsset, RuleDesk, RuleHouse, RuleLink, RuleNote
 from .write_models import WriteTag
 
 pytestmark = pytest.mark.crud_api
@@ -226,3 +227,129 @@ class TestCluster2o_RelatedRecords(RuleCase):
             self.assertEqual(self.client.patch(desks, {"team": "b"}, format="json").status_code, 404)
         with mock.patch.dict(os.environ, {"LEX_SEC_EDIT": "false"}):
             self.assertEqual(self.remove(RuleAsset.objects.get(pk=house.pk)).status_code, 200)
+
+
+class TestCluster2o_HiddenFieldsAndRecords(RuleCase):
+    # -- 2.147 ---------------------------------------------------------
+    def test_2_147_a_field_one_may_not_read_is_answered_the_same(self):
+        """
+        Scenario 2.147: a hidden field in every kind of change.
+        Given: a desk whose rule hides the limit, and a note whose can_read does
+        When: the limit is sent, unchanged and changed, to PATCH, PUT and the endpoint for several records; then again
+              where the limit may be changed but not read
+        Then: the answer is the same for both values: a refusal at the field, and the second time a plain success
+              that doesn't tell the limit
+        """
+        for record in (RuleDesk.objects.create(name="Alder", limit=900), RuleNote.objects.create(name="Alder", limit=900)):
+            model = type(record)
+            name = model._meta.model_name
+            full = {field: value for field, value in self.client.get(self.url_detail(name, record.pk)).json().items()
+                    if field in ("name", "team", "tags", "next")}
+            many = f"{self.url_many(name)}?ids={record.pk}"
+
+            def answers(ways=3):
+                """Per way to write: the answers to the same limit, and to another."""
+                found = []
+                for write in (
+                    lambda limit: self.patch(record, limit=limit),
+                    lambda limit: self.client.put(self.url_detail(name, record.pk, "run-1"), {**full, "limit": limit}, format="json"),
+                    lambda limit: self.client.patch(many, [{"id": record.pk, "limit": limit}], format="json"),
+                )[:ways]:
+                    pair = []
+                    for limit in (900, 899):
+                        model.objects.filter(pk=record.pk).update(limit=900)
+                        before = record.history.count()
+                        answer = write(limit)
+                        body = answer.json()
+                        if isinstance(body, dict):
+                            for own in ("edited_at", "short_description"):  # when, and the text the desk gives itself
+                                body.pop(own, None)
+                        pair.append((answer.status_code, body, record.history.count() - before))
+                    found.append(pair)
+                return found
+
+            with self.subTest(model=name):
+                for same, other in answers():
+                    self.assertEqual(same, other)
+                    self.assertEqual((same[0], same[1]["fields"]), (400, {"limit": "Not editable."}))
+                allowed = mock.patch.object(model, "permission_edit", lambda self, uc: PermissionResult.allow_all("rule tests"))
+                with allowed:  # a change of several records needs a serializer of the project's own
+                    for same, other in answers(ways=2):
+                        self.assertEqual(same, other)
+                        self.assertEqual(same[0], 200, same)
+                        self.assertNotIn("limit", same[1])
+
+    # -- 2.148 ---------------------------------------------------------
+    def test_2_148_a_record_that_can_read_hides_is_not_there(self):
+        """
+        Scenario 2.148: a can_read that shows nothing of a record.
+        Given: a note that can_read hides, one for which it raises, and one the person may read that points at the first
+        When: they read, change and delete the hidden ones, read their histories, their audit entries, and the
+              readable note's name for the first, in the list, the record, the list of values and the audit log
+        Then: they are answered like a note that doesn't exist, no entry of theirs is listed, and their names are
+              nowhere; with LEX_SEC_NOT_FOUND off the record is answered empty, as before
+        """
+        hidden = RuleNote.objects.create(name="hidden, one", limit=900)
+        raises = RuleNote.objects.create(name="hidden, raises", limit=900)
+        gone = RuleNote.objects.create(name="gone")
+        missing = gone.pk
+        gone.history.all().delete()
+        RuleNote.objects.filter(pk=missing).delete()
+        RuleNote.history.model.objects.filter(id=missing).delete()
+        self.start_over()
+        self.assertEqual(self.post("rulenote", name="Alder", next=None).status_code, 201)
+        seen = RuleNote.objects.get(name="Alder")
+        with mock.patch.object(RuleNote, "can_read", LexModel.can_read):
+            self.assertEqual(self.patch(seen, next=hidden.pk).status_code, 200)
+            self.assertEqual(self.patch(hidden, name="hidden, two").status_code, 200)
+        self.assertEqual(AuditLog.objects.count(), 3)
+
+        def answers(pk):
+            detail = self.url_detail("rulenote", pk, "run-1")
+            found = [self.client.get(detail), self.client.patch(detail, {"name": "x"}, format="json"),
+                     self.client.delete(detail), self.client.get(self.url_history("rulenote", pk))]
+            return [(one.status_code, one.content.decode().replace(str(pk), "#")) for one in found]
+
+        entries = self.client.get(self.url_list("auditlog"))
+        nothing = answers(missing)
+        self.assertEqual([status for status, _ in nothing], [404] * 4)
+        self.assertEqual([answers(hidden.pk), answers(raises.pk)], [nothing] * 2)
+        rows = self.client.get(self.url_list("rulenote"))
+        values = self.client.post("/api/model_entries/rulenote/filter_values", {"field": "next"}, format="json")
+        self.assertEqual(values.json()["values"], [{"key": str(hidden.pk), "label": str(hidden.pk), "count": 1}])
+        for answer in (entries, rows, self.client.get(self.url_detail("rulenote", seen.pk))):
+            self.assertEqual(answer.status_code, 200)
+            self.assertNotIn("hidden", answer.content.decode())
+            self.assertIn("Alder", answer.content.decode())
+            self.assertNotIn("900", answer.content.decode())
+        self.assertEqual(len(self.extract_results(entries.data)), 2)
+        with mock.patch.dict(os.environ, {"LEX_SEC_NOT_FOUND": "false"}):
+            answer = self.client.get(self.url_detail("rulenote", hidden.pk))
+        self.assertEqual((answer.status_code, answer.json()), (200, {}))
+
+    # -- 2.149 ---------------------------------------------------------
+    def test_2_149_can_read_beside_the_default_permission_read(self):
+        """
+        Scenario 2.149: a can_read of its own on a model with the default permission_read.
+        Given: a grant to read all notes, a hidden note and a readable one, each with its audit entry
+        When: the audit log is read; then the same without the model's can_read
+        Then: only the readable note's entry is listed; without it the grant alone decides, and both are
+        """
+        self.start_over()
+        for name in ("hidden", "Alder"):
+            with mock.patch.object(RuleNote, "can_read", LexModel.can_read):
+                self.assertEqual(self.post("rulenote", name=name).status_code, 201)
+        entries = list(AuditLog.objects.order_by("id"))
+        granted = [{"rsname": "lex_app.RuleNote", "scopes": ["read", "list"], "resource_set_id": None}]
+
+        def listed():
+            from lex.api.views.model_entries.filter_backends import apply_read_restriction
+
+            request = SimpleNamespace(user=self.user, user_permissions=granted, session={}, META={}, headers={})
+            return set(apply_read_restriction(AuditLog.objects.all(), request))
+
+        with mock.patch.object(RuleNote, "permission_read", LexModel.permission_read), mock.patch(
+            "lex.core.models.LexModel.UserContext._resolve_keycloak_scopes", return_value={"read", "list"}):
+            self.assertEqual(listed(), {entries[1]})
+            with mock.patch.object(RuleNote, "can_read", LexModel.can_read):
+                self.assertEqual(listed(), set(entries))

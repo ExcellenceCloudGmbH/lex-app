@@ -72,4 +72,27 @@ class RuleHouse(RuleAsset):
         return False
 
 
-RULE_MODELS = [WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse]
+@_open
+class RuleNote(LexModel):
+    """``can_read`` shows nothing of a ``hidden...`` note, and no ``limit`` of any other; ``permission_read`` allows both."""
+
+    name = models.CharField(max_length=50)
+    limit = models.IntegerField(default=0)
+    next = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"Note<{self.name}>"
+
+    def can_read(self, request):
+        if self.name == "hidden, raises":
+            raise ValueError("no answer")
+        return set() if self.name.startswith("hidden") else super().can_read(request) - {"limit"}
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_all_except({"limit"}, "rule tests")
+
+
+RULE_MODELS = [WriteTag, RuleDesk, RuleLink, RuleAsset, RuleHouse, RuleNote]

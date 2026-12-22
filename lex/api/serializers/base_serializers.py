@@ -137,6 +137,12 @@ def _left_out_values(root, version, fields) -> dict:
     return stored or values
 
 
+def _strict_read_surfaces() -> bool:
+    from lex.core.security_flags import strict
+
+    return strict("READ_SURFACES")
+
+
 def _keeps_lex_model_can_read(instance) -> bool:
     """Whether ``instance`` reads through LexModel's own ``can_read``.
 
@@ -754,6 +760,8 @@ class LexSerializer(serializers.ModelSerializer):
         if cache_key in cache:
             return cache[cache_key]
 
+        from lex.api.security import can_read_shows
+
         allowed = True
         try:
             related_obj = related_model.objects.get(pk=related_id)
@@ -769,6 +777,7 @@ class LexSerializer(serializers.ModelSerializer):
                     user_context = UserContext.from_request(request, related_obj)
                 result = related_obj.permission_read(user_context)
                 allowed = result.allowed if hasattr(result, "allowed") else bool(result)
+                allowed = allowed and (not _strict_read_surfaces() or can_read_shows(request, related_obj))
             elif hasattr(related_obj, "can_read"):
                 readable_fields = related_obj.can_read(request)
                 if isinstance(readable_fields, (set, list, tuple)):
@@ -867,7 +876,11 @@ class LexSerializer(serializers.ModelSerializer):
 
             all_fields = cls._get_cached_field_names(type(shadow))
             if hasattr(result, "get_fields"):
-                return cls._normalize_field_names(result.get_fields(all_fields))
+                visible = cls._normalize_field_names(result.get_fields(all_fields))
+                if hasattr(shadow, "can_read") and not _keeps_lex_model_can_read(shadow) and _strict_read_surfaces():
+                    shown = shadow.can_read(request)  # one that raises withholds the payload, see the caller
+                    visible &= visible if shown is True else cls._normalize_field_names(shown or None)
+                return visible
             if result:
                 return set(all_fields)
             return set()

@@ -9,7 +9,7 @@ import logging
 
 from django.db.models import Prefetch
 from lex.api.serializers.base_serializers import LexSerializer
-from lex.api.security import is_readable, read_result
+from lex.api.security import is_readable
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.permissions.UserPermission import UserPermission
 from rest_framework import status
@@ -92,7 +92,7 @@ class HistoryModelEntry(ListAPIView):
                 raise
             logger.exception("%s %s: its last version cannot be judged; its history is withheld", model_class.__name__, pk)
             return False
-        return bool(read_result(request, last).allowed)
+        return is_readable(request, last) if hasattr(last, "permission_read") else True
 
     def _get_history_queryset(self, request, HistoryModel, pk_name, pk):
         """Build the queryset, switching between valid-time and system-time."""

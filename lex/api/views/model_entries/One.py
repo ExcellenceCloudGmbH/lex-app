@@ -9,6 +9,8 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.files.base import File
 from django.db import transaction
 from django.db.models import Model, QuerySet
+from django.http import Http404
+from lex.api.serializers.base_serializers import LexSerializer
 from lex.api.utils.Context import OperationContext
 from lex.api.views.model_entries.mixins.DestroyOneWithPayloadMixin import (
     DestroyOneWithPayloadMixin,
@@ -47,7 +49,7 @@ from lex.core.signals.ModelMutationSignal import broadcast_model_mutation
 from lex.core.models.LexModel import should_use_atomic_model_operations
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import RetrieveUpdateDestroyAPIView, CreateAPIView
 from rest_framework.mixins import CreateModelMixin, UpdateModelMixin
 from rest_framework.permissions import IsAuthenticated
@@ -82,7 +84,7 @@ class OneModelEntry(
         Asked before everything else: any other refusal says that there is such a record.
         """
         if strict("NOT_FOUND") and not is_readable(request, obj):
-            raise NotFound()
+            raise Http404(f"No {obj._meta.object_name} matches the given query.")  # as get_object_or_404 says it
         super().check_object_permissions(request, obj)
 
     def _broadcast_update(self, instance):
@@ -348,6 +350,8 @@ class OneModelEntry(
             return True
 
         instance = serializer.instance
+        if strict("EDIT") and not set(validated_data) <= LexSerializer().readable_field_names(instance, self.request):
+            return False  # Saved as any other value, so that the answer doesn't tell that it was the same.
         return all(
             self._values_match_for_noop_check(value, getattr(instance, field_name))
             for field_name, value in validated_data.items()
