@@ -5,13 +5,16 @@ Intent
 Where a calculation runs is no matter for its record: after a run that failed or was cancelled the record holds the state,
 the reason and what the calculation had set until then, with Celery as without it. The process that started the run waits
 for it with a copy of the record from before. It must not store that copy: the worker has stored the end already, and where
-it has not (it died, or was never reached) the state and the reason are all that is missing.
+it has not (it died, or was never reached) the state and the reason are all that is missing. A run that is over does not keep
+the record from being calculated again.
 
 A worker is another process. Here a task gets copies of its arguments, as through the broker, and a list of running
 calculations of its own; Celery runs it at once.
 
-Cluster 8o -- scenarios 8.186-8.192. Type: I.
+Cluster 8o -- scenarios 8.186-8.199. Type: I.
 Covers: lex/core/models/CalculationModel.py (calculate_hook, _end_run_on_worker),
+        lex/core/calculation_start.py (run_goes, mark_calculation_started), lex/api/views/model_entries/One.py (update),
+        lex/core/signals/ActiveCalculationStateStore.py (forget), lex/lex_app/celery_recovery/supervisor.py,
         lex/lex_app/celery_tasks.py (CallbackTask).
 Run: python -m lex pytest lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py -v
 """
@@ -27,10 +30,14 @@ from celery.app.task import Task
 from celery.backends.base import DisabledBackend
 from celery.exceptions import TaskRevokedError
 
+from lex.audit_logging.models.AuditLogStatus import AuditLogStatus
+from lex.audit_logging.utils.ModelContext import ModelContext
+from lex.core.calculation_start import calculation_record_id
 from lex.core.models.CalculationModel import CalculationCancelled, CalculationModel
 from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
 from lex.lex_app.celery import app as celery_app
-from lex.lex_app.celery_tasks import FireAndForget
+from lex.lex_app.celery_recovery import supervisor
+from lex.lex_app.celery_tasks import FireAndForget, calc_and_save
 from lex.test_project.tests._e2e_test_case import E2ETestCase
 
 from .models import ALL_MODELS, AuditCeleryChild, AuditDecoratedFailingCalc, AuditReferringCalc, AuditUndecoratedCalc
@@ -222,3 +229,217 @@ class TestCluster08o_EndOfARunOnAWorker(E2ETestCase):
             with self.subTest(state):
                 row = self._run(lambda record: None, send=lost)
                 self.assertEqual((row.is_calculated, row.result, row.calculation_error_message), (state, 7, ""))
+
+
+
+class TestCluster08o_CalculatedAgain(E2ETestCase):
+    """8.193-8.199: the next run of the same record, asked for over the API."""
+
+    e2e_models = [*ALL_MODELS, AuditUndecoratedCalc]
+    e2e_unpatch = {"mark_in_progress", "ensure_terminal_calculation_audit"}
+
+    def setUp(self) -> None:
+        super().setUp()
+        ActiveCalculationStateStore.clear_all()
+        self.addCleanup(ActiveCalculationStateStore.clear_all)
+        self.row = AuditUndecoratedCalc.objects.create(name="Again")
+        self.key = calculation_record_id(self.row)
+
+    def _accepted(self, run) -> bool:
+        """Whether Calculate starts ``run``; it goes elsewhere, and this process hears nothing of its end."""
+        with mock.patch("lex.api.views.model_entries.One._calculation_executor") as executor:
+            answer = self.client.patch(self.url_detail("auditundecoratedcalc", self.row.pk, calc_id=run), {"calculate": "true"}, format="json")
+        self.assertEqual((answer.status_code, executor.submit.call_count), (202, 1) if answer.status_code == 202 else (200, 0))
+        if executor.submit.call_count:
+            ActiveCalculationStateStore.set_task_id(self.key, f"task of {run}")
+        return answer.status_code == 202
+
+    def _ends(self, run, state, audit) -> None:
+        AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=state)
+        AuditLogStatus.objects.filter(audit_log__calculation_id=run).update(status=audit)
+
+    def _known(self):
+        return ActiveCalculationStateStore.get_calculation_id(self.key), ActiveCalculationStateStore.get_task_id(self.key)
+
+    # -- 8.193 ------------------------------------------------------------------------------
+    def test_8_193_a_record_is_calculated_again_when_its_run_is_over(self) -> None:
+        """
+        Scenario 8.193: a client without WebSockets calculates a record again and again.
+        Given: a calculation that counts its runs, on a Celery worker; nobody has a page open.
+        When:  ``PATCH`` with ``calculate=true`` is sent three times, each after the run before has succeeded, and once more
+               while a run goes.
+        Then:  each of the three starts a run (202); the one during a run starts none (200).
+        """
+        row = AuditUndecoratedCalc.objects.create(name="Run")
+
+        def ask():
+            return self.client.patch(self.url_detail("auditundecoratedcalc", row.pk, calc_id="run"), {"calculate": "true"}, format="json")
+
+        def at_once(work):
+            work()
+            return mock.Mock()
+
+        during = []
+
+        def asked_during_the_run(task, *args, **options):
+            during.append(ask().status_code)
+            return _on_a_worker(task, *args, **options)
+
+        with mock.patch("lex.api.views.model_entries.One._calculation_executor") as executor, \
+                mock.patch.object(Task, "apply_async", _on_a_worker), mock.patch.dict(os.environ, {"CELERY_ACTIVE": "true"}):
+            executor.submit.side_effect = at_once
+            for turn in (1, 2, 3):
+                with self.subTest(turn=turn):
+                    self.assertEqual(ask().status_code, 202)
+                    row.refresh_from_db()
+                    self.assertEqual((row.is_calculated, row.result), (CalculationModel.SUCCESS, turn))
+            with mock.patch.object(Task, "apply_async", asked_during_the_run):
+                self.assertEqual(ask().status_code, 202)
+        row.refresh_from_db()
+        self.assertEqual((during, row.result), ([200], 4))
+
+    # -- 8.194 ------------------------------------------------------------------------------
+    def test_8_194_a_run_that_ended_unheard_does_not_block_the_next(self) -> None:
+        """
+        Scenario 8.194: a run ends elsewhere, and nobody in this process waited for it.
+        Given: a run this process remembers. It succeeded; or failed; or the record is CANCELLED or ABORTED, while the
+               run's audit entry is still open.
+        When:  Calculate is pressed.
+        Then:  the next run starts, and the process remembers that one, without the old one's task.
+        """
+        for number, (state, audit) in enumerate((("SUCCESS", "success"), (ERROR, "failure"), (CANCELLED, "pending"), ("ABORTED", "pending"))):
+            with self.subTest(state):
+                self.assertTrue(self._accepted(f"old{number}"))
+                self._ends(f"old{number}", state, audit)
+                with mock.patch.object(ActiveCalculationStateStore, "set_task_id"):
+                    self.assertTrue(self._accepted(f"new{number}"))
+                self.assertEqual(self._known(), (f"new{number}", None))
+                self._ends(f"new{number}", "SUCCESS", "success")
+
+    # -- 8.195 ------------------------------------------------------------------------------
+    def test_8_195_a_run_the_record_does_not_show_yet_is_not_doubled(self) -> None:
+        """
+        Scenario 8.195: a run goes inside a transaction, so its record still says what it said before.
+        Given: this process remembers the run. Its audit entry is open, or there is none to be seen yet.
+        When:  Calculate is pressed.
+        Then:  no second run starts, and the first stays known, with its task.
+        """
+        self.assertTrue(self._accepted("first"))
+        AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=CalculationModel.SUCCESS)
+        for entry in ("open", "none"):
+            with self.subTest(entry):
+                if entry == "none":
+                    AuditLogStatus.objects.all().delete()
+                self.assertFalse(self._accepted("second"))
+                self.assertEqual(self._known(), ("first", "task of first"))
+
+    # -- 8.196 ------------------------------------------------------------------------------
+    def test_8_196_a_late_end_leaves_the_next_run_known(self) -> None:
+        """
+        Scenario 8.196: whoever waited for a run hears of its end after the next one has started.
+        Given: the second run of a record goes.
+        When:  the first run is forgotten, then one without an id, then the second.
+        Then:  the second stays known, with its task, until it is forgotten itself.
+        """
+        self.assertTrue(self._accepted("second"))
+        for run in ("first", "", None):
+            ActiveCalculationStateStore.forget(self.key, run)
+            self.assertEqual(self._known(), ("second", "task of second"))
+        ActiveCalculationStateStore.forget(self.key, "second")
+        self.assertEqual(self._known(), (None, None))
+
+    # -- 8.197 ------------------------------------------------------------------------------
+    def test_8_197_a_run_given_up_by_the_recovery_ends_its_audit_entry(self) -> None:
+        """
+        Scenario 8.197: a worker is gone, and the recovery gives its run up. Then the record is edited, which resets it.
+        Given: a run started on this record; and one started on another record, of which this one is a part.
+        When:  the recovery gives each up.
+        Then:  the first run's audit entry says "aborted", and Calculate works after the edit. The other entry stays open.
+        """
+        top = AuditUndecoratedCalc.objects.create(name="Top")
+        for run, above, said in (("own", [], "aborted"), ("part", [top], "pending")):
+            with self.subTest(run):
+                self.assertTrue(self._accepted(run))
+                supervisor._finalize_calculation_rows({"args": ([self.row],), "kwargs": {
+                    "context": {"calculation_id": run}, "model_context": ModelContext([*above, self.row])}}, "ABORTED", "gone")
+                self.row.refresh_from_db()
+                self.assertEqual((self.row.is_calculated, AuditLogStatus.objects.get(audit_log__calculation_id=run).status), ("ABORTED", said))
+                if said == "aborted":
+                    AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=CalculationModel.NOT_CALCULATED)
+                    self.assertTrue(self._accepted("after"))
+                    self._ends("after", "SUCCESS", "success")
+
+    # -- 8.198 ------------------------------------------------------------------------------
+    def test_8_198_the_end_of_an_earlier_run_does_not_end_the_next(self) -> None:
+        """
+        Scenario 8.198: a run was stopped, and its worker, or the process that waited for it, comes to its end late.
+        Given: the record has been started again since.
+        When:  the first run fails, succeeds or is given up by the recovery; then the second fails.
+        Then:  the record stays in progress for the second run, with the values it had, and that is the run this process
+               knows, with its task. The second one's end is stored. So is the end of a third run which a client starts
+               under the id of the first, though the audit entry of the second was left open by a lost worker.
+        """
+        self.assertTrue(self._accepted("first"))
+        self._ends("first", CANCELLED, "cancelled")
+        self.assertTrue(self._accepted("second"))
+        old = AuditUndecoratedCalc.objects.get(pk=self.row.pk)
+
+        def of(run):
+            return {"context": {"calculation_id": run}, "model_context": ModelContext([old])}
+
+        for how in ("fails", "succeeds", "is waited for", "is given up"):
+            with self.subTest(how):
+                calc_and_save.before_start("t", ([old],), of("first"))
+                old.result = 7
+                if how == "fails":
+                    calc_and_save.on_failure(ValueError("late"), "t", ([old],), of("first"), None)
+                elif how == "succeeds":
+                    calc_and_save.on_success(None, "t", ([old],), of("first"))
+                elif how == "is waited for":
+                    old._end_run_on_worker(ERROR, "late", "first")
+                else:
+                    supervisor._finalize_calculation_rows({"args": ([old],), "kwargs": of("first")}, "ABORTED", "late")
+                self.row.refresh_from_db()
+                self.assertEqual((self.row.is_calculated, self.row.result, self.row.calculation_error_message), (RUNNING, 0, ""))
+                old.result = 0
+        calc_and_save.on_failure(ValueError("its own"), "t", ([old],), of("second"), None)
+        self.row.refresh_from_db()
+        self.assertEqual((self.row.is_calculated, self.row.calculation_error_message), (ERROR, "its own"))
+        AuditLogStatus.objects.filter(audit_log__calculation_id="second").update(status="pending")
+        self.assertTrue(self._accepted("first"))
+        calc_and_save.on_success(None, "t", ([old],), of("first"))
+        self.row.refresh_from_db()
+        self.assertEqual(self.row.is_calculated, CalculationModel.SUCCESS)
+
+    # -- 8.199 ------------------------------------------------------------------------------
+    def test_8_199_who_waited_for_a_stopped_run_does_not_speak_for_the_next(self) -> None:
+        """
+        Scenario 8.199: a run is stopped and the record started again, before the process that waited hears of the first end.
+        Given: this process waits for "first"; while it does, the run is stopped and "second" is started.
+        When:  Celery says that the first task was revoked.
+        Then:  the process knows "second" with its task, and the record stays in progress for it.
+        """
+        def stopped_while_waiting(**options):
+            self._ends("first", CANCELLED, "cancelled")
+            ActiveCalculationStateStore.clear(self.key)
+            self.assertTrue(self._accepted("second"))
+            raise TaskRevokedError("revoked")
+
+        def sent(task, *args, **options):
+            result = mock.Mock(id="task of first")
+            result.get.side_effect = stopped_while_waiting
+            return result
+
+        def at_once(work):
+            executor.submit.side_effect = None
+            with self.assertRaises(Exception):
+                work()
+            return mock.Mock()
+
+        with mock.patch("lex.api.views.model_entries.One._calculation_executor") as executor, \
+                mock.patch.object(Task, "apply_async", sent), mock.patch.dict(os.environ, {"CELERY_ACTIVE": "true"}):
+            executor.submit.side_effect = at_once
+            self.client.patch(self.url_detail("auditundecoratedcalc", self.row.pk, calc_id="first"), {"calculate": "true"}, format="json")
+        self.assertIsNone(executor.submit.side_effect, "the first run was sent")
+        self.row.refresh_from_db()
+        self.assertEqual((self.row.is_calculated, self._known()), (RUNNING, ("second", "task of second")))

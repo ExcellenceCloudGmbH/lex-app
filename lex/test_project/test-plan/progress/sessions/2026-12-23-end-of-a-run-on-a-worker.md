@@ -1,8 +1,8 @@
 ---
 date: 2026-12-23
 clusters: [8]
-tests_added: "7 new scenarios (8.186-8.192), batch 8o"
-suite_tally: "celery_async, test_8o: 7 pass / 0 fail"
+tests_added: "14 new scenarios (8.186-8.199), batch 8o"
+suite_tally: "celery_async: 189 pass / 0 fail, 7 skipped; calculations + crud_api + audit_logging + calculation_logging + scheduled jobs: no failures"
 ---
 
 # Batch 8o: the record after a run on a Celery worker
@@ -21,4 +21,11 @@ run that nobody waited for left the other person's value.
 8.148 expected the write of a failed run to be gone and called that a rollback. Its model is not atomic, so nothing was rolled
 back: it was this fault. The test now expects the write to stay, and the columns it is about to be unchanged, as before.
 
-It was seen with a real worker on v2.5.0, and gone with this change.
+A second fault: the API refused to calculate a record again after a run that succeeded on a worker, unless some page was open.
+The process that waited kept the run in its list of running calculations. It now takes it off when the run is over. Where nobody
+waited, the run's own audit entry says whether it is over, or the record does (CANCELLED, ABORTED). What an earlier run still
+has to say after the next one has started no longer reaches the record.
+
+Two presses at the very same moment can still start two runs, as before.
+
+Both seen with a real worker on v2.5.0, and gone with this change.

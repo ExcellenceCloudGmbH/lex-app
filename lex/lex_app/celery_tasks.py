@@ -244,8 +244,13 @@ class CallbackTask(Task):
 
         The end is stored whatever else fails: without the values the run had set, where the database refuses
         them (at the commit, for a reference to a record that was rolled back), and before the pages are told.
+        The end of a run whose record was started again since says nothing about the record: only its own
+        audit entry is finished.
         """
         try:
+            if CalculationModel.newer_run_goes(model_instance, (context_data or {}).get("calculation_id")):
+                logger.info("Task %s ended after %s was started again; its status is left alone.", task_id, model_instance)
+                return
             update_values = {"is_calculated": status}
             model_instance.is_calculated = status
             if error_message and hasattr(model_instance, 'error_message'):
