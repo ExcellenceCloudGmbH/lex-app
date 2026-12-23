@@ -747,3 +747,76 @@ DECORATED_RUN_MODELS = [
     LogCeleryMiddleSavedCalc,
     LogCeleryRootCalc,
 ]
+
+
+class LogGuardedCalc(CalculationModel):
+    """A calculation only the user it names may read (cluster 15s)."""
+
+    name = models.CharField(max_length=100)
+    reader = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self):
+        return self.name
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    def permission_read(self, user_context):
+        if self.reader and getattr(user_context.user, "username", None) == self.reader:
+            return PermissionResult.allow_all("cluster 15s")
+        return PermissionResult.deny("cluster 15s")
+
+    def permission_list(self, user_context):
+        return True
+
+
+class LogGrantedCalc(CalculationModel):
+    """A calculation that leaves its rights to the grants (cluster 15s)."""
+
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self):
+        return self.name
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+
+class LogCodedCalc(CalculationModel):
+    """Like ``LogGuardedCalc``, with a text for a key (cluster 15s)."""
+
+    code = models.CharField(max_length=20, primary_key=True)
+    reader = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    permission_read = LogGuardedCalc.permission_read
+    permission_list = LogGuardedCalc.permission_list
+
+
+class LogDatedCalc(CalculationModel):
+    """Everybody reads it, and its key is a day, which no number is (cluster 15s)."""
+
+    day = models.DateField(primary_key=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def calculate(self):  # pragma: no cover - the tests write its log rows themselves
+        return None
+
+    def permission_read(self, user_context):
+        return PermissionResult.allow_all("cluster 15s")
+
+
+GUARDED_LOG_MODELS = [LogGuardedCalc, LogGrantedCalc, LogCodedCalc, LogDatedCalc]

@@ -123,7 +123,15 @@ class DestroyOneWithPayloadMixin:
             )
             # Deny by default on permission check error (principle of least privilege)
             can_delete = False
-            
+
+        if can_delete and original_instance is None:
+            from lex.api.security import as_children, delete_allowed
+            from lex.core.security_flags import strict
+
+            # Deleting a parent's row deletes the child's record: its rules count as well (LEX_SEC_EDIT).
+            if strict("EDIT"):
+                can_delete = all(delete_allowed(request, child) for child in as_children(target))
+
         if not can_delete:
             # BUG-008 fix: authz failures must surface as 401/403,
             # not 400. See the matching fix in OneModelEntry.create.

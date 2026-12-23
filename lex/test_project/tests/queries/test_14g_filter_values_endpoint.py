@@ -53,9 +53,11 @@ Run: python -m lex pytest lex/test_project/tests/queries/test_14g_filter_values_
 from __future__ import annotations
 
 import time
+import os
 import urllib.parse
 from collections import Counter
 from datetime import date
+from unittest import mock
 from unittest.mock import patch
 
 import pytest
@@ -348,6 +350,7 @@ class TestCluster14g_FilterValuesEndpoint(E2ETestCase):
         self.assertEqual(per_row, in_database)
 
     # -- 14.62 ---------------------------------------------------------
+    @mock.patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_14_62_a_ticked_foreign_key_never_borrows_a_hidden_rows_name(self):
         """
         Scenario 14.62: labels respect visibility, not just existence
@@ -412,6 +415,7 @@ class TestCluster14g_FilterValuesEndpoint(E2ETestCase):
         self.assertEqual(counts, expected, "counts must match what the list endpoint shows")
 
     # -- 14.65 ---------------------------------------------------------
+    @mock.patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_14_65_can_read_masking_is_honoured_even_with_permission_read_open(self):
         """
         Scenario 14.65: BOTH methods must be the default, not just permission_read
@@ -676,6 +680,7 @@ class TestCluster14g_FilterValuesEndpoint(E2ETestCase):
         self.assertEqual(statuses[QUERY_STATUS_ARCHIVED], "Archived")
 
     # -- 14.73 ---------------------------------------------------------
+    @mock.patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_14_73_meta_history_and_as_of_history_honour_per_row_masking(self):
         """
         Scenario 14.73: a meta-history or as-of-historical container is not a shortcut
@@ -761,6 +766,7 @@ class TestCluster14g_FilterValuesEndpoint(E2ETestCase):
         )
 
     # -- 14.75 ---------------------------------------------------------
+    @mock.patch.dict(os.environ, {"LEX_SEC_FILTERS": "false"})  # on, the column is refused: cluster 14n
     def test_14_75_an_api_key_callers_value_list_matches_its_grid(self):
         """
         Scenario 14.75: an API-key caller's value list is the one its grid implies

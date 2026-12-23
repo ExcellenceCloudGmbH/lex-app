@@ -5,8 +5,11 @@ Returns the full history of a record, optionally time-travelling to
 a specific system-time snapshot using the ``?as_of`` query parameter.
 """
 
+import logging
+
 from django.db.models import Prefetch
-from lex.api.security import is_readable, read_result
+from lex.api.serializers.base_serializers import LexSerializer
+from lex.api.security import is_readable
 from lex.api.utils.temporal import parse_as_of_datetime
 from lex.api.views.permissions.UserPermission import UserPermission
 from rest_framework import status
@@ -17,6 +20,8 @@ from lex.api.utils.api_key_requests import HasAPIKey
 
 from lex.core.security_flags import strict
 
+logger = logging.getLogger(__name__)
+
 
 class HistoryModelEntry(ListAPIView):
     """
@@ -25,6 +30,9 @@ class HistoryModelEntry(ListAPIView):
     Without ``as_of``: returns all Level 1 history records (valid time).
     With ``as_of``:    returns Level 2 meta-history snapshot at that system time.
     """
+
+    #: Whether the serializer has a field ``edited_by``, asked once a request.
+    _serializer_names_editor = None
 
     permission_classes = [HasAPIKey | IsAuthenticated, UserPermission]
 
@@ -60,16 +68,12 @@ class HistoryModelEntry(ListAPIView):
         )
 
         # ── Serialize ──
-        data = []
-        for record in history_qs:
-            entry = self._serialize_record(
-                record,
-                serializer_class=serializer_class,
-                serializer_context=serializer_context,
-            )
-            data.append(entry)
-
-        return Response(data)
+        # A serializer for each version, as a project's own may read ``self.instance``; they share the context, and
+        # with it the user's groups.
+        return Response([
+            self._serialize_record(record, serializer_class=serializer_class, serializer_context=serializer_context)
+            for record in history_qs
+        ])
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -83,8 +87,15 @@ class HistoryModelEntry(ListAPIView):
         # Deleted record: judge by its last known state.
         latest = HistoryModel.objects.filter(**{pk_name: pk}).order_by("-valid_from", "-history_id").first()
         if latest is None:
-            return True
-        return bool(read_result(request, latest.instance).allowed)
+            return False  # No such record: answered like one the caller may not read, so neither tells.
+        try:
+            last = LexSerializer._unwrap_instance(latest)
+        except Exception:
+            if not strict("FAIL_CLOSED"):
+                raise
+            logger.exception("%s %s: its last version cannot be judged; its history is withheld", model_class.__name__, pk)
+            return False
+        return is_readable(request, last) if hasattr(last, "permission_read") else True
 
     def _get_history_queryset(self, request, HistoryModel, pk_name, pk):
         """Build the queryset, switching between valid-time and system-time."""
@@ -147,12 +158,14 @@ class HistoryModelEntry(ListAPIView):
         )
 
         # ── System history (Level 2 meta records) ──
-        system_history = self._get_system_history(record)
+        system_history = self._get_system_history(record, serializer_context)
 
         change_reason = record.history_change_reason
         if strict("READ_SURFACES") and serializer_class and not snapshot:
-            # A version the caller may not read: no editor or reason either.
-            user_info, change_reason = None, None
+            # A version the caller may not read: no editor, reason or records of it either.
+            user_info, change_reason, system_history = None, None, []
+        elif user_info and self._editor_hidden(effective_record, serializer_class, serializer_context, snapshot):
+            user_info = None
 
         return {
             "history_id": record.history_id,
@@ -164,6 +177,21 @@ class HistoryModelEntry(ListAPIView):
             "snapshot": snapshot,
             "system_history": system_history,
         }
+
+    def _editor_hidden(self, record, serializer_class, context, snapshot):
+        """Whether the caller may not read ``edited_by`` in this version, which says who made it (LEX_SEC_READ_SURFACES)."""
+        if not serializer_class or not strict("READ_SURFACES"):
+            return False
+        if self._serializer_names_editor is None:
+            self._serializer_names_editor = "edited_by" in serializer_class(record, context=context).fields
+        if self._serializer_names_editor:
+            return "edited_by" not in snapshot
+        model = getattr(getattr(serializer_class, "Meta", None), "model", None)
+        if model is None or all(field.name != "edited_by" for field in model._meta.concrete_fields):
+            return False
+        # a serializer of the project's own that leaves the field out: the record's rule is asked
+        judge = LexSerializer(context=context)
+        return "edited_by" not in judge._resolve_target_and_visible_fields(record, context["request"])[1]
 
     def _get_user_info(self, record):
         """Extract user information from a history record."""
@@ -223,10 +251,19 @@ class HistoryModelEntry(ListAPIView):
 
         return snapshot
 
-    def _get_system_history(self, record):
-        """Fetch Level 2 meta-history for a history record."""
+    def _get_system_history(self, record, serializer_context=None):
+        """Fetch Level 2 meta-history for a history record.
+
+        Each of these rows says what the version said then, and is judged by that: one the caller may not read
+        is left out, with its reason and times.
+        """
         if not hasattr(record, "meta_history"):
             return []
+
+        rows = record.meta_history.all()
+        if serializer_context and strict("READ_SURFACES"):
+            judge, request = LexSerializer(context=serializer_context), serializer_context["request"]
+            rows = [meta for meta in rows if judge._resolve_target_and_visible_fields(meta, request)[1]]
 
         return [
             {
@@ -238,5 +275,5 @@ class HistoryModelEntry(ListAPIView):
                     meta, "meta_history_change_reason", None
                 ),
             }
-            for meta in record.meta_history.all()
+            for meta in rows
         ]

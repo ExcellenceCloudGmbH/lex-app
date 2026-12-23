@@ -34,7 +34,15 @@ from rest_framework.generics import ListAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from lex.api.filter_policy import check_path, path_allowed
+from lex.api.filter_policy import (
+    check_filter,
+    check_order,
+    check_path,
+    check_records,
+    declared_choices,
+    path_allowed,
+    safe_default_order,
+)
 from lex.api.utils import can_read_from_payload
 from lex.api.utils.filterable_fields import is_plain_text_field
 from lex.api.views.model_entries.filter_backends import UserReadRestrictionFilterBackend
@@ -570,6 +578,7 @@ def apply_query_param_filters(
     if reserved_params:
         reserved.update(set(reserved_params))
 
+    choices = declared_choices(model_class, query_params) if request is not None else ()
     for raw_key, values in query_params.lists():
         if raw_key in reserved:
             continue
@@ -580,9 +589,9 @@ def apply_query_param_filters(
         resolved = _resolve_lookup(model_class, key)
         if not resolved:
             continue
-        if request is not None:
+        if request is not None and raw_key not in choices:
             # Only fields the caller can see may filter (LEX_SEC_FILTERS).
-            check_path(model_class, resolved[0], request)
+            check_filter(model_class, resolved[0], resolved[1], request, negated)
 
         q = _build_query_from_values(resolved, values)
         if q is None:
@@ -622,12 +631,48 @@ def apply_ordering(
         field_path, _, _ = resolved
         if request is not None:
             check_path(model_class, field_path, request)
+        field_path = _own_key_column(model_class, field_path)
+        if request is not None:
+            check_order(model_class, field_path, request)
         order_fields.append(f"-{field_path}" if desc else field_path)
 
     if not order_fields:
         return queryset
 
     return queryset.order_by(*order_fields)
+
+
+def _own_key_column(model_class: type[Model], field_path: str) -> str:
+    """The column of the model's own key where the key is a relation (a child model's, or a one-to-one key).
+
+    Ordering by the relation's name follows the related model's ``Meta.ordering``, which nobody asked for.
+    """
+    pk = model_class._meta.pk
+    return pk.attname if pk is not None and pk.is_relation and field_path == pk.name else field_path
+
+
+def with_stable_order(queryset: QuerySet, tie_break: str = "pk") -> QuerySet:
+    """``queryset`` with ``tie_break`` as its last order key, unless already in it.
+
+    A page is a slice of an ordered query. When the order leaves rows equal, the
+    database may arrange them differently for every page, so pages repeat some
+    rows and leave out others. Ending with a unique column prevents that.
+    """
+    query = queryset.query
+    order = list(query.order_by)
+    if not order and query.default_ordering and not query.group_by:
+        order = list(query.get_meta().ordering)
+
+    unique = {tie_break}
+    pk = query.get_meta().pk
+    if tie_break == "pk" and pk is not None:
+        unique.add(pk.attname)
+        if not pk.is_relation:
+            # Ordering by a relation's name follows the related model's own order.
+            unique.add(pk.name)
+    if any(isinstance(key, str) and key.lstrip("-") in unique for key in order):
+        return queryset
+    return queryset.order_by(*order, tie_break)
 
 
 class CustomPageNumberPagination(PageNumberPagination):
@@ -640,7 +685,7 @@ class CustomPageNumberPagination(PageNumberPagination):
             # Keep pagination response shape, but include all filtered rows.
             self.page_size = max(queryset.count(), 1)
 
-        return super().paginate_queryset(queryset, request, view)
+        return super().paginate_queryset(with_stable_order(queryset), request, view)
 
 
 class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
@@ -673,7 +718,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             queryset, self.request.query_params.get("ordering"), model_class, request=self.request
         )
 
-        return queryset
+        return safe_default_order(queryset, self.request)
 
     def list(self, request, *args, **kwargs):
         # Fast path: when the client only needs the set of primary keys matching
@@ -709,6 +754,8 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
         payload = request.data or {}
         ag_request = self._normalize_ag_request(payload)
+        # Before the read filter, which then reuses what this learned about the records.
+        self._check_request_fields(ag_request)
 
         defer_auditlog_permissions = self._is_auditlog_flat_leaf_request(ag_request)
         queryset = self.get_queryset() if defer_auditlog_permissions else self.filter_queryset(self.get_queryset())
@@ -719,6 +766,35 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             defer_auditlog_permissions=defer_auditlog_permissions,
         )
         return Response(result)
+
+    def _check_request_fields(self, req: Dict[str, Any]) -> None:
+        """Refuse a request that uses a field hidden on some records, before anything is read.
+
+        Totals and pivots count only where they are worked out: the grid names its value columns in every
+        request, a flat list of rows included.
+        """
+        filter_model = req.get("filterModel")
+        paths = [str(key or "") for key in filter_model] if isinstance(filter_model, dict) else []
+        groups = self._parse_columns(req.get("rowGroupCols"), include_agg=False)
+        pivot_mode = _parse_bool(req.get("pivotMode"), default=False)
+        columns = list(groups)
+        if pivot_mode:
+            columns += self._parse_columns(req.get("pivotCols"), include_agg=False)
+        if pivot_mode or len(req.get("groupKeys") or []) < len(groups):
+            columns += self._parse_columns(req.get("valueCols"), include_agg=True)
+        paths += [str(column["field"]) for column in columns]
+        for path in paths:
+            if path.strip():
+                self._is_valid_field_path(path)
+        for sort in req.get("sortModel") or []:
+            path = normalize_field_path(str(sort.get("colId") or "")).strip() if isinstance(sort, dict) else ""
+            if path and self._is_valid_field_path(path):
+                self._check_sort(path)
+
+    def _check_sort(self, field_path: str) -> None:
+        request = getattr(self, "request", None)
+        if request is not None:
+            check_order(self._ag_model_class, _own_key_column(self._ag_model_class, field_path), request)
 
     def _execute_ag_grid_request(
         self,
@@ -1137,8 +1213,10 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
                 "rowCount": 0,
             }
 
-        grouped = qs.values(group_field).annotate(**annotations)
+        # A leftover row order would split the groups; the sort model sets the order below.
+        grouped = qs.order_by().values(group_field).annotate(**annotations)
         grouped = self._apply_sort_model(grouped, sort_model, allowed_columns={group_field, *annotations.keys()})
+        grouped = with_stable_order(grouped, self._group_order_key(group_field))
 
         row_count = grouped.count()
         rows = list(grouped[start_row:end_row])
@@ -1156,11 +1234,7 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
         sort_model: List[Dict[str, Any]],
         defer_auditlog_permissions: bool = False,
     ) -> Dict[str, Any]:
-        qs = self._apply_sort_model(qs, sort_model, allowed_columns=None)
-
-        # Stable default ordering for deterministic paging
-        if not qs.query.order_by:
-            qs = qs.order_by(self._ag_model_class._meta.pk.name)
+        qs = self._apply_leaf_order(qs, sort_model)
 
         page_size = max(end_row - start_row, 1)
 
@@ -1329,12 +1403,13 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
                     "rowCount": 0,
                     "pivotResultFields": pivot_fields,
                 }
-            grouped = qs.values(group_field).annotate(__childCount=Count("pk"), **annotations)
+            grouped = qs.order_by().values(group_field).annotate(__childCount=Count("pk"), **annotations)
             grouped = self._apply_sort_model(
                 grouped,
                 sort_model,
                 allowed_columns={group_field, "__childCount", *annotations.keys()},
             )
+            grouped = with_stable_order(grouped, self._group_order_key(group_field))
             row_count = grouped.count()
             rows = list(grouped[start_row:end_row])
             return {
@@ -1385,7 +1460,8 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
             annotations = self._build_value_annotations(value_cols)
             return annotations, list(annotations.keys())
 
-        distinct_qs = qs.values(*pivot_fields).order_by(*pivot_fields).distinct()
+        order = [self._group_order_key(field) for field in pivot_fields]
+        distinct_qs = qs.values(*pivot_fields).order_by(*order).distinct()
         combos = list(distinct_qs[:MAX_PIVOT_COMBINATIONS])
 
         annotations: Dict[str, Any] = {}
@@ -1481,17 +1557,36 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
             if allowed_columns is not None:
                 if col_id in allowed_columns:
+                    if col_id not in queryset.query.annotations and self._is_valid_field_path(col_id):
+                        self._check_sort(col_id)
                     order_by.append(f"{direction}{col_id}")
                 continue
 
             # Leaf-row sorting: only allow valid model paths
             if self._is_valid_field_path(col_id):
-                order_by.append(f"{direction}{col_id}")
+                self._check_sort(col_id)
+                order_by.append(f"{direction}{_own_key_column(self._ag_model_class, col_id)}")
 
         if not order_by:
             return queryset
 
         return queryset.order_by(*order_by)
+
+    def _apply_leaf_order(self, queryset: QuerySet, sort_model: List[Dict[str, Any]]) -> QuerySet:
+        """The order of a flat list of rows: the sort model, then the primary key."""
+        queryset = self._apply_sort_model(queryset, sort_model, allowed_columns=None)
+        if not queryset.query.order_by:
+            return queryset.order_by("pk")
+        return with_stable_order(queryset)
+
+    def _group_order_key(self, group_field: str) -> str:
+        """The order key that is unique per group of ``group_field``.
+
+        Ordering by a foreign key's name follows the related model's own order,
+        which may be equal for two groups; its column never is.
+        """
+        prefix, separator, name = group_field.rpartition("__")
+        return f"{prefix}{separator}{getattr(self._get_model_field(group_field), 'attname', name)}"
 
     def _get_model_field(self, field_path: str):
         normalized = normalize_field_path(field_path).strip()
@@ -1542,6 +1637,9 @@ class ListModelEntries(ModelEntryProviderMixin, ListAPIView):
 
         # A field the caller cannot see is treated like one that does not exist (LEX_SEC_FILTERS).
         request = getattr(self, "request", None)
+        # One that is hidden on some records only is refused: ignoring it would answer another question.
         valid = request is None or path_allowed(self._ag_model_class, normalized, request)
+        if request is not None:
+            check_records(self._ag_model_class, normalized, request, varying=not valid)
         self._ag_field_validity_cache[normalized] = valid
         return valid

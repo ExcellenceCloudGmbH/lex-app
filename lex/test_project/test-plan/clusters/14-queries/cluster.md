@@ -1073,3 +1073,85 @@ A filter on a field reveals its value even when no response contains it. A list 
 | 14.44 | `ag-Grid-AutoColumn` | ignored, not refused, in POST models and GET ordering |
 
 **Status:** ✅ Complete (2026-10-18) — 9 pass. Batch: [14f](batches.md).
+
+### 14m. Stable paging ✅
+
+Walking the pages of a list shows every row once, so no paged order may leave two rows equal.
+
+| # | Scenario | What We Assert |
+|---|----------|----------------|
+| 14.87 | grid sorted by a repeated value | every row once; the primary key ends the order |
+| 14.88 | primary key already in the sort | kept as asked, not added again |
+| 14.89 | GET list, with and without `ordering` | every row once; the primary key ends the order |
+| 14.90 | model with `Meta.ordering` | that order, then the primary key |
+| 14.91 | audit log sorted by author | every entry once; the primary key ends the order |
+| 14.92 | group and pivot levels, unsorted or sorted by an equal total | every group once; the group key ends the order |
+| 14.93 | groups of a foreign key ordered by a repeated name | the foreign key's column ends the order |
+| 14.94 | `?ordering=` on a grouped grid | groups are not split |
+| 14.95 | export of a sorted grid | same order as the grid |
+| 14.119 | repeated and empty values, six block sizes | the pages together are the unpaged list, in its order |
+
+**Status:** ✅ Complete (2026-12-22) — 10 pass. Batch: [14m](batches.md).
+
+### 14n. Fields hidden on some records ✅
+
+A field that `permission_read` hides on some records may not decide anything that is worked out over all of them.
+
+| # | Scenario | What We Assert |
+|---|----------|----------------|
+| 14.96 | lists that do not use the field | keep working; the record hides it |
+| 14.97 | grid total, group, pivot, filter, sort | 400 `FILTER_NOT_ALLOWED` naming the field |
+| 14.98 | GET filters, lookups, ordering, keys only | refused |
+| 14.99 | `filter_values` for the field and filtered by it | refused; other columns listed |
+| 14.100 | exports that filter, sort, group, total or select by it | refused; other exports written |
+| 14.101 | the request's own conditions, `as_of` included | do not change the refusal |
+| 14.102 | records the caller cannot read, or that show no field | do not count and are not listed |
+| 14.103 | a rule that raises | every field refused; `LEX_SEC_FAIL_CLOSED=false` answers |
+| 14.104 | a path through a foreign key | the related model must be readable whole; its key is free |
+| 14.105 | sorting by a foreign key | judged by the related model's own ordering |
+| 14.106 | `Meta.ordering` by the field | replaced by the primary key |
+| 14.107 | legacy `can_read` | honoured |
+| 14.108 | history tables and `as_of` | judged by their versions; own columns free |
+| 14.109 | audit log payload | refused; other columns free |
+| 14.110 | models without such a rule | same queries, rule asked as often |
+| 14.111 | `LEX_SEC_FILTERS=false` | as before |
+| 14.112 | global search (PostgreSQL) | finds a record by what it shows |
+
+**Status:** ✅ Complete (2026-12-22) — 16 pass, 1 skip on SQLite. Batch: [14n](batches.md).
+
+### 14o. Every version judged by its own values ✅
+
+**Intent:** a rule may answer by a value that changed between two versions of a record. The answer
+for one version, or for the record as it is now, never decides another.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 14.113 | grid of a history table, both orders | each version shows its field by its own state |
+| 14.114 | GET list of a history table | the same |
+| 14.115 | filtered and sorted request, versions that may not be read | exactly the readable versions |
+| 14.116 | `as_of` | the state the records had then |
+| 14.117 | history of one record | each snapshot by its own state |
+| 14.118 | the memory of answers | a record and its versions never share an answer |
+
+**Status:** ✅ Complete (2026-12-22) — 6 pass. Batch: [14o](batches.md).
+
+### 14p. What a list, an export and a search work with ✅
+
+**Intent:** what a list counts, filters, orders and searches by is what the caller sees.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 14.120 | a `can_read` that shows nothing of a record, history included | the record is in no list, count, group or total |
+| 14.121 | an export's filter tree: a manager's value, a path through `pk` | refused; `pk` itself works |
+| 14.122 | names the policy can't resolve | refused; `pk` and lookups on a key are followed |
+| 14.123 | an order by the model's own relation key | the rows by key, up and down |
+| 14.124 | two ways to ask about the same records | judged once |
+| 14.125 | `searchable_fields` | stored fields only; no credentials, links or payload |
+| 14.126 | search for a credential (PostgreSQL) | not found |
+| 14.127 | search over the audit log (PostgreSQL) | answers; the payload is not searched |
+| 14.128 | order of a search's results (PostgreSQL) | does not follow a hidden field |
+| 14.129 | a traceback in the global search (PostgreSQL) | finds nothing |
+| 14.130 | what the frontend asks for by itself | is not refused |
+| 14.131 | the choices of a foreign key, by its whole condition | are given; any other condition on the field is refused |
+
+**Status:** ✅ Complete (2026-12-22) — 8 pass, 4 skip on SQLite. Batch: [14p](batches.md).

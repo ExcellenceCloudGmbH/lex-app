@@ -94,6 +94,49 @@ class HistNonAtomicCalc(CalculationModel):
             raise RuntimeError(f"HistNonAtomicCalc({self.name!r}) failing on purpose")
 
 
+class HistSlot(LexModel):
+    """Read while ``open`` only. Its key is not called id, and its own ``__init__`` can refuse what it is given."""
+
+    number = models.AutoField(primary_key=True)
+    title = models.CharField(max_length=50)
+    status = models.CharField(max_length=20, default="open")
+
+    refuses = ""  # "names": keyword values; "all": any value, so that no record can be built; else that value
+    built: list = []  # what permission_read was asked for: whether the record counts as new
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __init__(self, *args, **kwargs):
+        if (HistSlot.refuses == "names" and kwargs) or (HistSlot.refuses == "all" and args) or (
+                HistSlot.refuses and HistSlot.refuses in args):
+            raise TypeError("HistSlot takes no such values")
+        super().__init__(*args, **kwargs)
+
+    def permission_read(self, uc):
+        HistSlot.built.append(self._state.adding)
+        return PermissionResult.allow_all("cluster 5") if self.status == "open" else PermissionResult.deny("cluster 5")
+
+    def permission_list(self, uc):
+        return True
+
+
+class HistPart(LexModel):
+    """Read while ``open`` only, by a field that its history leaves out."""
+
+    title = models.CharField(max_length=50)
+    status = models.CharField(max_length=20, default="open")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 5") if self.status == "open" else PermissionResult.deny("cluster 5")
+
+    def permission_list(self, uc):
+        return True
+
+
 ALL_MODELS = [HistSimpleItem, HistAtomicCalc, HistNonAtomicCalc]
 
 HIST_SIMPLE = "histsimpleitem"

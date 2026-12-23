@@ -1,7 +1,7 @@
 cluster: 6
 slug: audit_logging
 title: Audit Logging
-max_scenario: 175
+max_scenario: 197
 letters:
   a:
     title: ''
@@ -239,3 +239,16 @@ letters:
       feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every
       remote branch, and a range above the highest max_scenario on any branch, so neither side
       has to renumber on merge. Design: docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
+  z:
+    title: 'What an entry says beside its payload'
+    scenarios: 6.189-6.197
+    status: complete
+    tests:
+      pass: 9
+      skip: 0
+      xfail: 0
+    note: >-
+      name (6.189), error and traceback (6.190), short_description (6.191), queries (6.192), exports and filters (6.193),
+      every way to export both tables (6.194); one that cannot be judged
+      (6.195); the entries of one record (6.196) and the run it failed with (6.197), as the frontend asks for them. The numbers from 6.176 to 6.188 and the letters w to y are allocated to
+      batches on other branches.

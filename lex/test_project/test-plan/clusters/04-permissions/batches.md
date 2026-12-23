@@ -280,3 +280,18 @@ must not open a check on the whole model.
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-10-19-merge-lex-app-v2-secure-defaults.md) |
 
 ---
+
+### Batch 4ai — Every endpoint that gives a file away applies the read rules ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 4.280 – 4.282 |
+| Type | E |
+| Files covered | `lex/api/views/file_operations/FileDownload.py` (`RequestedFileMixin`), `lex/api/views/sharepoint/SharePointFileDownload.py`, `SharePointShareLink.py`, `SharePointPreview.py` |
+| Test file | `lex/test_project/tests/permissions/test_4ai_file_endpoints_read_rules.py` |
+| Test classes | `TestCluster04ai_FileEndpointsReadRules` |
+| Fixtures | `SecretDocument` (4o), `PartlySecretDocument` (new); SharePoint mocked |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
+
+---

@@ -165,6 +165,8 @@ def _get_default_read_permission_scope(request, model_class):
     if model_class in cache:
         return cache[model_class]
 
+    from lex.core.security_flags import strict
+
     try:
         from lex.core.models.LexModel import LexModel
 
@@ -173,6 +175,12 @@ def _get_default_read_permission_scope(request, model_class):
             return cache[model_class]
 
         if getattr(model_class, "permission_read", None) is not LexModel.permission_read:
+            cache[model_class] = None
+            return cache[model_class]
+
+        inherited = any(getattr(relation, "parent_link", False) for relation in model_class._meta.related_objects)
+        if (inherited or model_class.can_read is not LexModel.can_read) and strict("READ_SURFACES"):
+            # The rule for a single record may hide what the grants allow: each entry is judged by it.
             cache[model_class] = None
             return cache[model_class]
     except Exception:
@@ -253,10 +261,10 @@ def resolve_target_model(audit_log):
     content_type_id = getattr(audit_log, "content_type_id", None)
     if content_type_id:
         try:
-            ct = safe_get_content_type(
-                content_type_id=content_type_id,
-                using=getattr(getattr(audit_log, "_state", None), "db", None),
-            )
+            state = getattr(audit_log, "_state", None)
+            # One that was read with the entry is as fresh as a new query.
+            ct = getattr(state, "fields_cache", {}).get("content_type") or safe_get_content_type(
+                content_type_id=content_type_id, using=getattr(state, "db", None))
             return ct.model_class()
         except Exception:
             pass
@@ -318,6 +326,34 @@ def build_shadow_instance(model_class: type[Model], payload: dict) -> Model | No
         logger = logging.getLogger(__name__)
         logger.debug(f"Failed to build shadow instance for {model_class.__name__}: {e}")
         return None
+
+
+def changed_record(request, audit_log, model_class) -> Model | None:
+    """The stored record of an entry that names only the fields somebody wanted to change.
+
+    A change that went through is recorded with the whole record, one that failed with the values that were
+    sent: a shadow built from those is a blank record with one field set, and says nothing about who may
+    read it. ``None`` for any other entry, and when the record no longer exists.
+    """
+    payload = getattr(audit_log, "payload", None)
+    if getattr(audit_log, "action", None) != "update" or not isinstance(payload, dict) or "id_field" in payload:
+        return None
+    key = getattr(audit_log, "object_id", None)
+    if key is None:
+        key = payload.get(model_class._meta.pk.name, payload.get("id"))
+    if key is None:
+        return None
+    cache = getattr(request, "_audit_log_changed_record_cache", None)
+    if cache is None:
+        cache = {}
+        if request is not None:
+            setattr(request, "_audit_log_changed_record_cache", cache)
+    if (model_class, str(key)) not in cache:
+        try:
+            cache[model_class, str(key)] = model_class._default_manager.filter(pk=key).first()
+        except (TypeError, ValueError):
+            return None  # The payload holds no key of this model.
+    return cache[model_class, str(key)]
 
 
 def _can_read_file_operation(request, audit_log, model_class) -> bool | None:
@@ -386,10 +422,13 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     Check if user can read an audit log entry based on the target model's permissions.
 
     This function creates a shadow instance from the audit log payload and checks
-    if the user has read permission for that type of record.
+    if the user has read permission for that type of record. An entry that holds only
+    the values of a failed change is judged by the stored record (``changed_record``).
 
     Uses the new LexModel authorization system with fallback to legacy methods.
     """
+    from lex.core.security_flags import strict
+
     model_class = resolve_target_model(audit_log)
     if not model_class:
         return True  # preserve allow-by-default behavior
@@ -406,13 +445,15 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
     if fast_path_result is not None:
         return fast_path_result
 
-    instance = build_shadow_instance(model_class, getattr(audit_log, "payload", None))
+    instance = changed_record(request, audit_log, model_class) or build_shadow_instance(
+        model_class, getattr(audit_log, "payload", None))
     if instance is None:
         return True  # preserve allow-by-default behavior
 
     try:
         # Try new permission system first
         if hasattr(instance, "permission_read"):
+            from lex.api.security import can_read_shows, children_readable
             from lex.core.models.LexModel import UserContext
 
             if base_user_context is not None:
@@ -420,7 +461,10 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
             else:
                 user_context = UserContext.from_request(request, instance)
             result = instance.permission_read(user_context)
-            return result.allowed
+            return result.allowed and (
+                not strict("READ_SURFACES")
+                or can_read_shows(request, instance) and children_readable(request, instance)
+            )
 
         # Fallback to legacy method
         elif hasattr(instance, "can_read") and callable(instance.can_read):
@@ -436,7 +480,6 @@ def can_read_from_payload(request, audit_log, base_user_context=None) -> bool:
 
     except Exception as exc:
         from lex.api.security import is_auth_outage
-        from lex.core.security_flags import strict
 
         if is_auth_outage(exc):
             raise  # Keycloak could not answer, or the sign-in is gone: 503/401, not "hidden"

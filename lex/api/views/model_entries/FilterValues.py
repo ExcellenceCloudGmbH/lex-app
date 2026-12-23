@@ -24,10 +24,14 @@ from django.db.models import BooleanField, Count, IntegerField, Model, QuerySet
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from lex.api.filter_policy import check_records
+from lex.api.security import names_any_record
 from lex.api.serializers.base_serializers import LexSerializer, _get_capabilities, _resolve_history_source_model
 from lex.api.utils.filterable_fields import is_plain_text_field, value_list_field
 from lex.api.views.model_entries.List import ListModelEntries, normalize_field_path
+from lex.api.views.model_entries.filter_backends import apply_read_restriction
 from lex.core.models.LexModel import LexModel
+from lex.core.security_flags import strict
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +138,7 @@ class FilterValues(ListModelEntries):
         field = normalize_field_path(str(body.get("field") or "")).strip()
         serializer = self.get_serializer()
         model_field = self._filterable_field(serializer, field)
+        check_records(self._ag_model_class, field, request)
         is_plain_text = is_plain_text_field(model_field)
         is_relation = bool(
             getattr(model_field, "is_relation", False) and getattr(model_field, "related_model", None)
@@ -147,6 +152,7 @@ class FilterValues(ListModelEntries):
             for key, value in filter_model.items()
             if normalize_field_path(str(key or "")).strip() != field
         }
+        self._check_request_fields({"filterModel": other_filters})
 
         raw_selected = body.get("selected") or []
         if not isinstance(raw_selected, list):
@@ -399,6 +405,9 @@ class FilterValues(ListModelEntries):
             related = model_field.related_model._default_manager.filter(
                 **{f"{target_field.name}__in": target_values}
             )
+            if strict("NOT_FOUND") and not names_any_record(self.request, related.model):
+                # A record the caller may not read keeps its key: its text may hold what they may not see.
+                related = apply_read_restriction(related, self.request)
             for obj in related:
                 key = value_key(getattr(obj, target_field.attname))
                 try:

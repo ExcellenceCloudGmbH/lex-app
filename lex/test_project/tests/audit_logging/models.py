@@ -214,12 +214,67 @@ class AuditOwnedOnCreateCalc(_AuditOwnedCalcBase):
         app_label = "lex_app"
 
 
+class AuditReasonHidden(LexModel):
+    """The clerk reads it whole; everybody else without ``name``, or without why it failed (cluster 6z).
+
+    ``hides`` says which: a comma-separated list of field names, or ``everything``.
+    """
+
+    name = models.CharField(max_length=200)
+    calculation_error_message = models.TextField(blank=True, default="")
+    length = models.IntegerField(default=0)
+    hides = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:
+        return f"Berth of length {self.length}"
+
+    def permission_read(self, uc):
+        hidden = {one for one in self.hides.split(",") if one}
+        if "everything" in hidden and getattr(getattr(uc, "user", None), "username", None) != "clerk":
+            return PermissionResult.deny("cluster 6z")
+        if not hidden or getattr(getattr(uc, "user", None), "username", None) == "clerk":
+            return PermissionResult.allow_all("cluster 6z")
+        return PermissionResult.allow_all_except(hidden, "cluster 6z")
+
+    def permission_list(self, uc):
+        return True
+
+    def permission_edit(self, uc):
+        return PermissionResult.allow_all("cluster 6z")
+
+    def permission_create(self, uc):
+        return True
+
+
+class AuditEntryPointer(LexModel):
+    """Read-open, with the default export right, and points at an audit entry (cluster 6z).
+
+    Deleting an entry asks nothing of this table, which only that cluster's tests create.
+    """
+
+    entry = models.ForeignKey(
+        "audit_logging.AuditLog", null=True, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        return PermissionResult.allow_all("cluster 6z")
+
+    def permission_list(self, uc):
+        return True
+
+
 ALL_MODELS = [AuditSimpleItem, AuditAtomicCalc, AuditNonAtomicCalc]
 FILE_MODELS = [AuditFileItem]
 GUARDED_FILE_MODELS = [AuditGuardedFile]
 OWNED_CALC_MODELS = [AuditOwnedCalc, AuditOwnedOnCreateCalc]
 
 AUDIT_SIMPLE = "auditsimpleitem"
+AUDIT_REASON_HIDDEN = "auditreasonhidden"
 AUDIT_ATOMIC = "auditatomiccalc"
 AUDIT_NONATOMIC = "auditnonatomiccalc"
 AUDIT_FILE = "auditfileitem"

@@ -92,6 +92,11 @@ class TestCluster04ac_FilterValuesSecureDefaults(E2ETestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content[:300])
         return {item["key"]: item["count"] for item in resp.json()["values"]}
 
+    def _assert_refused(self, model: str, field: str) -> None:
+        resp = self._post_values(model, field)
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content[:300])
+        self.assertEqual(resp.json()["code"], "FILTER_NOT_ALLOWED")
+
     def _list_names(self, model: str) -> list:
         resp = self.client.post(
             self.url_list(model), {"filterModel": {}, "startRow": 0, "endRow": 100}, format="json",
@@ -112,16 +117,20 @@ class TestCluster04ac_FilterValuesSecureDefaults(E2ETestCase):
         """
         Scenario 4.172: per-row counting, a permission_read that raises
         Given: RaisingReadItem rows "fine" and "boom"; permission_read raises for "boom"
-        When: name values are asked for, by default and with LEX_SEC_FAIL_CLOSED=false
-        Then: by default "boom" is counted nowhere and the counts match the list, which shows
-              "fine" only; with LEX_SEC_FAIL_CLOSED=false (where the list itself fails) the value
-              list still leaves "boom" out, as it did before the switch existed
+        When: name values are asked for, by default, with LEX_SEC_FILTERS=false and with
+              LEX_SEC_FAIL_CLOSED=false
+        Then: by default they are refused, because nothing is known about the fields of "boom"
+              (cluster 14n); with LEX_SEC_FILTERS=false "boom" is counted nowhere and the counts
+              match the list, which shows "fine" only; with LEX_SEC_FAIL_CLOSED=false (where the
+              list itself fails) the value list still leaves "boom" out
         """
         RaisingReadItem.objects.create(name="fine")
         RaisingReadItem.objects.create(name="boom")
 
         self.assertEqual(self._list_names(RAISING_READ), ["fine"], "premise: the list withholds the row")
-        self.assertEqual(self._counts(RAISING_READ, "name"), {"fine": 1}, "a withheld row is never counted")
+        self._assert_refused(RAISING_READ, "name")
+        with _env(LEX_SEC_FILTERS="false"):
+            self.assertEqual(self._counts(RAISING_READ, "name"), {"fine": 1}, "a withheld row is never counted")
         with _env(LEX_SEC_FAIL_CLOSED="false"):
             self.assertEqual(
                 self._counts(RAISING_READ, "name"), {"fine": 1},
@@ -149,8 +158,10 @@ class TestCluster04ac_FilterValuesSecureDefaults(E2ETestCase):
         Scenario 4.174: database counting, a permission_read that raises
         Given: RaisingReadItem rows "fine" and "boom", served by a serializer with no per-row read
                check, so filter_values counts in the database what the read filter leaves
-        When: name values are asked for, by default and with LEX_SEC_FAIL_CLOSED=false
-        Then: by default the read filter withholds "boom" from the list and from the count alike;
+        When: name values are asked for, by default, with LEX_SEC_FILTERS=false and with
+              LEX_SEC_FAIL_CLOSED=false
+        Then: by default they are refused (cluster 14n); with LEX_SEC_FILTERS=false the read filter
+              withholds "boom" from the list and from the count alike;
               with LEX_SEC_FAIL_CLOSED=false the list shows "boom" again, and so does the count
         """
         RaisingReadItem.objects.create(name="fine")
@@ -164,7 +175,9 @@ class TestCluster04ac_FilterValuesSecureDefaults(E2ETestCase):
 
         with mock.patch.object(provider_module, "resolve_serializer_class", _resolve):
             self.assertEqual(self._list_names(RAISING_READ), ["fine"], "premise: the read filter withholds it")
-            self.assertEqual(self._counts(RAISING_READ, "name"), {"fine": 1}, "the database count withholds it too")
+            self._assert_refused(RAISING_READ, "name")
+            with _env(LEX_SEC_FILTERS="false"):
+                self.assertEqual(self._counts(RAISING_READ, "name"), {"fine": 1}, "the database count withholds it too")
             with _env(LEX_SEC_FAIL_CLOSED="false"):
                 self.assertEqual(self._list_names(RAISING_READ), ["boom", "fine"], "premise: legacy lists it")
                 self.assertEqual(

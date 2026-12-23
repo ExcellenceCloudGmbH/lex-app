@@ -228,12 +228,16 @@ class TestCluster04j_FilterDispatchByModel(SimpleTestCase):
         h.assert_called_once()
         self.assertEqual(result, "STATUS_RESULT")
 
-    def test_4_53b_calculationlog_short_circuits_to_passthrough(self):
+    def test_4_53b_calculationlog_routes_to_its_own_handler(self):
+        """The calculation log follows the rule of the calculation-log tree (15.90-15.98)."""
         view = self._view_with_named_model("CalculationLog")
         qs = _mock_qs()
-        result = self.backend.filter_queryset(_request_with_perms(), qs, view)
-        qs.filter.assert_not_called()
-        self.assertIs(result, qs)
+        with mock.patch.object(
+            self.backend, "_handle_calculationlog", return_value="LOG_RESULT"
+        ) as h:
+            result = self.backend.filter_queryset(_request_with_perms(), qs, view)
+        h.assert_called_once()
+        self.assertEqual(result, "LOG_RESULT")
 
     def test_4_54_auditlog_routes_to_auditlog_handler(self):
         view = self._view_with_named_model("AuditLog")

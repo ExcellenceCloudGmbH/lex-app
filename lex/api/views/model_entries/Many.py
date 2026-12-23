@@ -1,7 +1,10 @@
 import logging
 import traceback
+from collections.abc import Mapping
 
-from lex.api.security import delete_allowed, edit_denial, refusal, write_denial
+from lex.api.serializers.base_serializers import LexSerializer
+from lex.api.filter_policy import safe_default_order
+from lex.api.security import as_children, delete_allowed, edit_denial, key_denial, refusal, write_denial
 from lex.api.views.model_entries.filter_backends import PrimaryKeyListFilterBackend, apply_read_restriction
 from lex.api.views.model_entries.mixins.ModelEntryProviderMixin import ModelEntryProviderMixin
 from lex.audit_logging.mixins.BulkAuditLogMixin import BulkAuditLogMixin
@@ -9,6 +12,7 @@ from lex.core.exceptions import resolve_exception_traceback
 from lex.core.signals.ModelMutationSignal import broadcast_model_mutation
 from lex.core.security_flags import strict
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import GenericAPIView
 from rest_framework.response import Response
 
@@ -47,6 +51,8 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
 
     def get_filtered_query_set(self):
         filtered_qs = self.filter_queryset(self.get_queryset())
+        if self.request.method != "GET" and self._invisible_target(filtered_qs) is not None:
+            raise NotFound()  # Before the checks below: a refusal says that there is such a record.
         # Check object-level permissions for each entry.
         for entry in filtered_qs:
             self.check_object_permissions(self.request, entry)
@@ -67,20 +73,45 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
         return None
 
     def _edit_denial(self, targets, data):
-        """permission_edit for every row a bulk PATCH touches (LEX_SEC_EDIT)."""
-        pk_name = self.kwargs['model_container'].pk_name
-        by_pk = {}
-        if isinstance(data, list):
-            by_pk = {str(item.get(pk_name)): item for item in data if isinstance(item, dict)}
+        """permission_edit for every row a bulk PATCH touches (LEX_SEC_EDIT), none of which gets another key."""
+        by_pk, unknown = {}, []
+        if isinstance(data, list) and targets:
+            pk_name = self.kwargs['model_container'].pk_name
+            known, key = {str(instance.pk) for instance in targets}, targets[0]._meta.pk
+            fields = self.get_serializer(targets[0]).fields
+            names = [name for name, field in fields.items() if field.source in (pk_name, "pk")]
+            for item in data:
+                name = next((name for name in (pk_name, *names) if isinstance(item, dict) and name in item), None)
+                if name is not None:
+                    try:
+                        value = str(key.to_python(item[name]))
+                    except Exception:
+                        value = str(item[name])  # refused below
+                    by_pk[value] = item
+                    if value not in known:
+                        unknown.append({name: item[name]})
         for instance in targets:
             changes = by_pk.get(str(instance.pk), {}) if isinstance(data, list) else data
-            denial = edit_denial(self.request, instance, changes, serializer=self.get_serializer(instance))
+            if not isinstance(changes, Mapping):
+                continue  # refused by the validation
+            serializer = self.get_serializer(instance)
+            denial = edit_denial(self.request, instance, changes, serializer=serializer) or key_denial(
+                instance, changes, serializer)
+            if denial is None and isinstance(serializer, LexSerializer):
+                refused = serializer.refused_related(instance, changes, partial=True)
+                denial = Response(refused, status=status.HTTP_400_BAD_REQUEST) if refused else None
+            if denial is not None:
+                return denial
+        for item in unknown:
+            serializer = self.get_serializer(targets[0])
+            denial = edit_denial(self.request, targets[0], item, serializer=serializer) or key_denial(
+                targets[0], item, serializer)
             if denial is not None:
                 return denial
         return None
 
     def get(self, request, *args, **kwargs):
-        queryset = self._visible(self.get_filtered_query_set())
+        queryset = self._visible(safe_default_order(self.get_filtered_query_set(), request))
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
@@ -128,7 +159,8 @@ class ManyModelEntries(BulkAuditLogMixin, ModelEntryProviderMixin, GenericAPIVie
         targets = list(queryset)
         # permission_delete for every row, as for a single delete (LEX_SEC_EDIT).
         if strict("EDIT"):
-            refused = [instance.pk for instance in targets if not delete_allowed(request, instance)]
+            refused = [instance.pk for instance in targets if not all(
+                delete_allowed(request, one) for one in (instance, *as_children(instance)))]
             if refused:
                 return refusal("DELETE_NOT_ALLOWED", "You may not delete some of these records.", ids=refused)
         payloads = [self.get_serializer(instance).data for instance in targets]

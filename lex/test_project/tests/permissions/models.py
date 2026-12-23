@@ -346,6 +346,27 @@ class SecretDocument(LexModel):
         return True
 
 
+class PartlySecretDocument(LexModel):
+    """Cluster 4ai: ``state`` hides the attachment (``sealed``), or the whole record by ``can_read`` (``gone``)."""
+
+    name = models.CharField(max_length=200)
+    state = models.CharField(max_length=16, default="open")
+    attachment = models.FileField(upload_to="cluster4ai/", blank=True, null=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def permission_read(self, uc):
+        hidden = {"attachment"} if self.state == "sealed" else set()
+        return PermissionResult.allow_all_except(hidden, "cluster 4ai")
+
+    def can_read(self, request):
+        return set() if self.state == "gone" else super().can_read(request)
+
+    def permission_list(self, uc):
+        return True
+
+
 class RaisingParent(LexModel):
     """Cluster 4r: permission_read raises for the name "boom"; permission_edit always raises."""
 
@@ -472,6 +493,7 @@ class ScopedCreateItem(LexModel):
 
 
 ALL_MODELS = [ProtectedItem, FieldLevelItem, KeycloakItem, FilterBackendItem, ExportDeniedItem, OwnedItem]
+PARTLY_SECRET_DOCUMENT = "partlysecretdocument"
 SECURE_DEFAULT_MODELS = [ProtectedItem, FieldLevelItem, KeycloakItem, FilterBackendItem, RaisingReadItem,
                          SecretDocument]
 

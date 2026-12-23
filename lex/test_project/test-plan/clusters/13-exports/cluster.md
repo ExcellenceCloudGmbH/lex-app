@@ -117,6 +117,26 @@ and response, so each is asserted on its own.
 
 **Scenario range:** 13.52. **Test file:** `lex/test_project/tests/exports/test_13j_value_list_filters.py`. **Type:** E. **Status:** ✅ Complete (2026-10-16). Batch: [13j](batches.md).
 
+### 13k. What the caller may both read and export
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 13.53 | plain export | hidden cells blank, unreadable records missing |
+| 13.54 | grid export | the same; a column no record shows is left out; a computed column only where nothing is hidden |
+| 13.55 | selected records | the same |
+| 13.56 | columns through a foreign key | by the rules of the related record |
+| 13.57 | the foreign key's own column | a record that may not be seen is written as its key |
+| 13.58 | a read rule and an export rule by record | each cell needs both |
+| 13.59 | groups and totals | a total of a field kept out of exports is refused |
+| 13.60 | history table and `as_of` | each version by its own state |
+| 13.61 | the export right on single records | the other records have their key alone |
+| 13.62 | names that are no column | left out |
+| 13.63 | default permissions | same file, same number of queries |
+| 13.64 | `LEX_SEC_READ_SURFACES=false` | as before |
+| 13.65 | no export right | keys of the readable records alone, authors where readable; no groups |
+
+**Scenario range:** 13.53–13.65. **Test file:** `lex/test_project/tests/exports/test_13k_read_rules.py`. **Type:** E. **Status:** ✅ Complete (2026-12-22). Batch: [13k](batches.md).
+
 **What is explicitly NOT tested here:**
 
 - ❌ **Excel formatting cosmetics** (column widths, cell colours,
@@ -127,3 +147,24 @@ and response, so each is asserted on its own.
   customer-visible pivot surface exists.
 
 ---
+
+### 13l. Export columns that are no database column ✅
+
+**Scenario range:** 13.66–13.79. **Test file:** `lex/test_project/tests/exports/test_13l_computed_columns.py`. **Type:** E.
+
+| # | Scenario | Expected |
+| --- | --- | --- |
+| 13.66 | Names that are methods | None runs, the records are as they were |
+| 13.67 | Properties, manager columns, serializer fields, named methods | Written; one that raises is blank |
+| 13.68 | A property that is a record | Follows the record's rules, as a foreign key |
+| 13.69 | Computed columns of a related record, beside the keys | Every column is there |
+| 13.70 | The same for a model without rules | Written |
+| 13.71 | Rows without values, when no key is asked for | The key is written in front |
+| 13.72 | An export right on the history table | Counts for the versions |
+| 13.73 | Names where the grants decide | API keys and superusers get them, others the key |
+| 13.74 | A hidden field under another name | Neither name has its value |
+| 13.75 | `lex_export_methods` that is no list of names | Names no method |
+| 13.76 | A related record that may not be exported | Its name is left out, grouping by it refused |
+| 13.77 | A record that is gone when its row is judged | Left out |
+| 13.78 | A rule that names no field of the model | The record is left out |
+| 13.79 | Text like a formula, a number or an address | Stays text, in cells and titles |

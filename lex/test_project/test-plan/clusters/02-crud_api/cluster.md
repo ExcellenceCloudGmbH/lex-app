@@ -97,3 +97,35 @@
 **Scenario range:** 2.117 – 2.121. **Test file:** `lex/test_project/tests/crud_api/test_2m_api_key_query_param.py`. **Type:** E. **Status:** ✅ Complete. 2.117 a query key alone creates an entry as the API-key caller; 2.118 a wrong header key is refused despite a valid query key; 2.119 a valid header key wins over a wrong query key; 2.120 a wrong query key is refused; 2.121 an empty or blank one is refused. Covers `lex/api/utils/api_key_requests.py`, `lex/api/views/model_entries/One.py`.
 
 ---
+
+### 2o. What decides a write, and what the answer says ✅
+
+**Gap:** a rule holds for what is written. A field the person may not change is refused, a list of related records included, and the answer tells nobody a value or a name they may not read.
+
+**Scenario range:** 2.135 – 2.138, 2.143 – 2.153. **Test file:** `lex/test_project/tests/crud_api/test_2o_write_rules.py`. **Type:** E. **Status:** ✅ Complete. 2.135 a many-to-many field is a field; 2.136 and 2.137 a refusal tells no hidden value or name; 2.138 a failed change's audit entry is read by who reads the record; 2.143 no link to a record one may not read; 2.144 its name is not shown; 2.145 a record written through its parent model keeps its own rules; 2.146 the same in the bulk endpoint; 2.147 a hidden field is answered the same whatever its value; 2.148 and 2.149 a record that can_read hides is not there; 2.150 API keys and superusers name the records the grants decide on; 2.151 a hidden record is not shown through its parent model; 2.152 an API key reads no table of a model left to the grants; 2.153 a parent model left to the grants doesn't show a hidden record of its child model.
+
+---
+
+### 2p. Fields that a serializer gives another name ✅
+
+**Gap:** a rule names the model's fields, and a serializer may give one another name or give out a value of a related record.
+
+**Scenario range:** 2.154 – 2.161. **Test file:** `lex/test_project/tests/crud_api/test_2p_renamed_fields.py`. **Type:** E. **Status:** ✅ Complete. 2.154 a change is judged by the field behind the name; 2.155 so is a link, by record and by number; 2.156 so is what is read; 2.157 a name the model uses for another field; 2.158 the decorator, and no more queries for a longer list; 2.159 a field of a related record follows that record's rule; 2.160 the same two records away; 2.161 the same for a record of a parent model.
+
+---
+
+### 2q. Fields that show a related record ✅
+
+**Gap:** a serializer can show a related record by its text, by one of its values, or whole. What is shown must not depend on which of these it uses, and a form that sends back what it got must be saved.
+
+**Scenario range:** 2.162 – 2.170, 2.177 – 2.181. **Test file:** `lex/test_project/tests/crud_api/test_2q_fields_that_show_a_related_record.py`. **Type:** E. **Status:** ✅ Complete. 2.162 a form sent back is saved, with fields of every kind; 2.163 a serializer that can't be built without a request; 2.164 one related record, by text, value, nested and `depth`; 2.165 several of them; 2.166 a related model left to the grants; 2.167 a nested serializer that writes; 2.168 every record on the way is asked, for many-to-many fields and inheriting models too; 2.169 no further queries for a longer list; 2.170 a serializer's own names in an audit entry; 2.177 nested rows of which something is hidden are shown like a list that only reads, and refused when they are sent; 2.178 what counts as hidden; 2.179 the same for values of related records; 2.180 a nested record that may not be changed is accepted with the values it was shown with; 2.181 the same in a list, with every ordinary way to write `update()`.
+
+---
+
+### 2r. A record's key stays ✅
+
+**Gap:** a record stored under another key is a second record. An update never makes one, whoever sends it.
+
+**Scenario range:** 2.171 – 2.176. **Test file:** `lex/test_project/tests/crud_api/test_2r_a_records_key_stays.py`. **Type:** E. **Status:** ✅ Complete. 2.171 another key is refused at its field; 2.172 the same key sent back is accepted; 2.173 a key that a serializer renames, and several records; 2.174 the key of a parent model; 2.175 a uuid; 2.176 a key called `id` that people give.
+
+---

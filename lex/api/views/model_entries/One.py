@@ -1,6 +1,7 @@
 import copy
 import logging
 import traceback
+from collections.abc import Mapping
 from contextlib import nullcontext
 from datetime import date, datetime
 from typing import Iterable, cast
@@ -9,6 +10,7 @@ from django.core.exceptions import FieldDoesNotExist
 from django.core.files.base import File
 from django.db import transaction
 from django.db.models import Model, QuerySet
+from django.http import Http404
 from lex.api.utils.Context import OperationContext
 from lex.api.views.model_entries.mixins.DestroyOneWithPayloadMixin import (
     DestroyOneWithPayloadMixin,
@@ -32,6 +34,8 @@ from lex.api.security import (
     error_detail,
     filled_record,
     is_readable,
+    key_denial,
+    readable_names,
     write_denial,
 )
 from lex.core.security_flags import strict
@@ -47,7 +51,7 @@ from lex.core.signals.ModelMutationSignal import broadcast_model_mutation
 from lex.core.models.LexModel import should_use_atomic_model_operations
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import RetrieveUpdateDestroyAPIView, CreateAPIView
 from rest_framework.mixins import CreateModelMixin, UpdateModelMixin
 from rest_framework.permissions import IsAuthenticated
@@ -76,12 +80,14 @@ class OneModelEntry(
     # modification_restriction rules (e.g. legacy read-only) are enforced.
     permission_classes = [HasAPIKey | IsAuthenticated, UserPermission]
 
-    def get_object(self):
-        """The addressed record; one the caller may not read is "not found" (LEX_SEC_NOT_FOUND)."""
-        instance = super().get_object()
-        if strict("NOT_FOUND") and not is_readable(self.request, instance):
-            raise NotFound()
-        return instance
+    def check_object_permissions(self, request, obj):
+        """A record the caller may not read is "not found" (LEX_SEC_NOT_FOUND).
+
+        Asked before everything else: any other refusal says that there is such a record.
+        """
+        if strict("NOT_FOUND") and not is_readable(request, obj):
+            raise Http404(f"No {obj._meta.object_name} matches the given query.")  # as get_object_or_404 says it
+        super().check_object_permissions(request, obj)
 
     def _broadcast_update(self, instance):
         """Notify open list views that *instance* was updated.
@@ -346,6 +352,9 @@ class OneModelEntry(
             return True
 
         instance = serializer.instance
+        names = {f.name for f in (*instance._meta.concrete_fields, *instance._meta.many_to_many)} & set(validated_data)
+        if strict("EDIT") and names != readable_names(self.request, instance, names):
+            return False  # Saved as any other value, so that the answer doesn't tell that it was the same.
         return all(
             self._values_match_for_noop_check(value, getattr(instance, field_name))
             for field_name, value in validated_data.items()
@@ -646,9 +655,14 @@ class OneModelEntry(
                 # permission_edit on every write (LEX_SEC_EDIT, BUG-010): a
                 # field the caller may not change answers 400, and a record it
                 # may not edit refuses calculate/cancel as well.
+                if not isinstance(request.data, Mapping):  # a list or a single value is no record
+                    serializer = self.get_serializer(instance, data=request.data)
+                    serializer.is_valid()
+                    return Response(dict(serializer.errors), status=status.HTTP_400_BAD_REQUEST)
+                serializer = self.get_serializer(instance)
                 denial = write_denial(request, type(instance)) or edit_denial(
-                    request, instance, request.data, serializer=self.get_serializer(instance)
-                )
+                    request, instance, request.data, serializer=serializer
+                ) or key_denial(instance, request.data, serializer)
                 if denial is not None:
                     return denial
 

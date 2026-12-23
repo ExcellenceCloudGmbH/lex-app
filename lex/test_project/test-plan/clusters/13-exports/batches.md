@@ -96,3 +96,32 @@ writing-plan batch blocks were recorded for this cluster.
 | Status | ✅ Complete — the design's §8 promise that a blank filters as blank and an empty selection as "no rows" consistently in the grid and the export. Mutations: the pre-14k Set translation fails it, and so does an export that drops the filter model while the list keeps it. |
 
 ---
+
+### Batch 13k — An export holds what the caller may both read and export ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 13.53 – 13.65 |
+| Type | E |
+| Files covered | `lex/api/views/file_operations/ModelExport.py` (`_restrict_export`, `get_exportable_fields_for_object`, `_check_exportable_totals`, `_make_judged_resolver`, `_shown_records`, `_apply_export_mask_to_ag_rows`), `lex/api/filter_policy.py` (`readable_rows`, `readable_keys`), `lex/api/views/model_entries/filter_backends.py` (`readable_ids`) |
+| Test file | `lex/test_project/tests/exports/test_13k_read_rules.py` |
+| Test classes | `TestCluster13k_ReadRules` |
+| Fixtures | `ExportSealedItem`, `ExportSealedOrder`, `ExportRuledItem` (new), `FastExportItem`, `QueryDefaultPermissionItem` (cluster 14) |
+| Tests landed | **13 pass / 0 fail**, on SQLite and on PostgreSQL 18 |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-22-read-and-edit-permissions.md) |
+
+---
+
+### Batch 13l — Export columns that are no database column ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 13.66 – 13.79 |
+| Type | E |
+| Files covered | `lex/api/utils/export_columns.py`, `lex/api/views/file_operations/ModelExport.py` |
+| Test file | `lex/test_project/tests/exports/test_13l_computed_columns.py` |
+| Test classes | `TestCluster13l_ComputedColumns`; `TestCluster13l_KeysAndRights` — 13.71 to 13.73; `TestCluster13l_NamesAndRows` — 13.74 to 13.79 |
+| Fixtures | `ExportActingItem` and `ExportPointer` in `exports/models.py`; `ReadRulesCase` of 13k |
+| Also changed | 13.16: a method is a column when the model names it in `lex_export_methods` |
+| Tests landed | **14 pass / 0 fail** |
+| Status | ✅ Complete — BUG-074, BUG-079 |

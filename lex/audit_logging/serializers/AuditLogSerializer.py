@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from lex.api.security import reason_shown
 from lex.audit_logging.models.AuditLog import AuditLog
 from lex.audit_logging.utils.content_types import safe_get_content_type
 
@@ -87,7 +88,8 @@ class AuditLogDefaultSerializer(AuditLogReadOnlySerializerMixin, serializers.Mod
             return None
         # The traceback follows the entry: whoever may read this entry (under
         # LEX_SEC_READ_SURFACES, whoever may read its record) reads why it
-        # failed. It is the only lasting diagnostic of a failed calculation,
+        # failed, unless the record hides its error message from them
+        # (LexSerializer.to_representation). It is the only lasting diagnostic of a failed calculation,
         # and the record's readers already get the same text through the
         # record's calculation_error_message and the calculation_error
         # broadcast. A superuser-only rule hid it from every Keycloak user,
@@ -107,53 +109,9 @@ class AuditLogDefaultSerializer(AuditLogReadOnlySerializerMixin, serializers.Mod
         return record.duration if record else None
 
     def get_calculation_record(self, obj):
-        """
-        Build the link/detail payload for AG Grid without dereferencing the
-        generic relation for every row in a list response.
-        """
-        object_id = getattr(obj, "object_id", None)
-        if object_id is None:
-            return None
-
-        using = getattr(getattr(obj, "_state", None), "db", None)
-        state = getattr(obj, "_state", None)
-        fields_cache = getattr(state, "fields_cache", {}) or {}
-        content_type = fields_cache.get("content_type")
-
-        if content_type is None and getattr(obj, "content_type_id", None):
-            try:
-                content_type = safe_get_content_type(content_type_id=obj.content_type_id, using=using)
-            except Exception:
-                content_type = None
-
-        if content_type is None:
-            return None
-
-        payload = getattr(obj, "payload", None)
-        if not isinstance(payload, dict):
-            payload = {}
-
-        display_name = (
-            payload.get("short_description")
-            or payload.get("name")
-            or payload.get("display")
-            or f"{content_type.model} #{object_id}"
-        )
-
-        details = {}
-        if "is_calculated" in payload:
-            details["is_calculated"] = payload.get("is_calculated")
-
-        if "error_message" in payload:
-            details["error_message"] = payload.get("error_message")
-
-        return {
-            "id": object_id,
-            "app_label": content_type.app_label,
-            "model": content_type.model,
-            "display_name": display_name,
-            "details": details,
-        }
+        """The entry's record by the whole payload; ``LexSerializer`` replaces it by :func:`record_link` of the part the
+        caller may read, once it has judged the payload."""
+        return record_link(obj, getattr(obj, "payload", None))
 
 
 class AuditLogReferenceSerializer(AuditLogReadOnlySerializerMixin, serializers.ModelSerializer):
@@ -168,6 +126,79 @@ class AuditLogReferenceSerializer(AuditLogReadOnlySerializerMixin, serializers.M
             "calculation_id",
         ]
         read_only_fields = [f.name for f in AuditLog._meta.fields]
+
+
+def shown_texts(payload, model_class, visible) -> dict:
+    """The part of ``payload`` that may name and describe the record to a caller who sees its fields ``visible``.
+
+    As in an export: a field when it is visible, ``short_description`` to every reader of the record, and what else
+    is worked out from the record when it hides nothing. ``visible`` is ``None`` when no rule limits the fields.
+    """
+    if visible is None:
+        return payload
+    if not visible:
+        return {}
+    fields = {field.name for field in model_class._meta.concrete_fields}
+    whole = fields <= set(visible)
+
+    def shown(key):
+        if key == "short_description":
+            return True
+        if key == "error_message":
+            return reason_shown(model_class, visible)
+        return key in visible if key in fields else whole
+
+    return {key: value for key, value in payload.items() if shown(key)}
+
+
+def record_link(obj, payload):
+    """The entry's record for the grid: its key, and what ``payload`` says of its name, state and error.
+
+    Does not dereference the generic relation for every row in a list response.
+    """
+    object_id = getattr(obj, "object_id", None)
+    if object_id is None:
+        return None
+
+    using = getattr(getattr(obj, "_state", None), "db", None)
+    state = getattr(obj, "_state", None)
+    fields_cache = getattr(state, "fields_cache", {}) or {}
+    content_type = fields_cache.get("content_type")
+
+    if content_type is None and getattr(obj, "content_type_id", None):
+        try:
+            content_type = safe_get_content_type(content_type_id=obj.content_type_id, using=using)
+        except Exception:
+            content_type = None
+
+    if content_type is None:
+        return None
+
+    if not isinstance(payload, dict):
+        payload = {}
+
+    display_name = (
+        payload.get("short_description")
+        or payload.get("name")
+        or payload.get("display")
+        or f"{content_type.model} #{object_id}"
+    )
+
+    details = {}
+    if "is_calculated" in payload:
+        details["is_calculated"] = payload.get("is_calculated")
+
+    if "error_message" in payload:
+        details["error_message"] = payload.get("error_message")
+
+    return {
+        "id": object_id,
+        "app_label": content_type.app_label,
+        "model": content_type.model,
+        "display_name": display_name,
+        "details": details,
+    }
+
 
 AuditLog.api_serializers = {
     "default": AuditLogDefaultSerializer,
