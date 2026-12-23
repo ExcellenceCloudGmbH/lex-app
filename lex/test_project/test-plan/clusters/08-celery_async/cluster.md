@@ -200,3 +200,19 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.182 | an old copy cannot bring a slot back | a copy loaded before the clock ran the slot, renamed and saved after: name stored, slot and status kept, nothing runs again |
 
 **Scenario range:** 8.167 – 8.182. **Test file:** `lex/test_project/tests/celery_async/test_8f_scheduled_dispatch.py`. **Type:** U + E. **Status:** ✅ Complete (2026-11-10). Batch: [8f](batches.md).
+
+---
+
+### 8n. The address of the result store names an installed driver ✅
+
+**What it tests:** Celery opens `settings.CELERY_RESULT_BACKEND` with SQLAlchemy, when a worker starts and when the web process hands over a task. The address has to name the PostgreSQL driver lex-app installs. Without a name SQLAlchemy takes its own default, which changed from psycopg2 to psycopg in 2.1.
+
+**Why a regression matters:** with `CELERY_ACTIVE` on, no worker starts and every calculation ends in an error.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 8.183 | a local project loads the installed driver | without a deployment environment, Celery's database store opens the address of the settings with psycopg2 |
+| 8.184 | a deployed instance loads the installed driver | the same for the address put together from the environment of a deployed instance |
+| 8.185 | a result is stored and read back | a task's result goes through lex-app's own address into the instance's PostgreSQL database and comes back; skipped on SQLite |
+
+**Scenario range:** 8.183 – 8.185. **Test file:** `lex/test_project/tests/celery_async/test_8n_result_store_driver.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8n](batches.md).

@@ -969,7 +969,7 @@ Set in `.env` or environment:
 ```env
 CELERY_ACTIVE=true
 CELERY_BROKER_URL=redis://localhost:6379/0
-CELERY_RESULT_BACKEND=db+postgresql://user:pass@localhost/dbname
+CELERY_RESULT_BACKEND=db+postgresql+psycopg2://user:pass@localhost/dbname
 CELERY_TASK_TIMEOUT=3600
 CELERY_MAX_RETRIES=3
 CELERY_RETRY_DELAY=5
@@ -1372,7 +1372,7 @@ lex shell
 | `STORAGE_TYPE` | — | `SHAREPOINT` / `GCS` / (empty for local) |
 | `CELERY_ACTIVE` | `false` | Enable Celery task dispatch |
 | `CELERY_BROKER_URL` | `redis://localhost:6379/0` | Redis broker URL |
-| `CELERY_RESULT_BACKEND` | — | PostgreSQL URL for results |
+| `CELERY_RESULT_BACKEND` | — | PostgreSQL URL for results. Name the driver: `db+postgresql+psycopg2://` |
 | `CELERY_TASK_TIMEOUT` | — | Task timeout in seconds |
 | `KEYCLOAK_URL` | — | Keycloak server URL |
 | `KEYCLOAK_REALM` | — | Keycloak realm name |

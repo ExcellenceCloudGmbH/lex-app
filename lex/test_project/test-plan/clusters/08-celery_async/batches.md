@@ -264,3 +264,17 @@
 **Why a regression matters:** Double runs, runs at the wrong hour twice a year, a pile-up of runs after an outage, or jobs that silently never run.
 
 **Allocation note:** Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: [`docs/superpowers/plans/2026-11-10-scheduled-jobs.md`](../../../../../docs/superpowers/plans/2026-11-10-scheduled-jobs.md).
+
+### Batch 8n — The address of the result store names an installed driver ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 8.183 – 8.185 |
+| Type | I |
+| Files covered | `lex/lex_app/settings.py` (`CELERY_RESULT_BACKEND`) |
+| Test file | `lex/test_project/tests/celery_async/test_8n_result_store_driver.py` |
+| Test classes | `TestCluster08n_ResultStoreDriver` (8.183 a local project, 8.184 a deployed instance), `TestCluster08n_ResultStoredAndRead` (8.185, PostgreSQL only) |
+| Fixtures | None. Each scenario starts a fresh interpreter from this checkout with its own environment, because settings are worked out once per process and Celery reads `CELERY_RESULT_BACKEND` from the environment before any setting |
+| Tests landed | **3 pass / 0 fail** (8.185 is skipped on SQLite). On v2.5.0 all three fail with "No module named psycopg". `celery_async` on PostgreSQL: 178 pass / 7 skip / 0 fail |
+| Status | ✅ Complete (2026-12-23) |
+| Note | SQLAlchemy 2.1 changed its default PostgreSQL driver from psycopg2 to psycopg. No test opened lex-app's own address before: the broker tests of 8k use Redis for the results as well |
