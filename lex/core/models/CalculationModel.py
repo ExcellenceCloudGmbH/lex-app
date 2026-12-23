@@ -527,6 +527,34 @@ class CalculationModel(LexModel):
 
         return True
 
+    def _end_run_on_worker(self, state, reason):
+        """Store how a run on a Celery worker ended without success, where the worker has not.
+
+        This copy of the record is as old as the start of the run. Saving it would put back what the
+        run, or somebody else, has stored since. So nothing is written when an end is stored already, by
+        the worker or by Stop. Else the worker died, or was never reached: only the state and the reason
+        are written, to the row as it is now.
+        """
+        values = {"is_calculated": state}
+        for name in ("error_message", "calculation_error_message"):     # as CallbackTask chooses it
+            if hasattr(self, name):
+                values[name] = reason
+                break
+        rows = type(self)._default_manager.filter(pk=self.pk)
+        ends = (self.SUCCESS, self.ERROR, self.CANCELLED, self.ABORTED)
+        with transaction.atomic():
+            # Asked in the statement that writes: Celery hands over the result before the worker's
+            # callback has stored the end.
+            if rows.exclude(is_calculated__in=ends).update(is_calculated=state) or not rows.exists():
+                self.persist_status_fields_with_history(self, values)     # once more, for its history
+                return
+        row = rows.first()
+        if row is None:
+            return
+        for name in values:
+            setattr(self, name, getattr(row, name))
+        self._register_terminal_state_persistence(self)
+
     @staticmethod
     def persist_error_state(calc_objs):
         persisted_objects = []
@@ -1413,7 +1441,7 @@ class CalculationModel(LexModel):
         self._calculation_hook_in_progress = True
         self._clear_terminal_state_persistence(self)
         self._queue_missing_in_progress_history(self)
-        task_dispatched = False
+        task_dispatched = on_worker = False
         # The run puts this model on top of the model context stack, unless
         # its caller already did (see child_calculation_context). The frame is
         # opened before the run is either dispatched or run in this thread, and
@@ -1477,6 +1505,7 @@ class CalculationModel(LexModel):
             own_frame.enter_context(child_calculation_context(self))
             if self.should_use_celery():
                 # Dispatch to Celery worker
+                on_worker = True
                 logger.info(f"Dispatching calculation for {self} to Celery worker")
 
                 from lex.lex_app.celery_tasks import (
@@ -1610,7 +1639,9 @@ class CalculationModel(LexModel):
                 target_terminal_state,
             )
             try:
-                if not terminal_state_already_persisted:
+                if on_worker:
+                    self._end_run_on_worker(target_terminal_state, preferred_exception_detail)
+                elif not terminal_state_already_persisted:
                     self.save(skip_hooks=True)
                     self._register_terminal_state_persistence(self)
                 if not (status_was_error or status_was_cancelled):

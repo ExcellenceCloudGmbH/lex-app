@@ -200,3 +200,23 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.182 | an old copy cannot bring a slot back | a copy loaded before the clock ran the slot, renamed and saved after: name stored, slot and status kept, nothing runs again |
 
 **Scenario range:** 8.167 – 8.182. **Test file:** `lex/test_project/tests/celery_async/test_8f_scheduled_dispatch.py`. **Type:** U + E. **Status:** ✅ Complete (2026-11-10). Batch: [8f](batches.md).
+
+---
+
+### 8o. The record after a run on a Celery worker that did not succeed ✅
+
+**What it tests:** a run that failed or was cancelled leaves the same in its record with Celery as without: the state, the reason and what the calculation had set until then. The process that waited for the run never stores its own copy of the record, which is from before the run. Whatever else cannot be written, the end is.
+
+**Why a regression matters:** the reason of a failed calculation is empty, and results or somebody's change go back to what they were before the run. Only the history still has them.
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 8.186 | the same with Celery and without | failed or cancelled, the field saved or only set: state, reason and field are in the record, and in the one history entry that ends the run |
+| 8.187 | a `calculate` that is a task of its own | the result it saved, ERROR and the reason stay |
+| 8.188 | somebody changes the record during the run | their change stays, beside the state and the reason; also when the worker stored nothing |
+| 8.189 | a run that was stopped | what Stop wrote stays, without a further history entry |
+| 8.190 | the run set a value its field cannot hold, and nobody waits for it | ERROR and a reason, the old value stays |
+| 8.191 | the record refers to one that was taken back, or nobody can be told of the end | ERROR and the reason, with somebody waiting or not |
+| 8.192 | an end is stored, and the waiting process fails afterwards | SUCCESS or CANCELLED and the result stay |
+
+**Scenario range:** 8.186 – 8.192. **Test file:** `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8o](batches.md).

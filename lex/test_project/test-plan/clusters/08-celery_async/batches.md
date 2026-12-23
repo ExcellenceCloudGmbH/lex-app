@@ -187,7 +187,7 @@
 | Type | I |
 | Files covered | `lex/lex_app/celery_tasks.py` (`lex_shared_task` wrapper, `calc_and_save`, `CallbackTask` status persistence), `lex/core/models/CalculationModel.py` (`dispatch_calculation_task`) |
 | Test file | `lex/test_project/tests/celery_async/test_8c_calculation_audit_columns.py` |
-| Test classes | `TestCluster08c_CalculationAuditColumns` — 8.145 undecorated dispatch keeps both columns (✅); **8.146/8.147** decorated dispatch keeps `edited_at`/`edited_by` (✅, was BUG-028); 8.148 failed decorated calc keeps them (✅ — the rollback protects it); **8.149** child output rows under decorated dispatch (✅); 8.150 terminal status write (✅); **8.151** decorated-vs-undecorated parity — the invariant stated directly (✅); 8.152 negative control, a user edit under Celery still stamps (✅); **8.153** the boundary — a decorated `calculate()` with **Celery OFF** is clean (✅), so the trigger is decoration *and* Celery dispatch, not decoration alone |
+| Test classes | `TestCluster08c_CalculationAuditColumns` — 8.145 undecorated dispatch keeps both columns (✅); **8.146/8.147** decorated dispatch keeps `edited_at`/`edited_by` (✅, was BUG-028); 8.148 failed decorated calc keeps them, and what it wrote (✅, see 8o); **8.149** child output rows under decorated dispatch (✅); 8.150 terminal status write (✅); **8.151** decorated-vs-undecorated parity — the invariant stated directly (✅); 8.152 negative control, a user edit under Celery still stamps (✅); **8.153** the boundary — a decorated `calculate()` with **Celery OFF** is clean (✅), so the trigger is decoration *and* Celery dispatch, not decoration alone |
 | Fixtures | `AuditUndecoratedCalc` / `AuditDecoratedCalc` (byte-identical bodies, differing only by `@lex_shared_task`), `AuditDecoratedFailingCalc` (non-atomic), `AuditCeleryChild`, `AuditDecoratedParentCalc` — added to `celery_async/models.py` |
 | Tests landed | **9 pass / 0 fail** |
 | Coverage gain | the audit-column contract across both Celery dispatch paths; pins the parity invariant |
@@ -264,3 +264,16 @@
 **Why a regression matters:** Double runs, runs at the wrong hour twice a year, a pile-up of runs after an outage, or jobs that silently never run.
 
 **Allocation note:** Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: [`docs/superpowers/plans/2026-11-10-scheduled-jobs.md`](../../../../../docs/superpowers/plans/2026-11-10-scheduled-jobs.md).
+
+### Batch 8o — The record after a run on a Celery worker that did not succeed ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 8.186 – 8.192 |
+| Type | I |
+| Files covered | `lex/core/models/CalculationModel.py` (`calculate_hook`, `_end_run_on_worker`), `lex/lex_app/celery_tasks.py` (`CallbackTask`) |
+| Test file | `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py` |
+| Test classes | `TestCluster08o_EndOfARunOnAWorker` (8.186 – 8.192) |
+| Fixtures | `AuditUndecoratedCalc`, `AuditDecoratedFailingCalc`, `AuditReferringCalc`. `_on_a_worker` stands for the worker: pickled arguments, a list of running calculations of its own, Celery's own `apply` |
+| Tests landed | **7 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-23-end-of-a-run-on-a-worker.md) |

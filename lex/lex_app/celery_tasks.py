@@ -121,6 +121,20 @@ class CeleryCalculationContext:
             _model_context.get()['model_context'] = self._model_context_backup
 
 
+def _stored_values(model_instance: Model) -> Dict[str, Any]:
+    """What the record's columns would get from this copy, by attribute name; the key and deferred fields left out."""
+    missing = model_instance.get_deferred_fields()
+    return {
+        field.attname: deepcopy(field.get_prep_value(getattr(model_instance, field.attname)))
+        for field in model_instance._meta.concrete_fields
+        if not field.primary_key and field.attname not in missing
+    }
+
+
+# task id -> what the records of the task held when it started, in the order of its arguments
+_values_at_start: Dict[str, List[Dict[str, Any]]] = {}
+
+
 class CallbackTask(Task):
     """
     Enhanced Celery Task class with proper callback handling for calculation models.
@@ -128,6 +142,19 @@ class CallbackTask(Task):
     Provides automatic status updates and error handling for calculation tasks,
     with special handling for the initial_data_upload task.
     """
+
+    def before_start(self, task_id: str, args: Tuple, kwargs: Dict) -> None:
+        """Remember what each record holds, to know at a failure what the run has set (:meth:`on_failure`)."""
+        try:
+            _values_at_start[task_id] = [
+                _stored_values(model_instance) if isinstance(model_instance, CalculationModel) else {}
+                for model_instance in self._extract_model_instances(args)
+            ]
+        except Exception:
+            logger.warning(f"The values before task {task_id} could not be read", exc_info=True)
+
+    def after_return(self, status: str, retval: Any, task_id: str, args: Tuple, kwargs: Dict, einfo: Any) -> None:
+        _values_at_start.pop(task_id, None)
 
     def on_success(self, retval: Any, task_id: str, args: Tuple, kwargs: Dict) -> None:
         """Handle successful task completion."""
@@ -158,7 +185,12 @@ class CallbackTask(Task):
         ``CANCELLED`` instead of ``ERROR`` for the former. This is what
         makes the abort button's effect visible in the audit row even
         when the worker process is the one that observes the SIGTERM.
+
+        What the calculation had set on its record until then is stored too,
+        as after a failed run without Celery. Other fields are left as they
+        are in the row: somebody may have changed them during the run.
         """
+        before = _values_at_start.get(task_id) or []
         try:
             if self.name == "initial_data_upload":
                 return
@@ -168,12 +200,13 @@ class CallbackTask(Task):
                 else CalculationModel.ERROR
             )
             model_instances = self._extract_model_instances(args)
-            for model_instance in model_instances:
+            for number, model_instance in enumerate(model_instances):
                 if isinstance(model_instance, CalculationModel):
                     self._update_model_status(
                         model_instance,
                         target_status,
-                        error_message=str(exc),
+                        set_by_run=self._set_by_run(model_instance, before[number]) if before else None,
+                        error_message=str(exc) or type(exc).__name__,
                         stack_trace=str(einfo) if einfo else None,
                         task_id=task_id,
                         context_data=kwargs.get("context"),
@@ -205,34 +238,46 @@ class CallbackTask(Task):
             task_id: Optional[str] = None,
             context_data: Optional[Dict[str, Any]] = None,
             model_context=None,
+            set_by_run: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """Update model status and notify connected systems."""
+        """Update model status and notify connected systems.
+
+        The end is stored whatever else fails: without the values the run had set, where the database refuses
+        them (at the commit, for a reference to a record that was rolled back), and before the pages are told.
+        """
         try:
-            with transaction.atomic():
-                update_values = {"is_calculated": status}
-                model_instance.is_calculated = status
-                if error_message and hasattr(model_instance, 'error_message'):
-                    model_instance.error_message = error_message
-                    update_values["error_message"] = error_message
-                elif error_message and hasattr(
-                    model_instance,
-                    'calculation_error_message',
-                ):
-                    model_instance.calculation_error_message = error_message
-                    update_values["calculation_error_message"] = error_message
-                if task_id and hasattr(model_instance, 'task_id'):
-                    model_instance.task_id = task_id
-                    update_values["task_id"] = task_id
-                persisted = self._persist_status_fields(model_instance, update_values)
-                if persisted:
-                    logger.warning(
-                        f"Updating status for {model_instance.__class__.__name__} task {task_id}"
-                    )
-                update_calculation_status(
-                    model_instance,
-                    exception_details=error_message,
-                    stack_trace=stack_trace,
+            update_values = {"is_calculated": status}
+            model_instance.is_calculated = status
+            if error_message and hasattr(model_instance, 'error_message'):
+                model_instance.error_message = error_message
+                update_values["error_message"] = error_message
+            elif error_message and hasattr(
+                model_instance,
+                'calculation_error_message',
+            ):
+                model_instance.calculation_error_message = error_message
+                update_values["calculation_error_message"] = error_message
+            if task_id and hasattr(model_instance, 'task_id'):
+                model_instance.task_id = task_id
+                update_values["task_id"] = task_id
+            for values in ([set_by_run, {}] if set_by_run else [{}]):
+                try:
+                    with transaction.atomic():
+                        persisted = self._persist_status_fields(model_instance, {**values, **update_values})
+                    break
+                except Exception:
+                    if not values:
+                        raise
+                    logger.warning(f"What the run had set on {model_instance} cannot be stored", exc_info=True)
+            if persisted:
+                logger.warning(
+                    f"Updating status for {model_instance.__class__.__name__} task {task_id}"
                 )
+            update_calculation_status(
+                model_instance,
+                exception_details=error_message,
+                stack_trace=stack_trace,
+            )
         except Exception as update_error:
             logger.error(
                 f"Failed to update model status for {model_instance}: {update_error}",
@@ -275,6 +320,16 @@ class CallbackTask(Task):
                     audit_error,
                     exc_info=True,
                 )
+
+    @staticmethod
+    def _set_by_run(model_instance: CalculationModel, before: Dict[str, Any]) -> Dict[str, Any]:
+        """The fields of the record that hold something else than when the task started (:meth:`before_start`)."""
+        try:
+            return {name: getattr(model_instance, name) for name, value in _stored_values(model_instance).items()
+                    if name in before and value != before[name]}
+        except Exception:       # a value the column cannot take, perhaps the very reason of the failure
+            logger.warning(f"What the run had set on {model_instance} cannot be stored", exc_info=True)
+            return {}
 
     def _persist_status_fields(
             self,

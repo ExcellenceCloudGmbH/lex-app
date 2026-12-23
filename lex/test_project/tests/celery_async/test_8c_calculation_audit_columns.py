@@ -142,14 +142,12 @@ class TestCluster08c_CalculationAuditColumns(E2ETestCase):
         Scenario 8.148: a failing decorated calculation leaves the columns alone.
         Given: a decorated calculate() that writes, saves, then raises
         When: it ends in a non-success terminal state on a worker
-        Then: edited_at/edited_by are unchanged AND the field write is gone —
-              the failure rolls the whole calculation back, so no partial state
-              survives to be stamped.
+        Then: edited_at/edited_by are unchanged, though the field write stays: the
+              model is not atomic, so a failed run keeps what it wrote, with
+              Celery as without (8.186)
 
-        Note: this is protected by the rollback, not by the audit guard —
-        the failed calculation's writes are rolled back. It is pinned so
-        that if failure handling ever starts committing partial writes, the
-        audit-column leak that would come with it is caught here.
+        Note: until 2.5.0 the write was gone, because the process that waited
+        for the run saved its own copy of the record over it.
         """
         pk, before_at, before_by = self._seed(AuditDecoratedFailingCalc, "c148")
         before_result = AuditDecoratedFailingCalc.objects.get(pk=pk).result
@@ -157,9 +155,9 @@ class TestCluster08c_CalculationAuditColumns(E2ETestCase):
         after = self._run_on_celery(AuditDecoratedFailingCalc, pk)
 
         self.assertEqual(
-            after.result, before_result,
-            f"precondition: the failed calculation's write should have rolled "
-            f"back; result {before_result} -> {after.result}.",
+            after.result, before_result + 1,
+            f"precondition: the failed calculation's write should have stayed; "
+            f"result {before_result} -> {after.result}.",
         )
         self.assertEqual(
             (after.edited_at, after.edited_by), (before_at, before_by),
