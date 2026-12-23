@@ -17,7 +17,7 @@
 | 5. History & Bitemporal | 14 | 129 | 35 | 6 | 3 |
 | 6. Audit Logging | 22 | 175 | 43 | 3 | 0 |
 | 7. Calculation State Machine | 22 | 278 | 104 | 0 | 0 |
-| 8. Celery & Async | 18 | 182 | 115 | 12 | 0 |
+| 8. Celery & Async | 19 | 185 | 118 | 12 | 0 |
 | 9. Signals & WebSocket | 8 | 73 | 36 | 0 | 0 |
 | 10. API Layer | 23 | 189 | 92 | 0 | 0 |
 | 11. Stress & Performance | 9 | 22 | 1 | 2 | 1 |
@@ -265,6 +265,7 @@ Fix round 3, same session (re-review): one further host-validation gap. Python's
 | 8k |  | 8.45-8.48 | complete | 2 | 0 | 0 | 8.45/8.46 env-gated (`LEX_RUN_REDIS_CELERY_TESTS=true`); wired into `celery_redis_broker_example.yml` |
 | 8l |  |  | complete | 0 | 0 | 0 | on disk; per-letter tally folded into cluster top-line in pre-migration dashboard |
 | 8m |  | 8.49-8.50 | complete | 2 | 0 | 0 | scenarios 8.49/8.50; every root calc now uses Celery when `CELERY_ACTIVE=true`, regardless of `@lex_shared_task` |
+| 8n | The address of the result store names an installed driver | 8.183-8.185 | complete | 3 | 0 | 0 | settings.CELERY_RESULT_BACKEND named no driver. SQLAlchemy 2.1 then loads psycopg, which lex-app does not install (it installs psycopg2), so a worker did not start and the web process could not hand over a calculation. Each scenario reads the settings in a fresh interpreter and loads the driver with the installed packages: a local project (8.183), a deployed instance (8.184), a result stored and read back on PostgreSQL (8.185; skipped on SQLite). All three fail on v2.5.0. |
 | 8u | Cancellation-aware `CallbackTask` failure mapping | 8.73-8.77 | complete | 5 | 0 | 0 | scenarios 8.73–8.77; `_is_cancellation_exception` maps `TaskRevokedError` / `SoftTimeLimitExceeded` / `WorkerLostError` / `Terminated` / `CalculationCancelled` → `CANCELLED`; 8.77  |
 | 8v | Cluster-wide cascade cancellation — Redis cancel index | 8.78-8.89 | complete | 12 | 0 | 0 | scenarios 8.78–8.89; best-effort Redis tree index (HASH keyed by `calculation_id`) written through at `ActiveCalculationStateStore.set_task_id`/`clear` so `cancel()` discovers + re |
 | 8w | Worker-recovery terminal-outcome guard: no ERROR→SUCCESS resurrection | 8.90-8.102 | complete | 8 | 5 | 0 | scenarios 8.90–8.102; `scan_and_recover` consults the result backend (ready `AsyncResult`) + the calc rows (every row out of `IN_PROGRESS`) before requeueing a dead task, deregiste |

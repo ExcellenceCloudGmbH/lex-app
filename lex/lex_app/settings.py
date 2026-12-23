@@ -727,11 +727,13 @@ CELERY_BROKER_URL = (
     else "redis://127.0.0.1:6379/1"
 )
 
-# Celery Result Backend Configuration - Redis (changed from PostgreSQL)
+# Celery stores results in PostgreSQL, through SQLAlchemy. Name the driver lex-app
+# installs: without one SQLAlchemy picks its own default, which changed from
+# psycopg2 to psycopg in 2.1.
 CELERY_RESULT_BACKEND = (
-    f"db+postgresql://{db_username}:{os.getenv('POSTGRES_PASSWORD', 'envvar_not_existing')}@{os.getenv('DATABASE_DOMAIN', 'envvar_not_existing')}/{os.getenv('DATABASE_NAME', 'envvar_not_existing')}"
+    f"db+postgresql+psycopg2://{db_username}:{os.getenv('POSTGRES_PASSWORD', 'envvar_not_existing')}@{os.getenv('DATABASE_DOMAIN', 'envvar_not_existing')}/{os.getenv('DATABASE_NAME', 'envvar_not_existing')}"
     if os.getenv("DEPLOYMENT_ENVIRONMENT") is not None
-    else f"db+postgresql://django:lundadminlocal@localhost/db_{repo_name.lower()}"
+    else f"db+postgresql+psycopg2://django:lundadminlocal@localhost/db_{repo_name.lower()}"
 )
 
 # Celery Configuration
