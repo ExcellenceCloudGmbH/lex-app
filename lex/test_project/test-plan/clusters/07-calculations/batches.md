@@ -235,3 +235,16 @@ record had before it (7.237).
 **Why a regression matters:** Scheduled work that fails silently, reports success for a failed target, rolls back a night's results because one record failed, or loses an edit made while it ran.
 
 **Allocation note:** Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: [`docs/superpowers/plans/2026-11-10-scheduled-jobs.md`](../../../../../docs/superpowers/plans/2026-11-10-scheduled-jobs.md).
+
+### Batch 7y — The reason a record shows is its last run's ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 7.279 – 7.283 |
+| Type | E |
+| Files covered | `lex/core/models/CalculationModel.py` (`clear_last_reason`, `save`), `lex/core/calculation_start.py` (`mark_calculation_started`) |
+| Test file | `lex/test_project/tests/calculations/test_7y_the_last_runs_reason.py` |
+| Test class | `TestCluster07y_TheLastRunsReason` (7.279 – 7.283) |
+| Fixtures | `AtomicCalc`, `NonAtomicCalc`, `ClosableCalc`, `ClosingParentCalc`; new: `NullReasonCalc`, kept out of `ALL_MODELS` |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-23-the-last-runs-reason.md) |

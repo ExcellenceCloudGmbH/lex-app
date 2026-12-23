@@ -1243,6 +1243,23 @@ class CalculatesOnceCalc(CalculationModel):
         self.total += 1
 
 
+@_permissive
+class NullReasonCalc(CalculationModel):
+    """Keeps its reason in ``error_message``, the field's other name, and has NULL there without one (7y)."""
+
+    name = models.CharField(max_length=200)
+    error_message = models.TextField(null=True, blank=True)
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:  # pragma: no cover
+        return self.name
+
+    def calculate(self):
+        pass
+
+
 class ClosableNarrowReadCalc(CalculationModel):
     """A closable model whose users may read only a few of its fields.
 

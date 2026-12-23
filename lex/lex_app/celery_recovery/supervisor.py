@@ -178,11 +178,17 @@ def _cancel_calculation_rows(payload: Dict[str, Any], reason: str) -> None:
 
 def _finalize_calculation_rows(payload: Dict[str, Any], target_status: str, reason: str) -> None:
     """Flip any stuck IN_PROGRESS rows for this task to ``target_status``."""
+    from lex.audit_logging.models.AuditLogStatus import AuditLogStatus
+    from lex.audit_logging.utils.calculation_audit import ensure_terminal_calculation_audit
     from lex.core.signals import update_calculation_status
     from lex.core.models.CalculationModel import CalculationModel
 
+    run = _calculation_id_of(payload)
     for instance in _extract_calculation_models(payload.get("args")):
         try:
+            if CalculationModel.newer_run_goes(instance, run):
+                logger.info("Celery recovery: %s was started again since; its status is left alone.", instance)
+                continue
             update_values = {"is_calculated": target_status}
             if hasattr(instance, "error_message"):
                 update_values["error_message"] = reason
@@ -198,6 +204,16 @@ def _finalize_calculation_rows(payload: Dict[str, Any], target_status: str, reas
             )
             if persisted:
                 update_calculation_status(instance, exception_details=reason)
+            now = type(instance)._base_manager.filter(pk=instance.pk).values_list("is_calculated", flat=True).first()
+            if persisted or now == target_status or (
+                    now == CalculationModel.NOT_CALCULATED
+                    and AuditLogStatus.objects.filter(audit_log__calculation_id=run, status="pending").exists()):
+                # The run's audit entry ends with it, if this record is the one the run was started on. Also when Stop
+                # wrote the status and the worker died before it could say so, and when the record was edited since.
+                dispatched = payload.get("kwargs") or {}
+                ensure_terminal_calculation_audit(
+                    instance, audit_status=target_status.lower(), error_message=reason,
+                    context_data=dispatched.get("context"), model_context=dispatched.get("model_context"))
             else:
                 logger.info(
                     "Celery recovery: skipped finalizing %s as %s; no "

@@ -25,6 +25,10 @@ class DummyWaitContextCalculationModel(CalculationModel):
 
 
 class CalculationWaitContextTests(SimpleTestCase):
+    def setUp(self):
+        # The model has no table: after the wait, the hook asks the database whether the run still goes.
+        self.enterContext(patch.object(DummyWaitContextCalculationModel, "_shown_in_progress", return_value=False))
+
     @staticmethod
     def _build_instance(pk):
         instance = DummyWaitContextCalculationModel(id=pk)

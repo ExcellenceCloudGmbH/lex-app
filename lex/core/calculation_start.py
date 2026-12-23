@@ -31,6 +31,7 @@ __all__ = [
     "calculation_record_id",
     "mark_calculation_started",
     "new_calculation_id",
+    "run_goes",
 ]
 
 
@@ -47,13 +48,37 @@ def new_calculation_id(instance) -> str:
     return f"{calculation_record_id(instance)}_update_{uuid4()}"
 
 
+def run_goes(instance) -> bool:
+    """Whether a run of ``instance``, read just now, is going.
+
+    The database says so. The state store, memory of this server process, is asked for a run the database does not show
+    yet: one inside a transaction. It hears of the end of a run elsewhere, in a Celery worker or another server process,
+    only while a browser holds a WebSocket. So an entry whose run has ended says nothing: by the run's own audit
+    entries, or because the record is CANCELLED or ABORTED, which Stop and the recovery write without waiting for them.
+    :func:`mark_calculation_started` drops it.
+    """
+    from lex.audit_logging.models.AuditLogStatus import AuditLogStatus
+    from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
+
+    if instance.is_calculated == CalculationModel.IN_PROGRESS:
+        return True
+    run = ActiveCalculationStateStore.get_calculation_id(calculation_record_id(instance))
+    if run is None or instance.is_calculated in (CalculationModel.CANCELLED, CalculationModel.ABORTED):
+        return False
+    said = set(AuditLogStatus.objects.filter(audit_log__calculation_id=run).values_list("status", flat=True))
+    return not said or "pending" in said
+
+
 def mark_calculation_started(instance, calculation_record, calculation_id) -> None:
     """Put a record into IN_PROGRESS and announce its run, before it starts."""
     from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
 
     CalculationModel._clear_terminal_state_persistence(instance)
     instance.is_calculated = CalculationModel.IN_PROGRESS
+    instance.clear_last_reason()
     instance.save(skip_hooks=True)
+    # What this process still remembers is an earlier run, with the task Stop would end.
+    ActiveCalculationStateStore.clear(calculation_record)
     # ── Early registration ──────────────────────────────
     # Register the calculation in the authoritative cache
     # store and broadcast IN_PROGRESS **before** entering

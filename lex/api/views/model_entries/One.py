@@ -25,6 +25,7 @@ from lex.core.calculation_start import (
     calculation_record_id,
     mark_calculation_started,
     new_calculation_id,
+    run_goes,
 )
 from lex.api.security import (
     ask_create,
@@ -784,17 +785,11 @@ class OneModelEntry(
 
                         # ── Duplicate calculation guard ─────────────────────
                         # If this record already has an active calculation
-                        # (DB shows IN_PROGRESS or the in-memory state store
-                        # has a registered entry), refuse to start a second
+                        # (see run_goes), refuse to start a second
                         # calculation.  Return the current record state so the
                         # frontend stays in sync without side effects.
-                        from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
                         instance.refresh_from_db()
-                        already_running = (
-                            instance.is_calculated == CalculationModel.IN_PROGRESS
-                            or ActiveCalculationStateStore.get_calculation_id(calculation_record) is not None
-                        )
-                        if already_running:
+                        if run_goes(instance):
                             logger.info(
                                 "Duplicate calculation request ignored for %s (already IN_PROGRESS)",
                                 calculation_record,
