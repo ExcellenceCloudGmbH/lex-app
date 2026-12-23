@@ -31,7 +31,8 @@ to end in ERROR while the worker went on. The record now stays in progress until
 run until then.
 
 The recovery also ends the audit entry of a run that was stopped and whose worker is gone (8.197). It stayed open before, and
-Calculate could be refused after an edit of the record.
+Calculate could be refused after an edit of the record. It ends the entry also when the edit came first; an entry that has ended
+keeps its end.
 
 Two presses at the very same moment can still start two runs, as before.
 

@@ -351,26 +351,33 @@ class TestCluster08o_CalculatedAgain(E2ETestCase):
     # -- 8.197 ------------------------------------------------------------------------------
     def test_8_197_a_run_given_up_by_the_recovery_ends_its_audit_entry(self) -> None:
         """
-        Scenario 8.197: a worker is gone, and the recovery gives its run up. Then the record is edited, which resets it.
-        Given: a run started on this record; one that was stopped, whose worker could not say so any more; and one started on
-               another record, of which this one is a part.
+        Scenario 8.197: a worker is gone, and the recovery gives its run up. The record is edited, which resets it.
+        Given: a run started on this record; one that was stopped, whose worker could not say so any more; both also with the
+               edit before the recovery; one that had ended before the edit; and one started on another record, of which
+               this one is a part.
         When:  the recovery gives each up.
-        Then:  the first run's audit entry says "aborted", the second's "cancelled", and Calculate works after the edit. The
-               third entry stays open.
+        Then:  the audit entry says "aborted", for a stopped run "cancelled", and Calculate works after the edit. The entry of
+               the run that had ended keeps its end, the one of the other record stays open.
         """
         top = AuditUndecoratedCalc.objects.create(name="Top")
-        for run, above, state, said in (("own", [], "ABORTED", "aborted"), ("stopped", [], CANCELLED, "cancelled"),
-                                        ("part", [top], "ABORTED", "pending")):
+        reset = CalculationModel.NOT_CALCULATED
+        # the record and the entry when the recovery comes by, what it writes, the record and the entry after it
+        for run, above, before, ends, after in (
+                ("own", [], (RUNNING, "pending"), "ABORTED", ("ABORTED", "aborted")),
+                ("own, edited", [], (reset, "pending"), "ABORTED", (reset, "aborted")),
+                ("stopped", [], (CANCELLED, "pending"), CANCELLED, (CANCELLED, "cancelled")),
+                ("stopped, edited", [], (reset, "pending"), CANCELLED, (reset, "cancelled")),
+                ("ended, edited", [], (reset, "success"), CANCELLED, (reset, "success")),
+                ("part", [top], (RUNNING, "pending"), "ABORTED", ("ABORTED", "pending"))):
             with self.subTest(run):
                 self.assertTrue(self._accepted(run))
-                if state == CANCELLED:
-                    self._ends(run, state, "pending")
+                self._ends(run, *before)
                 supervisor._finalize_calculation_rows({"args": ([self.row],), "kwargs": {
-                    "context": {"calculation_id": run}, "model_context": ModelContext([*above, self.row])}}, state, "gone")
+                    "context": {"calculation_id": run}, "model_context": ModelContext([*above, self.row])}}, ends, "gone")
                 self.row.refresh_from_db()
-                self.assertEqual((self.row.is_calculated, AuditLogStatus.objects.get(audit_log__calculation_id=run).status), (state, said))
+                self.assertEqual((self.row.is_calculated, AuditLogStatus.objects.get(audit_log__calculation_id=run).status), after)
                 if not above:
-                    AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=CalculationModel.NOT_CALCULATED)
+                    AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=reset)
                     self.assertTrue(self._accepted(f"after {run}"))
                     self._ends(f"after {run}", "SUCCESS", "success")
 
