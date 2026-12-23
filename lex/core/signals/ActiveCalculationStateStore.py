@@ -231,6 +231,17 @@ class ActiveCalculationStateStore:
                 )
 
     @classmethod
+    def forget(cls, record_id: str, calculation_id: Optional[str]) -> None:
+        """Remove the entry of the run ``calculation_id``; the entry of another run of the record stays."""
+        with cls._lock:
+            if not calculation_id or cls._state_map.get(record_id, {}).get("calculation_id") != calculation_id:
+                return
+            del cls._state_map[record_id]
+        from lex.core.cancellation import cluster_cancel_index
+
+        cluster_cancel_index.unregister_task(calculation_id, record_id)
+
+    @classmethod
     def clear_all(cls) -> None:
         """Remove every entry (used at server startup)."""
         with cls._lock:

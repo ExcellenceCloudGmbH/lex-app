@@ -13,7 +13,7 @@ Shared models for Cluster 8 — Celery & Async.
 
 from __future__ import annotations
 
-from django.db import models
+from django.db import models, transaction
 from lex.core.models.CalculationModel import CalculationModel
 from lex.core.models.LexModel import PermissionResult
 
@@ -184,6 +184,28 @@ class AuditCeleryChild(LexModel):
 
     def __str__(self) -> str:  # pragma: no cover
         return self.name
+
+
+@_permissive
+class AuditReferringCalc(CalculationModel):
+    """Refers to a record that its calculation may create."""
+
+    name = models.CharField(max_length=200)
+    child = models.ForeignKey(AuditCeleryChild, null=True, on_delete=models.SET_NULL)
+    calculation_error_message = models.TextField(blank=True, default="")
+
+    is_atomic = False
+
+    class Meta:
+        app_label = "lex_app"
+
+    def __str__(self) -> str:  # pragma: no cover
+        return self.name
+
+    def calculate(self):
+        with transaction.atomic():
+            self.child = AuditCeleryChild.objects.create(name="Taken back")
+            raise ValueError("the reason")
 
 
 @_permissive

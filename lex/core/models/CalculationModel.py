@@ -527,6 +527,59 @@ class CalculationModel(LexModel):
 
         return True
 
+    def _shown_in_progress(self) -> bool:
+        """Whether the database shows a run of this record as going, asked now."""
+        return type(self)._base_manager.filter(pk=self.pk, is_calculated=self.IN_PROGRESS).exists()
+
+    @classmethod
+    def newer_run_goes(cls, instance, calculation_id) -> bool:
+        """Whether ``instance`` was started again after the run ``calculation_id``: what that run still has to say is no
+        longer about the record. Told by the audit trail, where each start opens an entry; ``False`` where it has none."""
+        from django.contrib.contenttypes.models import ContentType
+
+        from lex.audit_logging.models.AuditLog import AuditLog
+
+        if not calculation_id or not isinstance(getattr(instance, "pk", None), int):    # the trail knows no other key
+            return False
+        own = AuditLog.objects.filter(calculation_id=calculation_id).order_by("-pk").values_list("pk", flat=True).first()   # a client may use an id again
+        if own is None:
+            return False
+        return AuditLog.objects.filter(
+            content_type=ContentType.objects.get_for_model(type(instance)), object_id=instance.pk, pk__gt=own,
+            action="update", status_records__status="pending").exclude(calculation_id=calculation_id).exists()
+
+    def _end_run_on_worker(self, state, reason, run) -> bool:
+        """Store how a run on a Celery worker ended without success, where the worker has not. Returns whether the
+        record is still about this run, so that the end is worth telling.
+
+        This copy of the record is as old as the start of the run. Saving it would put back what the
+        run, or somebody else, has stored since. So nothing is written when an end is stored already, by
+        the worker or by Stop, or when the record was started again. Else the worker died, or was never
+        reached: only the state and the reason are written, to the row as it is now.
+        """
+        values = {"is_calculated": state}
+        for name in ("error_message", "calculation_error_message"):     # as CallbackTask chooses it
+            if hasattr(self, name):
+                values[name] = reason
+                break
+        rows = type(self)._default_manager.filter(pk=self.pk)
+        ends = (self.SUCCESS, self.ERROR, self.CANCELLED, self.ABORTED)
+        if self.newer_run_goes(self, run):
+            return False
+        with transaction.atomic():
+            # Asked in the statement that writes: Celery hands over the result before the worker's
+            # callback has stored the end.
+            if rows.exclude(is_calculated__in=ends).update(is_calculated=state) or not rows.exists():
+                self.persist_status_fields_with_history(self, values)     # once more, for its history
+                return True
+        row = rows.first()
+        if row is None:
+            return True
+        for name in values:
+            setattr(self, name, getattr(row, name))
+        self._register_terminal_state_persistence(self)
+        return True
+
     @staticmethod
     def persist_error_state(calc_objs):
         persisted_objects = []
@@ -1401,6 +1454,7 @@ class CalculationModel(LexModel):
 
         from lex.core.signals.CalculationSignals import update_calculation_status
         from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
+        from lex.lex_app.celery_tasks import TaskOutOfReach
         import logging
         logger = logging.getLogger(__name__)
 
@@ -1413,7 +1467,7 @@ class CalculationModel(LexModel):
         self._calculation_hook_in_progress = True
         self._clear_terminal_state_persistence(self)
         self._queue_missing_in_progress_history(self)
-        task_dispatched = False
+        task_dispatched = on_worker = False
         # The run puts this model on top of the model context stack, unless
         # its caller already did (see child_calculation_context). The frame is
         # opened before the run is either dispatched or run in this thread, and
@@ -1477,6 +1531,7 @@ class CalculationModel(LexModel):
             own_frame.enter_context(child_calculation_context(self))
             if self.should_use_celery():
                 # Dispatch to Celery worker
+                on_worker = True
                 logger.info(f"Dispatching calculation for {self} to Celery worker")
 
                 from lex.lex_app.celery_tasks import (
@@ -1513,6 +1568,11 @@ class CalculationModel(LexModel):
                     with WaitForTasks():
                         task_result = self.dispatch_calculation_task()
                         task_dispatched = True
+                    # The wait is over. The worker has said how the run ended in its own process, not in the list of
+                    # this one, which would refuse the record's next start (run_goes). A run that the
+                    # record still shows is remembered, so that Stop reaches it.
+                    if not self._shown_in_progress():
+                        ActiveCalculationStateStore.forget(record_id, existing_calc_id or calc_id)
 
                 # Note: Status will be updated by CallbackTask.on_success/on_failure
                 # Model remains in IN_PROGRESS state until task completes
@@ -1524,6 +1584,11 @@ class CalculationModel(LexModel):
                 logger.info(f"Executing calculation for {self} synchronously (Celery not available)")
                 self._run_in_calculation_executor()
 
+        except TaskOutOfReach:
+            # Nobody here knows how the run ends, and its worker says so on the record. Until then it goes, and Stop
+            # reaches it: nothing is written, and it stays remembered. Who waited for it gets the error.
+            logger.warning("The run of %s goes on without being waited for", self, exc_info=True)
+            raise
         except Exception as e:
             # Nested hook invocations may already normalize failures into
             # CalculationModelException. Re-raise as-is to avoid noisy
@@ -1610,10 +1675,13 @@ class CalculationModel(LexModel):
                 target_terminal_state,
             )
             try:
-                if not terminal_state_already_persisted:
+                still_ours = True
+                if on_worker:
+                    still_ours = self._end_run_on_worker(target_terminal_state, preferred_exception_detail, existing_calc_id or calc_id)
+                elif not terminal_state_already_persisted:
                     self.save(skip_hooks=True)
                     self._register_terminal_state_persistence(self)
-                if not (status_was_error or status_was_cancelled):
+                if still_ours and not (status_was_error or status_was_cancelled):
                     update_calculation_status(
                         self,
                         exception_details=preferred_exception_detail,
