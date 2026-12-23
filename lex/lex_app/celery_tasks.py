@@ -465,6 +465,18 @@ class FireAndForget:
         return None
 
 
+class TaskOutOfReach(Exception):
+    """The wait for a task ended and nobody can say that the task did: its result can't be read."""
+
+
+def _has_ended(result) -> bool:
+    """Whether the task behind ``result`` has ended, as far as its result can be read now."""
+    try:
+        return bool(result.ready())
+    except Exception:  # noqa: BLE001 - the store of the results is out of reach
+        return False
+
+
 class WaitForTasks:
     """
     Dispatch child ``@lex_shared_task`` calls to Celery and **block** until
@@ -531,7 +543,7 @@ class WaitForTasks:
         self.dispatched_results.append(result)
 
     def wait_for_completion(self):
-        """Block until every dispatched task has finished."""
+        """Block until every dispatched task has finished. Raises what a task raised, or :class:`TaskOutOfReach`."""
         if not self.dispatched_results:
             return
         logger.info(f"WaitForTasks: waiting for {len(self.dispatched_results)} tasks")
@@ -545,7 +557,11 @@ class WaitForTasks:
                 logger.debug(f"WaitForTasks: task {result.id} completed")
             except Exception as e:
                 logger.error(f"WaitForTasks: task {result.id} failed: {e}")
-                raise
+                if not _has_ended(result):
+                    raise TaskOutOfReach(f"The result of task {result.id} can't be read: {e}") from e
+                # Over: the task's own answer counts, as ``e`` may be the connection's. It has been read by now.
+                with allow_join_result():
+                    result.get()
         self.dispatched_results.clear()
         logger.info("WaitForTasks: all tasks completed")
 
@@ -1039,6 +1055,7 @@ UnblockCelery = FireAndForget
 __all__ = [
     'lex_shared_task',
     'CallbackTask',
+    'TaskOutOfReach',
     'calc_and_save',
     'get_calc_and_save_task',
     # Current names

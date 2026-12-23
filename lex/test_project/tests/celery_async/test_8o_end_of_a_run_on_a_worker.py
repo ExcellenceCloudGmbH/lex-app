@@ -11,7 +11,7 @@ the record from being calculated again.
 A worker is another process. Here a task gets copies of its arguments, as through the broker, and a list of running
 calculations of its own; Celery runs it at once.
 
-Cluster 8o -- scenarios 8.186-8.199. Type: I.
+Cluster 8o -- scenarios 8.186-8.203. Type: I.
 Covers: lex/core/models/CalculationModel.py (calculate_hook, _end_run_on_worker),
         lex/core/calculation_start.py (run_goes, mark_calculation_started), lex/api/views/model_entries/One.py (update),
         lex/core/signals/ActiveCalculationStateStore.py (forget), lex/lex_app/celery_recovery/supervisor.py,
@@ -28,7 +28,7 @@ from unittest import mock
 import pytest
 from celery.app.task import Task
 from celery.backends.base import DisabledBackend
-from celery.exceptions import TaskRevokedError
+from celery.exceptions import TaskRevokedError, TimeLimitExceeded
 
 from lex.audit_logging.models.AuditLogStatus import AuditLogStatus
 from lex.audit_logging.utils.ModelContext import ModelContext
@@ -37,7 +37,7 @@ from lex.core.models.CalculationModel import CalculationCancelled, CalculationMo
 from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
 from lex.lex_app.celery import app as celery_app
 from lex.lex_app.celery_recovery import supervisor
-from lex.lex_app.celery_tasks import FireAndForget, calc_and_save
+from lex.lex_app.celery_tasks import FireAndForget, calc_and_save, register_task_with_context
 from lex.test_project.tests._e2e_test_case import E2ETestCase
 
 from .models import ALL_MODELS, AuditCeleryChild, AuditDecoratedFailingCalc, AuditReferringCalc, AuditUndecoratedCalc
@@ -233,7 +233,7 @@ class TestCluster08o_EndOfARunOnAWorker(E2ETestCase):
 
 
 class TestCluster08o_CalculatedAgain(E2ETestCase):
-    """8.193-8.199: the next run of the same record, asked for over the API."""
+    """8.193-8.203: the next run of the same record, asked for over the API."""
 
     e2e_models = [*ALL_MODELS, AuditUndecoratedCalc]
     e2e_unpatch = {"mark_in_progress", "ensure_terminal_calculation_audit"}
@@ -443,3 +443,107 @@ class TestCluster08o_CalculatedAgain(E2ETestCase):
         self.assertIsNone(executor.submit.side_effect, "the first run was sent")
         self.row.refresh_from_db()
         self.assertEqual((self.row.is_calculated, self._known()), (RUNNING, ("second", "task of second")))
+
+    # -- 8.200 ------------------------------------------------------------------------------
+    def _calculated_by(self, worker, run) -> None:
+        """Calculate is pressed for ``run``, which goes to ``worker(record)`` as to Celery; this process waits for its end."""
+        def at_once(work):
+            work()
+            return mock.Mock()
+
+        with mock.patch("lex.api.views.model_entries.One._calculation_executor") as executor, mock.patch.object(
+                AuditUndecoratedCalc, "dispatch_calculation_task", worker), mock.patch.dict(os.environ, {"CELERY_ACTIVE": "true"}):
+            executor.submit.side_effect = at_once
+            answer = self.client.patch(self.url_detail("auditundecoratedcalc", self.row.pk, calc_id=run), {"calculate": "true"}, format="json")
+        self.assertEqual(answer.status_code, 202)
+
+    def _task(self, run, *answers, ended=True):
+        """A task that a worker took; whoever waits for it gets ``answers``. ``ended``: whether its result says so."""
+        ActiveCalculationStateStore.set_task_id(self.key, f"task of {run}")
+        task = mock.Mock(id=f"task of {run}")
+        task.get.side_effect = answers
+        task.ready.side_effect = [True] if ended else ConnectionError("no results")
+        return register_task_with_context(task)
+
+    def _stopped(self, run) -> None:
+        with mock.patch.object(CalculationModel, "_revoke_celery_task") as revoke:
+            answer = self.client.patch(self.url_detail("auditundecoratedcalc", self.row.pk, calc_id="stop"), {"cancel": "true"}, format="json")
+        self.assertEqual((answer.status_code, [call.args[0] for call in revoke.call_args_list]), (202, [f"task of {run}"]))
+
+    def test_8_200_a_run_nobody_could_wait_for_can_be_stopped(self) -> None:
+        """
+        Scenario 8.200: the wait for a run returns at once, because it was told of no task.
+        Given: a run on a worker.
+        When:  Stop is pressed.
+        Then:  it ends the run's task: the record is in progress, so this process still knows the run.
+        """
+        def worker(record):
+            ActiveCalculationStateStore.set_task_id(self.key, "task of first")
+            return mock.Mock(id="task of first")
+
+        self._calculated_by(worker, "first")
+        self.assertEqual(self._known(), ("first", "task of first"))
+        self._stopped("first")
+
+    # -- 8.201 ------------------------------------------------------------------------------
+    def test_8_201_the_result_is_there_before_the_end(self) -> None:
+        """
+        Scenario 8.201: Celery hands over the result of a task before its worker has stored the end of the run.
+        Given: a run whose record is still in progress when the wait for it is over.
+        When:  the worker stores the end, and Calculate is pressed again.
+        Then:  the next run starts, and is the one that this process knows.
+        """
+        for run in ("first", "second", "third"):
+            self._calculated_by(lambda record: self._task(run, None), run)
+            self.assertEqual(self._known(), (run, f"task of {run}"))
+            self._ends(run, CalculationModel.SUCCESS, "success")
+
+    # -- 8.202 ------------------------------------------------------------------------------
+    def test_8_202_a_run_whose_result_is_out_of_reach_goes_on(self) -> None:
+        """
+        Scenario 8.202: the connection to the store of the results is lost while the worker calculates.
+        Given: a run on a worker, for which this process waits.
+        When:  the wait ends with a connection error. Calculate is pressed, then Stop; and once more, but the worker ends the
+               run instead.
+        Then:  the record stays in progress, without that error as its reason; its audit entry stays open and no second run
+               starts. Stop ends the run's task. After the end that the worker stored, the next run starts.
+        """
+        for run in ("first", "second"):
+            with self.subTest(run):
+                self._calculated_by(lambda record: self._task(run, ConnectionError("no results"), ended=False), run)
+                self.row.refresh_from_db()
+                self.assertEqual(self.row.is_calculated, RUNNING)
+                self.assertNotIn("no results", self.row.calculation_error_message)
+                self.assertEqual(AuditLogStatus.objects.get(audit_log__calculation_id=run).status, "pending")
+                self.assertFalse(self._accepted("beside"))
+                self.assertEqual(self._known(), (run, f"task of {run}"))
+                if run == "first":
+                    self._stopped(run)
+        self._ends("second", CalculationModel.SUCCESS, "success")
+        self.assertTrue(self._accepted("after"))
+
+    # -- 8.203 ------------------------------------------------------------------------------
+    def test_8_203_a_task_that_is_over_answers_for_itself(self) -> None:
+        """
+        Scenario 8.203: the wait ends with an error, and the result can be read by then and says that the task is over.
+        Given: a run on a worker, for which this process waits. The task succeeded; hit its time limit; or was revoked.
+        When:  the connection is lost for a moment, or the wait ends with the task's own error.
+        Then:  the record holds how the task ended, and the next run starts.
+        """
+        lost = ConnectionError("no results")
+        for number, (answers, state) in enumerate((
+                ((lost, None), CalculationModel.SUCCESS), ((lost, TimeLimitExceeded(60)), ERROR),
+                ((TimeLimitExceeded(60),) * 2, ERROR), ((TaskRevokedError("revoked"),) * 2, CANCELLED))):
+            with self.subTest(answers=answers):
+                run = f"run{number}"
+
+                def worker(record):
+                    if state == CalculationModel.SUCCESS:
+                        self._ends(run, state, "success")
+                    return self._task(run, *answers)
+
+                self._calculated_by(worker, run)
+                self.row.refresh_from_db()
+                self.assertEqual(self.row.is_calculated, state)
+                self.assertTrue(self._accepted(f"after{number}"))
+                self._ends(f"after{number}", CalculationModel.SUCCESS, "success")

@@ -527,6 +527,10 @@ class CalculationModel(LexModel):
 
         return True
 
+    def _shown_in_progress(self) -> bool:
+        """Whether the database shows a run of this record as going, asked now."""
+        return type(self)._base_manager.filter(pk=self.pk, is_calculated=self.IN_PROGRESS).exists()
+
     @classmethod
     def newer_run_goes(cls, instance, calculation_id) -> bool:
         """Whether ``instance`` was started again after the run ``calculation_id``: what that run still has to say is no
@@ -1450,6 +1454,7 @@ class CalculationModel(LexModel):
 
         from lex.core.signals.CalculationSignals import update_calculation_status
         from lex.core.signals.ActiveCalculationStateStore import ActiveCalculationStateStore
+        from lex.lex_app.celery_tasks import TaskOutOfReach
         import logging
         logger = logging.getLogger(__name__)
 
@@ -1563,9 +1568,11 @@ class CalculationModel(LexModel):
                     with WaitForTasks():
                         task_result = self.dispatch_calculation_task()
                         task_dispatched = True
-                    # The run is over. The worker has said so in its own process, not in the list of
-                    # this one, which would refuse the record's next start (run_goes).
-                    ActiveCalculationStateStore.forget(record_id, existing_calc_id or calc_id)
+                    # The wait is over. The worker has said how the run ended in its own process, not in the list of
+                    # this one, which would refuse the record's next start (run_goes). A run that the
+                    # record still shows is remembered, so that Stop reaches it.
+                    if not self._shown_in_progress():
+                        ActiveCalculationStateStore.forget(record_id, existing_calc_id or calc_id)
 
                 # Note: Status will be updated by CallbackTask.on_success/on_failure
                 # Model remains in IN_PROGRESS state until task completes
@@ -1577,6 +1584,11 @@ class CalculationModel(LexModel):
                 logger.info(f"Executing calculation for {self} synchronously (Celery not available)")
                 self._run_in_calculation_executor()
 
+        except TaskOutOfReach:
+            # Nobody here knows how the run ends, and its worker says so on the record. Until then it goes, and Stop
+            # reaches it: nothing is written, and it stays remembered. Who waited for it gets the error.
+            logger.warning("The run of %s goes on without being waited for", self, exc_info=True)
+            raise
         except Exception as e:
             # Nested hook invocations may already normalize failures into
             # CalculationModelException. Re-raise as-is to avoid noisy

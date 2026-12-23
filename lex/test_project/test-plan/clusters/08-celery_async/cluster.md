@@ -225,5 +225,9 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.197 | the recovery gives a run up | its audit entry says "aborted", so an edited record can be calculated; a part leaves the entry of the whole run open |
 | 8.198 | an earlier run ends after the next one has started | the record stays in progress with its values; the next run's own end is stored, also under an id used before |
 | 8.199 | a run is stopped and the record started again while a process waits | that process knows the new run, not the old one |
+| 8.200 | there was no task to wait for | the run stays known with its task, and Stop reaches it |
+| 8.201 | Celery hands over the result before the worker has stored the end | the next run starts after the end |
+| 8.202 | the store of the results is out of reach while the worker calculates | the record stays in progress, Stop reaches the run, no second one starts until it has ended |
+| 8.203 | the connection was lost for a moment, a time limit, a revoked task | the record holds how the task ended, the next run starts |
 
-**Scenario range:** 8.186 – 8.199. **Test file:** `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8o](batches.md).
+**Scenario range:** 8.186 – 8.203. **Test file:** `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8o](batches.md).

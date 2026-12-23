@@ -269,11 +269,11 @@
 
 | Property | Value |
 | --- | --- |
-| Scenario range | 8.186 – 8.199 |
+| Scenario range | 8.186 – 8.203 |
 | Type | I |
-| Files covered | `lex/core/models/CalculationModel.py` (`calculate_hook`, `_end_run_on_worker`, `newer_run_goes`), `lex/lex_app/celery_tasks.py` (`CallbackTask`), `lex/core/calculation_start.py` (`run_goes`, `mark_calculation_started`), `lex/api/views/model_entries/One.py`, `lex/core/signals/ActiveCalculationStateStore.py` (`forget`), `lex/lex_app/celery_recovery/supervisor.py` |
+| Files covered | `lex/core/models/CalculationModel.py` (`calculate_hook`, `_end_run_on_worker`, `newer_run_goes`, `_shown_in_progress`), `lex/lex_app/celery_tasks.py` (`CallbackTask`, `WaitForTasks`), `lex/core/calculation_start.py` (`run_goes`, `mark_calculation_started`), `lex/api/views/model_entries/One.py`, `lex/core/signals/ActiveCalculationStateStore.py` (`forget`), `lex/lex_app/celery_recovery/supervisor.py` |
 | Test file | `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py` |
-| Test classes | `TestCluster08o_EndOfARunOnAWorker` (8.186 – 8.192), `TestCluster08o_CalculatedAgain` (8.193 – 8.199) |
+| Test classes | `TestCluster08o_EndOfARunOnAWorker` (8.186 – 8.192), `TestCluster08o_CalculatedAgain` (8.193 – 8.203) |
 | Fixtures | `AuditUndecoratedCalc`, `AuditDecoratedFailingCalc`, `AuditReferringCalc`. `_on_a_worker` stands for the worker: pickled arguments, a list of running calculations of its own, Celery's own `apply` |
-| Tests landed | **14 pass / 0 fail** |
+| Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-23-end-of-a-run-on-a-worker.md) |
