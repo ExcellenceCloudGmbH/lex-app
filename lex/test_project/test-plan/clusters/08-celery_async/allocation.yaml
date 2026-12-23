@@ -1,7 +1,7 @@
 cluster: 8
 slug: celery_async
 title: Celery & Async
-max_scenario: 203
+max_scenario: 205
 letters:
   a:
     title: a — Post-task warm shutdown honours the idle-shutdown master switch (Session 85 — June 26)
@@ -230,3 +230,13 @@ letters:
       a run that goes on when the wait for it is over stays known and is left alone (8.200-8.202), and a task
       that is over answers for itself (8.203).
       Letter n and 8.183-8.185 are taken on fix/celery-result-driver.
+  p:
+    title: 'The reason a record shows is its last run''s, on a worker'
+    scenarios: 8.204-8.205
+    status: complete
+    tests:
+      pass: 2
+      skip: 0
+      xfail: 0
+    note: >-
+      Batch 7y for runs on a Celery worker: over the API and from code, after ERROR and CANCELLED (8.204), nested (8.205).

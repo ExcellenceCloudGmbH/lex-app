@@ -75,6 +75,7 @@ def mark_calculation_started(instance, calculation_record, calculation_id) -> No
 
     CalculationModel._clear_terminal_state_persistence(instance)
     instance.is_calculated = CalculationModel.IN_PROGRESS
+    instance.clear_last_reason()
     instance.save(skip_hooks=True)
     # What this process still remembers is an earlier run, with the task Stop would end.
     ActiveCalculationStateStore.clear(calculation_record)

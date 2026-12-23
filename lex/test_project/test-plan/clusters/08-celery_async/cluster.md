@@ -231,3 +231,10 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.203 | the connection was lost for a moment, a time limit, a revoked task | the record holds how the task ended, the next run starts |
 
 **Scenario range:** 8.186 – 8.203. **Test file:** `lex/test_project/tests/celery_async/test_8o_end_of_a_run_on_a_worker.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8o](batches.md).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 8.204 | a record that failed or was stopped on a worker is calculated again, over the API or from code | SUCCESS without a reason; the history has it at the earlier end only |
+| 8.205 | the same for a nested run with a task of its own | parent and child SUCCESS without a reason |
+
+**Scenario range:** 8.204 – 8.205. **Test file:** `lex/test_project/tests/celery_async/test_8p_the_last_runs_reason_on_a_worker.py`. **Type:** I. **Status:** ✅ Complete (2026-12-23). Batch: [8p](batches.md).

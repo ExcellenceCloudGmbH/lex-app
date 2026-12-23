@@ -163,3 +163,13 @@ In sync mode (`CELERY_ACTIVE=False`) a calculation runs inside the web/ASGI proc
 | 7.278 | an edit during the run sticks | switching the job off mid-run starts no second run; after the run it is still off with no next slot |
 
 **Scenario range:** 7.269 – 7.278. **Test file:** `lex/test_project/tests/calculations/test_7x_scheduled_job_runs.py`. **Type:** E. **Status:** ✅ Complete (2026-11-10). Batch: [7x](batches.md).
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 7.279 | a failed record is calculated again from code | no reason during the run and after the success; the history has it at the failed run only; atomic and not |
+| 7.280 | the same nested | parent and child SUCCESS without a reason; atomic and not |
+| 7.281 | the Calculate button after Stop | the 202 answer, the record during the run and after it have no reason |
+| 7.282 | `error_message`, NULL when empty; `save(update_fields=["is_calculated"])` | the reason is what a new record has; a second failure shows the second reason alone |
+| 7.283 | another field is saved; a closed record is not calculated | state and reason stay |
+
+**Scenario range:** 7.279 – 7.283. **Test file:** `lex/test_project/tests/calculations/test_7y_the_last_runs_reason.py`. **Type:** E. **Status:** ✅ Complete (2026-12-23). Batch: [7y](batches.md).

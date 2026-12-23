@@ -230,6 +230,16 @@ class CalculationModel(LexModel):
             return self.NOT_CALCULATED
         return self.initial_value("is_calculated")
 
+    def clear_last_reason(self) -> list:
+        """Take off why the run before failed or was stopped, as a new run starts; the record's history keeps it.
+
+        Only on this copy: the save that stores IN_PROGRESS stores it. Returns the names of the fields.
+        """
+        fields = [f for f in self._meta.concrete_fields if f.name in ("error_message", "calculation_error_message")]
+        for field in fields:
+            setattr(self, field.name, field.get_default())
+        return [field.name for field in fields]
+
     def save(self, *args, **kwargs):
         skip_hooks = kwargs.get("skip_hooks", False)
         # Detect when this save is the trigger for a new calculation cycle.
@@ -258,6 +268,11 @@ class CalculationModel(LexModel):
                 self.is_calculated = requested_status
 
         if is_calculation_trigger:
+            if not self._state.adding:     # a new record has no earlier run
+                cleared = self.clear_last_reason()
+                if kwargs.get("update_fields"):
+                    kwargs["update_fields"] = {*kwargs["update_fields"], *cleared}
+
             # Phase 1: Save IN_PROGRESS with calculate_hook deferred.
             # LexModel.save wraps base_save + hooks in transaction.atomic().
             # By deferring calculate_hook, the atomic commits IN_PROGRESS

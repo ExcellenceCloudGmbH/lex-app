@@ -3,7 +3,7 @@ slug: calculations
 title: Calculation State Machine
 test_dirs:
 - calculations
-max_scenario: 278
+max_scenario: 283
 letters:
   a:
     title: ''
@@ -243,3 +243,16 @@ letters:
       absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario
       on any branch, so neither side has to renumber on merge. Design:
       docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
+  y:
+    title: 'The reason a record shows is its last run''s'
+    scenarios: 7.279-7.283
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      A new run starts without the reason of the run before, which used to stay on the record even after a success. From
+      code, atomic or not (7.279), nested (7.280), over the API (7.281), under both names of the field and with
+      `update_fields` (7.282); without a run it stays (7.283). A scheduled job: 7.277. On a worker: batch 8p. Letters v and w are
+      taken on other branches.

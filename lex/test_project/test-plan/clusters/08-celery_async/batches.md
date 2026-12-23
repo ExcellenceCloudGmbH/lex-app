@@ -277,3 +277,16 @@
 | Fixtures | `AuditUndecoratedCalc`, `AuditDecoratedFailingCalc`, `AuditReferringCalc`. `_on_a_worker` stands for the worker: pickled arguments, a list of running calculations of its own, Celery's own `apply` |
 | Tests landed | **18 pass / 0 fail** |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-23-end-of-a-run-on-a-worker.md) |
+
+### Batch 8p — The reason a record shows is its last run's, on a worker ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 8.204 – 8.205 |
+| Type | I |
+| Files covered | `lex/core/models/CalculationModel.py` (`clear_last_reason`, `save`), `lex/core/calculation_start.py` (`mark_calculation_started`) |
+| Test file | `lex/test_project/tests/celery_async/test_8p_the_last_runs_reason_on_a_worker.py` |
+| Test class | `TestCluster08p_TheLastRunsReasonOnAWorker` (8.204 – 8.205) |
+| Fixtures | `AuditUndecoratedCalc`; `_on_a_worker` of batch 8o |
+| Tests landed | **2 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-23-the-last-runs-reason.md) |
