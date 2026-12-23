@@ -30,6 +30,9 @@ If the process that waits can't read the result, for example because the databas
 to end in ERROR while the worker went on. The record now stays in progress until the worker stores the end, and Stop reaches the
 run until then.
 
+The recovery also ends the audit entry of a run that was stopped and whose worker is gone (8.197). It stayed open before, and
+Calculate could be refused after an edit of the record.
+
 Two presses at the very same moment can still start two runs, as before.
 
 Both seen with a real worker on v2.5.0, and gone with this change.

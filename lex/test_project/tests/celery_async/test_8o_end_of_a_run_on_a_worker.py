@@ -352,22 +352,27 @@ class TestCluster08o_CalculatedAgain(E2ETestCase):
     def test_8_197_a_run_given_up_by_the_recovery_ends_its_audit_entry(self) -> None:
         """
         Scenario 8.197: a worker is gone, and the recovery gives its run up. Then the record is edited, which resets it.
-        Given: a run started on this record; and one started on another record, of which this one is a part.
+        Given: a run started on this record; one that was stopped, whose worker could not say so any more; and one started on
+               another record, of which this one is a part.
         When:  the recovery gives each up.
-        Then:  the first run's audit entry says "aborted", and Calculate works after the edit. The other entry stays open.
+        Then:  the first run's audit entry says "aborted", the second's "cancelled", and Calculate works after the edit. The
+               third entry stays open.
         """
         top = AuditUndecoratedCalc.objects.create(name="Top")
-        for run, above, said in (("own", [], "aborted"), ("part", [top], "pending")):
+        for run, above, state, said in (("own", [], "ABORTED", "aborted"), ("stopped", [], CANCELLED, "cancelled"),
+                                        ("part", [top], "ABORTED", "pending")):
             with self.subTest(run):
                 self.assertTrue(self._accepted(run))
+                if state == CANCELLED:
+                    self._ends(run, state, "pending")
                 supervisor._finalize_calculation_rows({"args": ([self.row],), "kwargs": {
-                    "context": {"calculation_id": run}, "model_context": ModelContext([*above, self.row])}}, "ABORTED", "gone")
+                    "context": {"calculation_id": run}, "model_context": ModelContext([*above, self.row])}}, state, "gone")
                 self.row.refresh_from_db()
-                self.assertEqual((self.row.is_calculated, AuditLogStatus.objects.get(audit_log__calculation_id=run).status), ("ABORTED", said))
-                if said == "aborted":
+                self.assertEqual((self.row.is_calculated, AuditLogStatus.objects.get(audit_log__calculation_id=run).status), (state, said))
+                if not above:
                     AuditUndecoratedCalc.objects.filter(pk=self.row.pk).update(is_calculated=CalculationModel.NOT_CALCULATED)
-                    self.assertTrue(self._accepted("after"))
-                    self._ends("after", "SUCCESS", "success")
+                    self.assertTrue(self._accepted(f"after {run}"))
+                    self._ends(f"after {run}", "SUCCESS", "success")
 
     # -- 8.198 ------------------------------------------------------------------------------
     def test_8_198_the_end_of_an_earlier_run_does_not_end_the_next(self) -> None:

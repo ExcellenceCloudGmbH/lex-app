@@ -202,7 +202,9 @@ def _finalize_calculation_rows(payload: Dict[str, Any], target_status: str, reas
             )
             if persisted:
                 update_calculation_status(instance, exception_details=reason)
-                # The run's audit entry ends with it, if this record is the one the run was started on.
+            if persisted or type(instance)._base_manager.filter(pk=instance.pk, is_calculated=target_status).exists():
+                # The run's audit entry ends with it, if this record is the one the run was started on. Also when Stop
+                # wrote the status and the worker died before it could say so.
                 dispatched = payload.get("kwargs") or {}
                 ensure_terminal_calculation_audit(
                     instance, audit_status=target_status.lower(), error_message=reason,

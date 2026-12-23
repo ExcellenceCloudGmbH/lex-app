@@ -222,7 +222,7 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.194 | the run ended elsewhere, nobody here waited | the next start runs, and the old run's task is forgotten |
 | 8.195 | the record does not show the run yet | no second run while its audit entry is open or not there |
 | 8.196 | the end is heard after the next start | the new run stays known, with its task |
-| 8.197 | the recovery gives a run up | its audit entry says "aborted", so an edited record can be calculated; a part leaves the entry of the whole run open |
+| 8.197 | the recovery gives a run up, or finds it stopped already | its audit entry says "aborted" or "cancelled", so an edited record can be calculated; a part leaves the entry of the whole run open |
 | 8.198 | an earlier run ends after the next one has started | the record stays in progress with its values; the next run's own end is stored, also under an id used before |
 | 8.199 | a run is stopped and the record started again while a process waits | that process knows the new run, not the old one |
 | 8.200 | there was no task to wait for | the run stays known with its task, and Stop reaches it |
