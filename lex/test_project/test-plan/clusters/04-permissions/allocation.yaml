@@ -1,7 +1,7 @@
 cluster: 4
 slug: permissions
 title: Permissions
-max_scenario: 177
+max_scenario: 285
 letters:
   a:
     title: ''
@@ -367,3 +367,18 @@ letters:
       was open, so the batch moved to the next free letter on merge, after 4ab.
       Renumbered on merging lex-app-v2 (2026-11-12): 4t and its scenarios were taken there, so it is 4ac,
       the first letter free on lex-app-v2 and every remote branch, with a range above the highest max_scenario.
+  ad:
+    title: UserContext immutable replacement via Python 3.13 copy.replace
+    scenarios: 4.283-4.285
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      UserContext.with_instance uses Python 3.13's copy.replace (falling back to dataclasses.replace
+      on 3.12) instead of repeating every field manually: resolves live and unwrapped historical
+      Keycloak UMA scopes while leaving the base context immutable (4.283), preserves concrete
+      UserContext subclasses and extra fields (4.284), and verifies copy.replace plus frozen
+      immutability on UserContext and PermissionResult (4.285). Allocated at ad / 4.283-4.285 past
+      all in-flight remote branches.

@@ -1,7 +1,7 @@
 cluster: 10
 slug: api_layer
 title: API Layer
-max_scenario: 189
+max_scenario: 227
 letters:
   a:
     title: ''
@@ -329,3 +329,18 @@ letters:
       branch was open, so the batch moved to the next free letter on merge.
       Renumbered on merging lex-app-v2 (2026-11-12): 10r and its scenarios were taken there, so it is 10ae,
       the first letter free on lex-app-v2 and every remote branch, with a range above the highest max_scenario.
+  ak:
+    title: LexAPI outbound email attachment MIME resolution via mimetypes.guess_file_type
+    scenarios: 10.225-10.227
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      LexAPI.build_attachments_from_paths adopts Python 3.13's mimetypes.guess_file_type (with a
+      suffix-preserving 3.12 fallback) so local filenames containing '#' or '?' retain their real
+      MIME types instead of having extensions stripped as URI fragments/queries (10.225), accepts
+      pathlib.Path PathLike inputs end to end through send_email (10.226), and keeps the
+      application/octet-stream fallback for extensionless filenames carrying '#' or '?' (10.227).
+      Allocated at ak / 10.225-10.227 past all in-flight remote branches.

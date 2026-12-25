@@ -666,6 +666,20 @@ def _warn_if_sessions_are_not_durable() -> None:
         )
 
 
+def _new_stdlib_event_loop() -> asyncio.AbstractEventLoop:
+    """Construct a native stdlib asyncio event loop directly.
+
+    Uses Python 3.13+'s concrete ``asyncio.EventLoop`` constructor so callers
+    bypass any custom global policy (such as ``uvloop``) without mutating or
+    consulting policy state, falling back to ``asyncio.new_event_loop()`` on
+    Python 3.12.
+    """
+    event_loop_cls = getattr(asyncio, "EventLoop", None)
+    if event_loop_cls is not None:
+        return event_loop_cls()
+    return asyncio.new_event_loop()
+
+
 @lex.command(name="streamlit", context_settings=dict(ignore_unknown_options=True, allow_extra_args=True))
 @click.pass_context
 def streamlit(ctx):
@@ -682,7 +696,7 @@ def streamlit(ctx):
     # Reset the policy and create a main-thread loop BEFORE importing
     # streamlit, and prevent uvloop from re-installing itself.
     asyncio.set_event_loop_policy(asyncio.DefaultEventLoopPolicy())
-    asyncio.set_event_loop(asyncio.new_event_loop())
+    asyncio.set_event_loop(_new_stdlib_event_loop())
     try:
         import uvloop
         uvloop.install = lambda: None  # prevent re-activation
@@ -779,7 +793,7 @@ def streamlit(ctx):
     )
 
     def run_uvicorn():
-        loop = asyncio.new_event_loop()
+        loop = _new_stdlib_event_loop()
         asyncio.set_event_loop(loop)
         loop.run_until_complete(proxy_server.serve())
 

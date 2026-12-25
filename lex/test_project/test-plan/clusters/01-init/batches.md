@@ -2397,3 +2397,19 @@ string before this point — the fix is correct defensive practice regardless of
 Test fix: 1.693's `;`-carrying host case also carried a `*`, so the existing wildcard pre-check was
 rejecting it before the grammar check ever ran; changed to a host with only the semicolon. One new
 test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenario IDs.
+
+
+---
+
+### Batch 1jd — Python 3.13 runtime support (`setup_with_ai`, `test_groups`, `LexSingleton`, `lex` CLI, packaging/CI) ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2180 – 1.2185 |
+| Type | U |
+| Files covered | `lex/tools/setup_with_ai.py`, `lex/tools/test_groups.py`, `lex/utilities/decorators/singleton.py`, `lex/bin/lex.py`, `pyproject.toml`, `.github/workflows/scripts_tests.yml`, `.github/workflows/wheel_migrations.yml` |
+| Test file | `lex/test_project/tests/init/test_1jd_python313_runtime_support.py` |
+| Test classes | `TestCluster1jd_Python313RuntimeSupport` |
+| Fixtures | `_PicklableCounterSingleton`, temporary SQLite state DB and subprocess MCP wrapper scripts |
+| Tests landed | **6 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |

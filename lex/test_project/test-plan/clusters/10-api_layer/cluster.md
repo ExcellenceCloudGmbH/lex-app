@@ -208,3 +208,15 @@ say exactly one thing (`hide_actions_column`) and nothing about a column.
 **Scenario range:** 10.188-10.189. **Test file:** `lex/test_project/tests/api_layer/test_10ae_fields_value_list_flag.py`. **Type:** U. **Status:** ✅ Complete (2026-10-16; the filter bar withdrawn 2026-10-20). Covers `lex/api/views/model_info/Fields.py` (`Fields.get`'s `value_list` and `list_ui`, `create_list_ui_info`), `lex/api/serializers/base_serializers.py` (`get_list_ui_options`), `lex/api/utils/filterable_fields.py` (`value_list_field`). Batch: [10ae](batches.md).
 
 ---
+
+### 10ak. `LexAPI` outbound email attachment MIME resolution via `mimetypes.guess_file_type`
+
+| # | Scenario | What We Assert | Status |
+|---|----------|----------------|--------|
+| 10.225 | Filenames with `#` or `?` | `Q4#final.pdf` and `report?rev=2.csv` resolve to PDF/CSV MIME types rather than `application/octet-stream` | ✅ |
+| 10.226 | `PathLike` attachment inputs | `pathlib.Path` inputs work directly through `build_attachments_from_paths` and `send_email` | ✅ |
+| 10.227 | Extensionless `#`/`?` files | Fall back to `application/octet-stream` with exact basenames and base64 bytes | ✅ |
+
+**Scenario range:** 10.225-10.227. **Test file:** `lex/test_project/tests/api_layer/test_10ak_lex_api_file_mime_types.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [10ak](batches.md).
+
+---

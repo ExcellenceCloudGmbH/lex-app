@@ -1,9 +1,12 @@
+import copy
 import logging
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as _dataclass_replace
 from functools import lru_cache
 from datetime import datetime
 from typing import Any, Dict, FrozenSet, Mapping, Optional, Set, Union
+
+_copy_replace = getattr(copy, "replace", _dataclass_replace)
 
 import streamlit as st
 from django.conf import settings
@@ -270,17 +273,8 @@ class UserContext:
         keycloak_scopes = self._resolve_keycloak_scopes(
             self.user_permissions, instance, original_instance=original_instance,
         )
-        
-        return UserContext(
-            user=self.user,
-            email=self.email,
-            is_authenticated=self.is_authenticated,
-            is_superuser=self.is_superuser,
-            groups=self.groups,
-            keycloak_scopes=keycloak_scopes,
-            user_permissions=self.user_permissions,
-            client_roles=self.client_roles,
-        )
+
+        return _copy_replace(self, keycloak_scopes=keycloak_scopes)
 
     @classmethod
     def anonymous(cls):

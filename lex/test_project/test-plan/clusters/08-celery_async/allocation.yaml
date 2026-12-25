@@ -1,7 +1,7 @@
 cluster: 8
 slug: celery_async
 title: Celery & Async
-max_scenario: 182
+max_scenario: 208
 letters:
   a:
     title: a — Post-task warm shutdown honours the idle-shutdown master switch (Session 85 — June 26)
@@ -210,3 +210,19 @@ letters:
       lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch,
       so neither side has to renumber on merge. Design:
       docs/superpowers/plans/2026-11-10-scheduled-jobs.md.
+  af:
+    title: Thread-safe lazy Redis client initialisation in cluster_cancel_index
+    scenarios: 8.206-8.208
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Fixes a cold-cache concurrency race in cluster_cancel_index._get_client() where setting
+      _client_initialised = True before redis.from_url finished caused concurrent worker threads
+      (and Python 3.13+ free-threaded workers) to observe _client = None and drop task
+      registrations. Double-checked locking constructs the Redis client once and loses zero
+      concurrent register_task writes (8.206), caches cold-start failures once and recovers after
+      reset_client_cache() (8.207), and skips Redis altogether when disabled (8.208). Allocated at
+      af / 8.206-8.208 past all in-flight remote branches.

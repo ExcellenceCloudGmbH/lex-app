@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 694
+max_scenario: 2185
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -1815,3 +1815,22 @@ letters:
       lex-app-v2's 1.409 and this branch's own 1br (1.681-1.689); 1.410 stays unused.
       Renumbered on merging lex-app-v2 (2026-11-12): 1az and its scenarios were taken there, so it is 1bs,
       the first letter free on lex-app-v2 and every remote branch, with a range above the highest max_scenario.
+  jd:
+    title: Python 3.13 runtime support — SQLite hygiene, Queue.shutdown, file MIME types, thread-safe singletons, asyncio.EventLoop
+    scenarios: 1.2180-1.2185
+    status: complete
+    tests:
+      pass: 6
+      skip: 0
+      xfail: 0
+    note: >-
+      Python 3.13 support layer (retaining 3.12). Closes SQLite state handles deterministically via
+      contextlib.closing in setup_with_ai (1.2180, no Python 3.13 ResourceWarning); adopts Python
+      3.13's queue.Queue.shutdown() in MCP stdio probing so EOF drains buffered lines and wakes all
+      readers immediately without hanging until deadline (1.2181); adopts mimetypes.guess_file_type
+      in test_groups._asset_data_uri so '#' and '?' in local filenames are not stripped as URI
+      fragments/queries (1.2182); adds RLock double-checked locking to @LexSingleton for multi-threaded
+      and free-threaded 3.13+ safety while keeping re-entrancy and pickling (1.2183); constructs
+      stdlib loops directly via asyncio.EventLoop in lex.bin.lex._new_stdlib_event_loop (1.2184);
+      and declares/tests Python 3.12 and 3.13 in pyproject.toml and CI workflows (1.2185). Allocated
+      at jd / 1.2180-1.2185 past all in-flight remote branches.

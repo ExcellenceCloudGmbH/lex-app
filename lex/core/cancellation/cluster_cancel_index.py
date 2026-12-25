@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
 _client = None
 _client_initialised = False
+_client_lock = threading.Lock()
 
 
 def _settings():
@@ -64,34 +66,41 @@ def _get_client():
     """Lazily build a redis-py client from the Celery broker URL.
 
     Returns ``None`` (so callers no-op) whenever the index is disabled
-    by config or the client cannot be constructed.
+    by config or the client cannot be constructed. Synchronised so concurrent
+    threads (including Python 3.13+ free-threaded workers) never observe
+    ``_client_initialised == True`` before ``_client`` is assigned.
     """
     global _client, _client_initialised
     if not _enabled_by_config():
         return None
     if _client_initialised:
         return _client
-    _client_initialised = True
-    try:
-        import redis
+    with _client_lock:
+        if _client_initialised:
+            return _client
+        try:
+            import redis
 
-        url = getattr(_settings(), "CELERY_BROKER_URL", None)
-        _client = redis.from_url(url, decode_responses=True) if url else None
-    except Exception:
-        logger.warning(
-            "Cluster cancel index: redis client unavailable; "
-            "falling back to signals-only cancellation",
-            exc_info=True,
-        )
-        _client = None
-    return _client
+            url = getattr(_settings(), "CELERY_BROKER_URL", None)
+            client = redis.from_url(url, decode_responses=True) if url else None
+        except Exception:
+            logger.warning(
+                "Cluster cancel index: redis client unavailable; "
+                "falling back to signals-only cancellation",
+                exc_info=True,
+            )
+            client = None
+        _client = client
+        _client_initialised = True
+        return _client
 
 
 def reset_client_cache() -> None:
     """Drop the cached client. Used by tests after changing settings."""
     global _client, _client_initialised
-    _client = None
-    _client_initialised = False
+    with _client_lock:
+        _client = None
+        _client_initialised = False
 
 
 def register_task(

@@ -1059,8 +1059,18 @@ def _template_assets_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "assets" / "lex-test-report"
 
 
+def _guess_file_mime_type(asset_path: Path) -> str | None:
+    """Resolve MIME type for a filesystem asset path (Python 3.13+ guess_file_type)."""
+    guess_file_type = getattr(mimetypes, "guess_file_type", None)
+    if guess_file_type is not None:
+        return guess_file_type(asset_path)[0]
+    suffixes = "".join(asset_path.suffixes)
+    target = f"file{suffixes}" if suffixes else asset_path.name
+    return mimetypes.guess_type(target)[0]
+
+
 def _asset_data_uri(asset_path: Path) -> str:
-    mime_type = mimetypes.guess_type(asset_path.name)[0] or "application/octet-stream"
+    mime_type = _guess_file_mime_type(asset_path) or "application/octet-stream"
     encoded = base64.b64encode(asset_path.read_bytes()).decode("ascii")
     return f"data:{mime_type};base64,{encoded}"
 
