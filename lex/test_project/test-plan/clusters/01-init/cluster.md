@@ -944,3 +944,18 @@ does not remove user launch configurations.
 | 1.2190 | Packaging and CI Python 3.12–3.14 matrices | `pyproject.toml`, `scripts_tests.yml`, and `wheel_migrations.yml` include `3.12`, `3.13`, and `3.14` |
 
 **Scenario range:** 1.2186 – 1.2190. **Test file:** `lex/test_project/tests/init/test_1je_python314_zstd_and_asyncio.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [1je](batches.md).
+
+
+---
+
+### 1jf. Python 3.15 support — PEP 810 lazy CLI imports and PEP 814 `frozendict` `RegisteredJob.kwargs` ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2191 | PEP 810 `__lazy_modules__` in `lex.bin.lex` | `ws_header_limits` stays eager (`WEBSOCKETS_MAX_LINE_LENGTH=65536`), while `uvicorn` stays in `sys.lazy_modules` until accessed on Python 3.15+ |
+| 1.2192 | `@lex_job` `frozendict` `kwargs` immutability + JSON | `RegisteredJob.kwargs` isolates caller mutations, serializes via `json.dumps`, and raises `TypeError` on item assignment on Python 3.15+ |
+| 1.2193 | Direct `RegisteredJob` normalisation | Empty and explicit `kwargs` normalise to `frozendict` on Python 3.15+ (`dict` on `<3.15`) |
+| 1.2194 | `sync_code_jobs()` database round-trip | Creates `ScheduledJob` row cleanly and causes zero spurious updates on subsequent runs |
+| 1.2195 | Packaging and CI Python 3.12–3.15 matrices | `pyproject.toml`, `scripts_tests.yml`, and `wheel_migrations.yml` include `3.12`, `3.13`, `3.14`, and `3.15` |
+
+**Scenario range:** 1.2191 – 1.2195. **Test file:** `lex/test_project/tests/init/test_1jf_python315_lazy_cli_and_frozendict.py`. **Type:** U + I. **Status:** ✅ Complete (2026-12-25). Batch: [1jf](batches.md).

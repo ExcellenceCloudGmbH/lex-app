@@ -113,3 +113,18 @@
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-10-19-merge-lex-app-v2-secure-defaults.md) |
 
 ---
+
+### Batch 14q — Python 3.15 `builtins.sentinel` for `ListModelEntries` typed filter conversion (`_CONVERSION_FAILED`) ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 14.132 – 14.134 |
+| Type | U + E |
+| Files covered | `lex/api/views/model_entries/List.py` (`_CONVERSION_FAILED`, `_coerce_typed_value`) |
+| Test file | `lex/test_project/tests/queries/test_14q_python315_conversion_sentinel.py` |
+| Test classes | `TestCluster14q_ConversionSentinelUnit`, `TestCluster14q_ConversionSentinelEndpoint` |
+| Fixtures | `QueryCategory`, `QueryItem` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-315-support.md) |
+
+---

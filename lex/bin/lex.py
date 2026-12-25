@@ -1,4 +1,9 @@
 # lex/bin/lex.py
+# PEP 810 (Python 3.15+): defer heavy server/OS imports until a command body
+# actually touches them, keeping `lex.ws_header_limits` eager below so its
+# environment ceiling is always installed before `websockets` can load.
+__lazy_modules__ = ["uvicorn", "platform", "shutil", "subprocess"]
+
 import asyncio
 import io
 import logging

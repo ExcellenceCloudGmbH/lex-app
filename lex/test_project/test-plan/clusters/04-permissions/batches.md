@@ -310,3 +310,18 @@ must not open a check on the whole model.
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |
 
 ---
+
+### Batch 4af — Python 3.15 `frozendict` `UserContext` permissions and `builtins.sentinel` API-key cache marker ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 4.289 – 4.291 |
+| Type | U |
+| Files covered | `lex/core/models/LexModel.py` (`UserContext._normalize_permissions`), `lex/api/utils/api_key_requests.py` (`_UNSET`, `get_api_key_request_identity`) |
+| Test file | `lex/test_project/tests/permissions/test_4af_python315_frozen_permissions_and_sentinel.py` |
+| Test classes | `TestCluster04af_Python315FrozenPermissionsAndSentinel` |
+| Fixtures | Request stubs carrying UMA grants and invalid API keys |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-315-support.md) |
+
+---

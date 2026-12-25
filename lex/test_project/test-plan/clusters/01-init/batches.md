@@ -2429,3 +2429,19 @@ test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenari
 | Fixtures | `_keycloak_access_token` (30 vs 62 clients), PEP 649 forward-annotated callables, Click `CliRunner` |
 | Tests landed | **5 pass / 0 fail** |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |
+
+
+---
+
+### Batch 1jf — Python 3.15 support (PEP 810 `__lazy_modules__` CLI startup, PEP 814 `frozendict` `RegisteredJob.kwargs`, packaging/CI) ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2191 – 1.2195 |
+| Type | U + I |
+| Files covered | `lex/bin/lex.py`, `lex/scheduling/registry.py`, `pyproject.toml`, `.github/workflows/scripts_tests.yml`, `.github/workflows/wheel_migrations.yml` |
+| Test file | `lex/test_project/tests/init/test_1jf_python315_lazy_cli_and_frozendict.py` |
+| Test classes | `TestCluster1jf_Python315LazyCliAndFrozenJobKwargs`, `TestCluster1jf_SyncCodeJobsWithFrozenKwargs` |
+| Fixtures | Fresh subprocess CLI import probe, `@lex_job` registrations, `ScheduledJob` table |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-315-support.md) |

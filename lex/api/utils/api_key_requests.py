@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import os
 from dataclasses import dataclass
 from typing import FrozenSet, Optional
@@ -12,7 +13,8 @@ DEFAULT_API_KEY_SCOPES: FrozenSet[str] = frozenset(
     {"create", "read", "edit", "delete", "list", "export"}
 )
 API_KEY_QUERY_PARAM = "api_key"
-_UNSET = object()
+_make_sentinel = getattr(builtins, "sentinel", None)
+_UNSET = _make_sentinel("_UNSET") if _make_sentinel is not None else object()
 
 
 class _EmptyGroups:

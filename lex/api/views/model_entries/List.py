@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import json
 import logging
 import re
@@ -352,7 +353,10 @@ def _coerce_value(model_field, value):
     return value
 
 
-_CONVERSION_FAILED = object()
+_make_sentinel = getattr(builtins, "sentinel", None)
+_CONVERSION_FAILED = (
+    _make_sentinel("_CONVERSION_FAILED") if _make_sentinel is not None else object()
+)
 
 
 def _typed_value_converter(model_field):
