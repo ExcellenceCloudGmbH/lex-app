@@ -296,3 +296,15 @@ a project reaching for column options is most likely to have.
 - **Status:** complete — 3 pass. See [session note](../../progress/sessions/2026-12-25-python-313-support.md).
 
 ---
+
+### Batch 10al — PEP 649 deferred-annotation safety in `HTMLReport` rendering
+
+- **Scenario range:** 10.228 – 10.230
+- **Type:** E + U
+- **Files covered:** `lex/process_admin/views/model_relation_views.py` (`render_html_report`, `Overview`), `lex/utilities/utils/signature_utils.py`
+- **Test file:** `lex/test_project/tests/api_layer/test_10al_pep649_html_report_signature.py`
+- **Test classes:** `TestCluster10al_PEP649HtmlReportEndpoint`, `TestCluster10al_InternalReportTypeError`
+- **Fixtures:** `_TwoArgAnnotatedReport`, `_OneArgAnnotatedReport`, `_InternalTypeErrorReport`
+- **Status:** complete — 3 pass. See [session note](../../progress/sessions/2026-12-25-python-314-support.md).
+
+---

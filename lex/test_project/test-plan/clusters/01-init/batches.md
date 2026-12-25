@@ -2413,3 +2413,19 @@ test (`test_1_693_idna_divergent_hosts_are_rejected`); 37 → 38. No new scenari
 | Fixtures | `_PicklableCounterSingleton`, temporary SQLite state DB and subprocess MCP wrapper scripts |
 | Tests landed | **6 pass / 0 fail** |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |
+
+
+---
+
+### Batch 1je — Python 3.14 support (`compression.zstd` Reflex cookies, policy-free `asyncio`, PEP 649 startup helpers, packaging/CI) ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 1.2186 – 1.2190 |
+| Type | U |
+| Files covered | `lex/lex_app/reflex/auth.py`, `lex/lex_app/reflex/config.py`, `lex/lex_app/management/commands/full_migration_workflow.py`, `lex/bin/lex.py`, `lex/proxy.py`, `lex/utilities/utils/signature_utils.py`, `pyproject.toml`, `.github/workflows/scripts_tests.yml`, `.github/workflows/wheel_migrations.yml` |
+| Test file | `lex/test_project/tests/init/test_1je_python314_zstd_and_asyncio.py` |
+| Test classes | `TestCluster1je_Python314ZstdAndAsyncio` |
+| Fixtures | `_keycloak_access_token` (30 vs 62 clients), PEP 649 forward-annotated callables, Click `CliRunner` |
+| Tests landed | **5 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |

@@ -1,6 +1,6 @@
-import inspect
-
 from rest_framework.permissions import BasePermission
+
+from lex.utilities.utils.signature_utils import safe_signature
 
 READ_METHODS = {'GET', 'HEAD', 'OPTIONS'}
 CREATE_METHODS = {'POST'}
@@ -84,7 +84,7 @@ class UserPermission(BasePermission):
 
         if request.method in MODIFY_METHODS:
             violations = []
-            if 'request_data' in inspect.signature(modification_restriction.can_be_modified).parameters:
+            if 'request_data' in safe_signature(modification_restriction.can_be_modified).parameters:
                 if modification_restriction.can_be_modified(obj, user, violations, request.data):
                     return True
             else:
@@ -98,7 +98,7 @@ class UserPermission(BasePermission):
 
         if request.method == DELETE_METHOD:
             violations = []
-            if 'request_data' in inspect.signature(modification_restriction.can_be_deleted).parameters:
+            if 'request_data' in safe_signature(modification_restriction.can_be_deleted).parameters:
                 if modification_restriction.can_be_deleted(obj, user, violations, request.data):
                     return True
             else:

@@ -654,12 +654,8 @@ def lex_shared_task(_func=None, **task_opts):
         @wraps(func)
         def wrapper(*args, **kwargs):
             try:
-                model_context = kwargs.get("model_context", None)
-                context = kwargs.get("context", None)
-                if context:
-                    kwargs.pop('context')
-                if model_context:
-                    kwargs.pop('model_context')
+                model_context = kwargs.pop("model_context", None)
+                context = kwargs.pop("context", None)
 
                 # Cooperative cancellation net for DISPATCHED runs (mirrors
                 # calc_and_save): if this calculation's cancelled marker is
@@ -722,9 +718,19 @@ def lex_shared_task(_func=None, **task_opts):
                 )
                 raise
 
+        # Disable Celery's pre-call check_arguments (`typing=False`) by default:
+        # on Python 3.14+, Celery's _getfullargspec uses inspect.signature(wrapper)
+        # without follow_wrapped=False, following wrapper.__wrapped__ to ``func``
+        # and rejecting the ``context`` / ``model_context`` kwargs that wrapper
+        # pops before invoking ``func``. Passing ``typing: False`` through
+        # ``options`` survives ``shared_task``'s ``PromiseProxy`` evaluation when
+        # tasks are decorated at model-import time before ``celery_app.finalize()``,
+        # while ``func(*args, **kwargs)`` inside ``wrapper`` still validates the
+        # caller's real arguments.
         options = {
             'base': CallbackTask,
             'bind': False,
+            'typing': False,
         }
         options.update(task_opts)
 

@@ -106,14 +106,14 @@ def _repair_single_port_proxy() -> None:
     is this replacement itself.
     """
     import contextlib
-    import inspect
 
     from reflex_enterprise import proxy
+    from lex.utilities.utils.signature_utils import safe_signature
 
     upstream = proxy.proxy_middleware
     if getattr(upstream, "lex_mounts_on_backend", False):
         return
-    if not {"app", "starlette_app"} & set(inspect.signature(upstream).parameters):
+    if not {"app", "starlette_app"} & set(safe_signature(upstream).parameters):
         return
 
     @contextlib.asynccontextmanager

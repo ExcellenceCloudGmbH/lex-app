@@ -280,3 +280,19 @@
 | Fixtures | Synchronised `threading.Barrier` worker pool with mocked `redis.from_url` |
 | Tests landed | **3 pass / 0 fail** |
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |
+
+
+---
+
+### Batch 8ag — Python 3.14+ `@lex_shared_task` Celery header and PEP 649 compatibility ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 8.209 – 8.211 |
+| Type | U |
+| Files covered | `lex/lex_app/celery_tasks.py` (`lex_shared_task`) |
+| Test file | `lex/test_project/tests/celery_async/test_8ag_python314_lex_shared_task.py` |
+| Test classes | `TestCluster08ag_Python314LexSharedTask` |
+| Fixtures | `_SampleWorkerTarget`, PEP 649 `_AnnotatedWorkerTarget`, `_celery_eager` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |

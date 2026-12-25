@@ -1,7 +1,7 @@
 cluster: 4
 slug: permissions
 title: Permissions
-max_scenario: 285
+max_scenario: 288
 letters:
   a:
     title: ''
@@ -382,3 +382,18 @@ letters:
       UserContext subclasses and extra fields (4.284), and verifies copy.replace plus frozen
       immutability on UserContext and PermissionResult (4.285). Allocated at ad / 4.283-4.285 past
       all in-flight remote branches.
+  ae:
+    title: PEP 649 deferred-annotation safety in UserPermission and signature_utils
+    scenarios: 4.286-4.288
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      UserPermission.has_object_permission inspects ModificationRestriction.can_be_modified and
+      can_be_deleted via safe_signature (annotationlib.Format.FORWARDREF on Python 3.14+) instead of
+      bare inspect.signature, which raises NameError on PEP 649 unimported forward annotations:
+      PATCH/PUT 4-arg and 3-arg hooks (4.286), DELETE hooks with violations (4.287), and
+      safe_signature follow_wrapped + ForwardRef preservation (4.288). Allocated at ae / 4.286-4.288
+      past all in-flight remote branches.

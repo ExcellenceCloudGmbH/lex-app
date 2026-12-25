@@ -693,9 +693,14 @@ def streamlit(ctx):
     # never did. The guard stays, so Streamlit keeps running on asyncio's
     # own loop here, as it always has.
     #
-    # Reset the policy and create a main-thread loop BEFORE importing
-    # streamlit, and prevent uvloop from re-installing itself.
-    asyncio.set_event_loop_policy(asyncio.DefaultEventLoopPolicy())
+    # Reset the policy on Python <3.14 (where event-loop policies are not
+    # deprecated) and install a native stdlib loop directly BEFORE importing
+    # streamlit, preventing uvloop from re-installing itself. On Python 3.14+,
+    # DefaultEventLoopPolicy and set_event_loop_policy are deprecated for
+    # removal in 3.16, and _new_stdlib_event_loop() constructs asyncio.EventLoop
+    # directly without consulting any global policy.
+    if sys.version_info < (3, 14):
+        asyncio.set_event_loop_policy(asyncio.DefaultEventLoopPolicy())
     asyncio.set_event_loop(_new_stdlib_event_loop())
     try:
         import uvloop

@@ -1,5 +1,4 @@
 import copy
-from inspect import signature
 
 from lex.process_admin.models.ModelCollection import ModelCollection
 from rest_framework import status
@@ -7,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from lex.api.utils.api_key_requests import HasAPIKey
+from lex.utilities.utils.signature_utils import safe_signature
 
 
 class ModelStructureObtainView(APIView):
@@ -200,7 +200,7 @@ def render_html_report(report, user, request):
     would also swallow a genuine argument error raised *inside* ``get_html``.
     """
     try:
-        accepts_request = len(signature(report.get_html).parameters) > 1
+        accepts_request = len(safe_signature(report.get_html).parameters) > 1
     except (TypeError, ValueError):  # pragma: no cover - builtins/C callables
         accepts_request = False
     return report.get_html(user, request) if accepts_request else report.get_html(user)

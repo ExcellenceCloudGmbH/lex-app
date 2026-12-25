@@ -220,3 +220,15 @@ say exactly one thing (`hide_actions_column`) and nothing about a column.
 **Scenario range:** 10.225-10.227. **Test file:** `lex/test_project/tests/api_layer/test_10ak_lex_api_file_mime_types.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [10ak](batches.md).
 
 ---
+
+### 10al. PEP 649 deferred-annotation safety in `HTMLReport` rendering
+
+| # | Scenario | What We Assert | Status |
+|---|----------|----------------|--------|
+| 10.228 | Two-arg PEP 649 `HTMLReport` | `GET /api/htmlreport/<name>` answers 200 and passes `(user, request)` despite unimported forward annotations | ✅ |
+| 10.229 | One-arg PEP 649 `HTMLReport` | `GET /api/htmlreport/<name>` answers 200 and passes `(user,)` only | ✅ |
+| 10.230 | Internal `TypeError` propagation | A `TypeError` raised inside `get_html` surfaces directly | ✅ |
+
+**Scenario range:** 10.228-10.230. **Test file:** `lex/test_project/tests/api_layer/test_10al_pep649_html_report_signature.py`. **Type:** E + U. **Status:** ✅ Complete (2026-12-25). Batch: [10al](batches.md).
+
+---

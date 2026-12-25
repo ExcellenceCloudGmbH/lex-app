@@ -275,3 +275,18 @@ With `calc_and_save` pushing a model already on top, 15.72, 15.73 and 15.75 – 
 15.63, 15.64 and 15.71. 15.75 passes without the fix: it guards that the routes agree.
 
 ---
+
+### Batch 15t — Python 3.14+ `CalculationLog` hierarchy and terminal audit on `@lex_shared_task` routes ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 15.102 – 15.104 |
+| Type | I |
+| Files covered | `lex/lex_app/celery_tasks.py` (`lex_shared_task`), `lex/core/models/CalculationModel.py` (`dispatch_calculation_task`) |
+| Test file | `lex/test_project/tests/calculation_logging/test_15t_python314_decorated_celery_pep649.py` |
+| Test classes | `TestCluster15t_Python314DecoratedCeleryCalcLog` |
+| Fixtures | `LogCeleryRootCalc`, `LogCeleryMiddleSavedCalc`, `LogCeleryInnerSavedCalc`, PEP 649 forward-annotated `@lex_shared_task` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |
+
+---

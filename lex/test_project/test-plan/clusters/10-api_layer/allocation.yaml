@@ -1,7 +1,7 @@
 cluster: 10
 slug: api_layer
 title: API Layer
-max_scenario: 227
+max_scenario: 230
 letters:
   a:
     title: ''
@@ -344,3 +344,18 @@ letters:
       pathlib.Path PathLike inputs end to end through send_email (10.226), and keeps the
       application/octet-stream fallback for extensionless filenames carrying '#' or '?' (10.227).
       Allocated at ak / 10.225-10.227 past all in-flight remote branches.
+  al:
+    title: PEP 649 deferred-annotation safety in HTMLReport rendering
+    scenarios: 10.228-10.230
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      render_html_report in lex/process_admin/views/model_relation_views.py inspects report.get_html
+      via safe_signature (annotationlib.Format.FORWARDREF on Python 3.14+) so HTMLReport subclasses
+      annotating user or request with unimported types no longer crash GET /api/htmlreport/<name>
+      with NameError: two-arg reports receive user and request (10.228), one-arg reports receive
+      user alone (10.229), and TypeErrors raised inside get_html still propagate (10.230). Allocated
+      at al / 10.228-10.230 past all in-flight remote branches.

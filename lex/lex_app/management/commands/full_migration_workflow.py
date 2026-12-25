@@ -121,8 +121,10 @@ class Command(BaseCommand):
             rollback_state_file=options["rollback_state_file"],
             skip_auditlog_backfill=options["skip_auditlog_backfill"],
         )
+        from lex.utilities.utils.signature_utils import safe_signature
+
         target_arg = options["database_deployment_target"]
-        workflow_fields = inspect.signature(WorkflowOptions).parameters
+        workflow_fields = safe_signature(WorkflowOptions).parameters
         supports_target = "database_deployment_target" in workflow_fields
         if supports_target:
             workflow_kwargs["database_deployment_target"] = target_arg

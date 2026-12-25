@@ -1,7 +1,7 @@
 cluster: 15
 slug: calculation_logging
 title: Calculation Logging Surface
-max_scenario: 89
+max_scenario: 104
 letters:
   a:
     title: LexLogger builder API and content shape
@@ -288,3 +288,18 @@ letters:
       leaf; 15.84 multiple roots and no foreign run; 15.85 subtree == the old flag; 15.86 scope wins;
       15.87 an unknown scope is an audited 400, never a quiet single log; 15.88 the audit payload;
       15.89 truncation.
+  t:
+    title: Python 3.14+ CalculationLog hierarchy and terminal audit on @lex_shared_task routes
+    scenarios: 15.102-15.104
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      Pins CalculationModel -> dispatch_calculation_task -> @lex_shared_task CalculationLog
+      hierarchy and AuditLog status transitions on Python 3.14+, where Celery 5.6's signature
+      following previously rejected context and model_context in check_arguments: decorated root
+      CalculationLog + SUCCESS audit (15.102), three-level root -> middle -> inner CalculationLog
+      parent chain (15.103), and PEP 649 forward-annotated @lex_shared_task calculate() methods
+      (15.104). Allocated at t / 15.102-15.104 past all in-flight remote branches.

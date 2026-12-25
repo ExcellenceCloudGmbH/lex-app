@@ -251,3 +251,16 @@
 | 4.285 | `copy.replace` protocol + frozen immutability | Replacement produces updated `UserContext` / `PermissionResult` copies while direct mutation raises `FrozenInstanceError` |
 
 **Scenario range:** 4.283 – 4.285. **Test file:** `lex/test_project/tests/permissions/test_4ad_user_context_replace.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [4ad](batches.md).
+
+
+---
+
+### 4ae. PEP 649 deferred-annotation safety in `UserPermission` and `signature_utils` ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 4.286 | `can_be_modified` PEP 649 forward annotations | `PATCH`/`PUT` detects `request_data` on 4-arg hooks and omits it on 3-arg hooks without raising `NameError` |
+| 4.287 | `can_be_deleted` PEP 649 forward annotations | `DELETE` forwards `request.data` and populates violation messages without raising `NameError` |
+| 4.288 | `safe_signature` wrapper + `ForwardRef` handling | Preserves parameter order, defaults, and `follow_wrapped` while turning unresolved PEP 649 annotations into `ForwardRef`s |
+
+**Scenario range:** 4.286 – 4.288. **Test file:** `lex/test_project/tests/permissions/test_4ae_pep649_permission_signatures.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [4ae](batches.md).

@@ -929,3 +929,18 @@ does not remove user launch configurations.
 | 1.2185 | Packaging and CI Python 3.12 + 3.13 matrices | `pyproject.toml`, `scripts_tests.yml`, and `wheel_migrations.yml` include both `3.12` and `3.13` |
 
 **Scenario range:** 1.2180 – 1.2185. **Test file:** `lex/test_project/tests/init/test_1jd_python313_runtime_support.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [1jd](batches.md).
+
+
+---
+
+### 1je. Python 3.14 support — stdlib `compression.zstd` token cookies, policy-free `asyncio` guard, PEP 649 startup introspection ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2186 | `compression.zstd` cookie fallback for oversized JWTs | 30-client tokens keep `lexz1.jwt.` (`zlib`); 62-client tokens overflowing 4096B under `zlib` fit `<= 4096B` via `lexz1.zjwt.` (`zstd`) on Python 3.14+ and restore byte-for-byte |
+| 1.2187 | Bounded defensive `zstd` cookie inflation | Valid `zraw` opaque tokens restore intact; corrupt, truncated, trailing-garbage, non-UTF8, and `> 256 KiB` bomb frames return `None` |
+| 1.2188 | Zero `DeprecationWarning`s in `lex streamlit` | Event-loop guard runs cleanly under `Werror::DeprecationWarning` without calling `DefaultEventLoopPolicy` / `set_event_loop_policy` on 3.14+ |
+| 1.2189 | PEP 649 startup/command/proxy signature checks | `reflex.config._repair_single_port_proxy`, `full_migration_workflow`, and `lex.proxy._ws_header_kwarg` handle unresolved forward annotations without `NameError` |
+| 1.2190 | Packaging and CI Python 3.12–3.14 matrices | `pyproject.toml`, `scripts_tests.yml`, and `wheel_migrations.yml` include `3.12`, `3.13`, and `3.14` |
+
+**Scenario range:** 1.2186 – 1.2190. **Test file:** `lex/test_project/tests/init/test_1je_python314_zstd_and_asyncio.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [1je](batches.md).

@@ -64,6 +64,11 @@ import zlib
 from typing import Any, Awaitable, Callable, Mapping, Sequence
 from urllib.parse import parse_qsl, urlencode
 
+try:
+    from compression import zstd as _zstd
+except ImportError:  # pragma: no cover - Python < 3.14
+    _zstd = None  # type: ignore[assignment]
+
 import httpx
 import jwt
 import reflex as rx
@@ -1132,6 +1137,28 @@ def _compress_token(token: str) -> str:
     return f"{_COMPRESSED_TOKEN_MARK}raw.{_b64url(zlib.compress(token.encode('utf-8'), 9))}"
 
 
+def _compress_token_zstd(token: str) -> str | None:
+    """``token`` compressed with Python 3.14+'s stdlib ``compression.zstd`` (PEP 784).
+
+    Used only when ``zlib`` still leaves an oversized Keycloak cookie above
+    ``COOKIE_SIZE_LIMIT`` (4096 bytes), so normal tokens remain readable by
+    Python 3.12/3.13 replicas while larger enterprise role sets fit inside the
+    browser's 4 KB cookie cap on Python 3.14+.
+    """
+    if _zstd is None:
+        return None
+    parts = token.split(".")
+    if len(parts) == 3:
+        try:
+            payload = _unb64url(parts[1])
+        except ValueError:
+            payload = b""
+        if payload and _b64url(payload) == parts[1]:
+            compressed = _b64url(_zstd.compress(payload, level=22))
+            return f"{_COMPRESSED_TOKEN_MARK}zjwt.{parts[0]}.{compressed}.{parts[2]}"
+    return f"{_COMPRESSED_TOKEN_MARK}zraw.{_b64url(_zstd.compress(token.encode('utf-8'), level=22))}"
+
+
 def _inflate(data: bytes) -> bytes | None:
     """``data`` inflated -- ``None`` unless it is one whole stream within the limit."""
     inflater = zlib.decompressobj()
@@ -1144,16 +1171,32 @@ def _inflate(data: bytes) -> bytes | None:
     return inflated
 
 
+def _inflate_zstd(data: bytes) -> bytes | None:
+    """``data`` inflated via stdlib Zstandard -- ``None`` unless one valid frame within limit."""
+    if _zstd is None:
+        return None
+    inflater = _zstd.ZstdDecompressor()
+    try:
+        inflated = inflater.decompress(data, max_length=_INFLATED_TOKEN_LIMIT)
+    except _zstd.ZstdError:
+        return None
+    if not inflater.eof or inflater.needs_input or inflater.unused_data:
+        return None
+    return inflated
+
+
 def _decompress_token(stored: str) -> str | None:
     """The token :func:`_compress_token` stored, as it was issued; ``None`` for anything else."""
     kind, _, rest = stored[len(_COMPRESSED_TOKEN_MARK) :].partition(".")
     try:
-        if kind == "jwt":
+        if kind in ("jwt", "zjwt"):
             header, payload, signature = rest.split(".")
-            inflated = _inflate(_unb64url(payload))
+            inflate_fn = _inflate_zstd if kind == "zjwt" else _inflate
+            inflated = inflate_fn(_unb64url(payload))
             return None if inflated is None else f"{header}.{_b64url(inflated)}.{signature}"
-        if kind == "raw":
-            inflated = _inflate(_unb64url(rest))
+        if kind in ("raw", "zraw"):
+            inflate_fn = _inflate_zstd if kind == "zraw" else _inflate
+            inflated = inflate_fn(_unb64url(rest))
             return None if inflated is None else inflated.decode("utf-8")
     except ValueError:  # not base64, the wrong number of parts, not UTF-8
         return None
@@ -1165,9 +1208,10 @@ def _fit_access_token_cookie(cookie_name: str, value: str) -> str:
 
     ``value`` is the plugin's own (``AccessTokenMetadata.to_cookie_value``), and
     only its token changes, only when a browser would refuse the cookie as it
-    is, and only if compressing makes it smaller. A token stored compressed
-    already -- the popup hands its opener the cookie's value as stored -- is
-    left alone.
+    is, and only if compressing makes it smaller. When ``zlib`` still leaves the
+    cookie above ``COOKIE_SIZE_LIMIT`` and Python 3.14+'s stdlib ``zstd`` makes
+    it smaller, ``zstd`` is used instead. A token stored compressed already --
+    the popup hands its opener the cookie's value as stored -- is left alone.
     """
     size = _cookie_size(cookie_name, value)
     if size <= COOKIE_SIZE_LIMIT:
@@ -1178,7 +1222,16 @@ def _fit_access_token_cookie(cookie_name: str, value: str) -> str:
         return value
     fields["access_token"] = _compress_token(token)
     compact = urlencode(fields)
-    if _cookie_size(cookie_name, compact) >= size:
+    compact_size = _cookie_size(cookie_name, compact)
+    if compact_size > COOKIE_SIZE_LIMIT:
+        zstd_token = _compress_token_zstd(token)
+        if zstd_token is not None:
+            zstd_compact = urlencode({**fields, "access_token": zstd_token})
+            zstd_size = _cookie_size(cookie_name, zstd_compact)
+            if zstd_size < compact_size:
+                compact = zstd_compact
+                compact_size = zstd_size
+    if compact_size >= size:
         return value  # an opaque, random token: compressing only adds to it
     if cookie_name not in _COMPRESSION_REPORTED:
         _COMPRESSION_REPORTED.add(cookie_name)
@@ -1188,7 +1241,7 @@ def _fit_access_token_cookie(cookie_name: str, value: str) -> str:
             cookie_name,
             size,
             COOKIE_SIZE_LIMIT,
-            _cookie_size(cookie_name, compact),
+            compact_size,
         )
     return compact
 
