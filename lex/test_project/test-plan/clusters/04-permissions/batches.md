@@ -280,3 +280,18 @@ must not open a check on the whole model.
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-10-19-merge-lex-app-v2-secure-defaults.md) |
 
 ---
+
+### Batch 4ad — `UserContext` immutable replacement via Python 3.13 `copy.replace` ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 4.283 – 4.285 |
+| Type | U |
+| Files covered | `lex/core/models/LexModel.py` (`UserContext.with_instance`, `_copy_replace`) |
+| Test file | `lex/test_project/tests/permissions/test_4ad_user_context_replace.py` |
+| Test classes | `TestCluster04ad_UserContextReplace` |
+| Fixtures | `_ExtendedUserContext`, stub live/historical model instances |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |
+
+---

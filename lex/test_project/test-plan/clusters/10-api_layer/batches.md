@@ -284,3 +284,15 @@ a project reaching for column options is most likely to have.
   [session note](../../progress/sessions/2026-10-20-native-column-filters.md).
 
 ---
+
+### Batch 10ak — `LexAPI` outbound email attachment MIME resolution via `mimetypes.guess_file_type`
+
+- **Scenario range:** 10.225 – 10.227
+- **Type:** U
+- **Files covered:** `lex/api/views/lex_api/LexAPI.py` (`_guess_file_mime_type`, `build_attachments_from_paths`)
+- **Test file:** `lex/test_project/tests/api_layer/test_10ak_lex_api_file_mime_types.py`
+- **Test classes:** `TestCluster10ak_LexAPIFileMimeTypes`
+- **Fixtures:** temporary local files with `#`/`?` characters and `PathLike` inputs
+- **Status:** complete — 3 pass. See [session note](../../progress/sessions/2026-12-25-python-313-support.md).
+
+---

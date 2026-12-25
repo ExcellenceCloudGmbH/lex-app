@@ -913,3 +913,19 @@ does not remove user launch configurations.
 | 1.694 | The SPA document itself carries `frame-ancestors` | `serve_react`'s SPA fallback (`index.html`) and a literal non-fallback `.html`/`.htm` file (`embed.html`, case-insensitively) both carry `frame-ancestors 'self' <origins>`; merging keeps an existing CSP header's other directives; a hashed asset and `config.js` get none; unset leaves the SPA fallback unchanged; configured but nothing valid still gets exactly `frame-ancestors 'self'` |
 
 **Scenario range:** 1.690 – 1.694. **Test file:** `lex/test_project/tests/init/test_1bs_embed_allowed_origins.py`. **Type:** U. **Status:** ✅ Complete (2026-10-17). Batch: [1bs](batches.md).
+
+
+---
+
+### 1jd. Python 3.13 runtime support — SQLite hygiene, `Queue.shutdown`, file MIME types, thread-safe singletons, `asyncio.EventLoop` ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 1.2180 | Copilot SQLite bootstrap closes handles | Commits cache rows on success, rolls back on write error, and emits zero Python 3.13+ `ResourceWarning`s under GC |
+| 1.2181 | MCP stdio probe EOF shutdown | Completes full MCP handshake on healthy wrapper and unblocks immediately on EOF via `queue.Queue.shutdown()` while draining buffered diagnostics |
+| 1.2182 | Asset data-URI MIME types for `#`/`?` filenames | `test_groups._asset_data_uri` resolves `image/png` via `mimetypes.guess_file_type` without URI fragment/query stripping |
+| 1.2183 | `@LexSingleton` thread safety, re-entrancy, and pickling | 16 racing threads construct one instance and run `__init__` once; re-entrant self-lookup does not deadlock; module-level singletons round-trip through `pickle` |
+| 1.2184 | `_new_stdlib_event_loop` direct loop construction | Constructs a working stdlib `asyncio.AbstractEventLoop` via `asyncio.EventLoop` bypassing hostile global policies |
+| 1.2185 | Packaging and CI Python 3.12 + 3.13 matrices | `pyproject.toml`, `scripts_tests.yml`, and `wheel_migrations.yml` include both `3.12` and `3.13` |
+
+**Scenario range:** 1.2180 – 1.2185. **Test file:** `lex/test_project/tests/init/test_1jd_python313_runtime_support.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [1jd](batches.md).

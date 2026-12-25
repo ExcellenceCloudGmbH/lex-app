@@ -264,3 +264,19 @@
 **Why a regression matters:** Double runs, runs at the wrong hour twice a year, a pile-up of runs after an outage, or jobs that silently never run.
 
 **Allocation note:** Allocated past the letters and scenario IDs that in-flight branches (feat/ext-*, feat/auth-long-sessions) already hold: the first letter absent from lex-app-v2 and every remote branch, and a range above the highest max_scenario on any branch, so neither side has to renumber on merge. Design: [`docs/superpowers/plans/2026-11-10-scheduled-jobs.md`](../../../../../docs/superpowers/plans/2026-11-10-scheduled-jobs.md).
+
+
+---
+
+### Batch 8af — Thread-safe lazy Redis client initialisation in `cluster_cancel_index` ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 8.206 – 8.208 |
+| Type | U |
+| Files covered | `lex/core/cancellation/cluster_cancel_index.py` (`_get_client`, `reset_client_cache`) |
+| Test file | `lex/test_project/tests/celery_async/test_8af_cancel_index_thread_safety.py` |
+| Test classes | `TestCluster08af_CancelIndexThreadSafety` |
+| Fixtures | Synchronised `threading.Barrier` worker pool with mocked `redis.from_url` |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |

@@ -200,3 +200,16 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.182 | an old copy cannot bring a slot back | a copy loaded before the clock ran the slot, renamed and saved after: name stored, slot and status kept, nothing runs again |
 
 **Scenario range:** 8.167 – 8.182. **Test file:** `lex/test_project/tests/celery_async/test_8f_scheduled_dispatch.py`. **Type:** U + E. **Status:** ✅ Complete (2026-11-10). Batch: [8f](batches.md).
+
+
+---
+
+### 8af. Thread-safe lazy Redis client initialisation in `cluster_cancel_index` ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 8.206 | Concurrent cold-start race | 16 concurrent `register_task` callers construct `redis.from_url` once and lose zero `hset` writes |
+| 8.207 | Cold-start failure caching + reset recovery | Concurrent callers during a Redis outage attempt construction once, return `False`, and recover after `reset_client_cache()` |
+| 8.208 | Disabled config short-circuit | `CELERY_ACTIVE=False` skips client construction completely |
+
+**Scenario range:** 8.206 – 8.208. **Test file:** `lex/test_project/tests/celery_async/test_8af_cancel_index_thread_safety.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [8af](batches.md).

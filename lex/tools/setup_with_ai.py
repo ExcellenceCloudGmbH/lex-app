@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import os
@@ -1357,22 +1358,25 @@ def bootstrap_github_copilot_mcp_server_for_pycharm(
     cache_entry = build_github_copilot_mcp_server_cache_entry(probe_result)
 
     try:
-        with sqlite3.connect(target_state_db_path) as connection:
-            _ensure_github_copilot_state_table(connection)
-            cached_servers = _load_github_copilot_mcp_servers_cache(connection)
-            cached_servers[target_server_name] = cache_entry
-            _write_github_copilot_state_value(
-                connection,
-                GITHUB_COPILOT_MCP_SERVERS_CACHE_KEY,
-                cached_servers,
-            )
-            # Copilot only auto-starts managed MCP servers on its first boot path.
-            _write_github_copilot_state_value(
-                connection,
-                GITHUB_COPILOT_MCP_FIRST_BOOT_COMPLETED_KEY,
-                "false",
-            )
-            connection.commit()
+        # sqlite3.Connection.__exit__ only commits or rolls back the transaction;
+        # contextlib.closing deterministically closes the file handle (avoiding
+        # Python 3.13+'s ResourceWarning on GC and file locks on Windows).
+        with contextlib.closing(sqlite3.connect(target_state_db_path)) as connection:
+            with connection:
+                _ensure_github_copilot_state_table(connection)
+                cached_servers = _load_github_copilot_mcp_servers_cache(connection)
+                cached_servers[target_server_name] = cache_entry
+                _write_github_copilot_state_value(
+                    connection,
+                    GITHUB_COPILOT_MCP_SERVERS_CACHE_KEY,
+                    cached_servers,
+                )
+                # Copilot only auto-starts managed MCP servers on its first boot path.
+                _write_github_copilot_state_value(
+                    connection,
+                    GITHUB_COPILOT_MCP_FIRST_BOOT_COMPLETED_KEY,
+                    "false",
+                )
     except sqlite3.Error as exc:
         raise SetupWithAIError(
             f"Could not prime GitHub Copilot's MCP cache at {target_state_db_path}."
@@ -1393,7 +1397,14 @@ def probe_lex_mcp_local_server_for_pycharm(
     process_env = _build_process_env(env_values, base_env=base_env)
     recent_output: list[str] = []
     # TextIO buffering can hide already-read responses from simple polling.
+    # On Python 3.13+, queue.Queue.shutdown() unblocks every current and future
+    # get() once buffered lines are drained without consuming a one-shot sentinel.
     line_queue: queue.Queue[str | None] = queue.Queue()
+    _queue_stop_exceptions: tuple[type[BaseException], ...] = (
+        (queue.Empty, queue.ShutDown)
+        if hasattr(queue, "ShutDown")
+        else (queue.Empty,)
+    )
 
     def _append_output(line: str) -> None:
         stripped = line.strip()
@@ -1411,8 +1422,9 @@ def probe_lex_mcp_local_server_for_pycharm(
     def _send_json(process: subprocess.Popen[str], payload: Mapping[str, Any]) -> None:
         if process.stdin is None:
             raise SetupWithAIError(f"{server_name} stdin is not available for MCP probing.")
-        process.stdin.write(json.dumps(dict(payload)) + "\n")
-        process.stdin.flush()
+        with contextlib.suppress(BrokenPipeError, OSError):
+            process.stdin.write(json.dumps(dict(payload)) + "\n")
+            process.stdin.flush()
 
     def _reader_thread(stdout) -> None:  # type: ignore[no-untyped-def]
         try:
@@ -1421,17 +1433,21 @@ def probe_lex_mcp_local_server_for_pycharm(
         except Exception:
             pass
         finally:
-            line_queue.put(None)
+            if hasattr(line_queue, "shutdown"):
+                line_queue.shutdown()
+            else:
+                line_queue.put(None)
 
     def _read_response_for_id(expected_id: int, deadline: float) -> dict[str, Any] | None:
         while time.monotonic() < deadline:
             remaining = max(0.0, deadline - time.monotonic())
             try:
                 line = line_queue.get(timeout=remaining)
-            except queue.Empty:
+            except _queue_stop_exceptions:
                 break
 
             if line is None:
+                line_queue.put(None)
                 break
 
             _append_output(line)
@@ -1616,7 +1632,8 @@ def probe_lex_mcp_local_server_for_pycharm(
         )
     finally:
         if process.stdin is not None and not process.stdin.closed:
-            process.stdin.close()
+            with contextlib.suppress(OSError):
+                process.stdin.close()
         if process.poll() is None:
             process.terminate()
             try:

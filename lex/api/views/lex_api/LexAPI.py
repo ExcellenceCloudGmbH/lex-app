@@ -1,8 +1,27 @@
 import base64
 import mimetypes
 import os
+from pathlib import Path
 
 import requests
+
+
+def _guess_file_mime_type(path: str | os.PathLike[str]) -> str | None:
+    """Resolve MIME type for a local filesystem path without URI fragment/query parsing.
+
+    Uses Python 3.13+'s ``mimetypes.guess_file_type`` directly; on Python 3.12,
+    synthesizes a suffix-only filename so ``#`` and ``?`` in real filenames are
+    not stripped by URI-oriented ``mimetypes.guess_type``.
+    """
+    guess_file_type = getattr(mimetypes, "guess_file_type", None)
+    if guess_file_type is not None:
+        guessed_type, _ = guess_file_type(path)
+        return guessed_type
+    fs_path = Path(path)
+    suffixes = "".join(fs_path.suffixes)
+    target = f"file{suffixes}" if suffixes else fs_path.name
+    guessed_type, _ = mimetypes.guess_type(target)
+    return guessed_type
 
 
 def build_attachments_from_paths(paths):
@@ -16,12 +35,13 @@ def build_attachments_from_paths(paths):
     """
     out = []
     for p in paths:
-        guessed_type, _ = mimetypes.guess_type(p)
+        fs_path = os.fspath(p)
+        guessed_type = _guess_file_mime_type(fs_path)
         content_type = guessed_type or "application/octet-stream"
-        with open(p, "rb") as f:
+        with open(fs_path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
         out.append(
-            {"name": os.path.basename(p), "content_base64": b64, "content_type": content_type}
+            {"name": os.path.basename(fs_path), "content_base64": b64, "content_type": content_type}
         )
     return out
 

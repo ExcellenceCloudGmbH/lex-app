@@ -238,3 +238,16 @@
 | 4.177 | `permission_list` false | `filter_values` 404 like the list; `LEX_SEC_NOT_FOUND=false` or `LEX_LEGACY_SECURITY=true` 200 |
 
 **Scenario range:** 4.172 – 4.177. **Test file:** `lex/test_project/tests/permissions/test_4ac_filter_values_secure_defaults.py`. **Type:** E. **Status:** ✅ Complete (2026-10-19). Batch: [4ac](batches.md).
+
+
+---
+
+### 4ad. `UserContext` immutable replacement via Python 3.13 `copy.replace` ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 4.283 | `with_instance` resolves live + historical scopes | Unions record-level and historical resource UMA scopes, keeps all base fields, and leaves base `UserContext` untouched |
+| 4.284 | Subclass identity and extra fields preserved | `with_instance` on a `UserContext` subclass returns an instance of that subclass with subclass fields intact |
+| 4.285 | `copy.replace` protocol + frozen immutability | Replacement produces updated `UserContext` / `PermissionResult` copies while direct mutation raises `FrozenInstanceError` |
+
+**Scenario range:** 4.283 – 4.285. **Test file:** `lex/test_project/tests/permissions/test_4ad_user_context_replace.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [4ad](batches.md).
