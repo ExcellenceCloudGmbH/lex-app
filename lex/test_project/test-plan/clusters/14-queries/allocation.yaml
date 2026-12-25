@@ -1,7 +1,7 @@
 cluster: 14
 slug: queries
 title: AG Grid Query Endpoint
-max_scenario: 86
+max_scenario: 134
 letters:
   a:
     title: GET list — query-param filtering & ordering
@@ -263,3 +263,18 @@ letters:
       14.86: the GET list's __blank, __exact and __in on that field answer 400 FILTER_NOT_ALLOWED
       like a bare ?salary=, the same lookups on name filter, and LEX_SEC_FILTERS=false applies
       them. 14.85 and 14.86 pin behaviour the merge already gives.
+  q:
+    title: Python 3.15 builtins.sentinel for ListModelEntries typed filter conversion (_CONVERSION_FAILED)
+    scenarios: 14.132-14.134
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      List._CONVERSION_FAILED adopts Python 3.15's built-in sentinel (PEP 661): never collides with
+      falsy coerced values and preserves singleton identity across copy, deepcopy and pickle with a
+      readable repr on 3.15+ (14.132); _coerce_typed_value keeps valid 0 and False distinct from
+      failed coercions (14.133); and GET ?category__in=... drops failed entries and fails closed to
+      zero rows when none survive (14.134). Allocated at q / 14.132-14.134 past all in-flight remote
+      branches.

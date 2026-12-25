@@ -1,7 +1,7 @@
 cluster: 4
 slug: permissions
 title: Permissions
-max_scenario: 288
+max_scenario: 291
 letters:
   a:
     title: ''
@@ -397,3 +397,18 @@ letters:
       PATCH/PUT 4-arg and 3-arg hooks (4.286), DELETE hooks with violations (4.287), and
       safe_signature follow_wrapped + ForwardRef preservation (4.288). Allocated at ae / 4.286-4.288
       past all in-flight remote branches.
+  af:
+    title: Python 3.15 frozendict UserContext permissions and builtins.sentinel API-key cache marker
+    scenarios: 4.289-4.291
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      UserContext._normalize_permissions uses Python 3.15's built-in frozendict (PEP 814) so per-row
+      UMA permission mappings cannot be mutated in place while remaining JSON/DRF serializable
+      (4.289); api_key_requests._UNSET uses Python 3.15's built-in sentinel (PEP 661), keeping
+      negative API-key lookups cached once (4.290) and preserving singleton identity across copy,
+      deepcopy and pickle with a readable repr on 3.15+ (4.291). Allocated at af / 4.289-4.291 past
+      all in-flight remote branches.

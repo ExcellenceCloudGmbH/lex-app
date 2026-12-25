@@ -1,3 +1,4 @@
+import builtins
 import copy
 import logging
 from contextlib import nullcontext
@@ -7,6 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, FrozenSet, Mapping, Optional, Set, Union
 
 _copy_replace = getattr(copy, "replace", _dataclass_replace)
+_immutable_mapping = getattr(builtins, "frozendict", dict)
 
 import streamlit as st
 from django.conf import settings
@@ -79,7 +81,7 @@ class UserContext:
         normalized = []
         for perm in raw_permissions:
             if isinstance(perm, Mapping):
-                normalized.append(dict(perm))
+                normalized.append(_immutable_mapping(perm))
         return tuple(normalized)
 
     @staticmethod

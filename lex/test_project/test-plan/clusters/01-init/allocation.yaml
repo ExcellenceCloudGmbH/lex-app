@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2190
+max_scenario: 2195
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -1853,3 +1853,20 @@ letters:
       proxy repair, full_migration_workflow and lex/proxy.py (1.2189); and adds Python 3.14 to
       pyproject.toml and CI matrices (1.2190). Allocated at je / 1.2186-1.2190 past all in-flight
       remote branches.
+  jf:
+    title: Python 3.15 support — PEP 810 lazy CLI imports and PEP 814 frozendict RegisteredJob.kwargs
+    scenarios: 1.2191-1.2195
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Python 3.15 support layer (retaining 3.12, 3.13, and 3.14). Declares PEP 810
+      __lazy_modules__ in lex/bin/lex.py so CPython 3.15 defers loading uvicorn and unused OS
+      modules on non-Streamlit CLI invocations while keeping lex.ws_header_limits eager ahead of
+      every import (1.2191); adopts Python 3.15's built-in frozendict (PEP 814) on
+      RegisteredJob.kwargs so registered @lex_job keyword arguments are deeply immutable while
+      remaining JSON-serializable Mappings (1.2192, 1.2193) that sync cleanly with ScheduledJob.kwargs
+      without false dirty updates (1.2194); and adds Python 3.15 to pyproject.toml and CI matrices
+      (1.2195). Allocated at jf / 1.2191-1.2195 past all in-flight remote branches.

@@ -25,12 +25,15 @@ project is found.
 
 from __future__ import annotations
 
+import builtins
 import logging
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from django.core.exceptions import ImproperlyConfigured
+
+_immutable_mapping = getattr(builtins, "frozendict", dict)
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +57,11 @@ class RegisteredJob:
     func: Callable[..., Any]
     schedule: Optional[str] = None
     timezone: Optional[str] = None
-    kwargs: Mapping[str, Any] = field(default_factory=dict)
+    kwargs: Mapping[str, Any] = field(default_factory=_immutable_mapping)
     description: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kwargs", _immutable_mapping(self.kwargs or {}))
 
     @property
     def qualified_name(self) -> str:
@@ -118,7 +124,7 @@ def lex_job(
             func=func,
             schedule=schedule,
             timezone=timezone,
-            kwargs=dict(kwargs or {}),
+            kwargs=_immutable_mapping(kwargs or {}),
             description=description,
         )
         with _lock:

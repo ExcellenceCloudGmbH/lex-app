@@ -264,3 +264,16 @@
 | 4.288 | `safe_signature` wrapper + `ForwardRef` handling | Preserves parameter order, defaults, and `follow_wrapped` while turning unresolved PEP 649 annotations into `ForwardRef`s |
 
 **Scenario range:** 4.286 – 4.288. **Test file:** `lex/test_project/tests/permissions/test_4ae_pep649_permission_signatures.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [4ae](batches.md).
+
+
+---
+
+### 4af. Python 3.15 `frozendict` `UserContext` permissions and `builtins.sentinel` API-key cache marker ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 4.289 | Immutable `frozendict` UMA permission entries | Isolates caller mutations, serializes via `json.dumps` + DRF `JSONRenderer`, and rejects item mutation on Python 3.15+ |
+| 4.290 | `_UNSET` negative API-key lookup caching | Caches `None` on invalid keys so `APIKey.objects.get_from_key` runs once per request |
+| 4.291 | `builtins.sentinel` `_UNSET` identity + `repr` | Preserves `is _UNSET` across `copy`, `deepcopy`, and `pickle` on Python 3.15+ |
+
+**Scenario range:** 4.289 – 4.291. **Test file:** `lex/test_project/tests/permissions/test_4af_python315_frozen_permissions_and_sentinel.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [4af](batches.md).

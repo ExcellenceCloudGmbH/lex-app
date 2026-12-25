@@ -1073,3 +1073,14 @@ A filter on a field reveals its value even when no response contains it. A list 
 | 14.44 | `ag-Grid-AutoColumn` | ignored, not refused, in POST models and GET ordering |
 
 **Status:** ✅ Complete (2026-10-18) — 9 pass. Batch: [14f](batches.md).
+
+
+### 14q. Python 3.15 `builtins.sentinel` for typed GET filter conversion (`_CONVERSION_FAILED`) ✅
+
+| # | Scenario | What We Assert |
+|---|----------|----------------|
+| 14.132 | `_CONVERSION_FAILED` singleton identity + `repr` | Distinct from `None`/`False`/`0`/`""` and preserves `is` identity across `copy`, `deepcopy`, and `pickle` on Python 3.15+ |
+| 14.133 | `_coerce_typed_value` falsy vs invalid | `"0"` -> `0`, `"false"` -> `False`, invalid strings -> `_CONVERSION_FAILED` |
+| 14.134 | GET `?category__in=...` fail-closed | Mixed valid/invalid keeps valid matches; all-invalid matches zero rows |
+
+**Status:** ✅ Complete (2026-12-25) — 3 pass. Batch: [14q](batches.md).
