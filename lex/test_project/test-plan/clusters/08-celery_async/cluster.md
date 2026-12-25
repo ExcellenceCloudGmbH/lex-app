@@ -213,3 +213,16 @@ The eager harness runs each task with the empty dispatch scopes a worker process
 | 8.208 | Disabled config short-circuit | `CELERY_ACTIVE=False` skips client construction completely |
 
 **Scenario range:** 8.206 – 8.208. **Test file:** `lex/test_project/tests/celery_async/test_8af_cancel_index_thread_safety.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [8af](batches.md).
+
+
+---
+
+### 8ag. Python 3.14+ `@lex_shared_task` Celery header and PEP 649 compatibility ✅
+
+| Scenario | Title | Asserts |
+| --- | --- | --- |
+| 8.209 | `.delay` accepts `context` + `model_context` on 3.14+ | Eager Celery accepts injected kwargs and strips them before calling the decorated method |
+| 8.210 | PEP 649 forward annotations + invalid user kwargs | Forward-annotated `@lex_shared_task` methods run via sync and `.delay`, while unknown user kwargs raise `TypeError` |
+| 8.211 | Cooperative cancellation preserved | `cluster_cancel_index.is_cancelled` aborts with `CalculationCancelled` before running the method body |
+
+**Scenario range:** 8.209 – 8.211. **Test file:** `lex/test_project/tests/celery_async/test_8ag_python314_lex_shared_task.py`. **Type:** U. **Status:** ✅ Complete (2026-12-25). Batch: [8ag](batches.md).

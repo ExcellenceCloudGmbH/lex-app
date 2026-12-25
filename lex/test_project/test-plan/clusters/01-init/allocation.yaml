@@ -1,7 +1,7 @@
 cluster: 1
 slug: init
 title: Init — Project Bootstrap
-max_scenario: 2185
+max_scenario: 2190
 letters:
   a:
     title: '`lex setup` — scaffolding'
@@ -1834,3 +1834,22 @@ letters:
       stdlib loops directly via asyncio.EventLoop in lex.bin.lex._new_stdlib_event_loop (1.2184);
       and declares/tests Python 3.12 and 3.13 in pyproject.toml and CI workflows (1.2185). Allocated
       at jd / 1.2180-1.2185 past all in-flight remote branches.
+  je:
+    title: Python 3.14 support — stdlib compression.zstd token cookies, policy-free asyncio guard, PEP 649 startup introspection
+    scenarios: 1.2186-1.2190
+    status: complete
+    tests:
+      pass: 5
+      skip: 0
+      xfail: 0
+    note: >-
+      Python 3.14 support layer (retaining 3.12 and 3.13). Adopts Python 3.14's built-in
+      compression.zstd (PEP 784) in lex/lex_app/reflex/auth.py when a large Keycloak JWT cookie
+      still exceeds 4096 bytes under zlib, fitting 62-client enterprise tokens inside the browser
+      cap while keeping smaller tokens on zlib for cross-replica compatibility (1.2186), and
+      rejecting forged, truncated, trailing-byte and >256 KiB decompression-bomb zstd cookies
+      (1.2187); avoids deprecated DefaultEventLoopPolicy / set_event_loop_policy on Python 3.14+ in
+      lex streamlit (1.2188); uses safe_signature (annotationlib.Format.FORWARDREF) in Reflex
+      proxy repair, full_migration_workflow and lex/proxy.py (1.2189); and adds Python 3.14 to
+      pyproject.toml and CI matrices (1.2190). Allocated at je / 1.2186-1.2190 past all in-flight
+      remote branches.

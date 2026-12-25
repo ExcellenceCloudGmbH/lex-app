@@ -1997,8 +1997,14 @@ async def internal_token(request: Request):
 # -----------------------------------------------------------------------------
 # WebSocket proxy
 # -----------------------------------------------------------------------------
+try:
+    from lex.utilities.utils.signature_utils import safe_signature as _safe_signature
+except ImportError:  # pragma: no cover - standalone proxy import fallback
+    _safe_signature = signature
+
+
 def _ws_header_kwarg() -> Optional[str]:
-    params = signature(ws_connect).parameters
+    params = _safe_signature(ws_connect).parameters
     for name in ("extra_headers", "additional_headers", "headers"):
         if name in params:
             return name
@@ -2006,10 +2012,10 @@ def _ws_header_kwarg() -> Optional[str]:
 
 
 WS_HEADER_KWARG = _ws_header_kwarg()
-WS_HAS_ORIGIN = "origin" in signature(ws_connect).parameters
-WS_HAS_SUBPROTOCOLS = "subprotocols" in signature(ws_connect).parameters
-WS_HAS_PROXY = "proxy" in signature(ws_connect).parameters
-WS_HAS_MAX_SIZE = "max_size" in signature(ws_connect).parameters
+WS_HAS_ORIGIN = "origin" in _safe_signature(ws_connect).parameters
+WS_HAS_SUBPROTOCOLS = "subprotocols" in _safe_signature(ws_connect).parameters
+WS_HAS_PROXY = "proxy" in _safe_signature(ws_connect).parameters
+WS_HAS_MAX_SIZE = "max_size" in _safe_signature(ws_connect).parameters
 
 
 def _build_upstream_ws_kwargs(kwargs: Dict[str, Any]) -> Dict[str, Any]:

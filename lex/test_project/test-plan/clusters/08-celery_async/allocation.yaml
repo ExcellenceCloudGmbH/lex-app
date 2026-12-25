@@ -1,7 +1,7 @@
 cluster: 8
 slug: celery_async
 title: Celery & Async
-max_scenario: 208
+max_scenario: 211
 letters:
   a:
     title: a — Post-task warm shutdown honours the idle-shutdown master switch (Session 85 — June 26)
@@ -226,3 +226,20 @@ letters:
       concurrent register_task writes (8.206), caches cold-start failures once and recovers after
       reset_client_cache() (8.207), and skips Redis altogether when disabled (8.208). Allocated at
       af / 8.206-8.208 past all in-flight remote branches.
+  ag:
+    title: Python 3.14+ @lex_shared_task Celery header and PEP 649 compatibility
+    scenarios: 8.209-8.211
+    status: complete
+    tests:
+      pass: 3
+      skip: 0
+      xfail: 0
+    note: >-
+      On Python 3.14+, Celery 5.6's _getfullargspec switched from inspect.getfullargspec to
+      inspect.signature(wrapper) without follow_wrapped=False, following __wrapped__ to the user's
+      method and rejecting the context and model_context kwargs injected by
+      dispatch_calculation_task (breaking 8.146, 8.149 and 15.72-15.77). lex_shared_task now sets a
+      variadic __header__ on celery_task so .delay(..., context=..., model_context=...) works on
+      Python 3.14+ (8.209), PEP 649 unimported forward annotations work while invalid user kwargs
+      still raise TypeError (8.210), and cooperative cancellation still aborts before body execution
+      (8.211). Allocated at ag / 8.209-8.211 past all in-flight remote branches.

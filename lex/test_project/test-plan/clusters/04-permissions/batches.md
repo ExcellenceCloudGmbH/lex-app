@@ -295,3 +295,18 @@ must not open a check on the whole model.
 | Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-313-support.md) |
 
 ---
+
+### Batch 4ae — PEP 649 deferred-annotation safety in `UserPermission` and `signature_utils` ✅
+
+| Property | Value |
+| --- | --- |
+| Scenario range | 4.286 – 4.288 |
+| Type | U |
+| Files covered | `lex/api/views/permissions/UserPermission.py` (`has_object_permission`), `lex/utilities/utils/signature_utils.py` (`safe_signature`) |
+| Test file | `lex/test_project/tests/permissions/test_4ae_pep649_permission_signatures.py` |
+| Test classes | `TestCluster04ae_PEP649PermissionSignatures` |
+| Fixtures | Dynamically compiled PEP 649 `ModificationRestriction` classes with unimported forward-ref annotations |
+| Tests landed | **3 pass / 0 fail** |
+| Status | ✅ Complete — see [session note](../../progress/sessions/2026-12-25-python-314-support.md) |
+
+---
