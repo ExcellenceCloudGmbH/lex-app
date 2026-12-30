@@ -94,7 +94,7 @@ jobs:
       # the private registry the JS packages live in), so nothing else notices when they go stale.
       # The generated file carries no version string, so this DIFFS it against the artefact
       # attached to the lex-tokens release rather than comparing versions.
-      - name: LEX tokens freshness (vendored lex_tokens.py matches the released artefact)
+      - name: LEX tokens freshness (vendored Python tokens match the released artefacts)
         env:
           GH_TOKEN: ${{ secrets.LEX_PACKAGES_TOKEN || secrets.FRONTEND_REPO_TOKEN }}
         run: |
@@ -104,8 +104,9 @@ jobs:
             exit 0
           fi
           if ! gh release download --repo ExcellenceCloudGmbH/lex-design-system \
-                 --pattern 'lex_tokens.py' --dir /tmp/lex-tokens --clobber; then
-            echo "::warning::Could not download lex_tokens.py from the latest release - skipping."
+                 --pattern 'lex_tokens.py' --pattern 'lex_rfds_theme.py' --pattern 'rfds-bridge.css' \
+                 --dir /tmp/lex-tokens --clobber; then
+            echo "::warning::Could not download token artefacts from the latest release - skipping."
             exit 0
           fi
           if ! diff -u /tmp/lex-tokens/lex_tokens.py lex/lex_app/design_system/lex_tokens.py; then
@@ -113,7 +114,19 @@ jobs:
             echo "::error::lex/lex_app/design_system/lex_tokens.py and commit."
             exit 1
           fi
-          echo "vendored lex_tokens.py matches the released artefact"
+          if [ -f /tmp/lex-tokens/lex_rfds_theme.py ] && \
+             ! diff -u /tmp/lex-tokens/lex_rfds_theme.py lex/lex_app/design_system/lex_rfds_theme.py; then
+            echo "::error::Vendored lex_rfds_theme.py is stale. Copy the released artefact over"
+            echo "::error::lex/lex_app/design_system/lex_rfds_theme.py and commit."
+            exit 1
+          fi
+          if [ -f /tmp/lex-tokens/rfds-bridge.css ] && \
+             ! diff -u /tmp/lex-tokens/rfds-bridge.css lex/lex_app/design_system/rfds-bridge.css; then
+            echo "::error::Vendored rfds-bridge.css is stale. Copy the released artefact over"
+            echo "::error::lex/lex_app/design_system/rfds-bridge.css and commit."
+            exit 1
+          fi
+          echo "vendored LEX design_system artefacts match the released artefacts"
 
       - name: Checkout frontend
         uses: actions/checkout@v4

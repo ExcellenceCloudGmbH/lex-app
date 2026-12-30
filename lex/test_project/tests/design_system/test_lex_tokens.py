@@ -81,6 +81,14 @@ def test_wcag_release_values_are_the_ones_that_shipped() -> None:
     assert lex_tokens.TOKENS["light"]["color"]["status"]["error"] == "#d32f2f"
     assert lex_tokens.TOKENS["dark"]["color"]["status"]["error"] == "#d32f2f"
     assert lex_tokens.TOKENS["light"]["radius"]["control"] == "8px"
+    # LEX-DS v1.0.0 WCAG AA gradient contrast gate fixes over #283C50 sidenav gradient:
+    assert lex_tokens.TOKENS["light"]["sidenav"]["dim"] == "rgba(223, 231, 238, 0.68)"
+    assert lex_tokens.TOKENS["light"]["sidenav"]["label"] == "rgba(223, 231, 238, 0.62)"
+    # Atomic padding tokens alongside backwards-compatible CSS shorthands:
+    assert lex_tokens.TOKENS["light"]["button"]["paddingMdX"] == "18px"
+    assert lex_tokens.TOKENS["light"]["button"]["paddingMdY"] == "10px"
+    assert lex_tokens.TOKENS["light"]["button"]["paddingMd"] == "10px 18px"
+    assert lex_tokens.TOKENS["light"]["typescale"]["button"]["fontSize"] == "13.5px"
 
 
 def test_every_colour_value_is_a_usable_css_colour() -> None:

@@ -265,6 +265,7 @@ TOKENS = {
             "button": {
                 "fontFamily": "'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif",
                 "fontWeight": 600,
+                "fontSize": "13.5px",
             },
             "gridHeader": {
                 "fontFamily": "'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif",
@@ -322,18 +323,31 @@ TOKENS = {
         },
         "button": {
             "radius": "8px",
+            "paddingY": "8px",
+            "paddingX": "16px",
             "padding": "8px 16px",
             "fontWeight": 600,
             "fontSize": "13.5px",
             "fontSizeSm": "12px",
+            "paddingMdY": "10px",
+            "paddingMdX": "18px",
             "paddingMd": "10px 18px",
+            "paddingSmY": "6px",
+            "paddingSmX": "13px",
             "paddingSm": "6px 13px",
+            "paddingLgY": "12px",
+            "paddingLgX": "22px",
+            "paddingLg": "12px 22px",
         },
         "input": {
+            "paddingY": "9px",
+            "paddingX": "12px",
             "padding": "9px 12px",
             "fontSize": "13.5px",
         },
         "tag": {
+            "paddingY": "3px",
+            "paddingX": "11px",
             "padding": "3px 11px",
             "radius": "6px",
             "fontSize": "11px",
@@ -342,6 +356,8 @@ TOKENS = {
         },
         "card": {
             "radius": "16px",
+            "padding": "20px",
+            "paddingSm": "12px",
         },
         "menuItem": {
             "radius": "8px",
@@ -642,6 +658,7 @@ TOKENS = {
             "button": {
                 "fontFamily": "'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif",
                 "fontWeight": 600,
+                "fontSize": "13.5px",
             },
             "gridHeader": {
                 "fontFamily": "'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif",
@@ -699,18 +716,31 @@ TOKENS = {
         },
         "button": {
             "radius": "8px",
+            "paddingY": "8px",
+            "paddingX": "16px",
             "padding": "8px 16px",
             "fontWeight": 600,
             "fontSize": "13.5px",
             "fontSizeSm": "12px",
+            "paddingMdY": "10px",
+            "paddingMdX": "18px",
             "paddingMd": "10px 18px",
+            "paddingSmY": "6px",
+            "paddingSmX": "13px",
             "paddingSm": "6px 13px",
+            "paddingLgY": "12px",
+            "paddingLgX": "22px",
+            "paddingLg": "12px 22px",
         },
         "input": {
+            "paddingY": "9px",
+            "paddingX": "12px",
             "padding": "9px 12px",
             "fontSize": "13.5px",
         },
         "tag": {
+            "paddingY": "3px",
+            "paddingX": "11px",
             "padding": "3px 11px",
             "radius": "6px",
             "fontSize": "11px",
@@ -719,6 +749,8 @@ TOKENS = {
         },
         "card": {
             "radius": "16px",
+            "padding": "20px",
+            "paddingSm": "12px",
         },
         "menuItem": {
             "radius": "8px",
